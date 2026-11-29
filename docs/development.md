@@ -66,8 +66,8 @@
 
 | コマンド | 内容 | 必要なもの |
 |---|---|---|
-| `npm test` | 単体テスト（フロントエンドの補助関数 + サーバーの採点ロジックなど） | なし |
-| `npm run test:frontend` | フロントエンドの単体テストのみ | なし |
+| `npm test` | 単体テスト（フロントエンドの補助関数：`node:test` + サーバーの採点ロジックなど：`vitest`） | なし |
+| `npm run test:frontend` | フロントエンドの単体テストのみ（Node 22 標準 `node:test`） | なし |
 | `npm run test:integration` | 結合テスト（API を実際の DB に対して実行） | `db` コンテナ |
 | `npm run test:judge` | judge 経由のテスト（全言語の本採点・再採点、Java の実行など） | `db` と `judge` コンテナ |
 | `npm run test:e2e` | ブラウザ E2E テスト（Playwright + Chromium） | `db` コンテナ（初回は `npx playwright install chromium`） |
@@ -78,7 +78,7 @@
 - E2E テストは本番と同じ構成（本番ビルドを `server` が配信）でポート 4173 に起動し、CSP を適用した状態で実行します。環境変数で範囲を広げられます。
   - `E2E_WITH_C=1` … C の実行も確認（clang 約106MB を取得）
   - `E2E_JUDGE_URL=http://localhost:4001` … judge による本採点と、ブラウザの「実行」との判定一致も確認
-- `server/scripts/loadtest-grading.ts` は、多数の生徒の同時最終提出を再現して採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
+- `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・Java プレビュー・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
 
 ## CI
 
