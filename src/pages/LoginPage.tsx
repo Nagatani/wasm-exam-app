@@ -90,6 +90,12 @@ export function LoginPage() {
           {submitting ? 'ログイン中...' : 'ログイン'}
         </button>
 
+        <p className="mt-3 text-center text-xs text-mp-muted">
+          <Link to="/forgot-password" className="font-semibold text-mp-cyan hover:underline">
+            パスワードを忘れた場合
+          </Link>
+        </p>
+
         {signupOpen ? (
           <p className="mt-4 text-center text-sm text-mp-muted">
             アカウントをお持ちでない方は{' '}

@@ -29,6 +29,9 @@ const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ defa
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const PracticeStatsPage = lazy(() => import('./pages/PracticeStatsPage').then((m) => ({ default: m.PracticeStatsPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
 
 function MainLandmark({ children }: { children: ReactNode }) {
   return (
@@ -60,6 +63,15 @@ function App() {
             element={
               <MainLandmark>
                 <SignupPage />
+              </MainLandmark>
+            }
+          />
+          <Route
+            path="/forgot-password"
+            title="パスワードの再設定"
+            element={
+              <MainLandmark>
+                <ForgotPasswordPage />
               </MainLandmark>
             }
           />

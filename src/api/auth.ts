@@ -35,6 +35,35 @@ export function changePassword(currentPassword: string, newPassword: string) {
   });
 }
 
+export function getRecoveryCodesStatus() {
+  return apiFetch<{ remaining: number; total: number }>('/api/auth/recovery-codes/status');
+}
+
+export function regenerateRecoveryCodes(currentPassword: string) {
+  return apiFetch<{ codes: string[] }>('/api/auth/recovery-codes/regenerate', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword }),
+  });
+}
+
+export function resetPasswordWithRecoveryCode(
+  studentNumber: string,
+  recoveryCode: string,
+  newPassword: string,
+) {
+  return apiFetch<{ ok: true }>('/api/auth/reset-with-recovery-code', {
+    method: 'POST',
+    body: JSON.stringify({ studentNumber, recoveryCode, newPassword }),
+  });
+}
+
+export function requestPasswordReset(studentNumber: string) {
+  return apiFetch<{ ok: true }>('/api/auth/request-password-reset', {
+    method: 'POST',
+    body: JSON.stringify({ studentNumber }),
+  });
+}
+
 export async function fetchMe(): Promise<UserProfile | null> {
   try {
     const { user } = await apiFetch<UserResponse>('/api/auth/me');

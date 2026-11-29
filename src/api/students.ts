@@ -31,3 +31,31 @@ export function resetStudentPassword(studentNumber: string) {
     { method: 'POST', body: JSON.stringify({ studentNumber }) },
   );
 }
+
+export interface PendingResetRequest {
+  id: string;
+  createdAt: string;
+  user: {
+    id: string;
+    studentNumber: string;
+    displayName: string;
+  };
+}
+
+export function listPasswordResetRequests() {
+  return apiFetch<{ requests: PendingResetRequest[] }>('/api/students/reset-requests');
+}
+
+export function approvePasswordResetRequest(requestId: string) {
+  return apiFetch<{ studentNumber: string; displayName: string; initialPassword: string }>(
+    `/api/students/reset-requests/${encodeURIComponent(requestId)}/approve`,
+    { method: 'POST' },
+  );
+}
+
+export function rejectPasswordResetRequest(requestId: string) {
+  return apiFetch<{ ok: true }>(
+    `/api/students/reset-requests/${encodeURIComponent(requestId)}/reject`,
+    { method: 'POST' },
+  );
+}

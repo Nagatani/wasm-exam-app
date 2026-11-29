@@ -8,7 +8,14 @@ import {
   promoteToTeacher,
   type ServiceHealth,
 } from '../api/admin';
-import { forceLogoutStudent, resetStudentPassword } from '../api/students';
+import {
+  approvePasswordResetRequest,
+  forceLogoutStudent,
+  listPasswordResetRequests,
+  rejectPasswordResetRequest,
+  resetStudentPassword,
+  type PendingResetRequest,
+} from '../api/students';
 import { ApiError } from '../api/client';
 
 type Message = { ok: boolean; text: string } | null;
@@ -448,6 +455,182 @@ function ClearIpLockout() {
   );
 }
 
+function PendingResetRequests() {
+  const [requests, setRequests] = useState<PendingResetRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<PendingResetRequest | null>(null);
+  const [issued, setIssued] = useState<{
+    studentNumber: string;
+    displayName: string;
+    initialPassword: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function load() {
+    setError(null);
+    try {
+      const res = await listPasswordResetRequests();
+      setRequests(res.requests);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '申請一覧の取得に失敗しました。');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function handleApprove(req: PendingResetRequest) {
+    setError(null);
+    setIssued(null);
+    setCopied(false);
+    setBusyId(req.id);
+    try {
+      const res = await approvePasswordResetRequest(req.id);
+      setIssued(res);
+      setRequests((prev) => prev.filter((r) => r.id !== req.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '承認に失敗しました。');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleConfirmReject() {
+    if (!rejectTarget) return;
+    const target = rejectTarget;
+    setRejectTarget(null);
+    setError(null);
+    setBusyId(target.id);
+    try {
+      await rejectPasswordResetRequest(target.id);
+      setRequests((prev) => prev.filter((r) => r.id !== target.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '却下に失敗しました。');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCopy() {
+    if (!issued) return;
+    try {
+      await navigator.clipboard.writeText(issued.initialPassword);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-mp-muted">
+          {loading ? '読み込み中...' : `未処理の申請：${requests.length} 件`}
+        </span>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
+        >
+          再読み込み
+        </button>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-xs text-mp-red">
+          {error}
+        </p>
+      )}
+
+      {issued && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded border border-mp-green/40 bg-mp-green/10 p-3 text-sm"
+        >
+          <p className="font-bold">
+            {issued.displayName}（{issued.studentNumber}）の初期パスワードを再発行しました：
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <code className="rounded bg-mp-bg px-2.5 py-1 font-mono text-base font-bold text-mp-cyan">
+              {issued.initialPassword}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
+            >
+              {copied ? 'コピーしました' : 'コピー'}
+            </button>
+          </div>
+          <p className="mt-1.5 text-xs text-mp-muted">
+            本人に伝えてください。既存セッションはすべて失効し、ログインロックも解除されています。
+          </p>
+        </div>
+      )}
+
+      {!loading && requests.length === 0 ? (
+        <p className="text-xs text-mp-muted">現在、未処理の再発行申請はありません。</p>
+      ) : (
+        <ul className="divide-y divide-mp-border rounded border border-mp-border bg-mp-bg">
+          {requests.map((r) => (
+            <li
+              key={r.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+            >
+              <div>
+                <p className="font-semibold">
+                  {r.user.displayName}{' '}
+                  <span className="font-mono text-xs text-mp-muted">({r.user.studentNumber})</span>
+                </p>
+                <p className="text-xs text-mp-muted">
+                  申請日時: {new Date(r.createdAt).toLocaleString('ja-JP')}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyId === r.id}
+                  onClick={() => void handleApprove(r)}
+                  className="rounded bg-mp-cyan px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                >
+                  {busyId === r.id ? '処理中...' : '承認して初期パスワード発行'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === r.id}
+                  onClick={() => setRejectTarget(r)}
+                  className="rounded border border-mp-border px-2.5 py-1 text-xs text-mp-muted hover:bg-mp-surface-hover hover:text-mp-fg disabled:opacity-50"
+                >
+                  却下
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(rejectTarget)}
+        title="再発行申請を却下しますか？"
+        message={
+          rejectTarget
+            ? `${rejectTarget.user.displayName}（${rejectTarget.user.studentNumber}）からのパスワード再発行申請を却下します。パスワードは変更されません。`
+            : ''
+        }
+        confirmLabel="却下する"
+        onConfirm={() => void handleConfirmReject()}
+        onCancel={() => setRejectTarget(null)}
+      />
+    </div>
+  );
+}
+
 /**
  * Teacher-only admin tools, reached from the hamburger drawer (UserDrawer).
  * Previously a collapsed "▶ 管理者メニュー" block at the bottom of
@@ -462,6 +645,13 @@ export function AdminPage() {
 
         <Section title="サービス状態" description="30秒ごとに自動更新します。">
           <ServiceStatus />
+        </Section>
+
+        <Section
+          title="パスワード再発行申請"
+          description="生徒がログイン画面の「パスワードを忘れた場合」から送信した申請です。本人確認のうえワンクリックで承認すると初期パスワードを再発行します。"
+        >
+          <PendingResetRequests />
         </Section>
 
         <Section
