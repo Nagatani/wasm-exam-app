@@ -184,6 +184,10 @@ studentsRouter.post('/reset-password', async (req, res) => {
       where: { userId: target.id, revoked: false },
       data: { revoked: true },
     }),
+    prisma.passwordResetRequest.updateMany({
+      where: { userId: target.id, status: 'PENDING' },
+      data: { status: 'APPROVED', resolvedAt: new Date(), resolvedById: req.user!.id },
+    }),
   ]);
   invalidateSessionCacheForUser(target.id);
   clearLoginFailuresFor(target.studentNumber);
@@ -193,6 +197,78 @@ studentsRouter.post('/reset-password', async (req, res) => {
     displayName: target.displayName,
     initialPassword,
   });
+});
+
+// List pending student password-reset requests for one-click teacher approval.
+studentsRouter.get('/reset-requests', async (_req, res) => {
+  const requests = await prisma.passwordResetRequest.findMany({
+    where: { status: 'PENDING' },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      createdAt: true,
+      user: {
+        select: {
+          id: true,
+          studentNumber: true,
+          displayName: true,
+        },
+      },
+    },
+  });
+  res.json({ requests });
+});
+
+studentsRouter.post('/reset-requests/:id/approve', async (req, res) => {
+  const request = await prisma.passwordResetRequest.findUnique({
+    where: { id: req.params.id },
+    include: { user: true },
+  });
+  if (!request || request.status !== 'PENDING') {
+    res.status(404).json({ error: '未処理の再発行申請が見つかりません。' });
+    return;
+  }
+  if (request.user.role !== 'STUDENT') {
+    res.status(400).json({ error: '教員アカウントのパスワードはこの操作では再発行できません。' });
+    return;
+  }
+
+  const initialPassword = generateInitialPassword();
+  const passwordHash = await hashPassword(initialPassword);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: request.userId },
+      data: { passwordHash, mustChangePassword: true, initialPassword },
+    }),
+    prisma.session.updateMany({
+      where: { userId: request.userId, revoked: false },
+      data: { revoked: true },
+    }),
+    prisma.passwordResetRequest.updateMany({
+      where: { userId: request.userId, status: 'PENDING' },
+      data: { status: 'APPROVED', resolvedAt: new Date(), resolvedById: req.user!.id },
+    }),
+  ]);
+  invalidateSessionCacheForUser(request.userId);
+  clearLoginFailuresFor(request.user.studentNumber);
+
+  res.json({
+    studentNumber: request.user.studentNumber,
+    displayName: request.user.displayName,
+    initialPassword,
+  });
+});
+
+studentsRouter.post('/reset-requests/:id/reject', async (req, res) => {
+  const updated = await prisma.passwordResetRequest.updateMany({
+    where: { id: req.params.id, status: 'PENDING' },
+    data: { status: 'REJECTED', resolvedAt: new Date(), resolvedById: req.user!.id },
+  });
+  if (updated.count === 0) {
+    res.status(404).json({ error: '未処理の再発行申請が見つかりません。' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 // Force-logout: revoke every live session of one STUDENT without touching the

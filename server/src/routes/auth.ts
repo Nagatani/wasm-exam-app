@@ -8,11 +8,22 @@ import {
   SESSION_COOKIE_MAX_AGE_MS,
   createSession,
   invalidateSessionCacheForUser,
+  revokeAllUserSessions,
   revokeSessionByToken,
 } from '../lib/session';
 import { toPublicUser } from '../lib/publicUser';
 import { requireAuth } from '../middleware/auth';
-import { loginBlockedForMs, recordLoginFailure, recordLoginSuccess } from '../lib/loginRateLimit';
+import {
+  clearLoginFailuresFor,
+  loginBlockedForMs,
+  recordLoginFailure,
+  recordLoginSuccess,
+} from '../lib/loginRateLimit';
+import {
+  consumeRecoveryCode,
+  getRecoveryCodeStatus,
+  issueRecoveryCodesForUser,
+} from '../lib/recoveryCodes';
 
 export const authRouter = Router();
 
@@ -177,5 +188,133 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
     data: { passwordHash, mustChangePassword: false, initialPassword: null },
   });
   invalidateSessionCacheForUser(user.id);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Self-service recovery codes & student password-reset requests
+// ---------------------------------------------------------------------------
+
+authRouter.get('/recovery-codes/status', requireAuth, async (req, res) => {
+  const status = await getRecoveryCodeStatus(req.user!.id);
+  res.json(status);
+});
+
+const regenerateRecoveryCodesSchema = z.object({
+  currentPassword: z.string().min(1, '現在のパスワードを入力してください。'),
+});
+
+authRouter.post('/recovery-codes/regenerate', requireAuth, async (req, res) => {
+  const parsed = regenerateRecoveryCodesSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
+    return;
+  }
+  const user = req.user!;
+  if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
+    res.status(401).json({ error: '現在のパスワードが正しくありません。' });
+    return;
+  }
+  const codes = await issueRecoveryCodesForUser(user.id);
+  res.status(201).json({ codes });
+});
+
+const resetWithRecoveryCodeSchema = z.object({
+  studentNumber: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,32}$/, '学籍番号の形式が正しくありません。'),
+  recoveryCode: z.string().trim().min(8, 'リカバリーコードを入力してください。'),
+  newPassword: z.string().min(8, '新しいパスワードは8文字以上で入力してください。'),
+});
+
+// Self-service password reset using a one-time recovery code. Works for both
+// STUDENT and TEACHER accounts. Rate-limited with the same lockout table as
+// /login so recovery codes cannot be brute-forced.
+authRouter.post('/reset-with-recovery-code', async (req, res) => {
+  const parsed = resetWithRecoveryCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
+    return;
+  }
+  const { studentNumber, recoveryCode, newPassword } = parsed.data;
+  const ip = req.ip ?? 'unknown';
+
+  const waitMs = loginBlockedForMs(studentNumber, ip);
+  if (waitMs > 0) {
+    const minutes = Math.max(1, Math.ceil(waitMs / 60_000));
+    res.setHeader('Retry-After', String(Math.ceil(waitMs / 1000)));
+    res.status(429).json({
+      error: `試行の失敗が続いたため、一時的に制限しています。${minutes}分ほど待ってから再度お試しください。`,
+    });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({ where: { studentNumber } });
+  if (!user || !(await consumeRecoveryCode(user.id, recoveryCode))) {
+    recordLoginFailure(studentNumber, ip);
+    res.status(401).json({ error: '学籍番号またはリカバリーコードが正しくありません。' });
+    return;
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, mustChangePassword: false, initialPassword: null },
+    }),
+    prisma.passwordResetRequest.updateMany({
+      where: { userId: user.id, status: 'PENDING' },
+      data: { status: 'APPROVED', resolvedAt: new Date() },
+    }),
+  ]);
+  await revokeAllUserSessions(user.id);
+  clearLoginFailuresFor(user.studentNumber);
+
+  res.json({ ok: true });
+});
+
+const requestPasswordResetSchema = z.object({
+  studentNumber: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,32}$/, '学籍番号は英数字・ハイフン・アンダースコアのみ、3〜32文字で入力してください。'),
+});
+
+// Student-initiated password reset request awaiting teacher one-click approval.
+// Always responds 200 { ok: true } regardless of whether the account exists or
+// is a TEACHER so callers cannot enumerate valid student numbers.
+authRouter.post('/request-password-reset', async (req, res) => {
+  const parsed = requestPasswordResetSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
+    return;
+  }
+  const { studentNumber } = parsed.data;
+  const ip = req.ip ?? 'unknown';
+
+  const waitMs = loginBlockedForMs(studentNumber, ip);
+  if (waitMs > 0) {
+    const minutes = Math.max(1, Math.ceil(waitMs / 60_000));
+    res.setHeader('Retry-After', String(Math.ceil(waitMs / 1000)));
+    res.status(429).json({
+      error: `試行が多いため、一時的に制限しています。${minutes}分ほど待ってから再度お試しください。`,
+    });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({ where: { studentNumber } });
+  if (user && user.role === 'STUDENT') {
+    const existingPending = await prisma.passwordResetRequest.findFirst({
+      where: { userId: user.id, status: 'PENDING' },
+      select: { id: true },
+    });
+    if (!existingPending) {
+      await prisma.passwordResetRequest.create({
+        data: { userId: user.id },
+      });
+    }
+  }
+
   res.json({ ok: true });
 });

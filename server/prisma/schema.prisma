@@ -60,6 +60,12 @@ enum ComparisonMode {
   IGNORE_CASE // TRIM_TRAILING_WS, then case-insensitive comparison
 }
 
+enum ResetRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id            String   @id @default(uuid())
   studentNumber String   @unique
@@ -75,17 +81,53 @@ model User {
   // first password change. Only ever returned by teacher-only course routes.
   initialPassword    String?
 
-  sessions        Session[]
-  examsCreated     Exam[]
-  submissions      Submission[]
-  examAttempts     ExamAttempt[]
-  coursesCreated   Course[]
-  enrollments      Enrollment[]
-  timeExtensions   ExamTimeExtension[]
-  attemptGrants    ExamAttemptGrant[]
-  practiceSubmissions PracticeSubmission[]
+  sessions               Session[]
+  recoveryCodes          RecoveryCode[]
+  passwordResetRequests  PasswordResetRequest[] @relation("ResetRequestTarget")
+  resolvedResetRequests  PasswordResetRequest[] @relation("ResetRequestResolver")
+  examsCreated           Exam[]
+  submissions            Submission[]
+  examAttempts           ExamAttempt[]
+  coursesCreated         Course[]
+  enrollments            Enrollment[]
+  timeExtensions         ExamTimeExtension[]
+  attemptGrants          ExamAttemptGrant[]
+  practiceSubmissions    PracticeSubmission[]
 
   @@map("users")
+}
+
+// One-time self-service password recovery codes. Stored only as SHA-256 hashes
+// of the normalized code; plaintext is shown once on issuance.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
+}
+
+// Student-initiated password reset requests awaiting one-click teacher approval
+// in the admin menu. Only STUDENT accounts create PENDING rows.
+model PasswordResetRequest {
+  id           String             @id @default(uuid())
+  userId       String
+  status       ResetRequestStatus @default(PENDING)
+  createdAt    DateTime           @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+
+  user       User  @relation("ResetRequestTarget", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("ResetRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("password_reset_requests")
 }
 
 // A class/section. Optionally scopes an exam to its enrolled students (an exam
