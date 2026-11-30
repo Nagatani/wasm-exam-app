@@ -91,9 +91,7 @@ function App() {
             title="設定"
             element={
               <ProtectedRoute>
-                <MainLandmark>
-                  <SettingsPage />
-                </MainLandmark>
+                <SettingsPage />
               </ProtectedRoute>
             }
           />
@@ -113,9 +111,7 @@ function App() {
             title="生徒ダッシュボード"
             element={
               <ProtectedRoute role="STUDENT">
-                <MainLandmark>
-                  <StudentDashboard />
-                </MainLandmark>
+                <StudentDashboard />
               </ProtectedRoute>
             }
           />
@@ -144,9 +140,7 @@ function App() {
             title="演習セット"
             element={
               <ProtectedRoute role="STUDENT">
-                <MainLandmark>
-                  <PracticeSetPage />
-                </MainLandmark>
+                <PracticeSetPage />
               </ProtectedRoute>
             }
           />
@@ -164,9 +158,7 @@ function App() {
             title="教師ダッシュボード"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <TeacherDashboard />
-                </MainLandmark>
+                <TeacherDashboard />
               </ProtectedRoute>
             }
           />
@@ -175,9 +167,7 @@ function App() {
             title="試験詳細"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <ExamDetailPage />
-                </MainLandmark>
+                <ExamDetailPage />
               </ProtectedRoute>
             }
           />
@@ -186,9 +176,7 @@ function App() {
             title="問題編集"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <TaskEditorPage />
-                </MainLandmark>
+                <TaskEditorPage />
               </ProtectedRoute>
             }
           />
@@ -206,9 +194,7 @@ function App() {
             title="成績一覧"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <ExamResultsPage />
-                </MainLandmark>
+                <ExamResultsPage />
               </ProtectedRoute>
             }
           />
@@ -217,9 +203,7 @@ function App() {
             title="演習の状況"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <PracticeStatsPage />
-                </MainLandmark>
+                <PracticeStatsPage />
               </ProtectedRoute>
             }
           />
@@ -228,9 +212,7 @@ function App() {
             title="クラス管理"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <CoursesPage />
-                </MainLandmark>
+                <CoursesPage />
               </ProtectedRoute>
             }
           />
@@ -239,9 +221,7 @@ function App() {
             title="管理者メニュー"
             element={
               <ProtectedRoute role="TEACHER">
-                <MainLandmark>
-                  <AdminPage />
-                </MainLandmark>
+                <AdminPage />
               </ProtectedRoute>
             }
           />

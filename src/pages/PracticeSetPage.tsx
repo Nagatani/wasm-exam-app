@@ -32,9 +32,9 @@ export function PracticeSetPage() {
 
   if (!exam) {
     return (
-      <div className="min-h-screen bg-mp-bg p-6 text-mp-red">
-        {error ?? '演習セットが見つかりません。'}
-      </div>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+        <p role="alert">{error ?? '演習セットが見つかりません。'}</p>
+      </main>
     );
   }
 
@@ -51,29 +51,31 @@ export function PracticeSetPage() {
           </Link>
         }
       />
-      {exam.description && <p className="mb-4 text-mp-muted">{exam.description}</p>}
-      <p className="mb-4 text-sm text-mp-muted">
-        時間制限はありません。何度でも実行・提出できます。合計 {exam.totalPoints}点 ・ 問題数{' '}
-        {exam.tasks.length}
-      </p>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        {exam.description && <p className="mb-4 text-mp-muted">{exam.description}</p>}
+        <p className="mb-4 text-sm text-mp-muted">
+          時間制限はありません。何度でも実行・提出できます。合計 {exam.totalPoints}点 ・ 問題数{' '}
+          {exam.tasks.length}
+        </p>
 
-      <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
-        {exam.tasks.map((task) => (
-          <li key={task.id}>
-            <Link
-              to={`/student/practice/exams/${exam.id}/tasks/${task.id}`}
-              className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-mp-surface-hover"
-            >
-              <span>
-                {task.order + 1}. {task.title}
-              </span>
-              <span className="text-sm text-mp-muted">
-                {LANGUAGE_LABEL[task.language]} ・ {task.points}点
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+        <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+          {exam.tasks.map((task) => (
+            <li key={task.id}>
+              <Link
+                to={`/student/practice/exams/${exam.id}/tasks/${task.id}`}
+                className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-mp-surface-hover"
+              >
+                <span>
+                  {task.order + 1}. {task.title}
+                </span>
+                <span className="text-sm text-mp-muted">
+                  {LANGUAGE_LABEL[task.language]} ・ {task.points}点
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </main>
     </div>
   );
 }

@@ -262,19 +262,21 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           </button>
         </div>
 
-        <form onSubmit={handleSearchSubmit} className="mb-3 flex flex-wrap items-end gap-2">
-          <div className="min-w-40 flex-1">
-            <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-q">
-              キーワード検索
-            </label>
-            <input
-              id="bank-q"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="タイトル・問題文"
-              className="w-full rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
-            />
-          </div>
+        <search aria-label="問題バンクの検索">
+          <form onSubmit={handleSearchSubmit} className="mb-3 flex flex-wrap items-end gap-2">
+            <div className="min-w-40 flex-1">
+              <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-q">
+                キーワード検索
+              </label>
+              <input
+                id="bank-q"
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="タイトル・問題文"
+                className="w-full rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
+              />
+            </div>
           <div>
             <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-lang">
               言語
@@ -356,10 +358,19 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           >
             {loading ? '検索中...' : '検索'}
           </button>
-        </form>
+          </form>
+        </search>
 
-        {error && <p className="mb-2 text-sm text-mp-red">{error}</p>}
-        {addedFlash && <p className="mb-2 text-sm font-bold text-mp-green">{addedFlash}</p>}
+        {error && (
+          <p role="alert" className="mb-2 text-sm text-mp-red">
+            {error}
+          </p>
+        )}
+        {addedFlash && (
+          <p role="status" className="mb-2 text-sm font-bold text-mp-green">
+            {addedFlash}
+          </p>
+        )}
 
         {tasks && tasks.length > 0 && (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -468,7 +479,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                               <p className="mb-1 font-bold text-mp-muted">問題文</p>
                               {detail.statementMarkdown.trim() ? (
                                 <div className="markdown-body text-sm">
-                                  <MarkdownBody>{detail.statementMarkdown}</MarkdownBody>
+                                  <MarkdownBody headingOffset={2}>{detail.statementMarkdown}</MarkdownBody>
                                 </div>
                               ) : (
                                 <p className="text-mp-muted">（問題文は未入力です）</p>

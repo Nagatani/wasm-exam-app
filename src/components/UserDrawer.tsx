@@ -190,7 +190,7 @@ export function UserDrawer({
               <span className="text-sm">表示テーマ</span>
               <ThemeToggle />
             </div>
-            {renderLinks(SETTINGS_ITEMS)}
+            <nav aria-label="設定">{renderLinks(SETTINGS_ITEMS)}</nav>
           </div>
 
           <div className="mt-auto pt-4">

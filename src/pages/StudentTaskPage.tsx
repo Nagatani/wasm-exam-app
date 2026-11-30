@@ -488,7 +488,7 @@ export function StudentTaskPage() {
         <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
           <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
           <div className="markdown-body mb-4 text-sm">
-            <MarkdownBody>{task.statementMarkdown}</MarkdownBody>
+            <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
           <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>

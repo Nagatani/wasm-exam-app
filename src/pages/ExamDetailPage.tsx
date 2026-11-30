@@ -368,9 +368,9 @@ export function ExamDetailPage() {
 
   if (!exam) {
     return (
-      <div className="min-h-screen bg-mp-bg p-6 text-mp-red">
-        {error ?? '試験が見つかりません。'}
-      </div>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+        <p role="alert">{error ?? '試験が見つかりません。'}</p>
+      </main>
     );
   }
 
@@ -382,10 +382,13 @@ export function ExamDetailPage() {
         beforeNavigate={confirmLeaveIfDirty(dirty)}
       />
 
-      <form
-        onSubmit={handleSave}
-        className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
-      >
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <h1 className="mb-4 text-xl font-bold text-mp-cyan">{exam.title || '試験詳細'}</h1>
+
+        <form
+          onSubmit={handleSave}
+          className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+        >
         <label className="mb-1 block text-sm text-mp-muted" htmlFor="title">
           タイトル
         </label>
@@ -889,6 +892,7 @@ export function ExamDetailPage() {
           onAdded={() => void reloadTasksQuietly()}
         />
       )}
+      </main>
     </div>
   );
 }

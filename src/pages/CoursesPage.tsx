@@ -75,17 +75,19 @@ export function CoursesPage() {
   return (
     <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
       <BackHeader to="/teacher" label="教師ダッシュボードに戻る" />
-      <h1 className="mb-4 text-xl font-bold text-mp-cyan">クラス管理</h1>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <h1 className="mb-4 text-xl font-bold text-mp-cyan">クラス管理</h1>
 
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-bold">クラス一覧</h2>
-        <button
-          onClick={() => setShowCreate((v) => !v)}
-          className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
-        >
-          {showCreate ? 'キャンセル' : '+ 新規クラス'}
-        </button>
-      </div>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-bold">クラス一覧</h2>
+          <button
+            type="button"
+            onClick={() => setShowCreate((v) => !v)}
+            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+          >
+            {showCreate ? 'キャンセル' : '+ 新規クラス'}
+          </button>
+        </div>
 
       {showCreate && (
         <CreateCourseForm
@@ -138,6 +140,7 @@ export function CoursesPage() {
           ))}
         </ul>
       )}
+      </main>
     </div>
   );
 }

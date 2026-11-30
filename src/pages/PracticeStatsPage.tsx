@@ -177,7 +177,11 @@ export function PracticeStatsPage() {
     return (
       <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
         <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
-        <p className="text-mp-red">{error}</p>
+        <main id="main-content" tabIndex={-1} className="outline-none">
+          <p role="alert" className="text-mp-red">
+            {error}
+          </p>
+        </main>
       </div>
     );
   }
@@ -190,7 +194,8 @@ export function PracticeStatsPage() {
   return (
     <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
       <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
-      <h1 className="mb-4 text-xl font-bold text-mp-cyan">演習の状況: {stats.exam.title}</h1>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <h1 className="mb-4 text-xl font-bold text-mp-cyan">演習の状況: {stats.exam.title}</h1>
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="取り組んだ生徒" value={`${activeCount} / ${stats.students.length}`} />
@@ -226,8 +231,9 @@ export function PracticeStatsPage() {
         </ul>
       </section>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
         <input
+          type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="学籍番号・氏名で検索"
@@ -256,7 +262,7 @@ export function PracticeStatsPage() {
         <span className="text-xs text-mp-muted">
           表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示
         </span>
-      </div>
+      </search>
 
       <div className="overflow-x-auto rounded-lg border border-mp-border">
         <table className="w-full min-w-max text-sm">
@@ -310,6 +316,7 @@ export function PracticeStatsPage() {
           onClose={() => setSelected(null)}
         />
       )}
+      </main>
     </div>
   );
 }

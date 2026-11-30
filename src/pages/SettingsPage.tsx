@@ -154,7 +154,8 @@ export function SettingsPage() {
     <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
       <div className="mx-auto max-w-2xl">
         <BackHeader to={home} label="ダッシュボードに戻る" />
-        <h1 className="mb-4 text-xl font-bold text-mp-cyan">設定</h1>
+        <main id="main-content" tabIndex={-1} className="outline-none">
+          <h1 className="mb-4 text-xl font-bold text-mp-cyan">設定</h1>
 
         <Section title="表示">
           <div className="flex items-center justify-between">
@@ -187,6 +188,7 @@ export function SettingsPage() {
             パスワードを変更
           </Link>
         </Section>
+        </main>
       </div>
     </div>
   );

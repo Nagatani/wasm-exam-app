@@ -233,9 +233,9 @@ export function ExamResultsPage() {
 
   if (!results) {
     return (
-      <div className="min-h-screen bg-mp-bg p-6 text-mp-red">
-        {error ?? '試験が見つかりません。'}
-      </div>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+        <p role="alert">{error ?? '試験が見つかりません。'}</p>
+      </main>
     );
   }
 
@@ -245,26 +245,32 @@ export function ExamResultsPage() {
     <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
       <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
 
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-mp-cyan">
-          成績ダッシュボード: {results.exam.title}
-        </h1>
-        <button
-          onClick={handleDownload}
-          disabled={downloading}
-          className="shrink-0 rounded bg-mp-cyan px-4 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-        >
-          {downloading ? (
-            'ダウンロード中...'
-          ) : (
-            <>
-              <span aria-hidden="true">📄</span> CSVダウンロード
-            </>
-          )}
-        </button>
-      </div>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h1 className="text-xl font-bold text-mp-cyan">
+            成績ダッシュボード: {results.exam.title}
+          </h1>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="shrink-0 rounded bg-mp-cyan px-4 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+          >
+            {downloading ? (
+              'ダウンロード中...'
+            ) : (
+              <>
+                <span aria-hidden="true">📄</span> CSVダウンロード
+              </>
+            )}
+          </button>
+        </div>
 
-      {error && <p className="mb-4 text-sm text-mp-red">{error}</p>}
+        {error && (
+          <p role="alert" className="mb-4 text-sm text-mp-red">
+            {error}
+          </p>
+        )}
 
       {results.students.length === 0 ? (
         <p className="text-mp-muted">生徒が登録されていません。</p>
@@ -322,12 +328,13 @@ export function ExamResultsPage() {
             </Suspense>
           )}
 
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="学籍番号・氏名で検索"
+              aria-label="学籍番号・氏名で検索"
               className="w-56 rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm text-mp-fg"
             />
             <div
@@ -360,7 +367,7 @@ export function ExamResultsPage() {
             <span className="text-xs text-mp-muted">
               表示 {visibleStudents.length} / {results.students.length} 人
             </span>
-          </div>
+          </search>
 
           {visibleStudents.length === 0 ? (
             <p className="text-mp-muted">
@@ -443,6 +450,7 @@ export function ExamResultsPage() {
         }}
         onCancel={() => setRevertTarget(null)}
       />
+      </main>
     </div>
   );
 }

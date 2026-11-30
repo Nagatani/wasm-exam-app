@@ -8,6 +8,13 @@ import {
 
 interface MarkdownBodyProps {
   children: string;
+  /**
+   * Shift markdown heading levels down by this offset (clamped at <h6>) so
+   * headings inside a statement don't collide with the page's <h1>/<h2>
+   * outline. Visual sizing still tracks the original markdown depth via
+   * `data-md-depth`.
+   */
+  headingOffset?: number;
 }
 
 function renderInline(nodes: InlineNode[]): ReactNode[] {
@@ -41,7 +48,7 @@ function renderInline(nodes: InlineNode[]): ReactNode[] {
   });
 }
 
-function renderListItem(item: ListItem, key: number): ReactNode {
+function renderListItem(item: ListItem, key: number, headingOffset: number): ReactNode {
   const { children } = item;
   // Unwrap a leading paragraph when the item is tight (a single paragraph, or a
   // paragraph followed only by nested lists) so CSS like `.markdown-body li > ul`
@@ -54,52 +61,80 @@ function renderListItem(item: ListItem, key: number): ReactNode {
     return (
       <li key={key}>
         {renderInline(children[0].children)}
-        {children.length > 1 ? renderBlocks(children.slice(1)) : null}
+        {children.length > 1 ? renderBlocks(children.slice(1), headingOffset) : null}
       </li>
     );
   }
-  return <li key={key}>{renderBlocks(children)}</li>;
+  return <li key={key}>{renderBlocks(children, headingOffset)}</li>;
 }
 
-function renderBlocks(blocks: BlockNode[]): ReactNode[] {
+function renderBlocks(blocks: BlockNode[], headingOffset: number): ReactNode[] {
   return blocks.map((block, idx) => {
     switch (block.type) {
       case 'heading': {
         const content = renderInline(block.children);
-        switch (block.depth) {
+        const level = Math.min(6, Math.max(1, block.depth + headingOffset));
+        const depthAttr = block.depth;
+        switch (level) {
           case 1:
-            return <h1 key={idx}>{content}</h1>;
+            return (
+              <h1 key={idx} data-md-depth={depthAttr}>
+                {content}
+              </h1>
+            );
           case 2:
-            return <h2 key={idx}>{content}</h2>;
+            return (
+              <h2 key={idx} data-md-depth={depthAttr}>
+                {content}
+              </h2>
+            );
           case 3:
-            return <h3 key={idx}>{content}</h3>;
+            return (
+              <h3 key={idx} data-md-depth={depthAttr}>
+                {content}
+              </h3>
+            );
           case 4:
-            return <h4 key={idx}>{content}</h4>;
+            return (
+              <h4 key={idx} data-md-depth={depthAttr}>
+                {content}
+              </h4>
+            );
           case 5:
-            return <h5 key={idx}>{content}</h5>;
-          case 6:
-            return <h6 key={idx}>{content}</h6>;
+            return (
+              <h5 key={idx} data-md-depth={depthAttr}>
+                {content}
+              </h5>
+            );
+          default:
+            return (
+              <h6 key={idx} data-md-depth={depthAttr}>
+                {content}
+              </h6>
+            );
         }
       }
       case 'paragraph':
         return <p key={idx}>{renderInline(block.children)}</p>;
       case 'code':
         return (
-          <pre key={idx}>
+          <pre key={idx} tabIndex={0}>
             <code className={block.lang ? `language-${block.lang}` : undefined}>{block.value}</code>
           </pre>
         );
       case 'hr':
         return <hr key={idx} />;
       case 'blockquote':
-        return <blockquote key={idx}>{renderBlocks(block.children)}</blockquote>;
+        return <blockquote key={idx}>{renderBlocks(block.children, headingOffset)}</blockquote>;
       case 'list':
         return block.ordered ? (
           <ol key={idx} start={block.start}>
-            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx))}
+            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx, headingOffset))}
           </ol>
         ) : (
-          <ul key={idx}>{block.items.map((item, itemIdx) => renderListItem(item, itemIdx))}</ul>
+          <ul key={idx}>
+            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx, headingOffset))}
+          </ul>
         );
       case 'table':
         return (
@@ -109,6 +144,7 @@ function renderBlocks(blocks: BlockNode[]): ReactNode[] {
                 {block.header.map((cell, cIdx) => (
                   <th
                     key={cIdx}
+                    scope="col"
                     style={block.align[cIdx] ? { textAlign: block.align[cIdx] } : undefined}
                   >
                     {renderInline(cell)}
@@ -138,7 +174,7 @@ function renderBlocks(blocks: BlockNode[]): ReactNode[] {
   });
 }
 
-export function MarkdownBody({ children }: MarkdownBodyProps) {
+export function MarkdownBody({ children, headingOffset = 0 }: MarkdownBodyProps) {
   const blocks = useMemo(() => parseMarkdown(children), [children]);
-  return <>{renderBlocks(blocks)}</>;
+  return <>{renderBlocks(blocks, headingOffset)}</>;
 }

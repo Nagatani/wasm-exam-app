@@ -873,9 +873,9 @@ export function TaskEditorPage() {
 
   if (!task) {
     return (
-      <div className="min-h-screen bg-mp-bg p-6 text-mp-red">
-        {error ?? '問題が見つかりません。'}
-      </div>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+        <p role="alert">{error ?? '問題が見つかりません。'}</p>
+      </main>
     );
   }
 
@@ -887,8 +887,9 @@ export function TaskEditorPage() {
         beforeNavigate={confirmLeaveIfDirty(anyDirty)}
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">{task.title || '問題編集'}</h1>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{task.title || '問題編集'}</h1>
         <button
           type="button"
           onClick={async () => {
@@ -1298,7 +1299,7 @@ export function TaskEditorPage() {
         )}
         {statementView === 'preview' ? (
           <div className="markdown-body mb-3 rounded border border-mp-border bg-mp-bg p-3">
-            <MarkdownBody>{task.statementMarkdown}</MarkdownBody>
+            <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
         ) : statementView === 'split' ? (
           <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -1315,7 +1316,7 @@ export function TaskEditorPage() {
               onDrop={handleStatementDrop}
             />
             <div className="markdown-body max-h-[26rem] overflow-y-auto rounded border border-mp-border bg-mp-bg p-3">
-              <MarkdownBody>{task.statementMarkdown}</MarkdownBody>
+              <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
             </div>
           </div>
         ) : (
@@ -1588,6 +1589,7 @@ export function TaskEditorPage() {
           }}
         />
       )}
+      </main>
     </div>
   );
 }

@@ -641,7 +641,8 @@ export function AdminPage() {
     <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
       <div className="mx-auto max-w-3xl">
         <BackHeader to="/teacher" label="教師ダッシュボードに戻る" />
-        <h1 className="mb-4 text-xl font-bold text-mp-cyan">管理者メニュー</h1>
+        <main id="main-content" tabIndex={-1} className="outline-none">
+          <h1 className="mb-4 text-xl font-bold text-mp-cyan">管理者メニュー</h1>
 
         <Section title="サービス状態" description="30秒ごとに自動更新します。">
           <ServiceStatus />
@@ -690,6 +691,7 @@ export function AdminPage() {
             サンドボックス動作確認を開く
           </Link>
         </Section>
+        </main>
       </div>
     </div>
   );
