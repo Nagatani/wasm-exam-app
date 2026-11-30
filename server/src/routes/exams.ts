@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { getPracticeStats } from '../lib/practiceStats';
 import { getExamResults } from '../lib/examResults';
+import { getTeacherDashboard } from '../lib/teacherDashboard';
 import { toCsv, UTF8_BOM } from '../lib/csv';
 import { languageSchema } from '../lib/language';
 import { isServerExec } from '../lib/attempts';
@@ -93,6 +94,11 @@ const taskInputSchema = z.object({
   comparisonMode: comparisonModeSchema.optional(),
   floatTolerance: z.number().positive().optional(),
   allowPartialCredit: z.boolean().optional(),
+});
+
+examsRouter.get('/dashboard', async (_req, res) => {
+  const dashboard = await getTeacherDashboard();
+  res.json(dashboard);
 });
 
 examsRouter.get('/', async (_req, res) => {

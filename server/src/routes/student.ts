@@ -110,6 +110,7 @@ studentRouter.get('/exams', async (req, res) => {
       include: {
         _count: { select: { tasks: true } },
         tasks: { select: { points: true, language: true } },
+        course: { select: { id: true, name: true } },
       },
     })
   ).filter((e) => examVisible(e.courseId, enrolled));
@@ -164,6 +165,9 @@ studentRouter.get('/exams', async (req, res) => {
         id: exam.id,
         title: exam.title,
         description: exam.description,
+        courseId: exam.courseId,
+        courseName: exam.course?.name ?? null,
+        createdAt: exam.createdAt,
         timeLimitMinutes: exam.timeLimitMinutes,
         taskCount: exam._count.tasks,
         totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),

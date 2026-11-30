@@ -44,10 +44,60 @@ practiceRouter.get('/exams', async (req, res) => {
       orderBy: { createdAt: 'desc' },
       include: {
         _count: { select: { tasks: true } },
-        tasks: { select: { points: true, language: true } },
+        tasks: { select: { id: true, points: true, language: true } },
+        course: { select: { id: true, name: true } },
       },
     })
   ).filter((e) => examVisible(e.courseId, enrolled));
+
+  const taskIds = exams.flatMap((e) => e.tasks.map((t) => t.id));
+  const submissions =
+    taskIds.length > 0
+      ? await prisma.practiceSubmission.findMany({
+          where: { studentId: userId, taskId: { in: taskIds } },
+          select: { taskId: true, overallStatus: true, submittedAt: true },
+        })
+      : [];
+
+  const taskToExam = new Map<string, string>();
+  for (const exam of exams) {
+    for (const t of exam.tasks) {
+      taskToExam.set(t.id, exam.id);
+    }
+  }
+
+  const solvedByExam = new Map<string, Set<string>>();
+  const attemptedByExam = new Map<string, Set<string>>();
+  const subCountByExam = new Map<string, number>();
+  const lastSubByExam = new Map<string, Date>();
+
+  for (const s of submissions) {
+    const examId = taskToExam.get(s.taskId);
+    if (!examId) continue;
+
+    subCountByExam.set(examId, (subCountByExam.get(examId) ?? 0) + 1);
+
+    let attempted = attemptedByExam.get(examId);
+    if (!attempted) {
+      attempted = new Set();
+      attemptedByExam.set(examId, attempted);
+    }
+    attempted.add(s.taskId);
+
+    if (s.overallStatus === 'AC') {
+      let solved = solvedByExam.get(examId);
+      if (!solved) {
+        solved = new Set();
+        solvedByExam.set(examId, solved);
+      }
+      solved.add(s.taskId);
+    }
+
+    const prevDate = lastSubByExam.get(examId);
+    if (!prevDate || s.submittedAt.getTime() > prevDate.getTime()) {
+      lastSubByExam.set(examId, s.submittedAt);
+    }
+  }
 
   res.json({
     exams: exams.map((exam) => ({
@@ -55,10 +105,15 @@ practiceRouter.get('/exams', async (req, res) => {
       title: exam.title,
       description: exam.description,
       courseId: exam.courseId,
+      courseName: exam.course?.name ?? null,
       defaultLanguage: exam.defaultLanguage,
       taskCount: exam._count.tasks,
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
       languages: [...new Set(exam.tasks.map((t) => t.language))],
+      solvedTaskCount: solvedByExam.get(exam.id)?.size ?? 0,
+      attemptedTaskCount: attemptedByExam.get(exam.id)?.size ?? 0,
+      submissionCount: subCountByExam.get(exam.id) ?? 0,
+      lastSubmittedAt: lastSubByExam.get(exam.id) ?? null,
     })),
   });
 });
