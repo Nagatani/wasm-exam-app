@@ -11,10 +11,15 @@ export interface PracticeExamSummary {
   title: string;
   description: string | null;
   courseId: string | null;
+  courseName: string | null;
   defaultLanguage: Language;
   taskCount: number;
   totalPoints: number;
   languages: Language[];
+  solvedTaskCount: number;
+  attemptedTaskCount: number;
+  submissionCount: number;
+  lastSubmittedAt: string | null;
 }
 
 export interface PracticeTaskSummary {

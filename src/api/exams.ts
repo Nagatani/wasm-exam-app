@@ -10,6 +10,7 @@ import type {
   SubmissionDetail,
   PracticeStats,
   PracticeHistory,
+  TeacherDashboardSummary,
 } from '../types/exam';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
@@ -33,6 +34,10 @@ interface ExamInput {
   // create).
   defaultLanguage?: Language;
   status?: ExamStatus;
+}
+
+export function getTeacherDashboard() {
+  return apiFetch<TeacherDashboardSummary>('/api/exams/dashboard');
 }
 
 export function listExams() {

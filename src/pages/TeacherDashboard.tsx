@@ -1,17 +1,31 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from '../lib/router';
 import { useAuth } from '../contexts/useAuth';
 import { AppHeader } from '../components/AppHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { HelpPopover } from '../components/HelpPopover';
+import { KpiCard, ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
 import { EXAM_MODE_HELP_TEXT } from '../lib/examModeHelp';
-import { createExam, duplicateExam, importExam, listExams } from '../api/exams';
+import {
+  createExam,
+  duplicateExam,
+  getTeacherDashboard,
+  importExam,
+  listExams,
+} from '../api/exams';
 import { listCourses } from '../api/courses';
 import { ApiError } from '../api/client';
 import { datetimeLocalToIso } from '../lib/datetime';
 import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../lib/language';
-import type { ExamSummary, ExamStatus, ExamMode, Language } from '../types/exam';
+import type {
+  CourseDashboardSummary,
+  ExamSummary,
+  ExamStatus,
+  ExamMode,
+  Language,
+  TeacherDashboardSummary,
+} from '../types/exam';
 import type { CourseSummary } from '../types/course';
 
 const STATUS_LABEL: Record<ExamStatus, string> = {
@@ -19,9 +33,18 @@ const STATUS_LABEL: Record<ExamStatus, string> = {
   PUBLISHED: '公開中',
 };
 
+const UNSCOPED_KEY = '__unscoped__';
+function courseKey(id: string | null): string {
+  return id ?? UNSCOPED_KEY;
+}
+
 export function TeacherDashboard() {
   const { profile } = useAuth();
   const [exams, setExams] = useState<ExamSummary[]>([]);
+  const [dashboard, setDashboard] = useState<TeacherDashboardSummary | null>(null);
+  const [selectedCourseKey, setSelectedCourseKey] = useState<string | null>(null);
+  const [listModeFilter, setListModeFilter] = useState<'ALL' | ExamMode>('ALL');
+  const [listCourseFilter, setListCourseFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -34,8 +57,15 @@ export function TeacherDashboard() {
   async function loadExams() {
     setLoading(true);
     try {
-      const { exams } = await listExams();
+      const [{ exams }, dash] = await Promise.all([listExams(), getTeacherDashboard()]);
       setExams(exams);
+      setDashboard(dash);
+      setSelectedCourseKey((prev) => {
+        if (prev && dash.courses.some((c) => courseKey(c.id) === prev)) return prev;
+        // Prefer the first course that has at least one published exam or practice.
+        const active = dash.courses.find((c) => c.exams.length > 0 || c.practices.length > 0);
+        return active ? courseKey(active.id) : dash.courses[0] ? courseKey(dash.courses[0].id) : null;
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '試験一覧の取得に失敗しました。');
     } finally {
@@ -46,6 +76,37 @@ export function TeacherDashboard() {
   useEffect(() => {
     loadExams();
   }, []);
+
+  const selectedCourse: CourseDashboardSummary | null = useMemo(() => {
+    if (!dashboard || dashboard.courses.length === 0) return null;
+    return (
+      dashboard.courses.find((c) => courseKey(c.id) === selectedCourseKey) ?? dashboard.courses[0]
+    );
+  }, [dashboard, selectedCourseKey]);
+
+  const filteredExams = useMemo(() => {
+    return exams.filter((e) => {
+      if (listModeFilter !== 'ALL' && e.mode !== listModeFilter) return false;
+      if (listCourseFilter !== 'ALL') {
+        if (listCourseFilter === UNSCOPED_KEY && e.courseId !== null) return false;
+        if (listCourseFilter !== UNSCOPED_KEY && e.courseId !== listCourseFilter) return false;
+      }
+      return true;
+    });
+  }, [exams, listModeFilter, listCourseFilter]);
+
+  const listCourseOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    let hasUnscoped = false;
+    for (const e of exams) {
+      if (e.courseId && e.courseName) {
+        map.set(e.courseId, e.courseName);
+      } else {
+        hasUnscoped = true;
+      }
+    }
+    return { entries: [...map.entries()], hasUnscoped };
+  }, [exams]);
 
   async function handleDuplicate(examId: string) {
     setDuplicatingId(examId);
@@ -98,65 +159,296 @@ export function TeacherDashboard() {
     <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
       <AppHeader title="教師ダッシュボード" />
 
-      <p className="mb-4 text-mp-muted">ようこそ、{profile?.displayName} さん。</p>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <p className="mb-4 text-mp-muted">ようこそ、{profile?.displayName} さん。</p>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">試験一覧</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
-            {importing ? 'インポート中...' : 'JSONから試験をインポート'}
-            <input
-              type="file"
-              accept="application/json"
-              className="sr-only"
-              disabled={importing}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void handleImportExamFile(file);
+        {dashboard && (
+          <section aria-label="概要統計" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <KpiCard
+              label="講義（クラス）"
+              value={`${dashboard.overview.totalCourses}件`}
+              sub="クラス管理から編集可能"
+              accent="cyan"
+            />
+            <KpiCard
+              label="登録生徒数"
+              value={`${dashboard.overview.totalStudents}人`}
+              sub="全クラス合計"
+              accent="purple"
+            />
+            <KpiCard
+              label="公開中の試験"
+              value={`${dashboard.overview.publishedExams}件`}
+              sub={
+                dashboard.overview.draftCount > 0
+                  ? `非公開（下書き） ${dashboard.overview.draftCount}件`
+                  : '下書きなし'
+              }
+              accent="green"
+            />
+            <KpiCard
+              label="公開中の演習"
+              value={`${dashboard.overview.publishedPractices}件`}
+              sub="演習セット"
+              accent="yellow"
+            />
+          </section>
+        )}
+
+        {dashboard && dashboard.courses.length > 0 && selectedCourse && (
+          <section className="mb-8">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">講義ごとの成績・演習状況</h2>
+              <div
+                role="group"
+                aria-label="講義を選択"
+                className="flex flex-wrap gap-1.5"
+              >
+                {dashboard.courses.map((c) => {
+                  const key = courseKey(c.id);
+                  const active = key === courseKey(selectedCourse.id);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedCourseKey(key)}
+                      className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+                        active
+                          ? 'border-mp-cyan bg-mp-cyan text-mp-btn-fg'
+                          : 'border-mp-border bg-mp-surface text-mp-fg hover:bg-mp-surface-hover'
+                      }`}
+                    >
+                      {c.name}
+                      {c.term ? `（${c.term}）` : ''}
+                      <span className="ml-1 opacity-80">{c.studentCount}人</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {/* 左: 講義ごとの試験成績グラフ */}
+              <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-mp-fg">
+                    試験の成績・提出率（{selectedCourse.name}）
+                  </h3>
+                  <span className="text-xs text-mp-muted">
+                    対象生徒 {selectedCourse.studentCount}人
+                  </span>
+                </div>
+                <ScoreBarChart
+                  caption={`${selectedCourse.name} の公開試験ごとの平均得点率と提出率`}
+                  primarySeriesName="平均得点率"
+                  secondarySeriesName="提出率"
+                  emptyMessage="この講義には公開中の試験がありません。"
+                  items={selectedCourse.exams.map((ex) => ({
+                    id: ex.id,
+                    label: ex.title,
+                    primaryValue: ex.avgRate,
+                    primaryLabel:
+                      ex.avgScore !== null && ex.avgRate !== null
+                        ? `${ex.avgRate}%（平均 ${ex.avgScore}/${ex.totalPoints}点）`
+                        : '提出者なし',
+                    secondaryValue: ex.submissionRate,
+                    secondaryLabel: `${ex.submissionRate}%（${ex.submittedCount}/${selectedCourse.studentCount}人${ex.gradingCount > 0 ? `・採点中 ${ex.gradingCount}人` : ''}）`,
+                    href: `/teacher/exams/${ex.id}/results`,
+                    statusBadge: ex.gradingCount > 0 ? `採点中 ${ex.gradingCount}` : undefined,
+                  }))}
+                />
+              </div>
+
+              {/* 右: 講義ごとの演習の進行状況 */}
+              <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-mp-fg">
+                    演習の進行状況（{selectedCourse.name}）
+                  </h3>
+                  <span className="text-xs text-mp-muted">
+                    {selectedCourse.practices.length}セット
+                  </span>
+                </div>
+                {selectedCourse.practices.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-mp-muted">
+                    この講義には公開中の演習がありません。
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {selectedCourse.practices.map((p) => (
+                      <li
+                        key={p.id}
+                        className="rounded-md border border-mp-border bg-mp-bg p-3"
+                      >
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <Link
+                            to={`/teacher/exams/${p.id}/practice-stats`}
+                            className="text-sm font-bold text-mp-cyan hover:underline"
+                          >
+                            {p.title}
+                          </Link>
+                          <span className="text-xs font-bold tabular-nums text-mp-green">
+                            平均進捗 {p.avgProgressRate}%
+                          </span>
+                        </div>
+                        <ProgressBar
+                          value={p.avgProgressRate}
+                          label={`${p.title} の平均進捗率 ${p.avgProgressRate}%`}
+                          colorClass="bg-mp-green"
+                        />
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-mp-muted">
+                          <span>
+                            取り組み中 {p.activeStudentCount}/{selectedCourse.studentCount}人 ・
+                            全問正解 {p.completedStudentCount}人
+                          </span>
+                          <span>
+                            問題数 {p.taskCount} ・ 総提出 {p.totalSubmissions}回
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        <section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">試験一覧</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
+                {importing ? 'インポート中...' : 'JSONから試験をインポート'}
+                <input
+                  type="file"
+                  accept="application/json"
+                  className="sr-only"
+                  disabled={importing}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void handleImportExamFile(file);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowCreateForm((v) => !v)}
+                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+              >
+                {showCreateForm ? 'キャンセル' : '+ 新規試験作成'}
+              </button>
+            </div>
+          </div>
+
+          {exams.length > 0 && (
+            <search
+              aria-label="試験一覧の絞り込み"
+              className="mb-3 flex flex-wrap items-center gap-2"
+            >
+              <div
+                role="group"
+                aria-label="種別で絞り込み"
+                className="flex overflow-hidden rounded border border-mp-border text-xs"
+              >
+                {(
+                  [
+                    ['ALL', 'すべて'],
+                    ['EXAM', '試験'],
+                    ['PRACTICE', '演習'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={listModeFilter === val}
+                    onClick={() => setListModeFilter(val)}
+                    className={`px-3 py-1.5 font-bold ${
+                      listModeFilter === val
+                        ? 'bg-mp-cyan text-mp-btn-fg'
+                        : 'bg-mp-surface text-mp-muted hover:bg-mp-surface-hover'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped) && (
+                <select
+                  aria-label="講義で絞り込み"
+                  value={listCourseFilter}
+                  onChange={(e) => setListCourseFilter(e.target.value)}
+                  className="rounded border border-mp-border bg-mp-surface px-2.5 py-1.5 text-xs text-mp-fg"
+                >
+                  <option value="ALL">すべての講義</option>
+                  {listCourseOptions.entries.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                  {listCourseOptions.hasUnscoped && (
+                    <option value={UNSCOPED_KEY}>共通（クラス未設定）</option>
+                  )}
+                </select>
+              )}
+              <span className="text-xs text-mp-muted">
+                表示 {filteredExams.length} / {exams.length} 件
+              </span>
+            </search>
+          )}
+
+          {importMsg && (
+            <p role="status" className="mb-2 text-sm font-bold text-mp-green">
+              {importMsg}
+            </p>
+          )}
+          {importWarn && (
+            <p role="status" className="mb-2 text-sm text-mp-yellow">
+              {importWarn}
+            </p>
+          )}
+          {importError && (
+            <p role="alert" className="mb-2 text-sm text-mp-red">
+              {importError}
+            </p>
+          )}
+
+          {showCreateForm && (
+            <CreateExamForm
+              onCreated={() => {
+                setShowCreateForm(false);
+                loadExams();
               }}
             />
-          </label>
-          <button
-            onClick={() => setShowCreateForm((v) => !v)}
-            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
-          >
-            {showCreateForm ? 'キャンセル' : '+ 新規試験作成'}
-          </button>
-        </div>
-      </div>
+          )}
 
-      {importMsg && <p className="mb-2 text-sm font-bold text-mp-green">{importMsg}</p>}
-      {importWarn && <p className="mb-2 text-sm text-mp-yellow">{importWarn}</p>}
-      {importError && <p className="mb-2 text-sm text-mp-red">{importError}</p>}
-
-      {showCreateForm && (
-        <CreateExamForm
-          onCreated={() => {
-            setShowCreateForm(false);
-            loadExams();
-          }}
-        />
-      )}
-
-      {error && <p className="mb-4 text-sm text-mp-red">{error}</p>}
-      {loading ? (
-        <SkeletonRows />
-      ) : exams.length === 0 ? (
-        <EmptyState
-          message="まだ試験が登録されていません。"
-          action={
-            <button
-              onClick={() => setShowCreateForm(true)}
-              className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
-            >
-              + 新規試験作成
-            </button>
-          }
-        />
-      ) : (
-        <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
-          {exams.map((exam) => (
+          {error && (
+            <p role="alert" className="mb-4 text-sm text-mp-red">
+              {error}
+            </p>
+          )}
+          {loading ? (
+            <SkeletonRows />
+          ) : exams.length === 0 ? (
+            <EmptyState
+              message="まだ試験が登録されていません。"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(true)}
+                  className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+                >
+                  + 新規試験作成
+                </button>
+              }
+            />
+          ) : filteredExams.length === 0 ? (
+            <EmptyState message="条件に一致する試験・演習はありません。" />
+          ) : (
+            <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+              {filteredExams.map((exam) => (
             <li key={exam.id} className="flex items-center gap-2 px-4 py-3 hover:bg-mp-surface-hover">
               <Link
                 to={`/teacher/exams/${exam.id}`}
@@ -188,6 +480,7 @@ export function TeacherDashboard() {
                 </div>
               </Link>
               <button
+                type="button"
                 onClick={() => handleDuplicate(exam.id)}
                 disabled={duplicatingId === exam.id}
                 className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
@@ -198,7 +491,8 @@ export function TeacherDashboard() {
           ))}
         </ul>
       )}
-
+        </section>
+      </main>
     </div>
   );
 }

@@ -19,6 +19,49 @@ export interface ExamSummary {
   courseName: string | null;
 }
 
+export interface CourseExamAnalytics {
+  id: string;
+  title: string;
+  taskCount: number;
+  totalPoints: number;
+  submittedCount: number;
+  gradingCount: number;
+  avgScore: number | null;
+  avgRate: number | null;
+  submissionRate: number;
+}
+
+export interface CoursePracticeAnalytics {
+  id: string;
+  title: string;
+  taskCount: number;
+  totalPoints: number;
+  activeStudentCount: number;
+  completedStudentCount: number;
+  avgProgressRate: number;
+  totalSubmissions: number;
+}
+
+export interface CourseDashboardSummary {
+  id: string | null;
+  name: string;
+  term: string | null;
+  studentCount: number;
+  exams: CourseExamAnalytics[];
+  practices: CoursePracticeAnalytics[];
+}
+
+export interface TeacherDashboardSummary {
+  overview: {
+    totalCourses: number;
+    totalStudents: number;
+    publishedExams: number;
+    publishedPractices: number;
+    draftCount: number;
+  };
+  courses: CourseDashboardSummary[];
+}
+
 export interface TaskSummary {
   id: string;
   order: number;

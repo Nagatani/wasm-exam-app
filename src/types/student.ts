@@ -4,6 +4,9 @@ export interface StudentExamSummary {
   id: string;
   title: string;
   description: string | null;
+  courseId: string | null;
+  courseName: string | null;
+  createdAt: string;
   timeLimitMinutes: number;
   taskCount: number;
   totalPoints: number;
