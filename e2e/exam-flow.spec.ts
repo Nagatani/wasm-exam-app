@@ -177,7 +177,7 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
 
 test('practice mode: unsaved code survives a reload and can be restored, then submitted', async ({ page }) => {
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE }).click();
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
 
   await setEditorCode(page, SOLUTION);
@@ -232,7 +232,7 @@ test('a Python task runs in the browser through Pyodide', async ({ page }) => {
     await route.continue();
   });
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE }).click();
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
   await page.getByRole('link', { name: /和を求める（Python）/ }).click();
   await expect(page.getByRole('heading', { name: /演習 2: 和を求める（Python）/ })).toBeVisible();
   await setEditorCode(page, 'a, b = map(int, input().split())\nprint(a + b)\n');
