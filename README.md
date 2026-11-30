@@ -92,7 +92,8 @@ npm run docker:prod
 
 | ドキュメント | 内容 |
 |---|---|
-| [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 講師向け：クラス・試験・問題・テストケースの作成、成績の確認、演習モード、AI機能 |
+| [`docs/lecture-preparation.md`](./docs/lecture-preparation.md) | 講師向け（時系列）：学期初めの準備、作問フロー、講義前準備、当日対応、終了後チェックリスト（図解・画面キャプチャ付き） |
+| [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 講師向け（機能リファレンス）：クラス・試験・問題・テストケースの作成、成績の確認、演習モード、AI機能 |
 | [`docs/languages.md`](./docs/languages.md) | 言語ごとの実行環境・入出力の書き方・制限、採点のルール |
 | [`docs/operations.md`](./docs/operations.md) | 本番の構築・設定・運用（judge、セキュリティ、アカウント保護、バックアップ、トラブル対応） |
 | [`docs/development.md`](./docs/development.md) | 開発者向け：ディレクトリ構成、コマンド、自動テスト、CI |

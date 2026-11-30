@@ -16,6 +16,7 @@ const DIST = path.resolve('.e2e-dist');
 
 export default defineConfig({
   testDir: 'e2e',
+  testIgnore: ['**/screenshots/**'],
   // One shared database, and the specs build on each other's data.
   workers: 1,
   fullyParallel: false,

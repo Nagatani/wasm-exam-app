@@ -38,6 +38,7 @@
 | `npm run docker:prod` | 運用構成B（`docker-compose.prod.yml`）をビルドして起動 |
 | `npm run lint` | oxlint による静的解析 |
 | `npm run preview` | 本番ビルドのプレビュー |
+| `npm run docs:screenshots` | ドキュメント用画面キャプチャ（`docs/images/*.png`）を自動再生成（`db` コンテナが必要） |
 
 ### バックエンド（`server/`）
 
@@ -79,6 +80,22 @@
   - `E2E_WITH_C=1` … C の実行も確認（clang 約106MB を取得）
   - `E2E_JUDGE_URL=http://localhost:4001` … judge による本採点と、ブラウザの「実行」との判定一致も確認
 - `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・Java プレビュー・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
+
+## ドキュメント用スクリーンショットの更新
+
+`docs/teacher-guide.md` や `docs/lecture-preparation.md` で参照している画面キャプチャ（`docs/images/*.png`）は、Playwright で自動生成・更新できます。UI を変更したときは、以下のコマンドで最新の画面に差し替えてください。
+
+```bash
+# 開発用 DB コンテナが起動していることを確認
+docker compose up -d db
+
+# デモデータを自動投入し、docs/images/*.png を一括再生成
+npm run docs:screenshots
+```
+
+- 設定ファイルは [`playwright.screenshots.config.ts`](../playwright.screenshots.config.ts)、撮影シナリオは [`e2e/screenshots/capture.spec.ts`](../e2e/screenshots/capture.spec.ts) にあります（通常の `npm run test:e2e` からは除外されています）。
+- 使い捨てのテスト DB（`wasm_exam_e2e_test`）に対して実行されるため、開発用 DB のデータは消えません。
+- 管理者メニューの「サービス状態」で `judge: 正常` の状態を撮影したい場合は、`docker compose up -d judge` のうえで `DOCS_SCREENSHOTS_JUDGE_URL=http://localhost:4001 npm run docs:screenshots` を実行します。
 
 ## CI
 
