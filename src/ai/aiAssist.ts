@@ -3,9 +3,11 @@ import {
   beginWebLlmGeneration,
   endWebLlmGeneration,
   GenerationAbortedError,
+  getWebLlmExtraBody,
   loadWebLlmEngine,
   requestStructuredJson,
 } from './webllmEngine';
+import { stripThinkingBlocks, type ModelPresetId } from './aiModelConfig';
 import type { ComparisonMode, Language } from '../types/exam';
 import { LANGUAGE_LABEL } from '../lib/language';
 import { COMPARISON_MODE_LABEL } from '../lib/compareOutput';
@@ -26,6 +28,7 @@ export interface AiTaskDraft {
 export interface GenerateTaskDraftOptions {
   onProgress?: (report: InitProgressReport) => void;
   signal?: AbortSignal;
+  modelPresetId?: ModelPresetId;
 }
 
 export interface ExistingTaskTestCase {
@@ -48,6 +51,7 @@ export interface ReviewTaskStatementOptions {
   onDelta?: (textSoFar: string) => void;
   onProgress?: (report: InitProgressReport) => void;
   signal?: AbortSignal;
+  modelPresetId?: ModelPresetId;
 }
 
 const DRAFT_JSON_SCHEMA = JSON.stringify({
@@ -147,7 +151,10 @@ export async function generateTaskDraft(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, {
+    scope: 'assist',
+    presetId: options?.modelPresetId,
+  });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -191,7 +198,10 @@ export async function generateEdgeCaseInputs(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, {
+    scope: 'assist',
+    presetId: options?.modelPresetId,
+  });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -257,7 +267,10 @@ export async function reviewTaskStatement(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, {
+    scope: 'assist',
+    presetId: options?.modelPresetId,
+  });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -296,6 +309,7 @@ ${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
 
   let accumulated = '';
   let abortedByEngine = false;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
 
   beginWebLlmGeneration();
   try {
@@ -307,6 +321,7 @@ ${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
       temperature: 0.3,
       max_tokens: 700,
       stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
     });
 
     for await (const chunk of stream) {
@@ -318,7 +333,7 @@ ${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
       const delta = choice?.delta?.content;
       if (delta) {
         accumulated += delta;
-        options?.onDelta?.(accumulated);
+        options?.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') {
         abortedByEngine = true;
@@ -337,7 +352,7 @@ ${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
     throw new GenerationAbortedError();
   }
 
-  const content = accumulated.trim();
+  const content = stripThinkingBlocks(accumulated).trim();
   if (!content) {
     throw new Error('問題文チェックの出力が空でした。もう一度お試しください。');
   }
@@ -360,7 +375,10 @@ export async function generateStarterFromSolution(
     throw new Error('解答例コードが入力されていません。');
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, {
+    scope: 'assist',
+    presetId: options?.modelPresetId,
+  });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -420,7 +438,10 @@ export async function repairSolutionCode(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, {
+    scope: 'assist',
+    presetId: options?.modelPresetId,
+  });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -475,7 +496,10 @@ export async function generateVariationDraft(
     throw new Error('類題を作成するには、元の問題文が入力されている必要があります。');
   }
 
-  const engine = await loadWebLlmEngine(resolvedOptions.onProgress);
+  const engine = await loadWebLlmEngine(resolvedOptions.onProgress, {
+    scope: 'assist',
+    presetId: resolvedOptions.modelPresetId,
+  });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }

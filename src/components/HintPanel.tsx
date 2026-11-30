@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   askHintFollowUpStream,
   generateHint,
@@ -10,7 +10,13 @@ import {
 } from '../ai/aiHint';
 import { explainErrorStream, hasExplainableError } from '../ai/aiErrorExplain';
 import { reviewAcCodeStream } from '../ai/aiCodeReview';
+import {
+  getSelectedModelPresetId,
+  onModelPresetChanged,
+  type ModelPresetId,
+} from '../ai/aiModelConfig';
 import { interruptGenerate, isGenerationAbortedError } from '../ai/webllmEngine';
+import { WebLlmDownloadBanner } from './WebLlmDownloadBanner';
 import type { PracticeTask } from '../types/practice';
 import type { JudgeVerdict } from '../types/student';
 
@@ -62,8 +68,17 @@ export function HintPanel({
   const [followUpInput, setFollowUpInput] = useState('');
   const [askingFollowUp, setAskingFollowUp] = useState(false);
   const [followUpStreamText, setFollowUpStreamText] = useState('');
+  const [selectedModelPresetId, setSelectedModelPresetId] = useState<ModelPresetId>(() =>
+    getSelectedModelPresetId('hint'),
+  );
 
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return onModelPresetChanged(() => {
+      setSelectedModelPresetId(getSelectedModelPresetId('hint'));
+    });
+  }, []);
 
   const ac = isAc ?? verdict?.overallStatus === 'AC';
   const hasFailedRun = verdict !== null && verdict.overallStatus !== 'AC';
@@ -276,6 +291,8 @@ export function HintPanel({
       <p className="mb-2 text-xs font-bold text-mp-muted">
         <span aria-hidden="true">🤖</span> AI学習サポート
       </p>
+
+      <WebLlmDownloadBanner presetId={selectedModelPresetId} disabled={busy} />
 
       {ac && (
         <div className="mb-3 border-b border-mp-border pb-3">

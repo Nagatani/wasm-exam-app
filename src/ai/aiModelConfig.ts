@@ -1,107 +1,301 @@
-// Dependency-free WebLLM model tier configuration and localStorage persistence.
-// Deliberately imports nothing from @mlc-ai/web-llm so it can be unit-tested
-// in plain Node and safely referenced without affecting bundle splitting.
+// Dependency-free WebLLM model catalog, per-scope selection, and localStorage
+// persistence. Deliberately imports nothing from @mlc-ai/web-llm so it can be
+// unit-tested in plain Node and safely referenced without affecting bundle
+// splitting.
 
-export type ModelTier = 'light' | 'standard' | 'high';
+export type ModelPresetId =
+  | 'qwen3.5-2b'
+  | 'qwen3.5-4b'
+  | 'qwen3.5-9b'
+  | 'qwen3-4b'
+  | 'qwen3-8b'
+  | 'qwen2.5-coder-1.5b'
+  | 'qwen2.5-coder-3b'
+  | 'qwen2.5-coder-7b'
+  | 'ministral-3-3b'
+  | 'phi-4-mini';
 
-export interface ModelPreset {
-  tier: ModelTier;
-  label: string;
-  description: string;
-  approxSizeLabel: string;
-  approxSizeBytes: number;
-  f16ModelId: string;
-  f32ModelId: string;
+export type ModelScope = 'default' | 'assist' | 'hint';
+
+export type ModelCategory = 'recommended' | 'alternative';
+
+export interface ModelCatalogEntry {
+  readonly id: ModelPresetId;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly family: string;
+  readonly category: ModelCategory;
+  readonly badge?: string;
+  readonly description: string;
+  readonly approxSizeLabel: string;
+  readonly approxSizeBytes: number;
+  readonly f16ModelId: string;
+  readonly f32ModelId: string;
+  /**
+   * True for hybrid thinking/reasoning models (e.g. Qwen3, Qwen3.5) that emit
+   * `<think>...</think>` blocks unless `extra_body.enable_thinking = false` is
+   * passed to WebLLM.
+   */
+  readonly supportsThinking: boolean;
 }
-
-export const DEFAULT_MODEL_TIER: ModelTier = 'standard';
-
-export const MODEL_TIER_STORAGE_KEY = 'wasm-exam-webllm-model-tier';
-const MODEL_TIER_CHANGE_EVENT = 'wasm-exam-webllm-model-tier-changed';
 
 const GIB = 1024 * 1024 * 1024;
 
-export const MODEL_PRESETS: readonly ModelPreset[] = [
+export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
   {
-    tier: 'light',
-    label: '軽量 (1.5B)',
-    description: '省メモリ・高速（生徒用ノートPC向け）',
+    id: 'qwen3.5-2b',
+    label: 'Qwen3.5 2B（軽量）',
+    shortLabel: 'Qwen3.5 2B (2.2GB)',
+    family: 'Qwen3.5',
+    category: 'recommended',
+    badge: '省容量・推奨',
+    description: '省容量で日本語・コード性能が高い（生徒PC・軽快動作向け）',
+    approxSizeLabel: '約2.2GB',
+    approxSizeBytes: Math.round(2.2 * GIB),
+    f16ModelId: 'Qwen3.5-2B-q4f16_1-MLC',
+    f32ModelId: 'Qwen3.5-2B-q4f32_1-MLC',
+    supportsThinking: true,
+  },
+  {
+    id: 'qwen3.5-4b',
+    label: 'Qwen3.5 4B（標準）',
+    shortLabel: 'Qwen3.5 4B (3.9GB)',
+    family: 'Qwen3.5',
+    category: 'recommended',
+    badge: '作問推奨',
+    description: '日本語の問題文作成とコード生成のバランスが最良（作問の既定）',
+    approxSizeLabel: '約3.9GB',
+    approxSizeBytes: Math.round(3.9 * GIB),
+    f16ModelId: 'Qwen3.5-4B-q4f16_1-MLC',
+    f32ModelId: 'Qwen3.5-4B-q4f32_1-MLC',
+    supportsThinking: true,
+  },
+  {
+    id: 'qwen3.5-9b',
+    label: 'Qwen3.5 9B（最高精度）',
+    shortLabel: 'Qwen3.5 9B (6.4GB)',
+    family: 'Qwen3.5',
+    category: 'recommended',
+    badge: '最高精度',
+    description: '複雑な作問・問題文レビュー向け（大容量VRAM搭載の講師PC向け）',
+    approxSizeLabel: '約6.4GB',
+    approxSizeBytes: Math.round(6.4 * GIB),
+    f16ModelId: 'Qwen3.5-9B-q4f16_1-MLC',
+    f32ModelId: 'Qwen3.5-9B-q4f32_1-MLC',
+    supportsThinking: true,
+  },
+  {
+    id: 'qwen3-4b',
+    label: 'Qwen3 4B（省容量・標準）',
+    shortLabel: 'Qwen3 4B (3.4GB)',
+    family: 'Qwen3',
+    category: 'alternative',
+    description: 'Qwen3.5 4Bより約0.5GB軽く、日本語・コードともに高品質',
+    approxSizeLabel: '約3.4GB',
+    approxSizeBytes: Math.round(3.4 * GIB),
+    f16ModelId: 'Qwen3-4B-q4f16_1-MLC',
+    f32ModelId: 'Qwen3-4B-q4f32_1-MLC',
+    supportsThinking: true,
+  },
+  {
+    id: 'qwen3-8b',
+    label: 'Qwen3 8B（高精度）',
+    shortLabel: 'Qwen3 8B (5.7GB)',
+    family: 'Qwen3',
+    category: 'alternative',
+    description: '9Bより少し軽めで高精度な日本語・プログラミング推論',
+    approxSizeLabel: '約5.7GB',
+    approxSizeBytes: Math.round(5.7 * GIB),
+    f16ModelId: 'Qwen3-8B-q4f16_1-MLC',
+    f32ModelId: 'Qwen3-8B-q4f32_1-MLC',
+    supportsThinking: true,
+  },
+  {
+    id: 'qwen2.5-coder-1.5b',
+    label: 'Qwen2.5-Coder 1.5B（超軽量）',
+    shortLabel: 'Qwen2.5-Coder 1.5B (1.6GB)',
+    family: 'Qwen2.5-Coder',
+    category: 'alternative',
+    badge: '最小容量',
+    description: '最小サイズ・高速動作（空き容量やVRAMが特に限られる端末向け）',
     approxSizeLabel: '約1.6GB',
     approxSizeBytes: Math.round(1.6 * GIB),
     f16ModelId: 'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',
     f32ModelId: 'Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC',
+    supportsThinking: false,
   },
   {
-    tier: 'standard',
-    label: '標準 (3B)',
-    description: '品質と軽さのバランス（既定）',
+    id: 'qwen2.5-coder-3b',
+    label: 'Qwen2.5-Coder 3B（コード特化）',
+    shortLabel: 'Qwen2.5-Coder 3B (2.5GB)',
+    family: 'Qwen2.5-Coder',
+    category: 'alternative',
+    description: 'コード生成やスターター生成が軽快・安定（旧標準モデル）',
     approxSizeLabel: '約2.5GB',
     approxSizeBytes: Math.round(2.5 * GIB),
     f16ModelId: 'Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC',
     f32ModelId: 'Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC',
+    supportsThinking: false,
   },
   {
-    tier: 'high',
-    label: '高精度 (7B)',
-    description: '高品質（講師PC・大容量VRAM向け）',
+    id: 'qwen2.5-coder-7b',
+    label: 'Qwen2.5-Coder 7B（コード特化・大）',
+    shortLabel: 'Qwen2.5-Coder 7B (5.1GB)',
+    family: 'Qwen2.5-Coder',
+    category: 'alternative',
+    description: '純粋なコード生成・解答例修正に強い（旧高精度モデル）',
     approxSizeLabel: '約5.1GB',
     approxSizeBytes: Math.round(5.1 * GIB),
     f16ModelId: 'Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC',
     f32ModelId: 'Qwen2.5-Coder-7B-Instruct-q4f32_1-MLC',
+    supportsThinking: false,
+  },
+  {
+    id: 'ministral-3-3b',
+    label: 'Ministral 3 3B（Mistral系）',
+    shortLabel: 'Ministral 3 3B (2.9GB)',
+    family: 'Ministral 3',
+    category: 'alternative',
+    description: 'Qwen系以外の軽量3Bモデル。別視点の作問・比較検証向け',
+    approxSizeLabel: '約2.9GB',
+    approxSizeBytes: Math.round(2.9 * GIB),
+    f16ModelId: 'Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC',
+    f32ModelId: 'Ministral-3-3B-Instruct-2512-BF16-q4f32_1-MLC',
+    supportsThinking: false,
+  },
+  {
+    id: 'phi-4-mini',
+    label: 'Phi-4 Mini 3.8B（論理・推論）',
+    shortLabel: 'Phi-4 Mini 3.8B (3.4GB)',
+    family: 'Phi-4',
+    category: 'alternative',
+    description: 'アルゴリズム・数学的論理・エッジケース発想の比較向け',
+    approxSizeLabel: '約3.4GB',
+    approxSizeBytes: Math.round(3.4 * GIB),
+    f16ModelId: 'Phi-4-mini-instruct-q4f16_1-MLC',
+    f32ModelId: 'Phi-4-mini-instruct-q4f32_1-MLC',
+    supportsThinking: false,
   },
 ] as const;
 
-export function isModelTier(value: unknown): value is ModelTier {
-  return value === 'light' || value === 'standard' || value === 'high';
+export const DEFAULT_MODEL_PRESET_ID: ModelPresetId = 'qwen3.5-4b';
+
+export const DEFAULT_MODEL_PRESET_BY_SCOPE: Readonly<Record<ModelScope, ModelPresetId>> = {
+  default: 'qwen3.5-4b',
+  assist: 'qwen3.5-4b',
+  hint: 'qwen3.5-2b',
+};
+
+/** Legacy shared localStorage key (previously stored `'light' | 'standard' | 'high'`). */
+export const MODEL_TIER_STORAGE_KEY = 'wasm-exam-webllm-model-tier';
+
+export const MODEL_PRESET_STORAGE_KEYS: Readonly<Record<ModelScope, string>> = {
+  default: 'wasm-exam-webllm-model-preset',
+  assist: 'wasm-exam-webllm-model-assist',
+  hint: 'wasm-exam-webllm-model-hint',
+};
+
+const MODEL_PRESET_CHANGE_EVENT = 'wasm-exam-webllm-model-preset-changed';
+
+const LEGACY_TIER_TO_PRESET: Readonly<Record<string, ModelPresetId>> = {
+  light: 'qwen2.5-coder-1.5b',
+  standard: 'qwen2.5-coder-3b',
+  high: 'qwen2.5-coder-7b',
+};
+
+const MODEL_CATALOG_BY_ID: ReadonlyMap<string, ModelCatalogEntry> = new Map(
+  MODEL_CATALOG.map((entry) => [entry.id, entry]),
+);
+
+export function isModelPresetId(value: unknown): value is ModelPresetId {
+  return typeof value === 'string' && MODEL_CATALOG_BY_ID.has(value);
 }
 
-export function getModelPreset(tier: ModelTier): ModelPreset {
-  const preset = MODEL_PRESETS.find((p) => p.tier === tier);
-  return preset ?? MODEL_PRESETS[1];
+export function getModelCatalogEntry(id: ModelPresetId): ModelCatalogEntry {
+  return MODEL_CATALOG_BY_ID.get(id) ?? MODEL_CATALOG[1];
+}
+
+export function findCatalogEntryByWebLlmModelId(modelId: string): ModelCatalogEntry | undefined {
+  return MODEL_CATALOG.find(
+    (entry) => entry.f16ModelId === modelId || entry.f32ModelId === modelId,
+  );
+}
+
+export function isThinkingModelId(modelId: string): boolean {
+  const entry = findCatalogEntryByWebLlmModelId(modelId);
+  if (entry) return entry.supportsThinking;
+  // Fallback heuristic for any custom/non-catalog Qwen3/Qwen3.5/DeepSeek-R1 IDs.
+  return /(?:^|\/)(?:Qwen3(?:\.5)?-|DeepSeek-R1-)/i.test(modelId);
 }
 
 /**
- * Resolves the concrete WebLLM model ID for a preset tier. Automatically falls
- * back to the `q4f32_1` variant when the GPU adapter does not support
+ * Resolves the concrete WebLLM model ID for a catalog preset. Automatically
+ * falls back to the `q4f32_1` variant when the GPU adapter does not support
  * `shader-f16`.
  */
-export function resolveModelId(tier: ModelTier, supportsShaderF16: boolean): string {
-  const preset = getModelPreset(tier);
-  return supportsShaderF16 ? preset.f16ModelId : preset.f32ModelId;
+export function resolveModelIdForPreset(
+  presetId: ModelPresetId,
+  supportsShaderF16: boolean,
+): string {
+  const entry = getModelCatalogEntry(presetId);
+  return supportsShaderF16 ? entry.f16ModelId : entry.f32ModelId;
 }
 
-export function getPresetModelIds(tier: ModelTier): readonly [string, string] {
-  const preset = getModelPreset(tier);
-  return [preset.f16ModelId, preset.f32ModelId];
+export function getCatalogPresetModelIds(presetId: ModelPresetId): readonly [string, string] {
+  const entry = getModelCatalogEntry(presetId);
+  return [entry.f16ModelId, entry.f32ModelId];
 }
 
-export function getAllPresetModelIds(): string[] {
-  return MODEL_PRESETS.flatMap((p) => [p.f16ModelId, p.f32ModelId]);
+export function getAllCatalogModelIds(): string[] {
+  return MODEL_CATALOG.flatMap((entry) => [entry.f16ModelId, entry.f32ModelId]);
 }
 
-export function getSelectedModelTier(): ModelTier {
-  if (typeof localStorage === 'undefined') return DEFAULT_MODEL_TIER;
+function readStoredPresetId(raw: string | null): ModelPresetId | null {
+  if (!raw) return null;
+  if (isModelPresetId(raw)) return raw;
+  return LEGACY_TIER_TO_PRESET[raw] ?? null;
+}
+
+/**
+ * Returns the selected model preset ID for the given feature scope (`'assist'`
+ * for teacher authoring/analysis, `'hint'` for student hints/reviews, or
+ * `'default'`). Falls back to the legacy shared tier key if present so
+ * existing users keep their cached model until they explicitly switch.
+ */
+export function getSelectedModelPresetId(scope: ModelScope = 'default'): ModelPresetId {
+  const fallback = DEFAULT_MODEL_PRESET_BY_SCOPE[scope];
+  if (typeof localStorage === 'undefined') return fallback;
   try {
-    const raw = localStorage.getItem(MODEL_TIER_STORAGE_KEY);
-    return isModelTier(raw) ? raw : DEFAULT_MODEL_TIER;
+    const scoped = readStoredPresetId(localStorage.getItem(MODEL_PRESET_STORAGE_KEYS[scope]));
+    if (scoped) return scoped;
+    if (scope !== 'default') {
+      const shared = readStoredPresetId(localStorage.getItem(MODEL_PRESET_STORAGE_KEYS.default));
+      if (shared) return shared;
+    }
+    const legacy = readStoredPresetId(localStorage.getItem(MODEL_TIER_STORAGE_KEY));
+    if (legacy) return legacy;
+    return fallback;
   } catch {
-    return DEFAULT_MODEL_TIER;
+    return fallback;
   }
 }
 
-export function setSelectedModelTier(tier: ModelTier): void {
+export function setSelectedModelPresetId(
+  presetId: ModelPresetId,
+  scope: ModelScope = 'default',
+): void {
   if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(MODEL_TIER_STORAGE_KEY, tier);
+    localStorage.setItem(MODEL_PRESET_STORAGE_KEYS[scope], presetId);
   }
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(MODEL_TIER_CHANGE_EVENT));
+    window.dispatchEvent(new Event(MODEL_PRESET_CHANGE_EVENT));
   }
 }
 
-export function onModelTierChanged(handler: () => void): () => void {
+export function onModelPresetChanged(handler: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
-  window.addEventListener(MODEL_TIER_CHANGE_EVENT, handler);
-  return () => window.removeEventListener(MODEL_TIER_CHANGE_EVENT, handler);
+  window.addEventListener(MODEL_PRESET_CHANGE_EVENT, handler);
+  return () => window.removeEventListener(MODEL_PRESET_CHANGE_EVENT, handler);
 }
 
 export function formatByteSize(bytes: number): string {
@@ -192,4 +386,18 @@ export function rewriteWebLlmModelRecord<T extends WebLlmModelRecordLike>(
     model: nextModel,
     model_lib: nextModelLib,
   };
+}
+
+/**
+ * Strips `<think>...</think>` blocks emitted by reasoning/thinking models.
+ * Also handles an unclosed leading `<think>...` block during streaming so raw
+ * internal chain-of-thought is never surfaced directly to the user.
+ */
+export function stripThinkingBlocks(text: string): string {
+  const withoutClosed = text.replace(/<think>[\s\S]*?<\/think>\s*/gi, '');
+  const unclosedIdx = withoutClosed.search(/<think>/i);
+  if (unclosedIdx >= 0) {
+    return withoutClosed.slice(0, unclosedIdx).trimStart();
+  }
+  return withoutClosed.trimStart();
 }

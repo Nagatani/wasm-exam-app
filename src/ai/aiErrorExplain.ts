@@ -3,8 +3,10 @@ import {
   beginWebLlmGeneration,
   endWebLlmGeneration,
   GenerationAbortedError,
+  getWebLlmExtraBody,
   loadWebLlmEngine,
 } from './webllmEngine';
+import { stripThinkingBlocks } from './aiModelConfig';
 import {
   buildErrorExplainContext,
   buildErrorExplainSystemPrompt,
@@ -46,6 +48,7 @@ async function requestErrorExplainOnce(
 
   let accumulated = '';
   let abortedByEngine = false;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
 
   beginWebLlmGeneration();
   try {
@@ -57,6 +60,7 @@ async function requestErrorExplainOnce(
       temperature: 0.3,
       max_tokens: 350,
       stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
     });
 
     for await (const chunk of stream) {
@@ -68,7 +72,7 @@ async function requestErrorExplainOnce(
       const delta = choice?.delta?.content;
       if (delta) {
         accumulated += delta;
-        options?.onDelta?.(accumulated);
+        options?.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') {
         abortedByEngine = true;
@@ -87,7 +91,7 @@ async function requestErrorExplainOnce(
     throw new GenerationAbortedError();
   }
 
-  const content = accumulated.trim();
+  const content = stripThinkingBlocks(accumulated).trim();
   if (!content) {
     throw new Error(GENERATE_FAILURE_MESSAGE);
   }
@@ -110,7 +114,7 @@ export async function explainErrorStream(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint' });
 
   let lastError: unknown;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {

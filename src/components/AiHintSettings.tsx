@@ -20,6 +20,7 @@ export function AiHintSettings() {
       deleteConfirmMessage="ダウンロード済みのAIモデルをこのブラウザから削除し、AIヒントをオフにします。次に有効化したときは再度ダウンロードが必要になります。よろしいですか？"
       isFeatureEnabled={isAiHintEnabled}
       setFeatureEnabled={setAiHintEnabled}
+      modelScope="hint"
     />
   );
 }

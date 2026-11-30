@@ -8,16 +8,19 @@ import {
   type MLCEngineInterface,
 } from '@mlc-ai/web-llm';
 import {
-  DEFAULT_MODEL_TIER,
-  getAllPresetModelIds,
-  getModelPreset,
-  getPresetModelIds,
-  getSelectedModelTier,
-  MODEL_PRESETS,
-  resolveModelId,
+  DEFAULT_MODEL_PRESET_ID,
+  getAllCatalogModelIds,
+  getCatalogPresetModelIds,
+  getModelCatalogEntry,
+  getSelectedModelPresetId,
+  isThinkingModelId,
+  MODEL_CATALOG,
+  resolveModelIdForPreset,
   resolveWebLlmMirrorBases,
   rewriteWebLlmModelRecord,
-  type ModelTier,
+  stripThinkingBlocks,
+  type ModelPresetId,
+  type ModelScope,
 } from './aiModelConfig';
 
 function buildWebLlmAppConfig(): AppConfig {
@@ -35,7 +38,7 @@ function buildWebLlmAppConfig(): AppConfig {
 
 const webLlmAppConfig: AppConfig = buildWebLlmAppConfig();
 
-export const DEFAULT_WEBLLM_MODEL_ID = resolveModelId(DEFAULT_MODEL_TIER, true);
+export const DEFAULT_WEBLLM_MODEL_ID = resolveModelIdForPreset(DEFAULT_MODEL_PRESET_ID, true);
 
 // Automatically unload the engine after 5 minutes of inactivity so the browser
 // does not hold multi-GB GPU VRAM indefinitely after a single generation.
@@ -66,10 +69,16 @@ export interface WebGpuDiagnostics {
   storageUsageBytes: number | null;
   storageQuotaBytes: number | null;
   storageAvailableBytes: number | null;
-  selectedTier: ModelTier;
+  selectedPresetId: ModelPresetId;
   resolvedModelId: string;
-  cachedByTier: Record<ModelTier, boolean>;
+  cachedByPresetId: Record<ModelPresetId, boolean>;
   cachedModelIds: string[];
+}
+
+export interface LoadWebLlmOptions {
+  explicitModelId?: string;
+  presetId?: ModelPresetId;
+  scope?: ModelScope;
 }
 
 export class GenerationAbortedError extends Error {
@@ -109,23 +118,30 @@ export function detectShaderF16Support(): Promise<boolean> {
   return shaderF16Promise;
 }
 
-export async function resolveActiveModelId(tier?: ModelTier): Promise<string> {
-  const selectedTier = tier ?? getSelectedModelTier();
+export async function resolveActiveModelId(options?: {
+  presetId?: ModelPresetId;
+  scope?: ModelScope;
+}): Promise<string> {
+  const selectedPresetId = options?.presetId ?? getSelectedModelPresetId(options?.scope ?? 'default');
   const supportsF16 = await detectShaderF16Support();
-  return resolveModelId(selectedTier, supportsF16);
+  return resolveModelIdForPreset(selectedPresetId, supportsF16);
 }
 
 // The model record's own `vram_required_MB` as a rough stand-in for the
 // download size to expect — WebLLM doesn't separately expose "bytes on the
 // wire", and VRAM footprint of a q4-quantized model tracks its on-disk/cache
 // size closely enough for a "about how big" caption.
-export function getWebLlmModelSizeLabel(modelId?: string): string {
-  const targetId = modelId ?? resolveModelId(getSelectedModelTier(), true);
+export function getWebLlmModelSizeLabel(
+  modelId?: string,
+  scope: ModelScope = 'default',
+): string {
+  const selectedPresetId = getSelectedModelPresetId(scope);
+  const targetId = modelId ?? resolveModelIdForPreset(selectedPresetId, true);
   const record = webLlmAppConfig.model_list.find((m) => m.model_id === targetId);
   if (record?.vram_required_MB) {
     return `約${(record.vram_required_MB / 1024).toFixed(1)}GB`;
   }
-  return getModelPreset(getSelectedModelTier()).approxSizeLabel;
+  return getModelCatalogEntry(selectedPresetId).approxSizeLabel;
 }
 
 // navigator.storage.estimate() is a browser-wide figure (every origin's
@@ -147,12 +163,60 @@ async function safeHasModelInCache(modelId: string): Promise<boolean> {
   }
 }
 
+const CACHE_CHANGE_EVENT = 'wasm-exam-webllm-cache-changed';
+
+function notifyCacheChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(CACHE_CHANGE_EVENT));
+  }
+}
+
+export function onWebLlmCacheChanged(handler: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(CACHE_CHANGE_EVENT, handler);
+  return () => window.removeEventListener(CACHE_CHANGE_EVENT, handler);
+}
+
+/**
+ * Checks whether either the `q4f16_1` or `q4f32_1` weights for a single
+ * catalog preset are currently stored in the browser cache.
+ */
+export async function isPresetModelCached(presetId: ModelPresetId): Promise<boolean> {
+  const [f16Id, f32Id] = getCatalogPresetModelIds(presetId);
+  const [f16Cached, f32Cached] = await Promise.all([
+    safeHasModelInCache(f16Id),
+    safeHasModelInCache(f32Id),
+  ]);
+  return f16Cached || f32Cached;
+}
+
+/**
+ * Returns the set of catalog preset IDs currently cached in this browser.
+ */
+export async function getCachedPresetIds(): Promise<Set<ModelPresetId>> {
+  const allIds = getAllCatalogModelIds();
+  const checks = await Promise.all(
+    allIds.map(async (id) => ({ id, cached: await safeHasModelInCache(id) })),
+  );
+  const cachedModelIds = new Set(checks.filter((c) => c.cached).map((c) => c.id));
+  const result = new Set<ModelPresetId>();
+  for (const entry of MODEL_CATALOG) {
+    if (cachedModelIds.has(entry.f16ModelId) || cachedModelIds.has(entry.f32ModelId)) {
+      result.add(entry.id);
+    }
+  }
+  return result;
+}
+
 /**
  * Inspects WebGPU adapter capabilities (`shader-f16`,
  * `maxStorageBufferBindingSize`), browser storage quota/usage, and which
- * preset models are currently cached via WebLLM's `hasModelInCache()`.
+ * catalog models are currently cached via WebLLM's `hasModelInCache()`.
  */
-export async function diagnoseWebGpu(tier?: ModelTier): Promise<WebGpuDiagnostics> {
+export async function diagnoseWebGpu(options?: {
+  presetId?: ModelPresetId;
+  scope?: ModelScope;
+}): Promise<WebGpuDiagnostics> {
   const hasNavigatorGpu = isWebGpuSupported();
   const adapter = hasNavigatorGpu ? await requestWebGpuAdapter() : null;
   const hasAdapter = adapter !== null;
@@ -178,24 +242,21 @@ export async function diagnoseWebGpu(tier?: ModelTier): Promise<WebGpuDiagnostic
     }
   }
 
-  const selectedTier = tier ?? getSelectedModelTier();
-  const resolvedModelId = resolveModelId(selectedTier, supportsShaderF16);
+  const selectedPresetId =
+    options?.presetId ?? getSelectedModelPresetId(options?.scope ?? 'default');
+  const resolvedModelId = resolveModelIdForPreset(selectedPresetId, supportsShaderF16);
 
-  const allIds = getAllPresetModelIds();
+  const allIds = getAllCatalogModelIds();
   const cacheChecks = await Promise.all(
     allIds.map(async (id) => ({ id, cached: await safeHasModelInCache(id) })),
   );
   const cachedSet = new Set(cacheChecks.filter((c) => c.cached).map((c) => c.id));
   const cachedModelIds = [...cachedSet];
 
-  const cachedByTier: Record<ModelTier, boolean> = {
-    light: false,
-    standard: false,
-    high: false,
-  };
-  for (const preset of MODEL_PRESETS) {
-    cachedByTier[preset.tier] =
-      cachedSet.has(preset.f16ModelId) || cachedSet.has(preset.f32ModelId);
+  const cachedByPresetId = {} as Record<ModelPresetId, boolean>;
+  for (const entry of MODEL_CATALOG) {
+    cachedByPresetId[entry.id] =
+      cachedSet.has(entry.f16ModelId) || cachedSet.has(entry.f32ModelId);
   }
 
   return {
@@ -206,9 +267,9 @@ export async function diagnoseWebGpu(tier?: ModelTier): Promise<WebGpuDiagnostic
     storageUsageBytes,
     storageQuotaBytes,
     storageAvailableBytes,
-    selectedTier,
+    selectedPresetId,
     resolvedModelId,
-    cachedByTier,
+    cachedByPresetId,
     cachedModelIds,
   };
 }
@@ -230,6 +291,23 @@ export function getWebLlmState(): WebLlmEngineState {
 
 export function getLoadedModelId(): string | null {
   return loadedModelId;
+}
+
+/**
+ * Returns WebLLM `extra_body` options for hybrid thinking models (Qwen3,
+ * Qwen3.5, etc.). Defaults to `{ enable_thinking: false }` so JSON schema
+ * constrained generation and tight `max_tokens` streaming responses do not
+ * spend their token budget on `<think>...</think>` blocks.
+ */
+export function getWebLlmExtraBody(options?: {
+  enableThinking?: boolean;
+  modelId?: string | null;
+}): { enable_thinking?: boolean } | undefined {
+  const targetModelId = options?.modelId ?? loadedModelId;
+  if (!targetModelId || !isThinkingModelId(targetModelId)) {
+    return undefined;
+  }
+  return { enable_thinking: options?.enableThinking ?? false };
 }
 
 function clearIdleTimer(): void {
@@ -263,13 +341,13 @@ const LOAD_FAILURE_MESSAGE =
 
 /**
  * Downloads (first call only — memoized) and initializes the WebLLM engine in
- * a dedicated ES module worker. When `explicitModelId` is omitted, uses the
- * user's selected tier from `localStorage` and automatically falls back to
- * `q4f32_1` if the GPU adapter lacks `shader-f16`.
+ * a dedicated ES module worker. When no explicit model ID / preset is passed,
+ * uses the user's selected preset for `scope` from `localStorage` and
+ * automatically falls back to `q4f32_1` if the GPU adapter lacks `shader-f16`.
  */
 export async function loadWebLlmEngine(
   onProgress?: (report: InitProgressReport) => void,
-  explicitModelId?: string,
+  modelOptions?: string | LoadWebLlmOptions,
 ): Promise<MLCEngineInterface> {
   ensureLifecycleHook();
 
@@ -278,7 +356,15 @@ export async function loadWebLlmEngine(
     throw new Error('このブラウザはAI機能（WebGPU）に対応していません。');
   }
 
-  const modelId = explicitModelId ?? (await resolveActiveModelId());
+  const normalized: LoadWebLlmOptions =
+    typeof modelOptions === 'string' ? { explicitModelId: modelOptions } : (modelOptions ?? {});
+
+  const modelId =
+    normalized.explicitModelId ??
+    (await resolveActiveModelId({
+      presetId: normalized.presetId,
+      scope: normalized.scope,
+    }));
 
   if (enginePromise && loadedModelId === modelId) {
     if (onProgress) {
@@ -321,6 +407,7 @@ export async function loadWebLlmEngine(
         loadedEngine = engine;
         state = 'ready';
         scheduleIdleUnload();
+        notifyCacheChanged();
         return engine;
       },
       (err) => {
@@ -448,6 +535,7 @@ export async function requestStructuredJson<T>(
     }
 
     let completion;
+    const extraBody = getWebLlmExtraBody({ enableThinking: false });
     beginWebLlmGeneration();
     try {
       completion = await engine.chat.completions.create({
@@ -455,6 +543,7 @@ export async function requestStructuredJson<T>(
         response_format: { type: 'json_object', schema },
         temperature,
         max_tokens: maxTokens,
+        ...(extraBody ? { extra_body: extraBody } : {}),
       });
     } catch (err) {
       if (signal?.aborted) {
@@ -469,7 +558,7 @@ export async function requestStructuredJson<T>(
       throw new GenerationAbortedError();
     }
 
-    const raw = completion.choices[0]?.message?.content ?? '';
+    const raw = stripThinkingBlocks(completion.choices[0]?.message?.content ?? '');
     lastRawContent = raw;
 
     let parsed: unknown;
@@ -530,6 +619,24 @@ export async function unloadWebLlmEngine(): Promise<void> {
 }
 
 /**
+ * Pre-downloads a catalog model into the browser cache via WebLLM. When
+ * `unloadAfter` is true (e.g. from the Settings page), unloads the live engine
+ * afterward so GPU VRAM is released immediately while keeping the cached files
+ * intact.
+ */
+export async function prefetchWebLlmModel(
+  presetId: ModelPresetId,
+  onProgress?: (report: InitProgressReport) => void,
+  options?: { unloadAfter?: boolean },
+): Promise<void> {
+  await loadWebLlmEngine(onProgress, { presetId });
+  if (options?.unloadAfter) {
+    await unloadWebLlmEngine();
+  }
+  notifyCacheChanged();
+}
+
+/**
  * Unloads the live engine if it matches and deletes cached WebLLM entries for
  * the specified model ID.
  */
@@ -540,13 +647,14 @@ export async function clearWebLlmModelCache(
     await unloadWebLlmEngine();
   }
   await deleteModelAllInfoInCache(modelId, webLlmAppConfig);
+  notifyCacheChanged();
 }
 
 /**
- * Deletes both `q4f16_1` and `q4f32_1` cache entries for a single preset tier.
+ * Deletes both `q4f16_1` and `q4f32_1` cache entries for a single catalog preset.
  */
-export async function clearTierModelCache(tier: ModelTier): Promise<void> {
-  const ids = getPresetModelIds(tier);
+export async function clearPresetModelCache(presetId: ModelPresetId): Promise<void> {
+  const ids = getCatalogPresetModelIds(presetId);
   if (loadedModelId && ids.includes(loadedModelId)) {
     await unloadWebLlmEngine();
   }
@@ -557,18 +665,20 @@ export async function clearTierModelCache(tier: ModelTier): Promise<void> {
       /* ignore missing cache entries */
     }
   }
+  notifyCacheChanged();
 }
 
 /**
- * Unloads any live engine and deletes cached entries for all preset tiers.
+ * Unloads any live engine and deletes cached entries for all catalog presets.
  */
-export async function clearAllPresetModelCaches(): Promise<void> {
+export async function clearAllCatalogModelCaches(): Promise<void> {
   await unloadWebLlmEngine();
-  for (const id of getAllPresetModelIds()) {
+  for (const id of getAllCatalogModelIds()) {
     try {
       await deleteModelAllInfoInCache(id, webLlmAppConfig);
     } catch {
       /* ignore missing cache entries */
     }
   }
+  notifyCacheChanged();
 }

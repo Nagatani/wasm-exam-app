@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSubmissionDetail } from '../api/exams';
 import {
   sanitizeSubmissionForMisconception,
@@ -7,11 +7,19 @@ import {
 } from '../ai/aiMisconceptionContext';
 import { summarizeMisconceptionsStream } from '../ai/aiMisconception';
 import {
+  getSelectedModelPresetId,
+  onModelPresetChanged,
+  type ModelPresetId,
+} from '../ai/aiModelConfig';
+import {
+  getLoadedModelId,
   getWebLlmState,
   interruptGenerate,
   isGenerationAbortedError,
   loadWebLlmEngine,
+  resolveActiveModelId,
 } from '../ai/webllmEngine';
+import { WebLlmDownloadBanner } from './WebLlmDownloadBanner';
 import type { Language, StudentResultRow, TaskResultColumn } from '../types/exam';
 
 const MAX_FETCHED_NON_AC_STUDENTS = 12;
@@ -33,6 +41,9 @@ export function AiMisconceptionPanel({
   students,
 }: AiMisconceptionPanelProps) {
   const [open, setOpen] = useState(false);
+  const [selectedModelPresetId, setSelectedModelPresetId] = useState<ModelPresetId>(() =>
+    getSelectedModelPresetId('assist'),
+  );
   const [selectedTaskId, setSelectedTaskId] = useState<string>(() => tasks[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [progressText, setProgressText] = useState('');
@@ -42,6 +53,12 @@ export function AiMisconceptionPanel({
   const [analyzedSampleCount, setAnalyzedSampleCount] = useState<number | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return onModelPresetChanged(() => {
+      setSelectedModelPresetId(getSelectedModelPresetId('assist'));
+    });
+  }, []);
 
   const effectiveTaskId = tasks.some((t) => t.id === selectedTaskId)
     ? selectedTaskId
@@ -139,9 +156,10 @@ export function AiMisconceptionPanel({
       }
       setAnalyzedSampleCount(samples.length);
 
-      if (getWebLlmState() !== 'ready') {
+      const targetModelId = await resolveActiveModelId({ scope: 'assist' });
+      if (getWebLlmState() !== 'ready' || getLoadedModelId() !== targetModelId) {
         setProgressText('AIモデルを読み込んでいます...');
-        await loadWebLlmEngine((report) => setProgressText(report.text));
+        await loadWebLlmEngine((report) => setProgressText(report.text), { scope: 'assist' });
       }
       if (controller.signal.aborted) {
         setAbortedMessage('つまずき傾向の分析を中断しました。');
@@ -197,6 +215,7 @@ export function AiMisconceptionPanel({
 
       {open && (
         <div className="mt-3 space-y-2 border-t border-mp-border pt-3">
+          <WebLlmDownloadBanner presetId={selectedModelPresetId} disabled={busy} />
           <p className="text-xs text-mp-muted">
             選択した設問の正答・誤答分布および非AC提出コードから、学籍番号・氏名を除外した匿名化データのみをブラウザ内AIで分析し、よくあるつまずき傾向と次回講義の補足ポイントを要約します。
           </p>

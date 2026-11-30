@@ -20,6 +20,7 @@ export function AiAssistSettings() {
       deleteConfirmMessage="ダウンロード済みのAIモデルをこのブラウザから削除し、AI作問サポートをオフにします。次に有効化したときは再度ダウンロードが必要になります。よろしいですか？"
       isFeatureEnabled={isAiAssistEnabled}
       setFeatureEnabled={setAiAssistEnabled}
+      modelScope="assist"
     />
   );
 }

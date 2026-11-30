@@ -3,8 +3,10 @@ import {
   beginWebLlmGeneration,
   endWebLlmGeneration,
   GenerationAbortedError,
+  getWebLlmExtraBody,
   loadWebLlmEngine,
 } from './webllmEngine';
+import { stripThinkingBlocks } from './aiModelConfig';
 import type { JudgeVerdict } from '../types/student';
 import {
   buildStageContext,
@@ -135,6 +137,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
 
   let accumulated = '';
   let abortedByEngine = false;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
 
   beginWebLlmGeneration();
   try {
@@ -150,6 +153,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
       temperature: 0.4,
       max_tokens: 300,
       stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
     });
 
     for await (const chunk of stream) {
@@ -161,7 +165,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
       const delta = choice?.delta?.content;
       if (delta) {
         accumulated += delta;
-        options?.onDelta?.(accumulated);
+        options?.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') {
         abortedByEngine = true;
@@ -180,7 +184,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
     throw new GenerationAbortedError();
   }
 
-  const content = accumulated.trim();
+  const content = stripThinkingBlocks(accumulated).trim();
   if (!content) {
     throw new Error(GENERATE_FAILURE_MESSAGE);
   }
@@ -201,7 +205,7 @@ export async function generateHint(
 
   // loadWebLlmEngine() already throws a friendly Japanese message on failure —
   // let it propagate as-is.
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint' });
 
   let lastError: unknown;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -279,6 +283,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
 
   let accumulated = '';
   let abortedByEngine = false;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
 
   beginWebLlmGeneration();
   try {
@@ -287,6 +292,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
       temperature: 0.4,
       max_tokens: 280,
       stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
     });
 
     for await (const chunk of stream) {
@@ -298,7 +304,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
       const delta = choice?.delta?.content;
       if (delta) {
         accumulated += delta;
-        options?.onDelta?.(accumulated);
+        options?.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') {
         abortedByEngine = true;
@@ -317,7 +323,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
     throw new GenerationAbortedError();
   }
 
-  const content = accumulated.trim();
+  const content = stripThinkingBlocks(accumulated).trim();
   if (!content) {
     throw new Error(FOLLOW_UP_FAILURE_MESSAGE);
   }
@@ -347,7 +353,7 @@ export async function askHintFollowUpStream(
     throw new Error('質問を入力してください。');
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint' });
 
   let lastError: unknown;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {

@@ -1,75 +1,89 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  DEFAULT_MODEL_TIER,
+  DEFAULT_MODEL_PRESET_BY_SCOPE,
+  DEFAULT_MODEL_PRESET_ID,
+  findCatalogEntryByWebLlmModelId,
   formatByteSize,
-  getAllPresetModelIds,
-  getModelPreset,
-  getSelectedModelTier,
-  isModelTier,
-  MODEL_PRESETS,
+  getAllCatalogModelIds,
+  getCatalogPresetModelIds,
+  getModelCatalogEntry,
+  getSelectedModelPresetId,
+  isModelPresetId,
+  isThinkingModelId,
+  MODEL_CATALOG,
+  MODEL_PRESET_STORAGE_KEYS,
   MODEL_TIER_STORAGE_KEY,
-  resolveModelId,
+  resolveModelIdForPreset,
   resolveWebLlmMirrorBases,
   rewriteWebLlmModelRecord,
-  setSelectedModelTier,
-  type ModelTier,
+  setSelectedModelPresetId,
+  stripThinkingBlocks,
+  type ModelPresetId,
 } from './aiModelConfig.ts';
 
-describe('aiModelConfig presets', () => {
-  it('defines light (1.5B), standard (3B default), and high (7B) presets', () => {
-    assert.equal(DEFAULT_MODEL_TIER, 'standard');
-    assert.deepEqual(
-      MODEL_PRESETS.map((p) => p.tier),
-      ['light', 'standard', 'high'],
+describe('aiModelConfig catalog', () => {
+  it('defines recommended Qwen3.5 presets and alternative models', () => {
+    assert.equal(DEFAULT_MODEL_PRESET_ID, 'qwen3.5-4b');
+    assert.equal(DEFAULT_MODEL_PRESET_BY_SCOPE.assist, 'qwen3.5-4b');
+    assert.equal(DEFAULT_MODEL_PRESET_BY_SCOPE.hint, 'qwen3.5-2b');
+
+    const recommendedIds = MODEL_CATALOG.filter((m) => m.category === 'recommended').map(
+      (m) => m.id,
     );
-    assert.equal(getModelPreset('light').f16ModelId, 'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC');
-    assert.equal(getModelPreset('standard').f16ModelId, 'Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC');
-    assert.equal(getModelPreset('high').f16ModelId, 'Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC');
+    assert.deepEqual(recommendedIds, ['qwen3.5-2b', 'qwen3.5-4b', 'qwen3.5-9b']);
+
+    assert.equal(getModelCatalogEntry('qwen3.5-2b').f16ModelId, 'Qwen3.5-2B-q4f16_1-MLC');
+    assert.equal(getModelCatalogEntry('qwen3.5-4b').f16ModelId, 'Qwen3.5-4B-q4f16_1-MLC');
+    assert.equal(getModelCatalogEntry('qwen3.5-9b').f16ModelId, 'Qwen3.5-9B-q4f16_1-MLC');
+    assert.equal(getModelCatalogEntry('ministral-3-3b').f16ModelId, 'Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC');
+    assert.equal(getModelCatalogEntry('phi-4-mini').f16ModelId, 'Phi-4-mini-instruct-q4f16_1-MLC');
   });
 
-  it('resolves q4f16_1 when shader-f16 is supported', () => {
-    const expected: Record<ModelTier, string> = {
-      light: 'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',
-      standard: 'Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC',
-      high: 'Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC',
-    };
-    for (const [tier, modelId] of Object.entries(expected) as [ModelTier, string][]) {
-      assert.equal(resolveModelId(tier, true), modelId);
+  it('resolves q4f16_1 when shader-f16 is supported and falls back to q4f32_1 otherwise', () => {
+    const sampleIds: ModelPresetId[] = ['qwen3.5-4b', 'qwen3-8b', 'qwen2.5-coder-3b', 'phi-4-mini'];
+    for (const id of sampleIds) {
+      const entry = getModelCatalogEntry(id);
+      assert.equal(resolveModelIdForPreset(id, true), entry.f16ModelId);
+      assert.equal(resolveModelIdForPreset(id, false), entry.f32ModelId);
+      assert.deepEqual(getCatalogPresetModelIds(id), [entry.f16ModelId, entry.f32ModelId]);
     }
   });
 
-  it('falls back to q4f32_1 when shader-f16 is NOT supported', () => {
-    const expected: Record<ModelTier, string> = {
-      light: 'Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC',
-      standard: 'Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC',
-      high: 'Qwen2.5-Coder-7B-Instruct-q4f32_1-MLC',
-    };
-    for (const [tier, modelId] of Object.entries(expected) as [ModelTier, string][]) {
-      assert.equal(resolveModelId(tier, false), modelId);
-    }
-  });
-
-  it('lists all 6 preset model IDs (f16 and f32 for each tier)', () => {
-    const allIds = getAllPresetModelIds();
-    assert.equal(allIds.length, 6);
-    assert.equal(new Set(allIds).size, 6);
+  it('lists unique f16 and f32 model IDs for every catalog entry', () => {
+    const allIds = getAllCatalogModelIds();
+    assert.equal(allIds.length, MODEL_CATALOG.length * 2);
+    assert.equal(new Set(allIds).size, MODEL_CATALOG.length * 2);
+    assert.ok(allIds.includes('Qwen3.5-4B-q4f16_1-MLC'));
+    assert.ok(allIds.includes('Qwen3.5-4B-q4f32_1-MLC'));
     assert.ok(allIds.includes('Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC'));
-    assert.ok(allIds.includes('Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC'));
-    assert.ok(allIds.includes('Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC'));
-    assert.ok(allIds.includes('Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC'));
-    assert.ok(allIds.includes('Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC'));
-    assert.ok(allIds.includes('Qwen2.5-Coder-7B-Instruct-q4f32_1-MLC'));
   });
 
-  it('validates ModelTier values with isModelTier', () => {
-    assert.equal(isModelTier('light'), true);
-    assert.equal(isModelTier('standard'), true);
-    assert.equal(isModelTier('high'), true);
-    assert.equal(isModelTier('ultra'), false);
-    assert.equal(isModelTier(null), false);
-    assert.equal(isModelTier(undefined), false);
-    assert.equal(isModelTier(3), false);
+  it('validates ModelPresetId values and looks up catalog entries by WebLLM model ID', () => {
+    assert.equal(isModelPresetId('qwen3.5-4b'), true);
+    assert.equal(isModelPresetId('qwen2.5-coder-3b'), true);
+    assert.equal(isModelPresetId('ministral-3-3b'), true);
+    assert.equal(isModelPresetId('unknown-model'), false);
+    assert.equal(isModelPresetId(null), false);
+    assert.equal(isModelPresetId(123), false);
+
+    assert.equal(findCatalogEntryByWebLlmModelId('Qwen3.5-9B-q4f32_1-MLC')?.id, 'qwen3.5-9b');
+    assert.equal(findCatalogEntryByWebLlmModelId('non-existent'), undefined);
+  });
+
+  it('detects thinking-capable models and strips <think> blocks safely', () => {
+    assert.equal(isThinkingModelId('Qwen3.5-4B-q4f16_1-MLC'), true);
+    assert.equal(isThinkingModelId('Qwen3-8B-q4f32_1-MLC'), true);
+    assert.equal(isThinkingModelId('DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC'), true);
+    assert.equal(isThinkingModelId('Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC'), false);
+    assert.equal(isThinkingModelId('Phi-4-mini-instruct-q4f16_1-MLC'), false);
+
+    assert.equal(
+      stripThinkingBlocks('<think>\ninternal reasoning\n</think>\n{"ok":true}'),
+      '{"ok":true}',
+    );
+    assert.equal(stripThinkingBlocks('<think>still thinking...'), '');
+    assert.equal(stripThinkingBlocks('通常の出力です。'), '通常の出力です。');
   });
 
   it('formats byte sizes in MB and GB', () => {
@@ -78,17 +92,17 @@ describe('aiModelConfig presets', () => {
   });
 });
 
-describe('aiModelConfig localStorage persistence', () => {
-  it('defaults to standard when localStorage is unavailable or invalid', () => {
+describe('aiModelConfig localStorage persistence and per-scope overrides', () => {
+  it('supports independent assist/hint scopes and migrates legacy tier values', () => {
     const originalStorage = globalThis.localStorage;
     try {
-      // Simulate plain Node without localStorage
       Object.defineProperty(globalThis, 'localStorage', {
         value: undefined,
         configurable: true,
         writable: true,
       });
-      assert.equal(getSelectedModelTier(), 'standard');
+      assert.equal(getSelectedModelPresetId('assist'), 'qwen3.5-4b');
+      assert.equal(getSelectedModelPresetId('hint'), 'qwen3.5-2b');
 
       const backing = new Map<string, string>();
       const mockStorage = {
@@ -103,17 +117,26 @@ describe('aiModelConfig localStorage persistence', () => {
         writable: true,
       });
 
-      assert.equal(getSelectedModelTier(), 'standard');
+      // Fresh browser gets scope-specific defaults
+      assert.equal(getSelectedModelPresetId('assist'), 'qwen3.5-4b');
+      assert.equal(getSelectedModelPresetId('hint'), 'qwen3.5-2b');
 
-      backing.set(MODEL_TIER_STORAGE_KEY, 'invalid-tier');
-      assert.equal(getSelectedModelTier(), 'standard');
+      // Legacy tier stored in old key is preserved as fallback until explicitly overridden
+      backing.set(MODEL_TIER_STORAGE_KEY, 'high');
+      assert.equal(getSelectedModelPresetId('assist'), 'qwen2.5-coder-7b');
+      assert.equal(getSelectedModelPresetId('hint'), 'qwen2.5-coder-7b');
 
-      setSelectedModelTier('high');
-      assert.equal(backing.get(MODEL_TIER_STORAGE_KEY), 'high');
-      assert.equal(getSelectedModelTier(), 'high');
+      // Explicit per-scope selection overrides legacy value independently
+      setSelectedModelPresetId('qwen3.5-9b', 'assist');
+      setSelectedModelPresetId('qwen3.5-2b', 'hint');
+      assert.equal(backing.get(MODEL_PRESET_STORAGE_KEYS.assist), 'qwen3.5-9b');
+      assert.equal(backing.get(MODEL_PRESET_STORAGE_KEYS.hint), 'qwen3.5-2b');
+      assert.equal(getSelectedModelPresetId('assist'), 'qwen3.5-9b');
+      assert.equal(getSelectedModelPresetId('hint'), 'qwen3.5-2b');
 
-      setSelectedModelTier('light');
-      assert.equal(getSelectedModelTier(), 'light');
+      // Invalid scoped value falls back gracefully
+      backing.set(MODEL_PRESET_STORAGE_KEYS.assist, 'invalid-id');
+      assert.equal(getSelectedModelPresetId('assist'), 'qwen2.5-coder-7b');
     } finally {
       Object.defineProperty(globalThis, 'localStorage', {
         value: originalStorage,
@@ -126,12 +149,12 @@ describe('aiModelConfig localStorage persistence', () => {
 
 describe('aiModelConfig campus mirror helpers', () => {
   const sampleRecord = {
-    model: 'https://huggingface.co/mlc-ai/Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC',
-    model_id: 'Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC',
+    model: 'https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC',
+    model_id: 'Qwen3.5-4B-q4f16_1-MLC',
     model_lib:
-      'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_84/base/Qwen2.5-Coder-3B-Instruct-q4f16_1-ctx4k_cs1k-webgpu.wasm',
-    vram_required_MB: 2504.76,
-    low_resource_required: true,
+      'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_85/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
+    vram_required_MB: 3867.82,
+    low_resource_required: false,
     required_features: ['shader-f16'],
   };
 
@@ -190,7 +213,7 @@ describe('aiModelConfig campus mirror helpers', () => {
     });
     assert.equal(
       result.model,
-      'https://mirror.example.ac.jp/webllm/models/Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC/',
+      'https://mirror.example.ac.jp/webllm/models/Qwen3.5-4B-q4f16_1-MLC/',
     );
     assert.equal(result.model_lib, sampleRecord.model_lib);
     assert.equal(result.model_id, sampleRecord.model_id);
@@ -204,10 +227,7 @@ describe('aiModelConfig campus mirror helpers', () => {
       wasmBaseUrl: '/webllm/wasm/',
     });
     assert.equal(result.model, sampleRecord.model);
-    assert.equal(
-      result.model_lib,
-      '/webllm/wasm/Qwen2.5-Coder-3B-Instruct-q4f16_1-ctx4k_cs1k-webgpu.wasm',
-    );
+    assert.equal(result.model_lib, '/webllm/wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm');
     assert.equal(result.vram_required_MB, sampleRecord.vram_required_MB);
   });
 
@@ -223,12 +243,12 @@ describe('aiModelConfig campus mirror helpers', () => {
     const result = rewriteWebLlmModelRecord(recordWithQuery, bases);
     assert.equal(
       result.model,
-      'https://mirror.example.ac.jp/models/Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC/',
+      'https://mirror.example.ac.jp/models/Qwen3.5-4B-q4f16_1-MLC/',
     );
     assert.equal(
       result.model_lib,
-      'https://mirror.example.ac.jp/wasm/Qwen2.5-Coder-3B-Instruct-q4f16_1-ctx4k_cs1k-webgpu.wasm',
+      'https://mirror.example.ac.jp/wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
     );
-    assert.equal(result.low_resource_required, true);
+    assert.equal(result.low_resource_required, false);
   });
 });

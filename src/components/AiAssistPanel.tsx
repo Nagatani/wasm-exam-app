@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   generateEdgeCaseInputs,
   generateStarterFromSolution,
@@ -9,11 +9,23 @@ import {
   type ExistingTaskContext,
 } from '../ai/aiAssist';
 import {
+  getSelectedModelPresetId,
+  MODEL_CATALOG,
+  onModelPresetChanged,
+  setSelectedModelPresetId,
+  type ModelPresetId,
+} from '../ai/aiModelConfig';
+import {
+  getCachedPresetIds,
+  getLoadedModelId,
   getWebLlmState,
   interruptGenerate,
   isGenerationAbortedError,
   loadWebLlmEngine,
+  onWebLlmCacheChanged,
+  resolveActiveModelId,
 } from '../ai/webllmEngine';
+import { WebLlmDownloadBanner } from './WebLlmDownloadBanner';
 import { isServerExec, LANGUAGE_LABEL } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
 import { checkSolution } from '../api/tasks';
@@ -81,6 +93,9 @@ interface GeneratedEdgeCases {
 type AssistMode = 'draft' | 'variation' | 'edge-cases' | 'review' | 'starter';
 type Phase = 'idle' | 'loading-model' | 'generating' | 'verifying' | 'ready' | 'error';
 
+const RECOMMENDED_MODELS = MODEL_CATALOG.filter((m) => m.category === 'recommended');
+const ALTERNATIVE_MODELS = MODEL_CATALOG.filter((m) => m.category === 'alternative');
+
 const MODE_TABS: { id: AssistMode; label: string }[] = [
   { id: 'draft', label: '新規下書き生成' },
   { id: 'variation', label: '類題を生成' },
@@ -123,6 +138,10 @@ export function AiAssistPanel({
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<AssistMode>('draft');
+  const [selectedModelPresetId, setSelectedModelPresetIdState] = useState<ModelPresetId>(() =>
+    getSelectedModelPresetId('assist'),
+  );
+  const [cachedPresetIds, setCachedPresetIds] = useState<Set<ModelPresetId>>(() => new Set());
   const [prompt, setPrompt] = useState('');
   const [testCaseCount, setTestCaseCount] = useState(4);
   const [variationInstruction, setVariationInstruction] = useState('');
@@ -152,6 +171,33 @@ export function AiAssistPanel({
 
   const [applying, setApplying] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return onModelPresetChanged(() => {
+      setSelectedModelPresetIdState(getSelectedModelPresetId('assist'));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const refreshCache = () => {
+      void getCachedPresetIds().then((ids) => {
+        if (!cancelled) setCachedPresetIds(ids);
+      });
+    };
+    refreshCache();
+    const unsubscribe = onWebLlmCacheChanged(refreshCache);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [open]);
+
+  function handleSelectModelPreset(nextPresetId: ModelPresetId) {
+    setSelectedModelPresetId(nextPresetId, 'assist');
+    setSelectedModelPresetIdState(nextPresetId);
+  }
 
   const serverExec = isServerExec(language);
   const busy = phase === 'loading-model' || phase === 'generating' || phase === 'verifying';
@@ -261,7 +307,7 @@ export function AiAssistPanel({
           brokenSolutionCode: solutionCode,
           compileStderr: err.stderr,
         },
-        { signal },
+        { signal, modelPresetId: selectedModelPresetId },
       );
       setPhase('verifying');
       setProgressText('修正後の解答例を再検証しています...');
@@ -271,9 +317,16 @@ export function AiAssistPanel({
   }
 
   async function ensureModelLoaded(controller: AbortController): Promise<boolean> {
-    if (getWebLlmState() !== 'ready') {
+    const targetModelId = await resolveActiveModelId({
+      scope: 'assist',
+      presetId: selectedModelPresetId,
+    });
+    if (getWebLlmState() !== 'ready' || getLoadedModelId() !== targetModelId) {
       setPhase('loading-model');
-      await loadWebLlmEngine((report) => setProgressText(report.text));
+      await loadWebLlmEngine((report) => setProgressText(report.text), {
+        scope: 'assist',
+        presetId: selectedModelPresetId,
+      });
     }
     if (controller.signal.aborted) {
       setAbortedMessage('生成を中断しました。');
@@ -298,7 +351,7 @@ export function AiAssistPanel({
       setProgressText('下書きを生成しています...');
       const generated = await generateTaskDraft(
         { language, prompt, testCaseCount },
-        { signal: controller.signal },
+        { signal: controller.signal, modelPresetId: selectedModelPresetId },
       );
 
       setPhase('verifying');
@@ -351,7 +404,7 @@ export function AiAssistPanel({
       const generated = await generateVariationDraft(
         buildTaskContext(variationTestCaseCount),
         variationInstruction,
-        { signal: controller.signal },
+        { signal: controller.signal, modelPresetId: selectedModelPresetId },
       );
 
       setPhase('verifying');
@@ -403,6 +456,7 @@ export function AiAssistPanel({
       setProgressText('エッジケースの入力候補を生成しています...');
       const inputs = await generateEdgeCaseInputs(buildTaskContext(edgeCaseCount), {
         signal: controller.signal,
+        modelPresetId: selectedModelPresetId,
       });
       if (inputs.length === 0) {
         throw new Error('既存と重複しない新しいエッジケース入力を生成できませんでした。もう一度お試しください。');
@@ -452,6 +506,7 @@ export function AiAssistPanel({
           setReviewText(textSoFar);
         },
         signal: controller.signal,
+        modelPresetId: selectedModelPresetId,
       });
       setReviewText(result);
       setPhase('ready');
@@ -489,6 +544,7 @@ export function AiAssistPanel({
       setProgressText('解答例からスターターコードを生成しています...');
       const starter = await generateStarterFromSolution(buildTaskContext(), {
         signal: controller.signal,
+        modelPresetId: selectedModelPresetId,
       });
       setGeneratedStarter(starter);
       setPhase('ready');
@@ -589,28 +645,59 @@ export function AiAssistPanel({
 
       {open && (
         <div className="mt-2 rounded-lg border border-mp-border bg-mp-surface p-3">
-          <div className="mb-3 flex flex-wrap gap-1 border-b border-mp-border pb-2" role="tablist" aria-label="AI作問サポートモード">
-            {MODE_TABS.map((tab) => {
-              const active = mode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  disabled={busy}
-                  onClick={() => handleSwitchMode(tab.id)}
-                  className={`rounded px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-50 ${
-                    active
-                      ? 'bg-mp-cyan text-mp-btn-fg'
-                      : 'border border-mp-border bg-mp-bg text-mp-muted hover:bg-mp-surface-hover'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-mp-border pb-2">
+            <div className="flex flex-wrap gap-1" role="tablist" aria-label="AI作問サポートモード">
+              {MODE_TABS.map((tab) => {
+                const active = mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    disabled={busy}
+                    onClick={() => handleSwitchMode(tab.id)}
+                    className={`rounded px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-50 ${
+                      active
+                        ? 'bg-mp-cyan text-mp-btn-fg'
+                        : 'border border-mp-border bg-mp-bg text-mp-muted hover:bg-mp-surface-hover'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="flex items-center gap-1.5 text-xs text-mp-muted">
+              <span className="shrink-0 font-semibold">モデル:</span>
+              <select
+                aria-label="作問サポートに使用するAIモデル"
+                disabled={busy}
+                value={selectedModelPresetId}
+                onChange={(e) => handleSelectModelPreset(e.target.value as ModelPresetId)}
+                className="rounded border border-mp-border bg-mp-bg px-2 py-1 text-xs text-mp-fg disabled:opacity-50"
+              >
+                <optgroup label="推奨（Qwen3.5）">
+                  {RECOMMENDED_MODELS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {cachedPresetIds.has(m.id) ? '● ' : '○ '}
+                      {m.shortLabel}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="その他のモデル">
+                  {ALTERNATIVE_MODELS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {cachedPresetIds.has(m.id) ? '● ' : '○ '}
+                      {m.shortLabel}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
           </div>
+
+          <WebLlmDownloadBanner presetId={selectedModelPresetId} disabled={busy} />
 
           {mode === 'draft' && (
             <div>

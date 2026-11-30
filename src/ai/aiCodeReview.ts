@@ -3,8 +3,10 @@ import {
   beginWebLlmGeneration,
   endWebLlmGeneration,
   GenerationAbortedError,
+  getWebLlmExtraBody,
   loadWebLlmEngine,
 } from './webllmEngine';
+import { stripThinkingBlocks } from './aiModelConfig';
 import {
   buildCodeReviewSystemPrompt,
   buildCodeReviewUserPrompt,
@@ -35,7 +37,7 @@ export async function reviewAcCodeStream(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint' });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -46,6 +48,7 @@ export async function reviewAcCodeStream(
 
   let accumulated = '';
   let abortedByEngine = false;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
 
   beginWebLlmGeneration();
   try {
@@ -57,6 +60,7 @@ export async function reviewAcCodeStream(
       temperature: 0.4,
       max_tokens: 450,
       stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
     });
 
     for await (const chunk of stream) {
@@ -68,7 +72,7 @@ export async function reviewAcCodeStream(
       const delta = choice?.delta?.content;
       if (delta) {
         accumulated += delta;
-        options?.onDelta?.(accumulated);
+        options?.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') {
         abortedByEngine = true;
@@ -87,7 +91,7 @@ export async function reviewAcCodeStream(
     throw new GenerationAbortedError();
   }
 
-  const content = accumulated.trim();
+  const content = stripThinkingBlocks(accumulated).trim();
   if (!content) {
     throw new Error(GENERATE_FAILURE_MESSAGE);
   }

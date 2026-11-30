@@ -3,8 +3,10 @@ import {
   beginWebLlmGeneration,
   endWebLlmGeneration,
   GenerationAbortedError,
+  getWebLlmExtraBody,
   loadWebLlmEngine,
 } from './webllmEngine';
+import { stripThinkingBlocks } from './aiModelConfig';
 import {
   buildMisconceptionSystemPrompt,
   buildMisconceptionUserPrompt,
@@ -40,7 +42,7 @@ export async function summarizeMisconceptionsStream(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress);
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'assist' });
   if (signal?.aborted) {
     throw new GenerationAbortedError();
   }
@@ -51,6 +53,7 @@ export async function summarizeMisconceptionsStream(
 
   let accumulated = '';
   let abortedByEngine = false;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
 
   beginWebLlmGeneration();
   try {
@@ -62,6 +65,7 @@ export async function summarizeMisconceptionsStream(
       temperature: 0.3,
       max_tokens: 700,
       stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
     });
 
     for await (const chunk of stream) {
@@ -73,7 +77,7 @@ export async function summarizeMisconceptionsStream(
       const delta = choice?.delta?.content;
       if (delta) {
         accumulated += delta;
-        options?.onDelta?.(accumulated);
+        options?.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') {
         abortedByEngine = true;
@@ -92,7 +96,7 @@ export async function summarizeMisconceptionsStream(
     throw new GenerationAbortedError();
   }
 
-  const content = accumulated.trim();
+  const content = stripThinkingBlocks(accumulated).trim();
   if (!content) {
     throw new Error(GENERATE_FAILURE_MESSAGE);
   }
