@@ -27,6 +27,7 @@ import { CustomInputRunner } from '../components/CustomInputRunner';
 import { ErrorHints } from '../components/ErrorHints';
 import { TestCaseResultList } from '../components/TestCaseResultList';
 import { ColumnDivider } from '../components/ColumnDivider';
+import { TaskLimits } from '../components/TaskLimits';
 import { useTaskLayout } from '../hooks/useTaskLayout';
 import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import type { EditorMarker } from '../components/CodeEditor';
@@ -423,6 +424,7 @@ export function PracticeTaskPage() {
         {/* 左カラム: 問題文 + サンプルテストケース */}
         <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-left) md:shrink-0">
           <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
+          <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>

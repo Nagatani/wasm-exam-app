@@ -25,3 +25,4 @@
 | 7 | 実行結果の要約と、テストケースへの移動 | 試験・演習の解答画面 | [07-result-summary.md](./07-result-summary.md) |
 | 8 | 質問用にコピー | 演習の解答画面のみ | [08-question-text-copy.md](./08-question-text-copy.md) |
 | 9 | 列幅の調整 | 試験・演習の解答画面 | [09-resizable-columns.md](./09-resizable-columns.md) |
+| 10 | 問題の条件（言語・配点・実行時間の上限）の表示 | 試験・演習の解答画面 | [10-task-limits.md](./10-task-limits.md) |

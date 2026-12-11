@@ -144,6 +144,11 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await row.getByRole('button', { name: '受験する' }).click();
 
   await expect(page.getByText('問題 1: 2つの整数の和')).toBeVisible();
+  // Language, points and the fixed per-test-case time limit above the statement.
+  const limits = page.getByRole('list', { name: '問題の条件' });
+  await expect(limits).toContainText('言語: JavaScript');
+  await expect(limits).toContainText('配点: 10点');
+  await expect(limits).toContainText('実行時間の上限: 1ケース 10 秒');
   const setCode = (code: string) => setEditorCode(page, code);
   const run = page.getByRole('button', { name: /コンパイル＆テスト実行/ });
 
