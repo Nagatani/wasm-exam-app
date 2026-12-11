@@ -35,7 +35,13 @@ npm --prefix server run prisma:migrate
 
 ### 起動
 
-ターミナルを2つ使います。
+```bash
+npm run dev:all   # db・judge（Docker）、バックエンド（:4000）、フロントエンド（:5173）をまとめて起動
+```
+
+`docker compose up -d db judge` を実行して DB と judge の応答を待ち、そのあとバックエンドとフロントエンドを起動します。db / judge がすでに起動済みならそのまま使います。出力の各行には `[docker]` / `[server]` / `[web]` が付きます。Ctrl+C でバックエンドとフロントエンドが停止し、片方が落ちた場合はもう片方も止まります。コンテナは動いたままなので、止めるときは `docker compose stop db judge` を実行します。DB と judge を自分で用意している場合は `npm run dev:all -- --no-docker` を使います。
+
+別々のターミナルで動かしたい場合は次の2つを使います。
 
 ```bash
 npm --prefix server run dev   # バックエンド  http://localhost:4000
