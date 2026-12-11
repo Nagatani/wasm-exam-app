@@ -288,7 +288,18 @@ examsRouter.get('/:examId/export', async (req, res) => {
 // copied exam needs its own schedule, not the source's). courseId and
 // maxAttempts are kept as-is since neither has any visibility effect on a
 // DRAFT exam.
+// Optional body `{ as: 'PRACTICE' }`: copy a timed exam as an untimed
+// practice set (演習として複製), e.g. to reopen a past exam for review. Only
+// EXAM → PRACTICE: the other direction would need a time limit chosen.
+const duplicateExamSchema = z.object({ as: z.literal('PRACTICE').optional() }).optional();
+
 examsRouter.post('/:examId/duplicate', async (req, res) => {
+  const parsedBody = duplicateExamSchema.safeParse(req.body ?? undefined);
+  if (!parsedBody.success) {
+    res.status(400).json({ error: parsedBody.error.issues[0]?.message ?? 'invalid_request' });
+    return;
+  }
+  const asPractice = parsedBody.data?.as === 'PRACTICE';
   const src = await prisma.exam.findUnique({
     where: { id: req.params.examId },
     include: {
@@ -302,14 +313,19 @@ examsRouter.post('/:examId/duplicate', async (req, res) => {
     res.status(404).json({ error: '試験が見つかりません。' });
     return;
   }
+  if (asPractice && src.mode !== 'EXAM') {
+    res.status(400).json({ error: '演習として複製できるのは試験モードの試験だけです。' });
+    return;
+  }
 
   const created = await prisma.exam.create({
     data: {
-      title: `${src.title}（コピー）`,
+      title: asPractice ? `${src.title}（演習）` : `${src.title}（コピー）`,
       description: src.description,
-      timeLimitMinutes: src.timeLimitMinutes,
-      mode: src.mode,
-      maxAttempts: src.maxAttempts,
+      // Practice has no time limit or attempt cap.
+      timeLimitMinutes: asPractice ? null : src.timeLimitMinutes,
+      mode: asPractice ? 'PRACTICE' : src.mode,
+      maxAttempts: asPractice ? null : src.maxAttempts,
       courseId: src.courseId,
       defaultLanguage: src.defaultLanguage,
       status: 'DRAFT',

@@ -75,8 +75,12 @@ export function deleteExam(examId: string) {
   return apiFetch<void>(`/api/exams/${examId}`, { method: 'DELETE' });
 }
 
-export function duplicateExam(examId: string) {
-  return apiFetch<{ exam: ExamSummary }>(`/api/exams/${examId}/duplicate`, { method: 'POST' });
+// `asPractice`: copy a timed exam as an untimed practice set (演習として複製).
+export function duplicateExam(examId: string, options: { asPractice?: boolean } = {}) {
+  return apiFetch<{ exam: ExamSummary }>(`/api/exams/${examId}/duplicate`, {
+    method: 'POST',
+    ...(options.asPractice ? { body: JSON.stringify({ as: 'PRACTICE' }) } : {}),
+  });
 }
 
 export async function exportExam(examId: string): Promise<void> {

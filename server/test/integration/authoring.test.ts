@@ -394,6 +394,29 @@ describe('exam duplication', () => {
     expect(copy.tasks.map((t) => t.title)).toEqual(['Q1', 'Q2']);
     expect(copy.tasks.every((t) => t.testCases.length === 2)).toBe(true);
   });
+
+  it('can copy a timed exam as an untimed practice set (演習として複製)', async () => {
+    const { client: teacher } = await signupTeacher();
+    const src = await createExam(teacher, { title: '期末試験', maxAttempts: 2, tasks: [{ title: 'Q1' }] });
+    const res = await teacher.post(`/api/exams/${src.examId}/duplicate`, { as: 'PRACTICE' });
+    expect(res.status).toBe(201);
+    const copy = await prisma.exam.findUniqueOrThrow({
+      where: { id: res.body.exam.id },
+      include: { tasks: { include: { testCases: true } } },
+    });
+    expect(copy).toMatchObject({
+      title: '期末試験（演習）',
+      mode: 'PRACTICE',
+      status: 'DRAFT',
+      timeLimitMinutes: null,
+      maxAttempts: null,
+    });
+    expect(copy.tasks[0].testCases).toHaveLength(2);
+    // The source exam is unchanged; a practice set can't be converted again, and junk is rejected.
+    expect(await prisma.exam.findUniqueOrThrow({ where: { id: src.examId } })).toMatchObject({ mode: 'EXAM' });
+    expect((await teacher.post(`/api/exams/${copy.id}/duplicate`, { as: 'PRACTICE' })).status).toBe(400);
+    expect((await teacher.post(`/api/exams/${src.examId}/duplicate`, { as: 'EXAM' })).status).toBe(400);
+  });
 });
 
 describe('publish check', () => {

@@ -306,6 +306,16 @@ test('the teacher creates a sample practice set (作問サポート) and lands o
   await expect(page).toHaveURL(/\/teacher\/exams\/[^/]+$/);
   await expect(page.getByRole('heading', { name: 'サンプル演習（JavaScript）' })).toBeVisible();
   await expect(page.getByText('FizzBuzz').first()).toBeVisible();
+
+  // 演習として複製: a timed exam copied as an untimed, private practice set.
+  await page.goto('/teacher');
+  await page
+    .locator('li', { hasText: EXAM_TITLE })
+    .getByRole('button', { name: '演習として複製' })
+    .click();
+  const copy = page.locator('li', { hasText: `${EXAM_TITLE}（演習）` });
+  await expect(copy).toContainText('演習（時間制限なし）');
+  await expect(copy).toContainText('非公開');
 });
 
 test('practice helpers: full-width warning and running with your own input', async ({ page }) => {
