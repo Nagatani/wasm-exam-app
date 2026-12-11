@@ -12,10 +12,15 @@
 // No dependencies on purpose (same policy as server/: no extra npm packages).
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import {
+  assertDockerAvailable,
+  assertNoProdTopology,
+  capture,
+  judgeHealthy,
+  root,
+  waitUntil,
+} from './lib/docker.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isWindows = process.platform === 'win32';
 const npm = isWindows ? 'npm.cmd' : 'npm';
 const args = process.argv.slice(2);
@@ -23,7 +28,6 @@ const withDocker = !args.includes('--no-docker');
 
 // Fixed by docker-compose.yml's port mappings (see server/.env.example).
 const DB_PORT = 5433;
-const JUDGE_HEALTH_URL = 'http://127.0.0.1:4001/health';
 const READY_TIMEOUT_MS = 90_000;
 
 const services = [
@@ -58,25 +62,17 @@ function pipeLines(stream, out, prefix) {
   });
 }
 
-/** Runs a command to completion. `echo` streams its output with the docker prefix. */
-function run(cmd, cmdArgs, { echo = false } = {}) {
+/** Runs a command to completion, streaming its output with the docker prefix. */
+function runEchoed(cmd, cmdArgs) {
   return new Promise((resolve) => {
     const child = spawn(cmd, cmdArgs, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-    if (echo) {
-      const prefix = label(dockerLabel);
-      pipeLines(child.stdout, process.stdout, prefix);
-      pipeLines(child.stderr, process.stderr, prefix);
-    }
-    child.on('error', (err) => resolve({ code: -1, stdout, stderr: err.message }));
-    child.on('exit', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    const prefix = label(dockerLabel);
+    pipeLines(child.stdout, process.stdout, prefix);
+    pipeLines(child.stderr, process.stderr, prefix);
+    child.on('error', () => resolve(-1));
+    child.on('exit', (code) => resolve(code ?? -1));
   });
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function canConnect(port) {
   return new Promise((resolve) => {
@@ -91,55 +87,20 @@ function canConnect(port) {
   });
 }
 
-async function judgeHealthy() {
-  try {
-    const res = await fetch(JUDGE_HEALTH_URL, { signal: AbortSignal.timeout(2000) });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
 async function waitFor(name, check) {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (await check()) return;
-    await sleep(500);
-  }
+  if (await waitUntil(check, READY_TIMEOUT_MS)) return;
   fail(`${name} が ${READY_TIMEOUT_MS / 1000} 秒以内に応答しませんでした（docker compose logs ${name} で確認してください）。`);
 }
 
 async function startContainers() {
-  const info = await run('docker', ['info', '--format', '{{.ServerVersion}}']);
-  if (info.code !== 0) {
-    fail(
-      'Docker に接続できません。Docker Desktop を起動してから再実行してください' +
-        '（DB と judge を自分で用意している場合は `npm run dev:all -- --no-docker`）。',
-    );
+  try {
+    await assertDockerAvailable('DB と judge を自分で用意している場合は `npm run dev:all -- --no-docker`');
+    await assertNoProdTopology();
+  } catch (err) {
+    fail(err.message);
   }
 
-  const config = await run('docker', ['compose', 'config', '--format', 'json']);
-  if (config.code !== 0) fail(`docker compose config に失敗しました:\n${config.stderr.trim()}`);
-  const project = JSON.parse(config.stdout).name;
-
-  // docker-compose.prod.yml uses the same project name; bringing up the dev
-  // judge would replace its judge (CLAUDE.md "Deployment topologies").
-  // Look the prod-only `server` service up by label: `docker compose ps` only
-  // lists services declared in docker-compose.yml, so it can't see it.
-  const prod = await run('docker', [
-    'ps', '-a', '-q',
-    '--filter', `label=com.docker.compose.project=${project}`,
-    '--filter', 'label=com.docker.compose.service=server',
-  ]);
-  if (prod.code !== 0) fail(`docker ps に失敗しました:\n${prod.stderr.trim()}`);
-  if (prod.stdout.trim()) {
-    fail(
-      'このディレクトリでは運用構成B（docker-compose.prod.yml）のコンテナが存在します。' +
-        '同じプロジェクトで開発用の構成を起動すると judge が置き換わるため、中止しました。',
-    );
-  }
-
-  const ps = await run('docker', ['compose', 'ps', '-a', '--format', '{{.Service}}\t{{.State}}']);
+  const ps = await capture('docker', ['compose', 'ps', '-a', '--format', '{{.Service}}\t{{.State}}']);
   if (ps.code !== 0) fail(`docker compose ps に失敗しました:\n${ps.stderr.trim()}`);
   const states = new Map(
     ps.stdout
@@ -153,8 +114,9 @@ async function startContainers() {
   } else {
     if (alreadyUp.length) log(`${alreadyUp.join(', ')} は起動済みです。`);
     log('docker compose up -d db judge を実行します（judge の初回はイメージのビルドに数分かかります）…');
-    const up = await run('docker', ['compose', 'up', '-d', 'db', 'judge'], { echo: true });
-    if (up.code !== 0) fail('docker compose up に失敗しました。');
+    if ((await runEchoed('docker', ['compose', 'up', '-d', 'db', 'judge'])) !== 0) {
+      fail('docker compose up に失敗しました。');
+    }
   }
 
   await waitFor('db', () => canConnect(DB_PORT));

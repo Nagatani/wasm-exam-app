@@ -11,12 +11,12 @@
 │   └── ai/                 # ブラウザ内LLM（AI作問サポート・AIヒント）
 ├── server/                 # バックエンド（Express + TypeScript + Prisma + PostgreSQL）
 │   ├── prisma/             # スキーマとマイグレーション
-│   ├── scripts/            # バックアップ・リストア、負荷試験、E2E 用DB準備
+│   ├── scripts/            # バックアップ・リストア、負荷試験、E2E 用DB準備、コンテナの起動スクリプト
 │   ├── test/               # 単体・結合・judge 経由のテスト
 │   └── Dockerfile          # 運用構成B（コンテナ実行）用のイメージ
 ├── judge/                  # 採点・Java 実行用サンドボックス（Docker）
 │   └── runner/shared/      # ブラウザと judge が共有する実行コード
-├── scripts/                # fetch-runtimes.mjs（実行環境を学内配信用に取得）
+├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）
 ├── e2e/                    # Playwright によるブラウザ E2E テスト
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
 ├── docker-compose.prod.yml # 運用構成B：server + judge（judge は内部ネットワークのみ）
@@ -37,7 +37,8 @@
 | `npm run build` | 型チェック + 本番ビルド |
 | `npm run build:full` | フロントエンドとサーバーの両方をビルド |
 | `npm start` | ビルド済みサーバーを起動（画面と API を1プロセスで配信） |
-| `npm run docker:prod` | 運用構成B（`docker-compose.prod.yml`）をビルドして起動 |
+| `npm run deploy` | 運用構成A の初回構築・アップグレード：`npm ci`（ルート・`server/`）→ Prisma Client の生成 → `build:full` → `prisma migrate deploy` → judge の再ビルド・起動。`-- --no-judge` で judge を省略 |
+| `npm run docker:prod` | 運用構成B（`docker-compose.prod.yml`）をビルドして起動（マイグレーションは `server` コンテナの起動時に適用） |
 | `npm run lint` | oxlint による静的解析 |
 | `npm run preview` | 本番ビルドのプレビュー |
 | `npm run docs:screenshots` | ドキュメント用画面キャプチャ（`docs/images/*.png`）を自動再生成（`db` コンテナが必要） |
@@ -49,7 +50,7 @@
 | `npm run dev` | 開発サーバー（http://localhost:4000、`tsx watch`） |
 | `npm run build` / `npm run start` | ビルド / ビルド済みコードの実行 |
 | `npm run prisma:migrate` | スキーマ変更後のマイグレーション作成・適用（開発用） |
-| `npm run prisma:deploy` | 未適用のマイグレーションを適用（本番・更新時） |
+| `npm run prisma:deploy` | 未適用のマイグレーションを適用（運用構成A。`npm run deploy` が実行する） |
 | `npm run prisma:generate` | Prisma Client の再生成 |
 | `npm run backup` / `npm run restore` | DB のバックアップ / リストア（[operations.md](./operations.md#バックアップリストア)） |
 
