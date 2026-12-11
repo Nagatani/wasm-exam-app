@@ -153,7 +153,7 @@ Cross-Origin-Embedder-Policy: require-corp
 | `off` | 送らない |
 
 - まず `report` のまま授業で一通り使い（C・Python・AI 機能を使うならそれも）、ログに `CSP violation` が出ないことを確認してから `enforce` にしてください。
-- Monaco・JS/TS・Python・C は `enforce` で動作することを自動テストで確認しています。AI 機能（WebLLM）は `enforce` での動作を確認していないため、AI 機能を使う場合は `report` のままにしておくのが安全です。
+- Monaco・JS/TS・Python・C は `enforce` で動作することを自動テストで確認しています。AI 機能（WebLLM）も、実際のモデル（Qwen3.5 4B）のダウンロードと AI作問サポートの下書き生成（Java の解答例を judge で実行して期待値を求める流れを含む）で、`enforce` のまま違反が出ないことを確認しています（自動テストではありません）。学内ミラーなど既定以外の配信元を使う場合は、まず `report` で確かめてください。
 - Pyodide を別ホストに置いた場合は、`CSP_EXTRA_SOURCES` にその origin を空白区切りで追加してください（同一オリジンなら不要）。
 
 ## judge（採点・Java 実行）
@@ -249,7 +249,7 @@ Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自�
 
 ### AI 機能のモデル
 
-AI作問サポート（講師）と AIヒント等（生徒・演習モードのみ）は、ブラウザ内 LLM（`@mlc-ai/web-llm`）をダウンロードして端末の WebGPU で推論します。設定画面で **軽量（1.5B）・標準（3B、既定・約2.5GB）・高精度（7B）** の3段階を選べます（`shader-f16` 非対応 GPU では自動的に `q4f32_1` へフォールバック）。
+AI作問サポート（講師）と AIヒント等（生徒・演習モードのみ）は、ブラウザ内 LLM（`@mlc-ai/web-llm`）をダウンロードして端末の WebGPU で推論します。設定画面でモデルを選べます。推奨は Qwen3.5 の 2B（約2.2GB）・4B（約3.9GB）・9B（約6.4GB）で、既定は講師の AI作問サポートが 4B、生徒の AIヒントが 2B です（ほかに Qwen3・Qwen2.5-Coder・Ministral 3・Phi-4 Mini も選べます）。`shader-f16` 非対応の GPU では自動的に `q4f32_1` 版を使います。
 
 - **オプトイン式なので、既定では誰もダウンロードしません**。☰ →「設定（AI機能など）」で有効にした人のブラウザにだけ入ります。使う予定がなければ有効化しないよう案内してください。
 - 既定の配信元は Hugging Face / GitHub raw ですが、ビルド時に `VITE_WEBLLM_MODEL_BASE_URL` / `VITE_WEBLLM_WASM_BASE_URL` を指定することで**学内ミラーからの配信に切り替えられます**（後述「Pyodide / WebLLM 学内ミラーの必須ヘッダー」）。
