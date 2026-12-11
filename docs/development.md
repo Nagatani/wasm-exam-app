@@ -33,6 +33,7 @@
 | コマンド | 内容 |
 |---|---|
 | `npm run dev` | 開発サーバー（http://localhost:5173、HMR あり） |
+| `npm run dev:all` | `docker compose up -d db judge`（起動済みならそのまま）→ DB・judge の応答待ち → バックエンド（`server/` の `npm run dev`）とフロントエンドの開発サーバーを1つのターミナルで同時起動。Ctrl+C で両サーバーを停止（コンテナは残る）。`-- --no-docker` で Docker の手順を省略 |
 | `npm run build` | 型チェック + 本番ビルド |
 | `npm run build:full` | フロントエンドとサーバーの両方をビルド |
 | `npm start` | ビルド済みサーバーを起動（画面と API を1プロセスで配信） |
