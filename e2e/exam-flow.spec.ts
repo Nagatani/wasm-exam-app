@@ -291,6 +291,9 @@ test('the teacher sees practice activity and the student’s submission history'
   await expect(history).toContainText('s001');
   await expect(history).toContainText('AC');
   await expect(history.getByText('readline().split')).toBeVisible();
+  // s001 solved on the first try → nobody is flagged as struggling.
+  await page.getByRole('button', { name: 'つまずき ⚑' }).click();
+  await expect(page.getByText(/表示 0 \/ 1 人/)).toBeVisible();
 });
 
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {
