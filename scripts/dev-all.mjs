@@ -118,6 +118,27 @@ async function startContainers() {
     );
   }
 
+  const config = await run('docker', ['compose', 'config', '--format', 'json']);
+  if (config.code !== 0) fail(`docker compose config に失敗しました:\n${config.stderr.trim()}`);
+  const project = JSON.parse(config.stdout).name;
+
+  // docker-compose.prod.yml uses the same project name; bringing up the dev
+  // judge would replace its judge (CLAUDE.md "Deployment topologies").
+  // Look the prod-only `server` service up by label: `docker compose ps` only
+  // lists services declared in docker-compose.yml, so it can't see it.
+  const prod = await run('docker', [
+    'ps', '-a', '-q',
+    '--filter', `label=com.docker.compose.project=${project}`,
+    '--filter', 'label=com.docker.compose.service=server',
+  ]);
+  if (prod.code !== 0) fail(`docker ps に失敗しました:\n${prod.stderr.trim()}`);
+  if (prod.stdout.trim()) {
+    fail(
+      'このディレクトリでは運用構成B（docker-compose.prod.yml）のコンテナが存在します。' +
+        '同じプロジェクトで開発用の構成を起動すると judge が置き換わるため、中止しました。',
+    );
+  }
+
   const ps = await run('docker', ['compose', 'ps', '-a', '--format', '{{.Service}}\t{{.State}}']);
   if (ps.code !== 0) fail(`docker compose ps に失敗しました:\n${ps.stderr.trim()}`);
   const states = new Map(
@@ -126,15 +147,6 @@ async function startContainers() {
       .filter(Boolean)
       .map((line) => line.split('\t')),
   );
-  // docker-compose.prod.yml uses the same project name; bringing up the dev
-  // judge would replace its judge (CLAUDE.md "Deployment topologies").
-  if (states.has('server')) {
-    fail(
-      'このディレクトリでは運用構成B（docker-compose.prod.yml）のコンテナが存在します。' +
-        '同じプロジェクトで開発用の構成を起動すると judge が置き換わるため、中止しました。',
-    );
-  }
-
   const alreadyUp = ['db', 'judge'].filter((s) => states.get(s) === 'running');
   if (alreadyUp.length === 2) {
     log('db と judge は起動済みです。');
