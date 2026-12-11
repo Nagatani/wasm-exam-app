@@ -26,6 +26,7 @@ import { PageSkeleton } from '../components/Skeleton';
 import { SampleDiff } from '../components/SampleDiff';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
+import { ErrorHints } from '../components/ErrorHints';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -597,12 +598,15 @@ export function PracticeTaskPage() {
             )}
 
             {verdict?.overallStatus === 'CE' && compileError && (
-              <pre
-                role="alert"
-                className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
-              >
-                {compileError}
-              </pre>
+              <>
+                <pre
+                  role="alert"
+                  className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
+                >
+                  {compileError}
+                </pre>
+                <ErrorHints language={task.language} message={compileError} />
+              </>
             )}
           </div>
 

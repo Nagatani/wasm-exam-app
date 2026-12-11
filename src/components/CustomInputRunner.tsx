@@ -5,6 +5,7 @@ import {
   type CustomRunResult,
 } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
+import { ErrorHints } from './ErrorHints';
 
 // "自由入力で実行": the student types any stdin and runs their current code
 // once against it — stdout, stderr, how it ended and the time, like
@@ -135,6 +136,9 @@ export function CustomInputRunner({
               <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-mp-surface p-2 text-xs text-mp-red">
                 {result.compileStderr}
               </pre>
+              <div className="mt-2">
+                <ErrorHints language={language} message={result.compileStderr} />
+              </div>
             </div>
           )}
           {outcome && (
@@ -161,6 +165,9 @@ export function CustomInputRunner({
                   <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-mp-surface p-2 font-mono text-xs text-mp-red">
                     {outcome.stderr}
                   </pre>
+                  <div className="mt-2">
+                    <ErrorHints language={language} message={outcome.stderr} />
+                  </div>
                 </div>
               )}
             </div>

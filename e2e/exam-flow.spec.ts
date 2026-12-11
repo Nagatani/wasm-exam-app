@@ -159,6 +159,9 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
       MARKER_OWNER),
     )
     .toEqual([2]);
+  // …and explains the message in plain Japanese (lib/errorHints).
+  await expect(page.getByText('エラーメッセージの読み方')).toBeVisible();
+  await expect(page.getByText(/記号が足りないか余分です/)).toBeVisible();
 
   await setCode(SOLUTION);
   await run.click();
@@ -309,6 +312,10 @@ test('practice helpers: full-width warning and running with your own input', asy
   await page.getByRole('button', { name: '▶ この入力で実行' }).click();
   await expect(page.getByText('実行時エラー')).toBeVisible();
   await expect(page.locator('pre', { hasText: 'Error: boom' })).toBeVisible();
+  // A recognised runtime error also gets the plain-Japanese explanation.
+  await setEditorCode(page, 'print(foo);\n');
+  await page.getByRole('button', { name: '▶ この入力で実行' }).click();
+  await expect(page.getByText('「foo」が定義されていません', { exact: false })).toBeVisible();
 
   // 「初期コードに戻す」 (after a confirmation) puts the starter code back.
   await page.getByRole('button', { name: '初期コードに戻す' }).click();
