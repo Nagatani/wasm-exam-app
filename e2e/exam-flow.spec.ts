@@ -237,6 +237,33 @@ test('the teacher creates a sample practice set (作問サポート) and lands o
   await expect(page.getByText('FizzBuzz').first()).toBeVisible();
 });
 
+test('practice helpers: full-width warning and running with your own input', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+
+  // A full-width semicolon in code is flagged; inside a string it is not.
+  await setEditorCode(page, 'print("合計；");\nconst x = 1；\n');
+  await expect(page.getByText('全角文字が 1 か所あります（2行目「；」）')).toBeVisible();
+  await setEditorCode(page, SOLUTION);
+  await expect(page.getByText(/全角文字が/)).toHaveCount(0);
+
+  // 「この入力で試す」 copies the sample into the 自由入力 box; then any input runs.
+  await page.getByRole('button', { name: 'この入力で試す' }).click();
+  const stdin = page.getByLabel('標準入力');
+  await expect(stdin).toHaveValue('4 5');
+  await stdin.fill('100 23');
+  await page.getByRole('button', { name: '▶ この入力で実行' }).click();
+  await expect(page.getByText('正常終了')).toBeVisible();
+  await expect(page.locator('pre', { hasText: /^123\s*$/ })).toBeVisible();
+
+  // A runtime error shows the error output.
+  await setEditorCode(page, 'throw new Error("boom");\n');
+  await page.getByRole('button', { name: '▶ この入力で実行' }).click();
+  await expect(page.getByText('実行時エラー')).toBeVisible();
+  await expect(page.locator('pre', { hasText: 'Error: boom' })).toBeVisible();
+});
+
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   test.setTimeout(180_000); // first Pyodide download
   // Simulate a slow network so the page-open prewarm is still loading Pyodide

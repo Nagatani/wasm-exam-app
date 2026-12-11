@@ -24,6 +24,8 @@ import {
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
 import { SampleDiff } from '../components/SampleDiff';
+import { SampleCaseList } from '../components/SampleCaseList';
+import { CustomInputRunner } from '../components/CustomInputRunner';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -116,6 +118,10 @@ export function PracticeTaskPage() {
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
+  // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
+  const [customInput, setCustomInput] = useState('');
+  const [customRunning, setCustomRunning] = useState(false);
+  const [customFocusSignal, setCustomFocusSignal] = useState(0);
   const [submissions, setSubmissions] = useState<PracticeSubmissionSummary[]>([]);
   const [lastSubmitFlash, setLastSubmitFlash] = useState(false);
   const [aiHintOptedIn, setAiHintOptedIn] = useState(isAiHintEnabled);
@@ -294,8 +300,13 @@ export function PracticeTaskPage() {
   }
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
-  const busy = running || submitting;
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
+  const busy = running || submitting || customRunning;
+  const customRunAvailable = languageRunnable && !isServerExec(task.language);
+  const tryInCustomRunner = (input: string) => {
+    setCustomInput(input);
+    setCustomFocusSignal((n) => n + 1);
+  };
 
   const compilingMessage =
     task.language === 'C'
@@ -385,22 +396,10 @@ export function PracticeTaskPage() {
           </div>
 
           <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>
-          {sampleTestCases.length === 0 ? (
-            <p className="text-sm text-mp-muted">サンプルはありません。</p>
-          ) : (
-            <div className="space-y-3">
-              {sampleTestCases.map((tc) => (
-                <div key={tc.id} className="rounded bg-mp-bg p-2.5 text-xs font-mono">
-                  <p>
-                    <strong>入力例:</strong> {tc.input || '(なし)'}
-                  </p>
-                  <p>
-                    <strong>期待される出力例:</strong> {tc.expectedOutput}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
+          <SampleCaseList
+            samples={sampleTestCases}
+            onTryInput={customRunAvailable ? tryInCustomRunner : undefined}
+          />
 
           <h2 className="mb-2 mt-4 text-sm font-bold text-mp-muted">提出履歴</h2>
           {submissions.length === 0 ? (
@@ -487,6 +486,18 @@ export function PracticeTaskPage() {
             <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
               {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
             </p>
+          )}
+
+          {customRunAvailable && (
+            <CustomInputRunner
+              language={task.language}
+              code={code}
+              input={customInput}
+              onInputChange={setCustomInput}
+              disabled={running || submitting}
+              onBusyChange={setCustomRunning}
+              focusSignal={customFocusSignal}
+            />
           )}
 
           {error && (

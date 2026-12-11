@@ -52,9 +52,48 @@ export async function runClientSide(
   testCases: RunnableTestCase[],
   onProgress: (progress: ClientProgress) => void,
 ): Promise<ClientExecResult> {
+  const result = await executeClientSide(language, source, testCases, onProgress);
+  // stderr stays in the browser: the outcomes sent to the server keep the
+  // exact JudgeOutcome shape.
+  return {
+    ...result,
+    outcomes: result.outcomes.map(({ stderr: _stderr, ...outcome }) => outcome),
+  };
+}
+
+// Outcome of the student's own "自由入力で実行" run (CustomInputRunner):
+// one ad-hoc stdin, never sent to the server and never judged.
+export interface CustomRunResult {
+  compileFailed: boolean;
+  compileStderr: string;
+  outcome: ClientOutcome | null;
+}
+
+export async function runClientCustomInput(
+  language: Language,
+  source: string,
+  input: string,
+  onProgress: (progress: ClientProgress) => void,
+): Promise<CustomRunResult> {
+  const result = await executeClientSide(language, source, [{ id: 'custom', input }], onProgress);
+  return {
+    compileFailed: result.compileFailed,
+    compileStderr: result.compileStderr,
+    outcome: result.outcomes[0] ?? null,
+  };
+}
+
+export type ClientOutcome = JudgeOutcome & { stderr: string };
+
+async function executeClientSide(
+  language: Language,
+  source: string,
+  testCases: RunnableTestCase[],
+  onProgress: (progress: ClientProgress) => void,
+): Promise<{ compileFailed: boolean; compileStderr: string; outcomes: ClientOutcome[] }> {
   onProgress({ phase: 'compiling' });
   const total = testCases.length;
-  const outcomes: JudgeOutcome[] = [];
+  const outcomes: ClientOutcome[] = [];
   // Wall-clock time per test case, measured around the runner call (so it
   // includes e.g. JS's per-test Worker startup) — a rough guide for the
   // teacher, never used for the verdict.
@@ -65,7 +104,7 @@ export async function runClientSide(
   };
   const record = (
     id: string,
-    r: { ok: boolean; timedOut: boolean; stdout: string; oom?: boolean },
+    r: { ok: boolean; timedOut: boolean; stdout: string; stderr?: string; oom?: boolean },
     timeMs: number,
   ) => {
     const stage: JudgeOutcome['stage'] = r.timedOut
@@ -75,7 +114,7 @@ export async function runClientSide(
         : r.ok
         ? 'success'
         : 'runtime_error';
-    outcomes.push({ testCaseId: id, stage, stdout: r.stdout, timeMs });
+    outcomes.push({ testCaseId: id, stage, stdout: r.stdout, stderr: r.stderr ?? '', timeMs });
   };
 
   if (language === 'C') {
@@ -118,5 +157,5 @@ export async function runClientSide(
     return { compileFailed: false, compileStderr: '', outcomes };
   }
 
-  throw new Error(`runClientSide: ${language} is not a client-side language`);
+  throw new Error(`executeClientSide: ${language} is not a client-side language`);
 }
