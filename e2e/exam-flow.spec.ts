@@ -376,6 +376,39 @@ test('editor settings: font size from the editor footer, aids from /settings', a
   await expect(page.getByLabel('括弧・引用符を自動で閉じる', { exact: true })).toBeChecked();
 });
 
+test('task page columns can be resized by dragging or with the keyboard, and stay resized', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+  const divider = page.getByRole('separator', { name: '問題文とエディタの境界' });
+  await expect(divider).toHaveAttribute('aria-valuenow', '33');
+
+  // Drag the left divider to about 20% of the row.
+  const main = await page.locator('main').boundingBox();
+  const box = await divider.boundingBox();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(main!.x + main!.width * 0.2, box!.y + box!.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(divider).toHaveAttribute('aria-valuenow', /^(19|20|21)$/);
+
+  // Keyboard: → widens the left column by 2%; Home resets.
+  await divider.focus();
+  const before = Number(await divider.getAttribute('aria-valuenow'));
+  await page.keyboard.press('ArrowRight');
+  await expect(divider).toHaveAttribute('aria-valuenow', String(before + 2));
+
+  // Persisted per browser.
+  await page.reload();
+  await expect(page.getByRole('separator', { name: '問題文とエディタの境界' })).toHaveAttribute(
+    'aria-valuenow',
+    String(before + 2),
+  );
+  await page.getByRole('separator', { name: '問題文とエディタの境界' }).focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('separator', { name: '問題文とエディタの境界' })).toHaveAttribute('aria-valuenow', '33');
+});
+
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   test.setTimeout(180_000); // first Pyodide download
   // Simulate a slow network so the page-open prewarm is still loading Pyodide

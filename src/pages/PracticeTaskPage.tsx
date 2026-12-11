@@ -26,6 +26,8 @@ import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
 import { ErrorHints } from '../components/ErrorHints';
 import { TestCaseResultList } from '../components/TestCaseResultList';
+import { ColumnDivider } from '../components/ColumnDivider';
+import { useTaskLayout } from '../hooks/useTaskLayout';
 import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
@@ -177,6 +179,10 @@ export function PracticeTaskPage() {
     code,
     compileMarkers,
   );
+
+  // Draggable column widths (hooks/useTaskLayout), shared by the exam and
+  // practice task pages.
+  const taskLayout = useTaskLayout();
 
   async function executeAgainstAllTestCases(currentTask: PracticeTask): Promise<ExecutionResult> {
     return runClientSide(
@@ -410,10 +416,12 @@ export function PracticeTaskPage() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row"
+        ref={taskLayout.mainRef}
+        style={taskLayout.style}
+        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row md:gap-0"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-left) md:shrink-0">
           <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
@@ -447,8 +455,17 @@ export function PracticeTaskPage() {
           )}
         </div>
 
+        <ColumnDivider
+          side="left"
+          label="問題文とエディタの境界"
+          layout={taskLayout.layout}
+          containerRef={taskLayout.mainRef}
+          onChange={taskLayout.update}
+          onReset={taskLayout.reset}
+        />
+
         {/* 中央カラム: エディタ */}
-        <div className="flex w-full flex-col md:w-1/3">
+        <div className="flex w-full min-w-0 flex-col md:flex-1">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
@@ -486,8 +503,17 @@ export function PracticeTaskPage() {
           </p>
         </div>
 
+        <ColumnDivider
+          side="right"
+          label="エディタと実行結果の境界"
+          layout={taskLayout.layout}
+          containerRef={taskLayout.mainRef}
+          onChange={taskLayout.update}
+          onReset={taskLayout.reset}
+        />
+
         {/* 右カラム: 実行結果 */}
-        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-right) md:shrink-0">
           <div className="flex gap-2">
             <button
               onClick={handleRun}
