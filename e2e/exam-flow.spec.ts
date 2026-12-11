@@ -262,6 +262,15 @@ test('practice helpers: full-width warning and running with your own input', asy
   await page.getByRole('button', { name: '▶ この入力で実行' }).click();
   await expect(page.getByText('実行時エラー')).toBeVisible();
   await expect(page.locator('pre', { hasText: 'Error: boom' })).toBeVisible();
+
+  // 「初期コードに戻す」 (after a confirmation) puts the starter code back.
+  await page.getByRole('button', { name: '初期コードに戻す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '初期コードに戻す' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue()))
+    .toBe('// ここに書く\n');
+  // Back at the starter code → nothing to reset.
+  await expect(page.getByRole('button', { name: '初期コードに戻す' })).toHaveCount(0);
 });
 
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {

@@ -122,6 +122,7 @@ export function PracticeTaskPage() {
   const [customInput, setCustomInput] = useState('');
   const [customRunning, setCustomRunning] = useState(false);
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [submissions, setSubmissions] = useState<PracticeSubmissionSummary[]>([]);
   const [lastSubmitFlash, setLastSubmitFlash] = useState(false);
   const [aiHintOptedIn, setAiHintOptedIn] = useState(isAiHintEnabled);
@@ -303,6 +304,10 @@ export function PracticeTaskPage() {
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
   const busy = running || submitting || customRunning;
   const customRunAvailable = languageRunnable && !isServerExec(task.language);
+  // 「初期コードに戻す」: only offered once the code differs from the task's
+  // starter code. The keystroke/paste metrics are cumulative and stay as is.
+  const starterCode = task.starterCode ?? '';
+  const canReset = code !== starterCode;
   const tryInCustomRunner = (input: string) => {
     setCustomInput(input);
     setCustomFocusSignal((n) => n + 1);
@@ -430,7 +435,19 @@ export function PracticeTaskPage() {
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
               <span className="text-xs text-mp-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
-            <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            <div className="flex items-center gap-2">
+              {canReset && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={busy}
+                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                >
+                  初期コードに戻す
+                </button>
+              )}
+              <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            </div>
           </div>
           <div className="flex-1">
             <CodeEditor
@@ -632,6 +649,19 @@ export function PracticeTaskPage() {
           )}
         </div>
       </main>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="初期コードに戻す"
+        message="いまのコードを消して、この問題の初期コードに戻します。提出したコードは提出履歴から読み込めます。"
+        confirmLabel="初期コードに戻す"
+        onConfirm={() => {
+          setConfirmReset(false);
+          setCode(starterCode);
+          setCompileMarkers([]);
+        }}
+        onCancel={() => setConfirmReset(false)}
+      />
 
       <ConfirmDialog
         open={pendingAction !== null}

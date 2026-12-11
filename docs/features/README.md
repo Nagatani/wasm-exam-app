@@ -18,3 +18,4 @@
 |---|---|---|---|
 | 1 | 全角文字の警告 | 試験・演習の解答画面 | [01-fullwidth-warning.md](./01-fullwidth-warning.md) |
 | 2 | 自由入力で実行・サンプル表示の改善 | 試験・演習の解答画面 | [02-custom-input-run.md](./02-custom-input-run.md) |
+| 3 | 初期コードに戻す | 試験・演習の解答画面 | [03-reset-to-starter.md](./03-reset-to-starter.md) |
