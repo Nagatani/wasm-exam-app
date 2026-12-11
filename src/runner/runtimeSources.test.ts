@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  DEFAULT_CLANG_WEBC_URL,
   DEFAULT_MONACO_VS_URL,
   DEFAULT_PYODIDE_BASE_URL,
   resolveRuntimeSources,
@@ -9,15 +10,16 @@ import { CLANG_WEBC_SHA256, MONACO_VERSION } from './runtimeVersions.js';
 import { PYODIDE_VERSION } from '../../judge/runner/shared/limits.js';
 
 describe('resolveRuntimeSources', () => {
-  it('uses the public CDNs and the Wasmer registry when nothing is configured', () => {
+  it('uses the public CDNs when nothing is configured', () => {
     for (const env of [{}, { runtimesBaseUrl: '  ', pyodideBaseUrl: '' }]) {
       assert.deepEqual(resolveRuntimeSources(env), {
         pyodideBaseUrl: DEFAULT_PYODIDE_BASE_URL,
         monacoVsUrl: DEFAULT_MONACO_VS_URL,
-        clangWebcUrl: null,
+        clangWebcUrl: DEFAULT_CLANG_WEBC_URL,
       });
     }
     assert.equal(DEFAULT_PYODIDE_BASE_URL, `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`);
+    assert.equal(DEFAULT_CLANG_WEBC_URL, `https://cdn.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`);
     assert.equal(DEFAULT_MONACO_VS_URL, `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs`);
   });
 

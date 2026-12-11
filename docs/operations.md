@@ -144,7 +144,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### Content-Security-Policy（CSP）
 
-外部から読み込んでよい取得先を許可リストで限定します。許可しているのは jsDelivr（Monaco エディタ・Pyodide）、Wasmer レジストリ（C の clang。学内サーバーから配信する場合は使いません）、Hugging Face / GitHub raw（AI 機能のモデル）です。環境変数 `CSP_MODE` で動作を選びます。
+外部から読み込んでよい取得先を許可リストで限定します。許可しているのは jsDelivr（Monaco エディタ・Pyodide）、Wasmer の CDN `cdn.wasmer.io`（C の clang。学内サーバーから配信する場合は使いません）、Hugging Face / GitHub raw（AI 機能のモデル）です。環境変数 `CSP_MODE` で動作を選びます。
 
 | `CSP_MODE` | 動作 |
 |---|---|
@@ -226,7 +226,9 @@ C（clang ツールチェイン、初回 約106MB）と Python（Pyodide、初�
 
 - **生徒ダッシュボードの「実行環境の準備状況」**：開くと自動で取得を始め、C / Python の状態（未取得 / 準備中 / 準備完了 / 取得失敗）を表示します。その試験で使う言語の準備ができるまで「受験する」は押せません（受験中の回の再開は妨げません）。受験前に「準備完了」にしておくよう生徒に案内してください。
 - **演習室 PC の事前準備**：授業前に各 PC で生徒ダッシュボードを一度開いておくとブラウザにキャッシュされ、本番の一斉取得を避けられます。
-- **配信元**：既定では Pyodide（v0.28.0）と Monaco エディタは jsDelivr CDN、clang は Wasmer レジストリから取得します（clang は版を固定）。下記の「学内サーバーからの配信」に切り替えると、3つとも本アプリのサーバーから配信できます。
+- **配信元**：既定では Pyodide（v0.28.0）と Monaco エディタは jsDelivr CDN、clang は Wasmer の CDN（版を固定したパッケージファイル）から取得します。下記の「学内サーバーからの配信」に切り替えると、3つとも本アプリのサーバーから配信できます。
+- **ブラウザへの保存**：clang（約110MB）は、取得後にブラウザの Cache Storage に保存し、次回からはダウンロードしません（ブラウザを再起動しても残ります）。サイズが大きく、通常の HTTP キャッシュでは空き容量の少ない PC で保存されないことがあるためです。使う前に毎回ハッシュで照合し、壊れていれば取り直します。Pyodide・Monaco は通常の HTTP キャッシュに任せています。消したい場合は、ブラウザの「サイトデータの削除」で消えます。
+- **ログオフでプロファイルが消える演習室 PC**：ブラウザに保存したものも消えるため、毎回取得し直しになります。この場合は「学内サーバーからの配信」を使うと、取得が学内ネットワーク内で済みます。
 
 ### 学内サーバーからの配信（`/runtimes`）
 
@@ -240,7 +242,7 @@ Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自�
   npm run build:full && npm start
   ```
   ダウンロード先を変える場合は `node scripts/fetch-runtimes.mjs <dir>` とし、サーバーの環境変数 `RUNTIMES_DIR` に同じ場所を指定します。
-- 取得するものは、ブラウザのコードと同じ定数（`src/runner/runtimeVersions.js`、Pyodide は `judge/runner/shared/limits.js`）で版を固定しています。Pyodide・Monaco は npm パッケージから（npm が完全性を検証）、clang は固定した SHA-256 と照合して取得します。ブラウザも clang を使う前に同じハッシュで照合します。
+- 取得するものは、ブラウザのコードと同じ定数（`src/runner/runtimeVersions.js`、Pyodide は `judge/runner/shared/limits.js`）で版を固定しています。Pyodide・Monaco は npm パッケージから（npm が完全性を検証）、clang は固定した SHA-256 と照合して取得します。ブラウザも clang を使う前に同じハッシュで照合します（CDN から取得した場合も同じです）。
 - これらの版を上げたときは、取得し直して再ビルドしてください（古い版は自動では消えません）。`/runtimes/*` は版ごとのパスなので 1 年間の不変キャッシュを付けて配信しています。
 - 確認方法：DevTools の Network タブで、`pyodide.js`・`loader.js`・`.webc` が `/runtimes/` から読み込まれていること。
 - 以前からある `VITE_PYODIDE_BASE_URL` も引き続き使えます（指定すると Pyodide だけはそちらが優先されます）。

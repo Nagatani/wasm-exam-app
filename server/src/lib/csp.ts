@@ -27,7 +27,9 @@ export type CspMode = 'report' | 'enforce' | 'off';
 export const CSP_REPORT_PATH = '/api/csp-report';
 
 const CDN = 'https://cdn.jsdelivr.net';
-const WASMER = ['https://registry.wasmer.io', 'https://*.wasmer.io'];
+// clang's pinned .webc (src/runner/runtimeSources.ts); the registry API itself
+// is no longer contacted.
+const WASMER = ['https://cdn.wasmer.io'];
 const WEBLLM = [
   'https://huggingface.co',
   'https://*.huggingface.co',

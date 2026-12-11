@@ -25,7 +25,7 @@ describe('CSP', () => {
     // new Function (JS runner) + WebAssembly (clang / Pyodide / WebLLM)
     expect(d['script-src']).toEqual(expect.arrayContaining(["'unsafe-eval'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net']));
     expect(d['connect-src']).toEqual(
-      expect.arrayContaining(['https://registry.wasmer.io', 'https://huggingface.co', 'https://raw.githubusercontent.com']),
+      expect.arrayContaining(['https://cdn.wasmer.io', 'https://huggingface.co', 'https://raw.githubusercontent.com']),
     );
     expect(d['object-src']).toEqual(["'none'"]);
     expect(d['report-uri']).toEqual(['/api/csp-report']);

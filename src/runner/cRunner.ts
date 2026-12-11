@@ -5,7 +5,8 @@ import {
   RUN_TIME_LIMIT_MS,
 } from '../../judge/runner/shared/limits.js';
 import { RUNTIME_SOURCES } from './runtimeSources';
-import { CLANG_PACKAGE, CLANG_VERSION, CLANG_WEBC_SHA256 } from './runtimeVersions.js';
+import { CLANG_WEBC_SHA256 } from './runtimeVersions.js';
+import { loadVerifiedWebc, RUNTIME_CACHE_NAME } from './webcCache';
 
 // Both the SDK init and the ~100MB clang/clang WASIX package fetch are
 // memoized module-wide: they only need to happen once per page load no
@@ -29,20 +30,16 @@ export function cRunnerState(): RunnerReadiness {
   return clangState;
 }
 
-// The pinned clang package, from the Wasmer registry by default or from a
-// self-hosted copy of its .webc (VITE_RUNTIMES_BASE_URL, see runtimeSources.ts).
-// The self-hosted file is checked against the pinned SHA-256 so a truncated or
-// wrong file fails here with a clear cause instead of as a strange compile error.
-async function fetchClangPackage(webcUrl: string | null): Promise<Wasmer> {
-  if (!webcUrl) return Wasmer.fromRegistry(`${CLANG_PACKAGE}@${CLANG_VERSION}`);
-  const res = await fetch(webcUrl);
-  if (!res.ok) throw new Error(`clang package: HTTP ${res.status} for ${webcUrl}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const hex = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
-  if (hex !== CLANG_WEBC_SHA256) {
-    throw new Error(`clang package: SHA-256 mismatch for ${webcUrl} (got ${hex})`);
-  }
+// The pinned clang package (.webc) from the Wasmer registry's CDN or a
+// self-hosted copy (VITE_RUNTIMES_BASE_URL, see runtimeSources.ts), kept in
+// Cache Storage and checked against the pinned SHA-256 (webcCache.ts) — so a
+// truncated or wrong file fails here with a clear cause instead of as a
+// strange compile error.
+async function fetchClangPackage(webcUrl: string): Promise<Wasmer> {
+  const { bytes } = await loadVerifiedWebc(webcUrl, CLANG_WEBC_SHA256, {
+    fetch: (url) => fetch(url),
+    openCache: async () => (typeof caches === 'undefined' ? null : caches.open(RUNTIME_CACHE_NAME)),
+  });
   return Wasmer.fromFile(bytes);
 }
 

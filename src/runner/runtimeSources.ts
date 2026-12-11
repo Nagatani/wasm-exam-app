@@ -1,10 +1,10 @@
 import { PYODIDE_VERSION } from '../../judge/runner/shared/limits.js';
-import { MONACO_VERSION, RUNTIME_PATHS } from './runtimeVersions.js';
+import { CLANG_WEBC_SHA256, MONACO_VERSION, RUNTIME_PATHS } from './runtimeVersions.js';
 
 // Where the browser downloads its run-time-loaded runtimes from.
 //
-// Default: public CDNs (jsDelivr for Pyodide and Monaco, the Wasmer registry
-// for clang). With VITE_RUNTIMES_BASE_URL (e.g. `/runtimes`, which the
+// Default: public CDNs (jsDelivr for Pyodide and Monaco, the Wasmer registry's
+// CDN for clang's pinned .webc). With VITE_RUNTIMES_BASE_URL (e.g. `/runtimes`, which the
 // consolidated server serves from RUNTIMES_DIR — fill it with
 // scripts/fetch-runtimes.mjs) all three come from that one place instead, so a
 // classroom downloads them over the campus network and an exam doesn't depend
@@ -15,12 +15,13 @@ import { MONACO_VERSION, RUNTIME_PATHS } from './runtimeVersions.js';
 
 export const DEFAULT_PYODIDE_BASE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 export const DEFAULT_MONACO_VS_URL = `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs`;
+// Where the Wasmer registry itself serves clang/clang@CLANG_VERSION's package.
+export const DEFAULT_CLANG_WEBC_URL = `https://cdn.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
 
 export interface RuntimeSources {
   pyodideBaseUrl: string;
   monacoVsUrl: string;
-  // null = load clang from the Wasmer registry.
-  clangWebcUrl: string | null;
+  clangWebcUrl: string;
 }
 
 function withSlash(url: string): string {
@@ -41,7 +42,7 @@ export function resolveRuntimeSources(env: {
         ? `${root}${RUNTIME_PATHS.pyodide}`
         : DEFAULT_PYODIDE_BASE_URL,
     monacoVsUrl: root ? `${root}${RUNTIME_PATHS.monacoVs}` : DEFAULT_MONACO_VS_URL,
-    clangWebcUrl: root ? `${root}${RUNTIME_PATHS.clangWebc}` : null,
+    clangWebcUrl: root ? `${root}${RUNTIME_PATHS.clangWebc}` : DEFAULT_CLANG_WEBC_URL,
   };
 }
 
