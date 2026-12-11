@@ -25,6 +25,8 @@ RUN npm ci
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
 COPY public ./public
 COPY src ./src
+# Runner code shared by the browser and the judge (src/runner imports it).
+COPY judge/runner/shared ./judge/runner/shared
 # Same-origin relative API paths (`fetch("/api/...")`) — this build is always
 # served by this same server/port, whatever host it ends up on. Mirrors
 # .env.production.example; see CLAUDE.md "Consolidated serving".
