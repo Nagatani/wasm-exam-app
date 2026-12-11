@@ -29,7 +29,7 @@ COPY src ./src
 COPY judge/runner/shared ./judge/runner/shared
 # Same-origin relative API paths (`fetch("/api/...")`) — this build is always
 # served by this same server/port, whatever host it ends up on. Mirrors
-# .env.production.example; see CLAUDE.md "Consolidated serving".
+# .env.production; see CLAUDE.md "Consolidated serving".
 ENV VITE_API_BASE_URL=""
 # SELF_HOST_RUNTIMES=1: the browser loads Pyodide / Monaco / clang from this
 # server's /runtimes (filled by the `runtimes` stage below) instead of public
@@ -75,8 +75,9 @@ ENV NODE_ENV=production
 # first-time password change rushes) without starving fs/DNS operations.
 ENV UV_THREADPOOL_SIZE=16
 # Production-only deps, installed fresh here (not copied from server-build)
-# so devDependencies (tsx, typescript, prisma CLI, @types/*) never reach the
-# image.
+# so devDependencies (tsx, typescript, @types/*) never reach the image. The
+# prisma CLI is a production dependency: docker-start.sh runs
+# `prisma migrate deploy` before the server starts.
 COPY server/package.json server/package-lock.json ./server/
 RUN npm --prefix server ci --omit=dev
 # server/src and server/dist sit at the same depth under server/, and the
@@ -89,9 +90,18 @@ COPY --from=server-build /app/server/prisma ./server/prisma
 COPY --from=frontend-build /app/dist ./dist
 # lib/runtimes.ts's default RUNTIMES_DIR (server/dist/../runtimes).
 COPY --from=runtimes /out ./server/runtimes
+COPY server/scripts/docker-start.sh ./server/scripts/docker-start.sh
+
+# Statement-image uploads (lib's default UPLOADS_DIR, server/dist/../uploads),
+# owned by the unprivileged user below. docker-compose.prod.yml mounts a named
+# volume here; a new volume copies this directory's ownership, so without it
+# the volume would be root-owned and every upload would fail with EACCES.
+RUN mkdir -p /app/server/uploads && chown node:node /app/server/uploads
 
 # Unprivileged (the base image ships a `node` user/group at uid/gid 1000).
 USER node
 
 EXPOSE 4000
-CMD ["node", "server/dist/index.js"]
+# Applies pending migrations (MIGRATE_ON_START=false skips), then runs
+# `node server/dist/index.js`.
+CMD ["sh", "/app/server/scripts/docker-start.sh"]

@@ -18,6 +18,7 @@
     "preview": "vite preview",
     "build:full": "npm run build && npm --prefix server run build",
     "start": "npm --prefix server run start",
+    "deploy": "node scripts/deploy.mjs",
     "docker:prod": "docker compose -f docker-compose.prod.yml up -d --build",
     "test:e2e": "playwright test",
     "docs:screenshots": "playwright test --config playwright.screenshots.config.ts"

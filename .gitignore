@@ -20,7 +20,7 @@ playwright-report
 .env
 .env.*
 !.env.example
-!.env.production.example
+!.env.production
 !server/.env.prod.docker.example
 
 # judge: generated at image build time (judge/runner/makeSnapshot.mjs)

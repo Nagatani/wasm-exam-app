@@ -4,7 +4,17 @@
 
 ## 構成
 
-本番では**フロントエンドの本番ビルドを `server` が配信**します。画面と API が1プロセス・1ポートになるので、リバースプロキシ（TLS 終端）の後ろに `server` を1つ置くだけで済みます。構成は2通りで、違いは「`server` をホストで動かすか、コンテナで動かすか」です。
+本番では**フロントエンドの本番ビルドを `server` が配信**します。画面と API が1プロセス・1ポートになるので、リバースプロキシ（TLS 終端）の後ろに `server` を1つ置くだけで済みます。構成は2通りで、違いは「`server` をコンテナで動かすか、ホストで動かすか」です。**通常は構成B を使ってください。**
+
+### 構成B（推奨）：Docker Compose でまとめて実行
+
+```
+[ブラウザ] ──► [リバースプロキシ (TLS)] ──► [server コンテナ (:4000)] ──► [外部の PostgreSQL]
+                                                    │
+                                                    └─ Docker の内部ネットワークのみ ──► [judge コンテナ]（外向き通信不可・ポート非公開）
+```
+
+`server` もコンテナ化し、judge と同じ Docker 内部ネットワーク（`internal: true`）に置いて `http://judge:8080` で到達させます。judge はホストにポートを公開しないので、**生徒のコードを実行する judge の外向き通信を遮断できます**。ビルドもマイグレーションもコンテナ内で行うので、ホストに Node は要りません。
 
 ### 構成A：ホストで `npm start`
 
@@ -16,39 +26,50 @@
                                               └─► [judge コンテナ (127.0.0.1:4001)]
 ```
 
-手順が少なく済みます。ただし `server` がホストの公開ポート経由で judge に到達するため、**judge の外向き通信は遮断できません**（後述「judge のネットワーク遮断」）。
+`server` をホストの Node で動かし、pm2 や systemd で管理したい場合の構成です。`server` がホストの公開ポート経由で judge に到達するため、**judge の外向き通信は遮断できません**（後述「judge のネットワーク遮断」）。
 
-### 構成B：Docker Compose でまとめて実行
-
-```
-[ブラウザ] ──► [リバースプロキシ (TLS)] ──► [server コンテナ (:4000)] ──► [外部の PostgreSQL]
-                                                    │
-                                                    └─ Docker の内部ネットワークのみ ──► [judge コンテナ]（外向き通信不可・ポート非公開）
-```
-
-`server` もコンテナ化し、judge と同じ Docker 内部ネットワーク（`internal: true`）に置いて `http://judge:8080` で到達させます。judge はホストにポートを公開しないので、外向き通信を遮断できます。
-
-**選び方**：生徒のコードを実行する judge をネットワークから切り離したいなら構成B、手順の少なさを優先するなら構成A。後から切り替えても構いません。
+後から構成を切り替えても構いません。ただし、`docker-compose.yml` と `docker-compose.prod.yml` を同じディレクトリで**同時に起動しないでください**。同じプロジェクト名になり、judge がどちらかの定義で上書きされます。切り替えるときは先に `down` してください（`npm run deploy` と `npm run dev:all` は、構成B のコンテナがあると中止します）。
 
 ## 必要なもの
 
-- Node.js **22.12 以降**（構成B はビルドがコンテナ内で行われるため、ホストではマイグレーション実行用にのみ使います）
-- PostgreSQL（本番は管理された PostgreSQL を推奨。`docker-compose.yml` の `db` は開発用）
 - Docker（judge 用。構成B では `server` もコンテナで動かします）
+- PostgreSQL（本番は管理された PostgreSQL を推奨。`docker-compose.yml` の `db` は開発用）
+- Node.js **22.12 以降**（構成A のみ。構成B ではホストに不要）
+
+## デプロイ手順（構成B・推奨）
+
+`docker-compose.prod.yml` が judge と `server`（フロントエンド同梱、イメージは `server/Dockerfile`）をまとめて起動します。本番は管理された PostgreSQL を前提としているため、このファイルに `db` サービスはありません。
+
+```bash
+# 1. 取得
+git clone <リポジトリ> && cd wasm-exam-app
+
+# 2. サーバーの環境変数（server/.env ではなく server/.env.prod.docker）
+cp server/.env.prod.docker.example server/.env.prod.docker
+#   DATABASE_URL=postgresql://USER:PASS@到達できるホスト:5432/DBNAME
+#   CORS_ORIGIN=https://exam.example.ac.jp
+#   ALLOW_SIGNUP=false / TRUST_PROXY=1 は既定で設定済み
+#   JUDGE_URL は compose 側が http://judge:8080 に設定するので不要
+
+# 3. ビルドして起動（ホストに Node がなければ docker compose -f docker-compose.prod.yml up -d --build）
+npm run docker:prod
+
+# 4. 確認
+curl http://127.0.0.1:4000/health   # {"ok":true}
+docker compose -f docker-compose.prod.yml logs -f server
+```
+
+- **DB マイグレーションは `server` コンテナの起動時に自動で適用されます**（`prisma migrate deploy`。未適用のものがなければ何もしません）。適用に失敗した場合はサーバーを起動せずにコンテナが終了するので、`logs server` で原因を確認してください。手動で適用したい場合は `server/.env.prod.docker` に `MIGRATE_ON_START=false` を設定します。
+- リバースプロキシは `127.0.0.1:4000` に向けます。
 
 ## デプロイ手順（構成A）
 
 ```bash
-# 1. 取得・依存インストール
-git pull
-npm ci
-npm --prefix server ci
+# 1. 取得
+git clone <リポジトリ> && cd wasm-exam-app
 
-# 2. フロントエンドを同一オリジン配信向けにビルド
-cp .env.production.example .env.production      # 初回のみ（VITE_API_BASE_URL は空のまま）
-npm run build:full                              # dist/ を生成し server/ もビルド
-
-# 3. サーバーの環境変数（server/.env、server/.env.example をもとに作成）
+# 2. サーバーの環境変数（server/.env、server/.env.example をもとに作成）
+cp server/.env.example server/.env
 #    DATABASE_URL=postgresql://USER:PASS@HOST:5432/DBNAME
 #    PORT=4000
 #    CORS_ORIGIN=https://exam.example.ac.jp      # 画面を配信するオリジン
@@ -58,70 +79,35 @@ npm run build:full                              # dist/ を生成し server/ も
 #    ALLOW_SIGNUP=false                          # 名簿から一括作成で運用する場合
 #    TRUST_PROXY=1                               # リバースプロキシ経由の場合
 
-# 4. DB マイグレーションを適用
-npm --prefix server run prisma:deploy
+# 3. インストール・ビルド・マイグレーション・judge の起動をまとめて実行
+npm run deploy
 
-# 5. judge を起動（CPU を増やす場合は「採点の処理能力」を参照）
-docker compose up -d --build judge
-
-# 6. サーバーを起動（pm2 / systemd などで常駐させる）
+# 4. サーバーを起動（pm2 / systemd などで常駐させる）
 npm start
 ```
 
-`.env.production` の `VITE_API_BASE_URL` は**空**にします。空だと API 呼び出しが同一オリジンの相対パス（`/api/...`）になり、どのホスト名で配信しても同じビルドが動きます。
-
-## デプロイ手順（構成B）
-
-`docker-compose.prod.yml` が judge と `server`（フロントエンド同梱、イメージは `server/Dockerfile`）をまとめて起動します。本番は管理された PostgreSQL を前提としているため、このファイルに `db` サービスはありません。
-
-```bash
-# 1. 取得
-git pull
-
-# 2. サーバーの環境変数（server/.env ではなく server/.env.prod.docker）
-cp server/.env.prod.docker.example server/.env.prod.docker
-#   DATABASE_URL=postgresql://USER:PASS@到達できるホスト:5432/DBNAME
-#   CORS_ORIGIN=https://exam.example.ac.jp
-#   ALLOW_SIGNUP=false / TRUST_PROXY=1 は既定で設定済み
-#   JUDGE_URL は compose 側が http://judge:8080 に設定するので不要
-
-# 3. DB マイグレーションを適用（ホストから。初回は npm --prefix server ci が必要）
-DATABASE_URL=... npm --prefix server run prisma:deploy
-
-# 4. ビルドして起動
-npm run docker:prod
-# 同義: docker compose -f docker-compose.prod.yml up -d --build
-
-# 5. 確認
-curl http://127.0.0.1:4000/health   # {"ok":true}
-docker compose -f docker-compose.prod.yml logs -f server
-```
-
-- リバースプロキシは `127.0.0.1:4000` に向けます。
-- `docker-compose.yml` と `docker-compose.prod.yml` は**併用しない**でください。同じディレクトリでは同じプロジェクト名になり、judge がどちらかの定義で上書きされます。切り替えるときは先に `down` してください。
+- `npm run deploy` は次を順に実行し、どこかで失敗したらそこで止まります：`npm ci`（ルートと `server/`）→ Prisma Client の生成 → `npm run build:full` → `prisma migrate deploy` → `docker compose up -d --build judge`（応答を待つ）。ビルドが失敗した場合は DB に触れません。
+- judge を別の場所で動かしている場合（`JUDGE_URLS` など）は `npm run deploy -- --no-judge` で judge の手順を省きます。CPU を増やす場合は「採点の処理能力」を参照してください。
+- フロントエンドのビルド設定はリポジトリの `.env.production` にあります（`VITE_API_BASE_URL` が空なので、API 呼び出しが同一オリジンの相対パス `/api/...` になり、どのホスト名で配信しても同じビルドが動きます）。このファイルは編集せず、サーバーごとの設定（`VITE_RUNTIMES_BASE_URL` など）は `.env.production.local`（Git 管理外）に書いてください。
 
 ## アップグレード
-
-**構成A**
-
-```bash
-git pull
-npm ci && npm --prefix server ci
-npm --prefix server run prisma:deploy
-npm run build:full
-# server を再起動（pm2 restart / systemctl restart など）
-docker compose up -d --build judge      # judge/ に変更があったとき
-```
 
 **構成B**
 
 ```bash
 git pull
-DATABASE_URL=... npm --prefix server run prisma:deploy
-npm run docker:prod                     # judge・server を再ビルドして再起動
+npm run docker:prod      # judge・server を再ビルドして再起動（マイグレーションは起動時に適用）
 ```
 
-マイグレーションの適用状況は `server/` で `npx prisma migrate status` で確認できます。
+**構成A**
+
+```bash
+git pull
+npm run deploy
+# server を再起動（pm2 restart / systemctl restart など）
+```
+
+マイグレーションの適用状況は、構成A では `server/` で `npx prisma migrate status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
 
 ## HTTP ヘッダー
 
@@ -238,8 +224,8 @@ Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自�
 - **構成A（ホスト）**：
   ```bash
   node scripts/fetch-runtimes.mjs          # server/runtimes/ にダウンロード（RUNTIMES_DIR と同じ場所）
-  # .env.production に VITE_RUNTIMES_BASE_URL=/runtimes を書いてから
-  npm run build:full && npm start
+  # .env.production.local に VITE_RUNTIMES_BASE_URL=/runtimes を書いてから
+  npm run deploy && npm start
   ```
   ダウンロード先を変える場合は `node scripts/fetch-runtimes.mjs <dir>` とし、サーバーの環境変数 `RUNTIMES_DIR` に同じ場所を指定します。
 - 取得するものは、ブラウザのコードと同じ定数（`src/runner/runtimeVersions.js`、Pyodide は `judge/runner/shared/limits.js`）で版を固定しています。Pyodide・Monaco は npm パッケージから（npm が完全性を検証）、clang は固定した SHA-256 と照合して取得します。ブラウザも clang を使う前に同じハッシュで照合します（CDN から取得した場合も同じです）。
@@ -330,7 +316,7 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
   server/scripts/restore-db-docker.sh server/backups/wasm-exam-20260914-120000.dump
   ```
 - バックアップは `wasm-exam-<日時>.dump`（pg_dump のカスタム形式）として `server/backups/`（Git 管理外）に保存し、`BACKUP_RETENTION_DAYS`（既定30、`0` で無効）より古いものを自動で削除します。失敗したときに空のファイルは残りません。
-- リストアは対象 DB の中身をすべて置き換える**破壊的な操作**なので、確認が出ます。復元後は `npm --prefix server run prisma:deploy` でマイグレーションの状態を確認してください。
+- リストアは対象 DB の中身をすべて置き換える**破壊的な操作**なので、確認が出ます。復元後はマイグレーションの状態を確認してください（構成A は `npm --prefix server run prisma:deploy`、構成B は `server` コンテナの再起動で適用されます）。
 - 定期実行の例（毎日3時、Linux の cron）：
   ```
   0 3 * * * cd /path/to/wasm-exam-app && server/scripts/backup-db-docker.sh >> /var/log/wasm-exam-backup.log 2>&1
@@ -354,7 +340,9 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
 | 429（前の実行がまだ処理中）が頻発する | 同じ生徒が連続で「実行」している。受験者数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
 | DB に繋がらない / `P1010` | 接続先のポート違い（開発環境は 5433）。`DATABASE_URL` を確認 |
 | `npm install` 後に `build` / `lint` が失敗する | Node が 22.11 以下。22.12 以降に上げる |
-| マイグレーションのずれの警告 | `server/` で `npx prisma migrate status` → `prisma:deploy` |
+| マイグレーションのずれの警告 | 構成A：`server/` で `npx prisma migrate status` → `prisma:deploy`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |
+| 構成B の `server` コンテナがすぐ終了する | 起動時のマイグレーションに失敗している（DB に到達できない・権限不足など）。`docker compose -f docker-compose.prod.yml logs server` の `Error: P...` を確認 |
+| 構成B で画像のアップロードが失敗する（`EACCES`） | 以前のイメージで作られた `uploads` ボリュームが root 所有のまま。`docker compose -f docker-compose.prod.yml run --rm -u root server chown node:node /app/server/uploads` で所有者を直す |
 | Python / C の初回読み込みが極端に遅い・失敗する | jsDelivr・Wasmer に到達できるか確認。学内で制限されていれば「学内サーバーからの配信（`/runtimes`）」に切り替える。切り替え済みなら `/runtimes/` 配下が 404 になっていないか（取得し忘れ・`RUNTIMES_DIR` の指定違い） |
 | 提出したのに成績に出ない | 試験が「公開中」か。成績は最後に提出した回のみ。採点中なら数秒待つ。生徒が別アカウントで受けていないか |
 | 構成B で server が judge に繋がらない | `docker-compose.prod.yml` を `docker-compose.yml` と混ぜずに起動したか。`docker compose -f docker-compose.prod.yml ps` で両方 `Up` か確認 |

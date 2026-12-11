@@ -65,34 +65,26 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 
 ## 2. 運用セットアップ（本番）
 
-本番ではフロントエンドの本番ビルドを `server` が配信し、API と画面を1つのポート（4000番）で提供します。その前に TLS を終端するリバースプロキシを置いてください。構成は2通りです。
+本番ではフロントエンドの本番ビルドを `server` が配信し、API と画面を1つのポート（4000番）で提供します。その前に TLS を終端するリバースプロキシを置いてください。
 
-| 構成 | 概要 | 向いている場合 |
-|---|---|---|
-| **A. ホストで実行** | `server` をホストの Node で動かし、judge だけコンテナで動かす | 手順を少なくしたい |
-| **B. コンテナで実行** | `server` と judge をまとめてコンテナで動かし、judge の外向き通信を遮断する | 生徒のコードを実行する judge をネットワークから切り離したい |
-
-**A. ホストで実行**
+**通常は構成B（コンテナで実行）を使います。** `server` と judge をまとめてコンテナで動かし、生徒のコードを実行する judge の外向き通信を遮断します。ホストに必要なのは Docker だけで、DB は外部の PostgreSQL を使います。
 
 ```bash
-cp .env.production.example .env.production   # VITE_API_BASE_URL は空のまま
-# server/.env に本番の DATABASE_URL・CORS_ORIGIN などを設定
-npm ci && npm --prefix server ci
-npm run build:full
-npm --prefix server run prisma:deploy
-docker compose up -d --build judge
-npm start                                     # pm2 / systemd などで常駐させる
+cp server/.env.prod.docker.example server/.env.prod.docker   # DATABASE_URL・CORS_ORIGIN を設定
+npm run docker:prod        # Node がなければ docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-**B. コンテナで実行**（DB は外部の PostgreSQL を使います）
+DB マイグレーションはコンテナの起動時に自動で適用されます。アップグレードは `git pull` してから `npm run docker:prod` を実行するだけです。
+
+`server` をホストの Node で動かしたい場合（pm2 / systemd で管理する場合など）は構成A を使います。
 
 ```bash
-cp server/.env.prod.docker.example server/.env.prod.docker   # DATABASE_URL などを編集
-DATABASE_URL=... npm --prefix server run prisma:deploy
-npm run docker:prod
+cp server/.env.example server/.env   # 本番の DATABASE_URL・CORS_ORIGIN などを設定
+npm run deploy                       # インストール・ビルド・マイグレーション・judge の起動（アップグレード時も同じ）
+npm start                            # pm2 / systemd などで常駐させる
 ```
 
-環境変数、必須の HTTP ヘッダー、judge の処理能力、バックアップ、アップグレードなどの詳細は [`docs/operations.md`](./docs/operations.md) を参照してください。
+構成の違い、環境変数、必須の HTTP ヘッダー、judge の処理能力、バックアップなどの詳細は [`docs/operations.md`](./docs/operations.md) を参照してください。
 
 ## 3. ドキュメント
 
