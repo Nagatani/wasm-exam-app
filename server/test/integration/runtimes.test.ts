@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { getBaseUrl, startServer, stopServer } from './helpers';
+import { RUNTIMES_DIR } from '../../src/lib/runtimes';
+
+// /runtimes serves the self-hosted browser runtimes (scripts/fetch-runtimes.mjs).
+beforeAll(async () => {
+  fs.rmSync(RUNTIMES_DIR, { recursive: true, force: true });
+  fs.mkdirSync(path.join(RUNTIMES_DIR, 'pyodide', '9.9.9'), { recursive: true });
+  fs.writeFileSync(path.join(RUNTIMES_DIR, 'pyodide', '9.9.9', 'pyodide.asm.wasm'), Buffer.from([0, 0x61, 0x73, 0x6d]));
+  await startServer();
+});
+afterAll(async () => {
+  await stopServer();
+  fs.rmSync(RUNTIMES_DIR, { recursive: true, force: true });
+});
+
+describe('GET /runtimes/*', () => {
+  it('is served from RUNTIMES_DIR (test temp dir), unauthenticated, cached immutably, with the right wasm type', async () => {
+    expect(RUNTIMES_DIR).not.toMatch(/server[\\/]runtimes$/);
+    const res = await fetch(`${getBaseUrl()}/runtimes/pyodide/9.9.9/pyodide.asm.wasm`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/wasm');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    // Same-origin under COEP require-corp: the global isolation headers still apply.
+    expect(res.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from([0, 0x61, 0x73, 0x6d]));
+  });
+
+  it('answers a missing runtime file with a 404, never the SPA index.html', async () => {
+    const res = await fetch(`${getBaseUrl()}/runtimes/pyodide/9.9.9/missing.js`);
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain('<div id="root">');
+  });
+
+  it('does not escape RUNTIMES_DIR', async () => {
+    const res = await fetch(`${getBaseUrl()}/runtimes/..%2f..%2fpackage.json`);
+    expect([400, 403, 404]).toContain(res.status);
+  });
+});

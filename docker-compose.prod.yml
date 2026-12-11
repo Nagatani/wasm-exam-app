@@ -62,6 +62,11 @@ services:
     build:
       context: .
       dockerfile: server/Dockerfile
+      args:
+        # 1 = serve Pyodide / Monaco / clang from this server's /runtimes
+        # instead of public CDNs (downloaded at build time, ~135MB). Set in the
+        # shell or a .env next to this file; see docs/operations.md.
+        SELF_HOST_RUNTIMES: ${SELF_HOST_RUNTIMES:-0}
     restart: unless-stopped
     env_file:
       - server/.env.prod.docker

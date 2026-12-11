@@ -17,6 +17,7 @@ import { studentRouter } from './routes/student';
 import { practiceRouter } from './routes/practice';
 import { uploadsRouter } from './routes/uploads';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './lib/uploads';
+import { RUNTIMES_DIR, RUNTIMES_URL_PREFIX } from './lib/runtimes';
 
 export function createApp(): Express {
   const app = express();
@@ -92,6 +93,19 @@ export function createApp(): Express {
   // order doesn't matter between the two since their path prefixes don't
   // overlap (/uploads/* vs. everything else).
   app.use(UPLOADS_URL_PREFIX, express.static(UPLOADS_DIR));
+
+  // Self-hosted browser runtimes (lib/runtimes.ts). Every path under it
+  // carries a version or content hash, so they're cached immutably. A missing
+  // file must be a plain 404, not the SPA's index.html (a runtime loader
+  // handed HTML fails with a far more confusing error) — and not an error
+  // passed to next(), which would log a stack trace per request.
+  app.use(
+    RUNTIMES_URL_PREFIX,
+    express.static(RUNTIMES_DIR, { maxAge: '1y', immutable: true }),
+    (_req: express.Request, res: express.Response) => {
+      res.status(404).end();
+    },
+  );
 
   // Serves the frontend's production build (`npm run build` at the repo root)
   // so one `npm start` here runs the whole app — no separate Vite dev-server

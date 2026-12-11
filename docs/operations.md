@@ -144,7 +144,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### Content-Security-Policy（CSP）
 
-外部から読み込んでよい取得先を許可リストで限定します。許可しているのは jsDelivr（Monaco エディタ・Pyodide）、Wasmer レジストリ（C の clang）、Hugging Face / GitHub raw（AI 機能のモデル）です。環境変数 `CSP_MODE` で動作を選びます。
+外部から読み込んでよい取得先を許可リストで限定します。許可しているのは jsDelivr（Monaco エディタ・Pyodide）、Wasmer レジストリ（C の clang。学内サーバーから配信する場合は使いません）、Hugging Face / GitHub raw（AI 機能のモデル）です。環境変数 `CSP_MODE` で動作を選びます。
 
 | `CSP_MODE` | 動作 |
 |---|---|
@@ -226,8 +226,24 @@ C（clang ツールチェイン、初回 約106MB）と Python（Pyodide、初�
 
 - **生徒ダッシュボードの「実行環境の準備状況」**：開くと自動で取得を始め、C / Python の状態（未取得 / 準備中 / 準備完了 / 取得失敗）を表示します。その試験で使う言語の準備ができるまで「受験する」は押せません（受験中の回の再開は妨げません）。受験前に「準備完了」にしておくよう生徒に案内してください。
 - **演習室 PC の事前準備**：授業前に各 PC で生徒ダッシュボードを一度開いておくとブラウザにキャッシュされ、本番の一斉取得を避けられます。
-- **Pyodide の配信元**：既定は jsDelivr CDN（v0.28.0）。学内から到達できない場合や CDN に依存したくない場合は、Pyodide v0.28.0 の配布物（`full/` 一式）を自前で配信し、ビルド時に `VITE_PYODIDE_BASE_URL`（例：`/pyodide/v0.28.0/full/`、`.env.production` に記入）を指定して `npm run build:full` し直してください。別オリジンに置く場合は COOP/COEP と両立する CORP/CORS ヘッダーも必要です（同一オリジンに置くのが簡単です）。
-- **clang の配信元**：Wasmer レジストリから取得し、URL の差し替えはできません。上記の事前準備でキャッシュさせる運用を推奨します。
+- **配信元**：既定では Pyodide（v0.28.0）と Monaco エディタは jsDelivr CDN、clang は Wasmer レジストリから取得します（clang は版を固定）。下記の「学内サーバーからの配信」に切り替えると、3つとも本アプリのサーバーから配信できます。
+
+### 学内サーバーからの配信（`/runtimes`）
+
+Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自身から配信します。一斉取得が学内ネットワーク内で済み、試験中に外部 CDN が使えなくなっても影響を受けません。同一オリジンなので、追加のヘッダーや CSP の設定は要りません。
+
+- **構成B（コンテナ）**：`SELF_HOST_RUNTIMES=1 npm run docker:prod`（または `docker-compose.prod.yml` と同じ場所の `.env` に `SELF_HOST_RUNTIMES=1`）。イメージのビルド時に実行環境をダウンロードしてイメージに含め、フロントエンドも `/runtimes` を使うようにビルドします（ビルド時にだけ npm レジストリと Wasmer の CDN へのアクセスが必要です）。
+- **構成A（ホスト）**：
+  ```bash
+  node scripts/fetch-runtimes.mjs          # server/runtimes/ にダウンロード（RUNTIMES_DIR と同じ場所）
+  # .env.production に VITE_RUNTIMES_BASE_URL=/runtimes を書いてから
+  npm run build:full && npm start
+  ```
+  ダウンロード先を変える場合は `node scripts/fetch-runtimes.mjs <dir>` とし、サーバーの環境変数 `RUNTIMES_DIR` に同じ場所を指定します。
+- 取得するものは、ブラウザのコードと同じ定数（`src/runner/runtimeVersions.js`、Pyodide は `judge/runner/shared/limits.js`）で版を固定しています。Pyodide・Monaco は npm パッケージから（npm が完全性を検証）、clang は固定した SHA-256 と照合して取得します。ブラウザも clang を使う前に同じハッシュで照合します。
+- これらの版を上げたときは、取得し直して再ビルドしてください（古い版は自動では消えません）。`/runtimes/*` は版ごとのパスなので 1 年間の不変キャッシュを付けて配信しています。
+- 確認方法：DevTools の Network タブで、`pyodide.js`・`loader.js`・`.webc` が `/runtimes/` から読み込まれていること。
+- 以前からある `VITE_PYODIDE_BASE_URL` も引き続き使えます（指定すると Pyodide だけはそちらが優先されます）。
 
 ### AI 機能のモデル
 
@@ -337,7 +353,7 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
 | DB に繋がらない / `P1010` | 接続先のポート違い（開発環境は 5433）。`DATABASE_URL` を確認 |
 | `npm install` 後に `build` / `lint` が失敗する | Node が 22.11 以下。22.12 以降に上げる |
 | マイグレーションのずれの警告 | `server/` で `npx prisma migrate status` → `prisma:deploy` |
-| Python の初回読み込みが極端に遅い・失敗する | jsDelivr に到達できるか確認。学内で制限されていれば `VITE_PYODIDE_BASE_URL` で自前配信に切り替える |
+| Python / C の初回読み込みが極端に遅い・失敗する | jsDelivr・Wasmer に到達できるか確認。学内で制限されていれば「学内サーバーからの配信（`/runtimes`）」に切り替える。切り替え済みなら `/runtimes/` 配下が 404 になっていないか（取得し忘れ・`RUNTIMES_DIR` の指定違い） |
 | 提出したのに成績に出ない | 試験が「公開中」か。成績は最後に提出した回のみ。採点中なら数秒待つ。生徒が別アカウントで受けていないか |
 | 構成B で server が judge に繋がらない | `docker-compose.prod.yml` を `docker-compose.yml` と混ぜずに起動したか。`docker compose -f docker-compose.prod.yml ps` で両方 `Up` か確認 |
 | 構成B の `docker build` が `has no exported member` 系のエラーで失敗する | `server/Dockerfile` で `prisma generate` を `tsc` より前に実行する必要がある。Dockerfile を編集した場合はこの順序を守る |

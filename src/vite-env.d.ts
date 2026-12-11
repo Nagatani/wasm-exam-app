@@ -2,6 +2,9 @@
 
 interface ImportMetaEnv {
   readonly VITE_API_BASE_URL: string;
+  // Optional self-hosted runtimes (Pyodide, Monaco, clang) base, e.g. /runtimes
+  // (see src/runner/runtimeSources.ts and scripts/fetch-runtimes.mjs).
+  readonly VITE_RUNTIMES_BASE_URL?: string;
   // Optional self-hosted pyodide dist (see src/runner/pyRunner.ts).
   readonly VITE_PYODIDE_BASE_URL?: string;
   // Optional campus/self-hosted WebLLM model weight mirror base URL (see src/ai/aiModelConfig.ts).

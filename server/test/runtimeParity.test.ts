@@ -22,8 +22,11 @@ describe('browser ↔ judge runtime parity', () => {
   it('Pyodide: the judge bundles the version the browser loads from the CDN', () => {
     expect(json('judge/runner/package.json').dependencies.pyodide).toBe(PYODIDE_VERSION);
     expect(json('judge/runner/package-lock.json').packages['node_modules/pyodide'].version).toBe(PYODIDE_VERSION);
-    // pyRunner.ts derives its CDN URL from the same constant.
-    expect(read('src/runner/pyRunner.ts')).toContain('/pyodide/v${PYODIDE_VERSION}/full/');
+    // The browser derives its CDN / self-hosted URL from the same constant, and
+    // scripts/fetch-runtimes.mjs downloads that same npm package.
+    expect(read('src/runner/runtimeSources.ts')).toContain('/pyodide/v${PYODIDE_VERSION}/full/');
+    expect(read('src/runner/runtimeVersions.js')).toContain('pyodide/${PYODIDE_VERSION}/');
+    expect(read('scripts/fetch-runtimes.mjs')).toContain('`pyodide@${PYODIDE_VERSION}`');
   });
 
   it('both sides take their limits and shared code from judge/runner/shared', () => {

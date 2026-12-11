@@ -1,5 +1,7 @@
-const MONACO_VERSION = '0.55.1';
-const MONACO_VS_URL = `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs`;
+import { RUNTIME_SOURCES } from './runtimeSources';
+
+// jsDelivr by default, or a self-hosted copy (see runtimeSources.ts).
+const MONACO_VS_URL = RUNTIME_SOURCES.monacoVsUrl;
 const MONACO_LOADER_URL = `${MONACO_VS_URL}/loader.js`;
 
 export interface MonacoDisposable {
