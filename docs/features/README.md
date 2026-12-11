@@ -28,3 +28,4 @@
 | 10 | 問題の条件（言語・配点・実行時間の上限）の表示 | 試験・演習の解答画面 | [10-task-limits.md](./10-task-limits.md) |
 | 11 | 受験開始前の確認画面 | 生徒ダッシュボード | [11-start-exam-dialog.md](./11-start-exam-dialog.md) |
 | 12 | 試験を演習として複製 | 教師ダッシュボード | [12-duplicate-as-practice.md](./12-duplicate-as-practice.md) |
+| 13 | 問題バンクに過去の利用状況を表示 | 問題バンク（講師） | [13-task-bank-stats.md](./13-task-bank-stats.md) |

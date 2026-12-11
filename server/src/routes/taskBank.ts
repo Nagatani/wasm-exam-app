@@ -29,6 +29,60 @@ function makeStatementPreview(markdown: string): string {
   return `${normalized.slice(0, 160)}…`;
 }
 
+// How this exact task has been used so far — aggregate counts only (no
+// student is identifiable), to help pick a task of the right difficulty:
+// exam submissions and how many were AC, practice students who submitted and
+// how many of them have solved it.
+interface TaskUsageStats {
+  examSubmissions: number;
+  examAccepted: number;
+  practiceStudents: number;
+  practiceSolvedStudents: number;
+}
+
+const EMPTY_STATS: TaskUsageStats = {
+  examSubmissions: 0,
+  examAccepted: 0,
+  practiceStudents: 0,
+  practiceSolvedStudents: 0,
+};
+
+async function usageStats(taskIds: string[]): Promise<Map<string, TaskUsageStats>> {
+  const result = new Map<string, TaskUsageStats>();
+  if (taskIds.length === 0) return result;
+  const get = (id: string) => {
+    let s = result.get(id);
+    if (!s) {
+      s = { ...EMPTY_STATS };
+      result.set(id, s);
+    }
+    return s;
+  };
+  const [examByStatus, practiceStudents, practiceSolved] = await Promise.all([
+    prisma.submission.groupBy({
+      by: ['taskId', 'overallStatus'],
+      where: { taskId: { in: taskIds } },
+      _count: { _all: true },
+    }),
+    prisma.practiceSubmission.groupBy({
+      by: ['taskId', 'studentId'],
+      where: { taskId: { in: taskIds } },
+    }),
+    prisma.practiceSubmission.groupBy({
+      by: ['taskId', 'studentId'],
+      where: { taskId: { in: taskIds }, overallStatus: 'AC' },
+    }),
+  ]);
+  for (const row of examByStatus) {
+    const s = get(row.taskId);
+    s.examSubmissions += row._count._all;
+    if (row.overallStatus === 'AC') s.examAccepted += row._count._all;
+  }
+  for (const row of practiceStudents) get(row.taskId).practiceStudents += 1;
+  for (const row of practiceSolved) get(row.taskId).practiceSolvedStudents += 1;
+  return result;
+}
+
 taskBankRouter.get('/', async (req, res) => {
   const userId = req.user!.id;
   const scope = req.query.scope === 'mine' || req.query.scope === 'public' ? req.query.scope : 'all';
@@ -78,6 +132,8 @@ taskBankRouter.get('/', async (req, res) => {
     },
   });
 
+  const stats = await usageStats(tasks.map((t) => t.id));
+
   res.json({
     tasks: tasks.map((t) => ({
       id: t.id,
@@ -93,6 +149,7 @@ taskBankRouter.get('/', async (req, res) => {
       ownerName: t.exam.createdBy.displayName,
       mine: t.exam.createdById === userId,
       createdAt: t.createdAt,
+      stats: stats.get(t.id) ?? EMPTY_STATS,
     })),
   });
 });
