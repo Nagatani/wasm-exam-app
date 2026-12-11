@@ -170,6 +170,8 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await expect(page.getByText('テストケース 2 / 2 件 通過')).toBeVisible();
   await page.getByRole('button', { name: 'テストケース 2（非公開）: AC（結果へ移動）' }).click();
   await expect(page.locator(':focus')).toContainText('テストケース 2（非公開）');
+  // Copying a question (with the code) is a practice-only aid.
+  await expect(page.getByRole('button', { name: '質問用にコピー' })).toHaveCount(0);
 
   await page.getByRole('button', { name: '下書き保存', exact: true }).click();
   await expect(page.getByText('● 保存しました')).toBeVisible();
@@ -329,6 +331,18 @@ test('practice helpers: full-width warning and running with your own input', asy
     .toBe('// ここに書く\n');
   // Back at the starter code → nothing to reset.
   await expect(page.getByRole('button', { name: '初期コードに戻す' })).toHaveCount(0);
+
+  // 「質問用にコピー」 puts task, last result and code on the clipboard.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await setEditorCode(page, 'print(1);\n');
+  await page.getByRole('button', { name: '▶ 実行（お試し）' }).click();
+  await expect(page.getByText('WA（不正解）', { exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: '質問用にコピー' }).click();
+  await expect(page.getByText('コピーしました。')).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain(`【質問】演習「${PRACTICE_TITLE}」 問題 1: 和を求める（演習）`);
+  expect(copied).toContain('直前の結果: WA（不正解）（テストケース 0 / 1 件 通過）');
+  expect(copied).toContain('print(1);');
 });
 
 test('editor settings: font size from the editor footer, aids from /settings', async ({ page }) => {

@@ -23,3 +23,4 @@
 | 5 | 問題ナビの状態表示・時間切れのときの自動保存 | 試験・演習の解答画面、演習セットのページ | [05-task-status-and-time-up.md](./05-task-status-and-time-up.md) |
 | 6 | エラーメッセージの読み方（日本語の説明） | 試験・演習の解答画面 | [06-error-hints.md](./06-error-hints.md) |
 | 7 | 実行結果の要約と、テストケースへの移動 | 試験・演習の解答画面 | [07-result-summary.md](./07-result-summary.md) |
+| 8 | 質問用にコピー | 演習の解答画面のみ | [08-question-text-copy.md](./08-question-text-copy.md) |

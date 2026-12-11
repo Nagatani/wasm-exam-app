@@ -26,6 +26,7 @@ import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
 import { ErrorHints } from '../components/ErrorHints';
 import { TestCaseResultList } from '../components/TestCaseResultList';
+import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -100,6 +101,7 @@ export function PracticeTaskPage() {
 
   const [task, setTask] = useState<PracticeTask | null>(null);
   const [examTasks, setExamTasks] = useState<PracticeTaskSummary[]>([]);
+  const [setTitle, setSetTitle] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +150,7 @@ export function PracticeTaskPage() {
         setCode(initial);
         initialCodeRef.current = initial;
         setExamTasks(exam.tasks);
+        setSetTitle(exam.title);
         loadSubmissions(taskId);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
@@ -619,6 +622,17 @@ export function PracticeTaskPage() {
           {verdict && verdict.overallStatus !== 'CE' && (
             <TestCaseResultList testCases={task.testCases} verdict={verdict} />
           )}
+
+          <QuestionTextCopy
+            setTitle={setTitle}
+            taskNumber={task.order + 1}
+            taskTitle={task.title}
+            language={task.language}
+            code={code}
+            testCases={task.testCases}
+            verdict={verdict}
+            compileError={compileError}
+          />
         </div>
       </main>
 
