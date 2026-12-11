@@ -15,7 +15,9 @@ import {
   parsePortableExam,
   portableTaskFileSchema,
   toPortableExam,
+  type PortableExam,
 } from '../lib/taskPortable';
+import { buildSampleExam } from '../lib/sampleExams';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from '../lib/uploads';
 
 export const examsRouter = Router();
@@ -162,6 +164,61 @@ examsRouter.post('/', async (req, res) => {
 // JSON export (`wasm-exam/v1`). Always creates a brand-new DRAFT exam with no
 // scheduling window (`opensAt`/`closesAt` null) and all tasks private
 // (`isPublic: false`) inside one transaction.
+// Creates an exam from a validated `wasm-exam/v1` document — shared by the
+// JSON import and the 作問サポート sample sets. Always DRAFT, with private
+// tasks, no schedule and no course.
+async function createExamFromPortable(data: PortableExam, userId: string) {
+  const { exam: meta, tasks } = data;
+  const created = await prisma.exam.create({
+    data: {
+      title: meta.title,
+      description: meta.description,
+      mode: meta.mode,
+      timeLimitMinutes: meta.mode === 'PRACTICE' ? null : meta.timeLimitMinutes,
+      maxAttempts: meta.mode === 'PRACTICE' ? null : meta.maxAttempts,
+      defaultLanguage: meta.defaultLanguage,
+      opensAt: null,
+      closesAt: null,
+      courseId: null,
+      status: 'DRAFT',
+      createdById: userId,
+      tasks: {
+        create: tasks.map((t, i) => ({
+          order: i,
+          title: t.title,
+          statementMarkdown: t.statementMarkdown,
+          language: t.language,
+          starterCode: t.starterCode,
+          points: t.points,
+          comparisonMode: t.comparisonMode,
+          floatTolerance: t.floatTolerance,
+          allowPartialCredit: t.allowPartialCredit,
+          tags: t.tags,
+          isPublic: false,
+          aiHintEnabled: t.aiHintEnabled,
+          aiHintMaxStage: t.aiHintMaxStage,
+          testCases: { create: t.testCases },
+          solutions: { create: t.solutions },
+        })),
+      },
+    },
+    include: { _count: { select: { tasks: true } } },
+  });
+  return {
+    id: created.id,
+    title: created.title,
+    description: created.description,
+    timeLimitMinutes: created.timeLimitMinutes,
+    mode: created.mode,
+    status: created.status,
+    createdAt: created.createdAt,
+    updatedAt: created.updatedAt,
+    taskCount: created._count.tasks,
+    courseId: created.courseId,
+    courseName: null,
+  };
+}
+
 examsRouter.post('/import', async (req, res) => {
   const parsed = parsePortableExam(req.body);
   if (!parsed.success) {
@@ -169,64 +226,30 @@ examsRouter.post('/import', async (req, res) => {
     return;
   }
 
-  const { exam: meta, tasks } = parsed.data;
   const uploadRefRe = /\/uploads\/[^\s)"'<>?#]+/;
-  const hasUploadReferences = tasks.some((t) => uploadRefRe.test(t.statementMarkdown));
+  const hasUploadReferences = parsed.data.tasks.some((t) => uploadRefRe.test(t.statementMarkdown));
+  const exam = await createExamFromPortable(parsed.data, req.user!.id);
+  res.status(201).json({ exam, hasUploadReferences });
+});
 
-  const created = await prisma.$transaction(async (tx) => {
-    return tx.exam.create({
-      data: {
-        title: meta.title,
-        description: meta.description,
-        mode: meta.mode,
-        timeLimitMinutes: meta.mode === 'PRACTICE' ? null : meta.timeLimitMinutes,
-        maxAttempts: meta.mode === 'PRACTICE' ? null : meta.maxAttempts,
-        defaultLanguage: meta.defaultLanguage,
-        opensAt: null,
-        closesAt: null,
-        courseId: null,
-        status: 'DRAFT',
-        createdById: req.user!.id,
-        tasks: {
-          create: tasks.map((t, i) => ({
-            order: i,
-            title: t.title,
-            statementMarkdown: t.statementMarkdown,
-            language: t.language,
-            starterCode: t.starterCode,
-            points: t.points,
-            comparisonMode: t.comparisonMode,
-            floatTolerance: t.floatTolerance,
-            allowPartialCredit: t.allowPartialCredit,
-            tags: t.tags,
-            isPublic: false,
-            aiHintEnabled: t.aiHintEnabled,
-            aiHintMaxStage: t.aiHintMaxStage,
-            testCases: { create: t.testCases },
-            solutions: { create: t.solutions },
-          })),
-        },
-      },
-      include: { _count: { select: { tasks: true } } },
-    });
-  });
+// 作問サポート: create a ready-made sample exam or practice set (fixed
+// content in lib/sampleExams.ts, tasks/test cases/solutions in `language`).
+const sampleInputSchema = z.object({
+  mode: examModeSchema,
+  language: languageSchema,
+});
 
-  res.status(201).json({
-    exam: {
-      id: created.id,
-      title: created.title,
-      description: created.description,
-      timeLimitMinutes: created.timeLimitMinutes,
-      mode: created.mode,
-      status: created.status,
-      createdAt: created.createdAt,
-      updatedAt: created.updatedAt,
-      taskCount: created._count.tasks,
-      courseId: created.courseId,
-      courseName: null,
-    },
-    hasUploadReferences,
-  });
+examsRouter.post('/samples', async (req, res) => {
+  const parsed = sampleInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'モードと言語を指定してください。' });
+    return;
+  }
+  const exam = await createExamFromPortable(
+    buildSampleExam(parsed.data.mode, parsed.data.language),
+    req.user!.id,
+  );
+  res.status(201).json({ exam });
 });
 
 // Export an entire exam (metadata + tasks/testCases/solutions) as a portable

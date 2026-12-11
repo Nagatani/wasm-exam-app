@@ -11,7 +11,13 @@ import {
   stopServer,
   type Client,
 } from '../integration/helpers';
-import { resetGradingQueue, resumePendingGrading, waitForGradingIdle } from '../../src/lib/grading';
+import {
+  gradeCodeOnJudge,
+  resetGradingQueue,
+  resumePendingGrading,
+  waitForGradingIdle,
+} from '../../src/lib/grading';
+import { LANGUAGES } from '../../src/lib/language';
 
 // Real compile + run through the sandboxed judge container: Java for the
 // preview/practice flow and check-solution, and — since 2026-09-26 — the
@@ -81,6 +87,18 @@ describe('Java: preview run', () => {
     expect(res.body.verdict.overallStatus).toBe(expected);
     if (expected === 'CE') expect(res.body.compileStderr).toContain('Main.java');
     expect(await prisma.submission.count()).toBe(0);
+  });
+
+  it('IO.readln() reads a last line that has no trailing newline (the judge appends one for Java)', async () => {
+    // DEFAULT_CASES inputs ('1 2', '10 20') end without a newline; on JDK 24
+    // IO.readln() would return null for them without the judge's fix.
+    const code = `void main() {
+    String[] p = IO.readln().trim().split(" ");
+    IO.println(Integer.parseInt(p[0]) + Integer.parseInt(p[1]));
+}`;
+    const { student, tasks } = await javaSetup();
+    const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, { code });
+    expect(res.body.verdict.overallStatus).toBe('AC');
   });
 
   it('an infinite loop → TLE (per-test time limit honoured)', async () => {
@@ -361,3 +379,44 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
   });
 });
 
+
+describe('stdin is passed through unchanged for C (browser parity)', () => {
+  it('a C program sees exactly the bytes of the input (no newline appended)', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, {
+      publish: false,
+      tasks: [{ language: 'C', cases: [['1 2', '3', true]] }],
+    });
+    const task = await prisma.task.findUniqueOrThrow({
+      where: { id: exam.tasks[0].id },
+      include: { testCases: true },
+    });
+    const countBytes = '#include <stdio.h>\nint main(void) { int n = 0; while (getchar() != EOF) n++; printf("%d\\n", n); return 0; }';
+    const verdict = await gradeCodeOnJudge(task, task.testCases, countBytes);
+    expect(verdict.overallStatus).toBe('AC');
+  });
+});
+
+// Every reference solution of the 作問サポート sample sets must be AC against
+// its own (computed) expected outputs, in every language.
+describe('sample exam / practice sets: reference solutions', () => {
+  for (const mode of ['EXAM', 'PRACTICE'] as const) {
+    for (const language of LANGUAGES) {
+      it(`${mode} / ${language}: every solution is AC`, async () => {
+        const { client: teacher } = await signupTeacher();
+        const res = await teacher.post('/api/exams/samples', { mode, language });
+        expect(res.status).toBe(201);
+        const tasks = await prisma.task.findMany({
+          where: { examId: res.body.exam.id },
+          orderBy: { order: 'asc' },
+          include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
+        });
+        for (const task of tasks) {
+          const verdict = await gradeCodeOnJudge(task, task.testCases, task.solutions[0].code);
+          expect({ task: task.title, status: verdict.overallStatus }).toEqual({ task: task.title, status: 'AC' });
+          expect(verdict.score).toBe(task.points);
+        }
+      });
+    }
+  }
+});

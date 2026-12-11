@@ -56,6 +56,8 @@ describe('taskTemplates', () => {
       );
       for (const tc of tpl.sampleCases) {
         assert.ok(tc.input.trim().length > 0, `${tpl.id}: test case input must be non-empty`);
+        // On the judge's JDK, IO.readln() returns null for a last line without a newline.
+        assert.ok(tc.input.endsWith('\n'), `${tpl.id}: test case input must end with a newline`);
         assert.equal(typeof tc.expectedOutput, 'string');
         assert.equal(typeof tc.isSample, 'boolean');
       }

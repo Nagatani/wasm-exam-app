@@ -55,6 +55,15 @@ export function createExam(input: ExamInput) {
   });
 }
 
+// 作問サポート: create a ready-made sample exam / practice set (DRAFT) whose
+// tasks, test cases and reference solutions are all in `language`.
+export function createSampleExam(mode: ExamMode, language: Language) {
+  return apiFetch<{ exam: ExamSummary }>('/api/exams/samples', {
+    method: 'POST',
+    body: JSON.stringify({ mode, language }),
+  });
+}
+
 export function updateExam(examId: string, input: Partial<ExamInput>) {
   return apiFetch<{ exam: ExamDetail }>(`/api/exams/${examId}`, {
     method: 'PATCH',

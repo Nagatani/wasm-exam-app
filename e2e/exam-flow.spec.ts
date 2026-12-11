@@ -222,6 +222,21 @@ test('the teacher sees practice activity and the student’s submission history'
   await expect(history.getByText('readline().split')).toBeVisible();
 });
 
+test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {
+  await login(page, 'teacher01');
+  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await page.getByRole('button', { name: 'サンプルから作成' }).click();
+  const form = page.getByRole('form', { name: 'サンプルから作成' });
+  await form.getByLabel('種類').selectOption('PRACTICE');
+  await form.getByLabel('解答言語').selectOption('JS');
+  await expect(form).toContainText('FizzBuzz');
+  await form.getByRole('button', { name: 'サンプルを作成する' }).click();
+
+  await expect(page).toHaveURL(/\/teacher\/exams\/[^/]+$/);
+  await expect(page.getByRole('heading', { name: 'サンプル演習（JavaScript）' })).toBeVisible();
+  await expect(page.getByText('FizzBuzz').first()).toBeVisible();
+});
+
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   test.setTimeout(180_000); // first Pyodide download
   // Simulate a slow network so the page-open prewarm is still loading Pyodide

@@ -79,10 +79,10 @@ print(a + b)
 `,
     },
     sampleCases: [
-      { input: '3 5', expectedOutput: '8', isSample: true },
-      { input: '0 0', expectedOutput: '0', isSample: false },
-      { input: '-10 4', expectedOutput: '-6', isSample: false },
-      { input: '10000 -10000', expectedOutput: '0', isSample: false },
+      { input: '3 5\n', expectedOutput: '8', isSample: true },
+      { input: '0 0\n', expectedOutput: '0', isSample: false },
+      { input: '-10 4\n', expectedOutput: '-6', isSample: false },
+      { input: '10000 -10000\n', expectedOutput: '0', isSample: false },
     ],
   },
   {
@@ -171,10 +171,10 @@ print(sum(a))
 `,
     },
     sampleCases: [
-      { input: '4\n1 2 3 4', expectedOutput: '10', isSample: true },
-      { input: '1\n42', expectedOutput: '42', isSample: false },
-      { input: '3\n0 0 0', expectedOutput: '0', isSample: false },
-      { input: '5\n-5 10 -3 2 -4', expectedOutput: '0', isSample: false },
+      { input: '4\n1 2 3 4\n', expectedOutput: '10', isSample: true },
+      { input: '1\n42\n', expectedOutput: '42', isSample: false },
+      { input: '3\n0 0 0\n', expectedOutput: '0', isSample: false },
+      { input: '5\n-5 10 -3 2 -4\n', expectedOutput: '0', isSample: false },
     ],
   },
   {
@@ -265,11 +265,11 @@ else:
 `,
     },
     sampleCases: [
-      { input: '10', expectedOutput: 'POSITIVE', isSample: true },
-      { input: '0', expectedOutput: 'ZERO', isSample: true },
-      { input: '-1', expectedOutput: 'NEGATIVE', isSample: false },
-      { input: '1', expectedOutput: 'POSITIVE', isSample: false },
-      { input: '-1000000', expectedOutput: 'NEGATIVE', isSample: false },
+      { input: '10\n', expectedOutput: 'POSITIVE', isSample: true },
+      { input: '0\n', expectedOutput: 'ZERO', isSample: true },
+      { input: '-1\n', expectedOutput: 'NEGATIVE', isSample: false },
+      { input: '1\n', expectedOutput: 'POSITIVE', isSample: false },
+      { input: '-1000000\n', expectedOutput: 'NEGATIVE', isSample: false },
     ],
   },
   {
@@ -332,9 +332,9 @@ print(len(s))
 `,
     },
     sampleCases: [
-      { input: 'Hello', expectedOutput: '5', isSample: true },
-      { input: 'a', expectedOutput: '1', isSample: false },
-      { input: 'AbCdEfGhIj', expectedOutput: '10', isSample: false },
+      { input: 'Hello\n', expectedOutput: '5', isSample: true },
+      { input: 'a\n', expectedOutput: '1', isSample: false },
+      { input: 'AbCdEfGhIj\n', expectedOutput: '10', isSample: false },
     ],
   },
   {
@@ -399,10 +399,10 @@ print((a + b) / 2)
 `,
     },
     sampleCases: [
-      { input: '1.5 2.5', expectedOutput: '2.0', isSample: true },
-      { input: '0 0', expectedOutput: '0.0', isSample: false },
-      { input: '1 2', expectedOutput: '1.5', isSample: false },
-      { input: '-3.25 1.75', expectedOutput: '-0.75', isSample: false },
+      { input: '1.5 2.5\n', expectedOutput: '2.0', isSample: true },
+      { input: '0 0\n', expectedOutput: '0.0', isSample: false },
+      { input: '1 2\n', expectedOutput: '1.5', isSample: false },
+      { input: '-3.25 1.75\n', expectedOutput: '-0.75', isSample: false },
     ],
   },
 ];

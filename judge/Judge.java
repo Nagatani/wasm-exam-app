@@ -476,6 +476,18 @@ public final class Judge {
     return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8);
   }
 
+  // Java only: a non-empty stdin gets a trailing newline if it lacks one.
+  // JDK 24's IO.readln() returns null for a last line without a newline, so a
+  // test case typed without one would turn a correct IO.readln() program into
+  // an NPE. Java has no browser runtime to stay byte-identical with; C (and
+  // JS/TS/Python, which don't come through here) keep the stdin as given so
+  // they match the browser exactly.
+  static String javaStdin(boolean isC, String raw) {
+    String stdin = raw != null ? raw : "";
+    if (isC || stdin.isEmpty() || stdin.endsWith("\n")) return stdin;
+    return stdin + "\n";
+  }
+
   private static TestOutcome runOne(Path jobDir, String language, Path artifact, TestSpec test)
       throws IOException, InterruptedException {
     boolean isC = "C".equals(language);
@@ -485,7 +497,7 @@ public final class Judge {
         : clamp(test.timeLimitMs, DEFAULT_TIME_LIMIT_MS, MAX_TIME_LIMIT_MS);
     long memLimitMb = clamp(test.memoryLimitMb, DEFAULT_MEM_LIMIT_MB, MAX_MEM_LIMIT_MB);
     long cpuSeconds = (timeLimitMs / 1000) + 2;
-    String stdin = test.stdin != null ? test.stdin : "";
+    String stdin = javaStdin(isC, test.stdin);
 
     // ulimit gives cheap secondary guards (file size, CPU seconds, and for C
     // also address space) on top of the wall-clock kill below; `exec`

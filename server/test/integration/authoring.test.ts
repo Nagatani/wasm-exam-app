@@ -317,6 +317,55 @@ describe('export / import', () => {
   });
 });
 
+describe('sample exam / practice sets (作問サポート)', () => {
+  it('creates a DRAFT sample exam with tasks, test cases and solutions in the chosen language', async () => {
+    const { client: teacher } = await signupTeacher();
+    const res = await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'PYTHON' });
+    expect(res.status).toBe(201);
+    expect(res.body.exam).toMatchObject({ mode: 'EXAM', status: 'DRAFT', timeLimitMinutes: 60, taskCount: 3 });
+
+    const exam = await prisma.exam.findUniqueOrThrow({
+      where: { id: res.body.exam.id },
+      include: { tasks: { orderBy: { order: 'asc' }, include: { testCases: true, solutions: true } } },
+    });
+    expect(exam.title).toContain('Python');
+    expect(exam.defaultLanguage).toBe('PYTHON');
+    expect(exam.maxAttempts).toBe(1);
+    expect(exam.opensAt).toBeNull();
+    expect(exam.courseId).toBeNull();
+    for (const t of exam.tasks) {
+      expect(t.language).toBe('PYTHON');
+      expect(t.isPublic).toBe(false);
+      expect(t.aiHintEnabled).toBe(false);
+      expect(t.testCases.some((tc) => tc.isSample)).toBe(true);
+      expect(t.testCases.some((tc) => !tc.isSample)).toBe(true);
+      expect(t.solutions.map((s) => s.language)).toEqual(['PYTHON']);
+    }
+    // The publish check finds nothing blocking (no judge here → one warn at most).
+    const check = await teacher.get(`/api/exams/${exam.id}/publish-check`);
+    expect(check.body.issues.filter((i: { level: string }) => i.level === 'error')).toEqual([]);
+  });
+
+  it('creates a practice set with AI hints enabled and no time limit', async () => {
+    const { client: teacher } = await signupTeacher();
+    const res = await teacher.post('/api/exams/samples', { mode: 'PRACTICE', language: 'JAVA' });
+    expect(res.status).toBe(201);
+    expect(res.body.exam).toMatchObject({ mode: 'PRACTICE', status: 'DRAFT', timeLimitMinutes: null });
+    const tasks = await prisma.task.findMany({ where: { examId: res.body.exam.id } });
+    expect(tasks.length).toBeGreaterThan(0);
+    expect(tasks.every((t) => t.language === 'JAVA' && t.aiHintEnabled)).toBe(true);
+  });
+
+  it('rejects a bad request and is teacher-only', async () => {
+    const { client: teacher } = await signupTeacher();
+    expect((await teacher.post('/api/exams/samples', { mode: 'EXAM' })).status).toBe(400);
+    expect((await teacher.post('/api/exams/samples', { mode: 'QUIZ', language: 'C' })).status).toBe(400);
+    const { client: student } = await signup('s001');
+    expect((await student.post('/api/exams/samples', { mode: 'EXAM', language: 'C' })).status).toBe(403);
+    expect(await prisma.exam.count()).toBe(0);
+  });
+});
+
 describe('exam duplication', () => {
   it('copies metadata + every task, but resets to DRAFT and clears the schedule', async () => {
     const { client: teacher } = await signupTeacher();

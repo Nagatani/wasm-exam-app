@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from '../lib/router';
+import { useNavigate } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
 import { AppHeader } from '../components/AppHeader';
 import { SkeletonRows } from '../components/Skeleton';
@@ -12,6 +13,7 @@ import {
   duplicateExam,
   getTeacherDashboard,
   importExam,
+  createSampleExam,
   listExams,
 } from '../api/exams';
 import { listCourses } from '../api/courses';
@@ -48,6 +50,7 @@ export function TeacherDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showSampleForm, setShowSampleForm] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
@@ -335,7 +338,21 @@ export function TeacherDashboard() {
               </label>
               <button
                 type="button"
-                onClick={() => setShowCreateForm((v) => !v)}
+                onClick={() => {
+                  setShowSampleForm((v) => !v);
+                  setShowCreateForm(false);
+                }}
+                aria-expanded={showSampleForm}
+                className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+              >
+                {showSampleForm ? 'キャンセル' : 'サンプルから作成'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateForm((v) => !v);
+                  setShowSampleForm(false);
+                }}
                 className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
               >
                 {showCreateForm ? 'キャンセル' : '+ 新規試験作成'}
@@ -414,6 +431,8 @@ export function TeacherDashboard() {
               {importError}
             </p>
           )}
+
+          {showSampleForm && <CreateSampleForm />}
 
           {showCreateForm && (
             <CreateExamForm
@@ -494,6 +513,95 @@ export function TeacherDashboard() {
         </section>
       </main>
     </div>
+  );
+}
+
+const SAMPLE_CONTENTS: Record<ExamMode, string> = {
+  EXAM: '制限時間60分・受験1回の試験。「2つの整数の和」「偶数か奇数か」「最大値」（部分点あり）の3問、合計100点。',
+  PRACTICE:
+    '時間制限なしの演習（AIヒント2段階まで）。「Hello, World!」「1 から N までの合計」「FizzBuzz」の3問。',
+};
+
+// 作問サポート: one-click sample exam / practice set (server-side fixed content),
+// created as DRAFT and opened for editing.
+function CreateSampleForm() {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<ExamMode>('EXAM');
+  const [language, setLanguage] = useState<Language>('C');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { exam } = await createSampleExam(mode, language);
+      navigate(`/teacher/exams/${exam.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'サンプルの作成に失敗しました。');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      aria-label="サンプルから作成"
+      className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+    >
+      <p className="mb-3 text-sm text-mp-muted">
+        問題文・テストケース・解答例がそろったサンプルを下書きとして作成します。作成後に自由に編集できます。
+      </p>
+      <div className="mb-3 flex flex-wrap gap-4">
+        <div>
+          <label className="mb-1 block text-sm text-mp-muted" htmlFor="sample-mode">
+            種類
+          </label>
+          <select
+            id="sample-mode"
+            className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as ExamMode)}
+          >
+            <option value="EXAM">サンプル試験</option>
+            <option value="PRACTICE">サンプル演習</option>
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-sm text-mp-muted" htmlFor="sample-language">
+            解答言語
+          </label>
+          <select
+            id="sample-language"
+            className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as Language)}
+          >
+            {ALL_LANGUAGES.map((lang) => (
+              <option key={lang} value={lang}>
+                {LANGUAGE_LABEL[lang]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <p className="mb-3 text-sm">{SAMPLE_CONTENTS[mode]}</p>
+
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-mp-red">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={submitting}
+        className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+      >
+        {submitting ? '作成中...' : 'サンプルを作成する'}
+      </button>
+    </form>
   );
 }
 
