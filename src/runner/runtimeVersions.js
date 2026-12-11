@@ -8,13 +8,15 @@ import { PYODIDE_VERSION } from '../../judge/runner/shared/limits.js';
 export const MONACO_VERSION = '0.55.1';
 
 // C toolchain: the Wasmer registry package clang/clang (clang 16, like the
-// judge's clang-16). The version is pinned so the browser compiles with a fixed
-// clang whether it comes from the registry or from a self-hosted copy.
+// judge's clang-16), pinned so the browser always compiles with the same clang.
+// The browser loads that version's .webc directly — from the registry's CDN
+// (https://cdn.wasmer.io/webcimages/<sha256>.webc) or a self-hosted copy — and
+// checks it against this SHA-256 before use. To upgrade, look up the new
+// version's webcV3 { webcUrl webcSha256 } in the registry's GraphQL API
+// (https://registry.wasmer.io/graphql, getPackage(name: "clang/clang")) and
+// keep the judge's clang major version in step.
 export const CLANG_PACKAGE = 'clang/clang';
 export const CLANG_VERSION = '0.160000.1';
-// SHA-256 of that version's .webc (what the registry's CDN serves under
-// https://cdn.wasmer.io/webcimages/<sha256>.webc). A self-hosted copy is
-// checked against it before use.
 export const CLANG_WEBC_SHA256 = 'c127b7bfc0041d02c94045f40be7fb4b3eeb98cede25fad96261b7b90a82f405';
 
 // Layout of a self-hosted runtimes directory (VITE_RUNTIMES_BASE_URL on the
