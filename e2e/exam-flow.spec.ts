@@ -273,6 +273,37 @@ test('practice helpers: full-width warning and running with your own input', asy
   await expect(page.getByRole('button', { name: '初期コードに戻す' })).toHaveCount(0);
 });
 
+test('editor settings: font size from the editor footer, aids from /settings', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  const editorOption = (name: string) =>
+    page.evaluate((n) => {
+      const m = (window as any).monaco;
+      return m.editor.getEditors()[0].getOption(m.editor.EditorOption[n]);
+    }, name);
+
+  await page.getByRole('button', { name: '文字を大きくする' }).click();
+  await page.getByRole('button', { name: '文字を大きくする' }).click();
+  await expect(page.getByText('16px')).toBeVisible();
+  await expect.poll(() => editorOption('fontSize')).toBe(16);
+
+  // Persisted per browser: /settings shows it, and switching the aids off applies to the editor.
+  await page.goto('/settings');
+  await expect(page.getByLabel('文字サイズ')).toHaveValue('16');
+  await page.getByLabel('括弧・引用符を自動で閉じる', { exact: true }).uncheck();
+  await page.goBack();
+  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await expect.poll(() => editorOption('fontSize')).toBe(16);
+  await expect.poll(() => editorOption('autoClosingBrackets')).toBe('never');
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: '標準の設定に戻す' }).click();
+  await expect(page.getByLabel('文字サイズ')).toHaveValue('14');
+  await expect(page.getByLabel('括弧・引用符を自動で閉じる', { exact: true })).toBeChecked();
+});
+
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   test.setTimeout(180_000); // first Pyodide download
   // Simulate a slow network so the page-open prewarm is still loading Pyodide

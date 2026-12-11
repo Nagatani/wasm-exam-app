@@ -51,6 +51,13 @@ export interface MonacoEditorOptions {
   readOnly?: boolean;
   ariaLabel?: string;
   accessibilitySupport?: 'auto' | 'off' | 'on';
+  // Display/typing-aid preferences (lib/editorSettings.ts).
+  wordWrap?: 'on' | 'off';
+  quickSuggestions?: boolean | { other: 'on' | 'off'; comments: 'on' | 'off'; strings: 'on' | 'off' };
+  suggestOnTriggerCharacters?: boolean;
+  wordBasedSuggestions?: 'off' | 'currentDocument' | 'matchingDocuments';
+  autoClosingBrackets?: 'languageDefined' | 'never';
+  autoClosingQuotes?: 'languageDefined' | 'never';
 }
 
 export interface MonacoCreateOptions extends MonacoEditorOptions {
