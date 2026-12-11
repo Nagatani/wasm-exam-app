@@ -7,6 +7,7 @@ import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { KpiCard, ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
 import { getStudentExam, listStudentExams, startAttempt } from '../api/student';
+import { StartExamDialog } from '../components/StartExamDialog';
 import { listPracticeExams } from '../api/practice';
 import {
   getRuntimeReadiness,
@@ -129,6 +130,8 @@ export function StudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // 受験する → StartExamDialog first; the attempt starts only from its 開始する.
+  const [confirmStart, setConfirmStart] = useState<StudentExamSummary | null>(null);
   const ready = useRuntimeReadiness();
 
   useEffect(() => {
@@ -177,6 +180,7 @@ export function StudentDashboard() {
       await enterFirstTask(examId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '試験の開始に失敗しました。');
+      setConfirmStart(null);
     } finally {
       setBusyId(null);
     }
@@ -535,7 +539,7 @@ export function StudentDashboard() {
                         <div className="flex flex-col items-end gap-1">
                           <button
                             type="button"
-                            onClick={() => handleStartNew(exam.id)}
+                            onClick={() => setConfirmStart(exam)}
                             disabled={busy || blockedByRuntime}
                             title={
                               blockedByRuntime
@@ -632,6 +636,13 @@ export function StudentDashboard() {
           )}
         </section>
       </main>
+
+      <StartExamDialog
+        exam={confirmStart}
+        starting={confirmStart !== null && busyId === confirmStart.id}
+        onStart={() => confirmStart && void handleStartNew(confirmStart.id)}
+        onCancel={() => setConfirmStart(null)}
+      />
     </div>
   );
 }

@@ -142,6 +142,15 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
 
   const row = page.locator('li', { hasText: EXAM_TITLE });
   await row.getByRole('button', { name: '受験する' }).click();
+  // Nothing starts until the conditions are confirmed.
+  const startDialog = page.getByRole('dialog', { name: `「${EXAM_TITLE}」を開始します` });
+  await expect(startDialog).toContainText('30分');
+  await expect(startDialog).toContainText('1回目 / 1回まで');
+  await startDialog.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(startDialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
+  await row.getByRole('button', { name: '受験する' }).click();
+  await startDialog.getByRole('button', { name: '開始する' }).click();
 
   await expect(page.getByText('問題 1: 2つの整数の和')).toBeVisible();
   // Language, points and the fixed per-test-case time limit above the statement.
@@ -198,6 +207,7 @@ test('exam: the task navigation marks the last run, and unsaved code is saved at
   await page.clock.install();
   await login(page, 's001');
   await page.locator('li', { hasText: TIMEUP_EXAM_TITLE }).getByRole('button', { name: '受験する' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '開始する' }).click();
   await expect(page.getByText('問題 1: 和（1）')).toBeVisible();
 
   await setEditorCode(page, SOLUTION);
