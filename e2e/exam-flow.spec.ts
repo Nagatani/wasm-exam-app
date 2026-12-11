@@ -10,6 +10,7 @@ test.describe.configure({ mode: 'serial' });
 const PASSWORD = 'password123';
 const EXAM_TITLE = 'E2E 確認テスト';
 const PRACTICE_TITLE = 'E2E 演習セット';
+const TIMEUP_EXAM_TITLE = 'E2E 時間切れテスト';
 // CodeEditor.tsx's MARKER_OWNER for compile-error markers.
 const MARKER_OWNER = 'compile-errors';
 const SOLUTION = "const [a, b] = readline().split(' ').map(Number);\nprint(a + b);\n";
@@ -39,6 +40,25 @@ async function seed(request: APIRequestContext) {
   await post(`/api/tasks/${task.id}/test-cases`, { input: '10 20', expectedOutput: '30', isSample: false, order: 1 });
   const res = await request.patch(`/api/exams/${exam.id}`, { data: { status: 'PUBLISHED' } });
   expect(res.ok()).toBeTruthy();
+
+  // A two-task exam for the task-navigation / time-up spec.
+  const { exam: timeUpExam } = await post('/api/exams', {
+    title: TIMEUP_EXAM_TITLE,
+    mode: 'EXAM',
+    timeLimitMinutes: 30,
+    maxAttempts: 1,
+  });
+  for (const order of [0, 1]) {
+    const { task: t } = await post(`/api/exams/${timeUpExam.id}/tasks`, {
+      order,
+      title: `和（${order + 1}）`,
+      statementMarkdown: '空白区切りの2つの整数の和を出力してください。',
+      points: 10,
+      language: 'JS',
+    });
+    await post(`/api/tasks/${t.id}/test-cases`, { input: '2 3', expectedOutput: '5', isSample: true, order: 0 });
+  }
+  expect((await request.patch(`/api/exams/${timeUpExam.id}`, { data: { status: 'PUBLISHED' } })).ok()).toBeTruthy();
 
   // A practice set with one task, for the practice-mode spec.
   const { exam: practice } = await post('/api/exams', { title: PRACTICE_TITLE, mode: 'PRACTICE' });
@@ -157,6 +177,33 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await expect(page.getByText('合計: 10 / 10 点')).toBeVisible();
   // maxAttempts 1 → no retake offered.
   await expect(page.getByRole('button', { name: 'もう一度受験する' })).toHaveCount(0);
+});
+
+test('exam: the task navigation marks the last run, and unsaved code is saved at time-up', async ({ page }) => {
+  // Fake clock (time still flows) so the 30-minute limit can be skipped.
+  await page.clock.install();
+  await login(page, 's001');
+  await page.locator('li', { hasText: TIMEUP_EXAM_TITLE }).getByRole('button', { name: '受験する' }).click();
+  await expect(page.getByText('問題 1: 和（1）')).toBeVisible();
+
+  await setEditorCode(page, SOLUTION);
+  await page.getByRole('button', { name: /コンパイル＆テスト実行/ }).click();
+  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  const nav = page.getByRole('navigation', { name: '問題一覧' });
+  await expect(nav.getByRole('button', { name: '問題 1（最後の実行: AC）' })).toBeVisible();
+
+  // Move on (saving task 1), then write task 2 but never press 下書き保存.
+  await nav.getByRole('button', { name: /^問題 2/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '保存して移動' }).click();
+  await expect(page.getByText('問題 2: 和（2）')).toBeVisible();
+  await expect(nav.getByRole('button', { name: '問題 1（下書き保存済み）（最後の実行: AC）' })).toBeVisible();
+  await setEditorCode(page, SOLUTION);
+  await expect(page.getByText('● 未保存')).toBeVisible();
+
+  // Time runs out: the unsaved code is saved, then auto-submitted and graded.
+  await page.clock.fastForward('31:00');
+  await expect(page.getByText('提出完了')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('合計: 20 / 20 点')).toBeVisible();
 });
 
 test('the teacher sees the graded result and the submitted code', async ({ page }) => {

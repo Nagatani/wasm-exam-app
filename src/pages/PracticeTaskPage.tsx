@@ -246,6 +246,7 @@ export function PracticeTaskPage() {
           showCompileError(compileStderr);
           setVerdict({ overallStatus: 'CE', results: [], score: 0 });
           await submitPracticeTask(task.id, { compileFailed: true, outcomes: [], code });
+          markProgress(task.id, false);
           loadSubmissions(task.id);
           return;
         }
@@ -253,6 +254,7 @@ export function PracticeTaskPage() {
       }
       if (result.verdict.overallStatus === 'CE') showCompileError(result.compileStderr ?? '');
       setVerdict(result.verdict);
+      markProgress(task.id, result.verdict.overallStatus === 'AC');
       initialCodeRef.current = code;
       setLastSubmitFlash(true);
       setTimeout(() => setLastSubmitFlash(false), 2000);
@@ -263,6 +265,17 @@ export function PracticeTaskPage() {
       setSubmitting(false);
       setProgress(null);
     }
+  }
+
+  // Keep the navigation's ✓ / • in step with a submission made on this page.
+  function markProgress(id: string, solved: boolean) {
+    setExamTasks((prev) =>
+      prev.map((t) =>
+        t.id !== id || t.progress === 'solved'
+          ? t
+          : { ...t, progress: solved ? 'solved' : 'attempted' },
+      ),
+    );
   }
 
   function goToTask(targetId: string) {
@@ -355,20 +368,31 @@ export function PracticeTaskPage() {
           <nav className="flex flex-wrap items-center gap-1.5" aria-label="問題一覧">
             {examTasks.map((t) => {
               const isCurrent = t.id === task.id;
+              const progressLabel =
+                t.progress === 'solved' ? '（正解済み）' : t.progress === 'attempted' ? '（挑戦中）' : '';
               return (
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
                   disabled={busy || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
-                  title={`問題 ${t.order + 1}: ${t.title}`}
+                  aria-label={`問題 ${t.order + 1}${progressLabel}`}
+                  title={`問題 ${t.order + 1}: ${t.title}${progressLabel}`}
                   className={`rounded px-2 py-0.5 text-xs font-bold disabled:cursor-default ${
                     isCurrent
                       ? 'bg-mp-cyan text-mp-btn-fg'
-                      : 'border border-mp-border text-mp-muted hover:bg-mp-surface-hover'
+                      : t.progress === 'solved'
+                        ? 'bg-mp-green/10 text-mp-green hover:bg-mp-green/15'
+                        : 'border border-mp-border text-mp-muted hover:bg-mp-surface-hover'
                   }`}
                 >
+                  {t.progress === 'solved' && <span aria-hidden="true">✓ </span>}
                   問題 {t.order + 1}
+                  {t.progress === 'attempted' && (
+                    <span aria-hidden="true" className="ml-1 text-mp-orange">
+                      •
+                    </span>
+                  )}
                 </button>
               );
             })}

@@ -20,3 +20,4 @@
 | 2 | 自由入力で実行・サンプル表示の改善 | 試験・演習の解答画面 | [02-custom-input-run.md](./02-custom-input-run.md) |
 | 3 | 初期コードに戻す | 試験・演習の解答画面 | [03-reset-to-starter.md](./03-reset-to-starter.md) |
 | 4 | エディタの表示設定 | すべてのコードエディタ・設定画面 | [04-editor-settings.md](./04-editor-settings.md) |
+| 5 | 問題ナビの状態表示・時間切れのときの自動保存 | 試験・演習の解答画面、演習セットのページ | [05-task-status-and-time-up.md](./05-task-status-and-time-up.md) |

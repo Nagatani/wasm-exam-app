@@ -71,6 +71,29 @@ type RunProgress =
   | { phase: 'server' }
   | null;
 
+// Result of the last 実行 per task in this attempt, for the ✓/✗ in the task
+// navigation. Kept in sessionStorage (this tab only, gone when it closes):
+// it is the student's own preview of the current attempt, nothing graded.
+type LastRunStatuses = Record<string, JudgeVerdict['overallStatus']>;
+const LAST_RUN_KEY_PREFIX = 'wasm-exam-last-run:';
+
+function readLastRuns(attemptId: string): LastRunStatuses {
+  try {
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(LAST_RUN_KEY_PREFIX + attemptId) ?? '{}');
+    return typeof parsed === 'object' && parsed !== null ? (parsed as LastRunStatuses) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLastRuns(attemptId: string, runs: LastRunStatuses) {
+  try {
+    sessionStorage.setItem(LAST_RUN_KEY_PREFIX + attemptId, JSON.stringify(runs));
+  } catch {
+    // Storage unavailable: the marks just don't survive a page change.
+  }
+}
+
 function formatRemaining(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(totalSeconds / 3600);
@@ -108,6 +131,7 @@ export function StudentTaskPage() {
   const [customRunning, setCustomRunning] = useState(false);
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [lastRuns, setLastRuns] = useState<LastRunStatuses>({});
   const [draftedTaskIds, setDraftedTaskIds] = useState<string[]>([]);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [timerAlert, setTimerAlert] = useState('');
@@ -154,6 +178,7 @@ export function StudentTaskPage() {
         setDraftedTaskIds(state.attempt.draftedTaskIds);
         setDeadline(new Date(state.attempt.deadline).getTime());
         setAttemptId(state.attempt.id);
+        setLastRuns(readLastRuns(state.attempt.id));
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
       .finally(() => setLoading(false));
@@ -210,7 +235,7 @@ export function StudentTaskPage() {
     if (rem <= 0) {
       if (announcedMilestoneRef.current !== 'timeup') {
         announcedMilestoneRef.current = 'timeup';
-        setTimerAlert('試験時間が終了しました。提出画面に移動します。');
+        setTimerAlert('試験時間が終了しました。編集中のコードを保存して、提出画面に移動します。');
       }
     } else if (rem < 60_000) {
       if (announcedMilestoneRef.current !== '1m' && announcedMilestoneRef.current !== 'timeup') {
@@ -226,11 +251,28 @@ export function StudentTaskPage() {
   }, [deadline, now]);
 
   // When the clock runs out, hand off to the review page, which auto-submits
-  // the current drafts (decision: auto-finalize on time-up).
+  // the current drafts (decision: auto-finalize on time-up). Edits not yet
+  // saved as a draft are saved first (best effort — the editor is already
+  // read-only, so this is exactly the code at the deadline); without it a
+  // beginner who never pressed 下書き保存 would be graded on an older draft
+  // or on nothing.
+  const timeUpHandledRef = useRef(false);
   useEffect(() => {
-    if (timeUp && examId && !loading && task) {
+    if (!timeUp || !examId || loading || !task || timeUpHandledRef.current) return;
+    timeUpHandledRef.current = true;
+    void (async () => {
+      if (code !== savedCodeRef.current) {
+        try {
+          await persistDraft();
+        } catch {
+          // The attempt may already be settled server-side; the browser-local
+          // backup still holds the code.
+        }
+      }
       navigate(`/student/exams/${examId}/finished`, { replace: true });
-    }
+    })();
+    // Runs once, at the moment time runs out; `code` is frozen by then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp, examId, loading, task, navigate]);
 
   function currentMetrics() {
@@ -270,22 +312,34 @@ export function StudentTaskPage() {
         const { verdict, compileStderr } = await runTask(task.id, { code });
         if (verdict.overallStatus === 'CE') showCompileError(compileStderr ?? '');
         setVerdict(verdict);
+        recordLastRun(task.id, verdict.overallStatus);
         return;
       }
       const { compileFailed, compileStderr, outcomes } = await executeAgainstAllTestCases(task);
       if (compileFailed) {
         showCompileError(compileStderr);
         setVerdict({ overallStatus: 'CE', results: [], score: 0 });
+        recordLastRun(task.id, 'CE');
         return;
       }
       const { verdict } = await runTask(task.id, { compileFailed: false, outcomes });
       setVerdict(verdict);
+      recordLastRun(task.id, verdict.overallStatus);
     } catch (err) {
       setError(err instanceof Error ? err.message : '実行に失敗しました。');
     } finally {
       setRunning(false);
       setProgress(null);
     }
+  }
+
+  function recordLastRun(id: string, status: JudgeVerdict['overallStatus']) {
+    if (!attemptId) return;
+    setLastRuns((prev) => {
+      const next = { ...prev, [id]: status };
+      writeLastRuns(attemptId, next);
+      return next;
+    });
   }
 
   async function persistDraft(): Promise<void> {
@@ -453,13 +507,16 @@ export function StudentTaskPage() {
             {examTasks.map((t) => {
               const isCurrent = t.id === task.id;
               const isDrafted = draftedTaskIds.includes(t.id);
+              const lastRun = lastRuns[t.id];
+              const lastRunLabel = lastRun ? `（最後の実行: ${lastRun}）` : '';
               return (
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
                   disabled={busy || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
-                  title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}`}
+                  aria-label={`問題 ${t.order + 1}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
+                  title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
                   className={`rounded px-2 py-0.5 text-xs font-bold disabled:cursor-default ${
                     isCurrent
                       ? 'bg-mp-cyan text-mp-btn-fg'
@@ -469,12 +526,23 @@ export function StudentTaskPage() {
                   }`}
                 >
                   {isDrafted && <span aria-hidden="true">✎ </span>}問題 {t.order + 1}
+                  {lastRun && (
+                    <span
+                      aria-hidden="true"
+                      className={`ml-1 ${
+                        isCurrent ? '' : lastRun === 'AC' ? 'text-mp-green' : 'text-mp-red'
+                      }`}
+                    >
+                      {lastRun === 'AC' ? '✓' : '✗'}
+                    </span>
+                  )}
                 </button>
               );
             })}
             <span className="ml-1 text-xs text-mp-muted">
               下書き {draftedCount}/{examTasks.length}
             </span>
+            <span className="text-xs text-mp-muted">（✎ 下書き保存済み ／ ✓・✗ 最後の実行結果）</span>
           </nav>
         )}
       </header>
@@ -500,7 +568,7 @@ export function StudentTaskPage() {
           role="alert"
           className="border-b border-mp-border bg-mp-red px-4 py-2 text-center text-sm font-bold text-mp-btn-fg"
         >
-          試験時間が終了しました。提出画面に移動します...
+          試験時間が終了しました。編集中のコードを保存して、提出画面に移動します...
         </div>
       )}
 
@@ -600,7 +668,7 @@ export function StudentTaskPage() {
           </div>
 
           <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
-            「下書き保存」で解答を一時保存できます。採点は行われません。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。
+            「下書き保存」で解答を一時保存できます。採点は行われません。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。この画面を開いたまま制限時間になると、編集中のコードを保存してから自動で提出します。
           </p>
 
           {!languageRunnable && (

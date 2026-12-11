@@ -134,12 +134,24 @@ practiceRouter.get('/exams/:examId', async (req, res) => {
     return;
   }
 
+  // The student's own progress per task (✓ in the task navigation and the
+  // practice-set list): solved once any submission was AC.
+  const submissions = await prisma.practiceSubmission.findMany({
+    where: { studentId: userId, taskId: { in: exam.tasks.map((t) => t.id) } },
+    select: { taskId: true, overallStatus: true },
+  });
+  const progressByTask = new Map<string, 'solved' | 'attempted'>();
+  for (const s of submissions) {
+    if (s.overallStatus === 'AC') progressByTask.set(s.taskId, 'solved');
+    else if (!progressByTask.has(s.taskId)) progressByTask.set(s.taskId, 'attempted');
+  }
+
   res.json({
     exam: {
       id: exam.id,
       title: exam.title,
       description: exam.description,
-      tasks: exam.tasks,
+      tasks: exam.tasks.map((t) => ({ ...t, progress: progressByTask.get(t.id) ?? 'none' })),
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
     },
   });

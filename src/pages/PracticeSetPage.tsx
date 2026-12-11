@@ -68,8 +68,15 @@ export function PracticeSetPage() {
                 <span>
                   {task.order + 1}. {task.title}
                 </span>
-                <span className="text-sm text-mp-muted">
-                  {LANGUAGE_LABEL[task.language]} ・ {task.points}点
+                <span className="flex items-center gap-3 text-sm text-mp-muted">
+                  {task.progress === 'solved' ? (
+                    <span className="font-bold text-mp-green">✓ 正解済み</span>
+                  ) : task.progress === 'attempted' ? (
+                    <span className="text-mp-orange">挑戦中</span>
+                  ) : null}
+                  <span>
+                    {LANGUAGE_LABEL[task.language]} ・ {task.points}点
+                  </span>
                 </span>
               </Link>
             </li>
