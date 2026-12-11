@@ -6,7 +6,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { UserDrawer } from '../components/UserDrawer';
 import { getStudentExam, getStudentTask, runTask, saveTaskDraft } from '../api/student';
 import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
-import { statusGlyph } from '../lib/status';
 import {
   isServerExec,
   LANGUAGE_FILENAME,
@@ -15,11 +14,18 @@ import {
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
-import { SampleDiff } from '../components/SampleDiff';
+import { SampleCaseList } from '../components/SampleCaseList';
+import { CustomInputRunner } from '../components/CustomInputRunner';
+import { ErrorHints } from '../components/ErrorHints';
+import { TestCaseResultList } from '../components/TestCaseResultList';
+import { ColumnDivider } from '../components/ColumnDivider';
+import { TaskLimits } from '../components/TaskLimits';
+import { useTaskLayout } from '../hooks/useTaskLayout';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
+import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { clearBackup, examBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
@@ -43,15 +49,6 @@ const STATUS_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
   MLE: 'bg-mp-orange text-mp-btn-fg',
 };
 
-// Per-test-case status → text colour.
-const TESTCASE_STATUS_COLOR: Record<string, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  RE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
-};
-
 interface ExecutionResult {
   compileFailed: boolean;
   compileStderr: string;
@@ -67,6 +64,29 @@ type RunProgress =
   | { phase: 'running'; current: number; total: number }
   | { phase: 'server' }
   | null;
+
+// Result of the last 実行 per task in this attempt, for the ✓/✗ in the task
+// navigation. Kept in sessionStorage (this tab only, gone when it closes):
+// it is the student's own preview of the current attempt, nothing graded.
+type LastRunStatuses = Record<string, JudgeVerdict['overallStatus']>;
+const LAST_RUN_KEY_PREFIX = 'wasm-exam-last-run:';
+
+function readLastRuns(attemptId: string): LastRunStatuses {
+  try {
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(LAST_RUN_KEY_PREFIX + attemptId) ?? '{}');
+    return typeof parsed === 'object' && parsed !== null ? (parsed as LastRunStatuses) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLastRuns(attemptId: string, runs: LastRunStatuses) {
+  try {
+    sessionStorage.setItem(LAST_RUN_KEY_PREFIX + attemptId, JSON.stringify(runs));
+  } catch {
+    // Storage unavailable: the marks just don't survive a page change.
+  }
+}
 
 function formatRemaining(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -100,6 +120,12 @@ export function StudentTaskPage() {
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
+  // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
+  const [customInput, setCustomInput] = useState('');
+  const [customRunning, setCustomRunning] = useState(false);
+  const [customFocusSignal, setCustomFocusSignal] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [lastRuns, setLastRuns] = useState<LastRunStatuses>({});
   const [draftedTaskIds, setDraftedTaskIds] = useState<string[]>([]);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [timerAlert, setTimerAlert] = useState('');
@@ -146,6 +172,7 @@ export function StudentTaskPage() {
         setDraftedTaskIds(state.attempt.draftedTaskIds);
         setDeadline(new Date(state.attempt.deadline).getTime());
         setAttemptId(state.attempt.id);
+        setLastRuns(readLastRuns(state.attempt.id));
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
       .finally(() => setLoading(false));
@@ -179,6 +206,18 @@ export function StudentTaskPage() {
     !loading && profile && attemptId && task ? examBackupKey(profile.id, attemptId, task.id) : null;
   const backup = useCodeBackup(backupKey, code, code !== savedCodeRef.current);
 
+  // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
+  // warnings next to any compile-error markers.
+  const { markers: editorMarkers, summary: fullwidthSummary } = useFullwidthCheck(
+    task?.language,
+    code,
+    compileMarkers,
+  );
+
+  // Draggable column widths (hooks/useTaskLayout), shared by the exam and
+  // practice task pages.
+  const taskLayout = useTaskLayout();
+
   const timeUp = deadline !== null && now >= deadline;
 
   // Announce countdown milestones (5 min, 1 min, time-up) once per threshold
@@ -194,7 +233,7 @@ export function StudentTaskPage() {
     if (rem <= 0) {
       if (announcedMilestoneRef.current !== 'timeup') {
         announcedMilestoneRef.current = 'timeup';
-        setTimerAlert('試験時間が終了しました。提出画面に移動します。');
+        setTimerAlert('試験時間が終了しました。編集中のコードを保存して、提出画面に移動します。');
       }
     } else if (rem < 60_000) {
       if (announcedMilestoneRef.current !== '1m' && announcedMilestoneRef.current !== 'timeup') {
@@ -210,11 +249,28 @@ export function StudentTaskPage() {
   }, [deadline, now]);
 
   // When the clock runs out, hand off to the review page, which auto-submits
-  // the current drafts (decision: auto-finalize on time-up).
+  // the current drafts (decision: auto-finalize on time-up). Edits not yet
+  // saved as a draft are saved first (best effort — the editor is already
+  // read-only, so this is exactly the code at the deadline); without it a
+  // beginner who never pressed 下書き保存 would be graded on an older draft
+  // or on nothing.
+  const timeUpHandledRef = useRef(false);
   useEffect(() => {
-    if (timeUp && examId && !loading && task) {
+    if (!timeUp || !examId || loading || !task || timeUpHandledRef.current) return;
+    timeUpHandledRef.current = true;
+    void (async () => {
+      if (code !== savedCodeRef.current) {
+        try {
+          await persistDraft();
+        } catch {
+          // The attempt may already be settled server-side; the browser-local
+          // backup still holds the code.
+        }
+      }
       navigate(`/student/exams/${examId}/finished`, { replace: true });
-    }
+    })();
+    // Runs once, at the moment time runs out; `code` is frozen by then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp, examId, loading, task, navigate]);
 
   function currentMetrics() {
@@ -254,22 +310,34 @@ export function StudentTaskPage() {
         const { verdict, compileStderr } = await runTask(task.id, { code });
         if (verdict.overallStatus === 'CE') showCompileError(compileStderr ?? '');
         setVerdict(verdict);
+        recordLastRun(task.id, verdict.overallStatus);
         return;
       }
       const { compileFailed, compileStderr, outcomes } = await executeAgainstAllTestCases(task);
       if (compileFailed) {
         showCompileError(compileStderr);
         setVerdict({ overallStatus: 'CE', results: [], score: 0 });
+        recordLastRun(task.id, 'CE');
         return;
       }
       const { verdict } = await runTask(task.id, { compileFailed: false, outcomes });
       setVerdict(verdict);
+      recordLastRun(task.id, verdict.overallStatus);
     } catch (err) {
       setError(err instanceof Error ? err.message : '実行に失敗しました。');
     } finally {
       setRunning(false);
       setProgress(null);
     }
+  }
+
+  function recordLastRun(id: string, status: JudgeVerdict['overallStatus']) {
+    if (!attemptId) return;
+    setLastRuns((prev) => {
+      const next = { ...prev, [id]: status };
+      writeLastRuns(attemptId, next);
+      return next;
+    });
   }
 
   async function persistDraft(): Promise<void> {
@@ -360,8 +428,17 @@ export function StudentTaskPage() {
   }
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
-  const busy = running || savingDraft;
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
+  const busy = running || savingDraft || customRunning;
+  const customRunAvailable = languageRunnable && !isServerExec(task.language);
+  // 「初期コードに戻す」: only offered once the code differs from the task's
+  // starter code. The keystroke/paste metrics are cumulative and stay as is.
+  const starterCode = task.starterCode ?? '';
+  const canReset = code !== starterCode;
+  const tryInCustomRunner = (input: string) => {
+    setCustomInput(input);
+    setCustomFocusSignal((n) => n + 1);
+  };
 
   const compilingMessage =
     task.language === 'C'
@@ -428,13 +505,16 @@ export function StudentTaskPage() {
             {examTasks.map((t) => {
               const isCurrent = t.id === task.id;
               const isDrafted = draftedTaskIds.includes(t.id);
+              const lastRun = lastRuns[t.id];
+              const lastRunLabel = lastRun ? `（最後の実行: ${lastRun}）` : '';
               return (
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
                   disabled={busy || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
-                  title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}`}
+                  aria-label={`問題 ${t.order + 1}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
+                  title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
                   className={`rounded px-2 py-0.5 text-xs font-bold disabled:cursor-default ${
                     isCurrent
                       ? 'bg-mp-cyan text-mp-btn-fg'
@@ -444,12 +524,23 @@ export function StudentTaskPage() {
                   }`}
                 >
                   {isDrafted && <span aria-hidden="true">✎ </span>}問題 {t.order + 1}
+                  {lastRun && (
+                    <span
+                      aria-hidden="true"
+                      className={`ml-1 ${
+                        isCurrent ? '' : lastRun === 'AC' ? 'text-mp-green' : 'text-mp-red'
+                      }`}
+                    >
+                      {lastRun === 'AC' ? '✓' : '✗'}
+                    </span>
+                  )}
                 </button>
               );
             })}
             <span className="ml-1 text-xs text-mp-muted">
               下書き {draftedCount}/{examTasks.length}
             </span>
+            <span className="text-xs text-mp-muted">（✎ 下書き保存済み ／ ✓・✗ 最後の実行結果）</span>
           </nav>
         )}
       </header>
@@ -475,49 +566,61 @@ export function StudentTaskPage() {
           role="alert"
           className="border-b border-mp-border bg-mp-red px-4 py-2 text-center text-sm font-bold text-mp-btn-fg"
         >
-          試験時間が終了しました。提出画面に移動します...
+          試験時間が終了しました。編集中のコードを保存して、提出画面に移動します...
         </div>
       )}
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row"
+        ref={taskLayout.mainRef}
+        style={taskLayout.style}
+        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row md:gap-0"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-left) md:shrink-0">
           <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
+          <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
           <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>
-          {sampleTestCases.length === 0 ? (
-            <p className="text-sm text-mp-muted">サンプルはありません。</p>
-          ) : (
-            <div className="space-y-3">
-              {sampleTestCases.map((tc) => (
-                <div key={tc.id} className="rounded bg-mp-bg p-2.5 text-xs font-mono">
-                  <p>
-                    <strong>入力例:</strong> {tc.input || '(なし)'}
-                  </p>
-                  <p>
-                    <strong>期待される出力例:</strong> {tc.expectedOutput}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
+          <SampleCaseList
+            samples={sampleTestCases}
+            onTryInput={customRunAvailable ? tryInCustomRunner : undefined}
+          />
         </div>
 
+        <ColumnDivider
+          side="left"
+          label="問題文とエディタの境界"
+          layout={taskLayout.layout}
+          containerRef={taskLayout.mainRef}
+          onChange={taskLayout.update}
+          onReset={taskLayout.reset}
+        />
+
         {/* 中央カラム: エディタ */}
-        <div className="flex w-full flex-col md:w-1/3">
+        <div className="flex w-full min-w-0 flex-col md:flex-1">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
               <span className="text-xs text-mp-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
-            <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            <div className="flex items-center gap-2">
+              {canReset && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={busy || timeUp}
+                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                >
+                  初期コードに戻す
+                </button>
+              )}
+              <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            </div>
           </div>
           <div className="flex-1">
             <CodeEditor
@@ -528,7 +631,7 @@ export function StudentTaskPage() {
               }}
               language={MONACO_LANGUAGE[task.language]}
               height={500}
-              markers={compileMarkers}
+              markers={editorMarkers}
               readOnly={timeUp}
               onCmdEnter={handleCmdEnter}
               onKeystroke={() => {
@@ -540,10 +643,22 @@ export function StudentTaskPage() {
               }}
             />
           </div>
+          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-mp-orange' : 'sr-only'}>
+            {fullwidthSummary ? `⚠ ${fullwidthSummary}` : ''}
+          </p>
         </div>
 
+        <ColumnDivider
+          side="right"
+          label="エディタと実行結果の境界"
+          layout={taskLayout.layout}
+          containerRef={taskLayout.mainRef}
+          onChange={taskLayout.update}
+          onReset={taskLayout.reset}
+        />
+
         {/* 右カラム: 実行結果 */}
-        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-right) md:shrink-0">
           <div className="flex gap-2">
             <button
               onClick={handleRun}
@@ -572,13 +687,25 @@ export function StudentTaskPage() {
           </div>
 
           <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
-            「下書き保存」で解答を一時保存できます。採点は行われません。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。
+            「下書き保存」で解答を一時保存できます。採点は行われません。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。この画面を開いたまま制限時間になると、編集中のコードを保存してから自動で提出します。
           </p>
 
           {!languageRunnable && (
             <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
               {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
             </p>
+          )}
+
+          {customRunAvailable && (
+            <CustomInputRunner
+              language={task.language}
+              code={code}
+              input={customInput}
+              onInputChange={setCustomInput}
+              disabled={running || savingDraft || timeUp}
+              onBusyChange={setCustomRunning}
+              focusSignal={customFocusSignal}
+            />
           )}
 
           {error && (
@@ -637,67 +764,36 @@ export function StudentTaskPage() {
             )}
 
             {verdict?.overallStatus === 'CE' && compileError && (
-              <pre
-                role="alert"
-                className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
-              >
-                {compileError}
-              </pre>
+              <>
+                <pre
+                  role="alert"
+                  className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
+                >
+                  {compileError}
+                </pre>
+                <ErrorHints language={task.language} message={compileError} />
+              </>
             )}
           </div>
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <div className="space-y-2">
-              {task.testCases.map((tc) => {
-                const result = verdict.results.find((r) => r.testCaseId === tc.id);
-                return (
-                  <div key={tc.id} className="rounded bg-mp-bg p-2 text-xs">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="font-semibold">
-                        テストケース {tc.order + 1}
-                        {tc.isSample ? '' : '（非公開）'}
-                      </span>
-                      <span className={result?.status ? TESTCASE_STATUS_COLOR[result.status] ?? 'text-mp-red' : ''}>
-                        {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
-                        {result?.timeMs !== undefined && (
-                          <span className="ml-1 font-normal text-mp-muted" title="実行時間（この端末での目安）">
-                            {result.timeMs}ms
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {tc.isSample && result && (
-                      <div className="text-mp-muted">
-                        <p className="font-mono">入力: {tc.input || '(なし)'}</p>
-                        {result.status === 'AC' ? (
-                          <p className="font-mono">出力: {result.actualOutput}</p>
-                        ) : result.status === 'RE' || result.status === 'TLE' || result.status === 'MLE' ? (
-                          <p className="font-mono">
-                            出力: {result.actualOutput || '(なし)'}
-                            {result.status === 'TLE'
-                              ? '（実行時間超過）'
-                              : result.status === 'MLE'
-                                ? '（メモリ超過）'
-                                : '（実行時エラー）'}
-                          </p>
-                        ) : (
-                          <SampleDiff
-                            expected={tc.expectedOutput ?? ''}
-                            actual={result.actualOutput}
-                          />
-                        )}
-                      </div>
-                    )}
-                    {!tc.isSample && result?.status === 'WA' && result.hint && (
-                      <p className="text-mp-muted">ヒント: {result.hint}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
           )}
         </div>
       </main>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="初期コードに戻す"
+        message="いまのコードを消して、この問題の初期コードに戻します。保存済みの下書きは、下書き保存するまで変わりません。"
+        confirmLabel="初期コードに戻す"
+        onConfirm={() => {
+          setConfirmReset(false);
+          setCode(starterCode);
+          setCompileMarkers([]);
+        }}
+        onCancel={() => setConfirmReset(false)}
+      />
 
       <ConfirmDialog
         open={pendingTaskId !== null}

@@ -39,6 +39,23 @@ const SORT_LABEL: Record<TaskBankSort, string> = {
 // and add one or more into `examId` via the existing duplicate-into-exam
 // endpoint, or import a previously exported JSON file. No separate "bank" data
 // model — every task ever authored is itself a bank entry.
+
+// Past use of a bank task: exam correct rate and practice solve count.
+function TaskUsage({ stats }: { stats: TaskBankEntry['stats'] }) {
+  const parts: string[] = [];
+  if (stats.examSubmissions > 0) {
+    const rate = Math.round((stats.examAccepted / stats.examSubmissions) * 100);
+    parts.push(`試験: 正答率 ${rate}%（${stats.examAccepted}/${stats.examSubmissions} 件）`);
+  }
+  if (stats.practiceStudents > 0) {
+    parts.push(`演習: ${stats.practiceStudents} 人中 ${stats.practiceSolvedStudents} 人が正解`);
+  }
+  return (
+    <p className="mt-0.5 text-xs text-mp-muted" title="この問題そのものの、これまでの利用状況（集計のみ）">
+      {parts.length > 0 ? parts.join(' ・ ') : '利用実績なし'}
+    </p>
+  );
+}
 export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps) {
   const [q, setQ] = useState('');
   const [language, setLanguage] = useState<Language | ''>('');
@@ -428,6 +445,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                               <span className="ml-1 rounded bg-mp-cyan/10 px-1 text-mp-cyan">公開</span>
                             )}
                           </p>
+                          <TaskUsage stats={t.stats} />
                           {!isExpanded && t.statementPreview && (
                             <p className="mt-1 truncate text-xs text-mp-muted">
                               {t.statementPreview}

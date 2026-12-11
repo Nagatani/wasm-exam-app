@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/useAuth';
 import { BackHeader } from '../components/BackHeader';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PasswordField } from '../components/PasswordField';
+import { EditorSettingsSection } from '../components/EditorSettingsSection';
 import { getRecoveryCodesStatus, regenerateRecoveryCodes } from '../api/auth';
 import { ApiError } from '../api/client';
 
@@ -162,6 +163,10 @@ export function SettingsPage() {
             <span className="text-sm">表示テーマ</span>
             <ThemeToggle />
           </div>
+        </Section>
+
+        <Section title="コードエディタ">
+          <EditorSettingsSection />
         </Section>
 
         <Section title="AI機能（このブラウザのみ）">

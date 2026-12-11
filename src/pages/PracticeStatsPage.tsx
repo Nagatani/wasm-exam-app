@@ -12,6 +12,7 @@ import type {
 import { BackHeader } from '../components/BackHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusGlyph } from '../lib/status';
+import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
 
 const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
   AC: 'text-mp-green',
@@ -21,7 +22,7 @@ const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
   MLE: 'text-mp-orange',
 };
 
-type RowFilter = 'all' | 'active' | 'inactive';
+type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
 
 function formatDateTime(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString('ja-JP') : '-';
@@ -49,17 +50,20 @@ function CellButton({
   if (cell.submissionCount === 0) {
     return <span className="text-mp-muted">-</span>;
   }
+  const struggling = isStruggling(cell);
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      title={`提出 ${cell.submissionCount} 回 ・ 最高 ${cell.bestScore ?? 0} 点 ・ 最終 ${formatDateTime(cell.lastSubmittedAt)}`}
+      title={`提出 ${cell.submissionCount} 回 ・ 最高 ${cell.bestScore ?? 0} 点 ・ 最終 ${formatDateTime(cell.lastSubmittedAt)}${
+        struggling ? ' ・ つまずき（未正解のまま複数回提出）' : ''
+      }`}
       className={`rounded px-1.5 py-0.5 text-xs font-bold ${
         cell.solved ? 'text-mp-green' : 'text-mp-red'
-      } ${selected ? 'bg-mp-cyan/20 ring-1 ring-mp-cyan' : 'hover:bg-mp-surface-hover'}`}
+      } ${struggling ? 'bg-mp-orange/15' : ''} ${selected ? 'bg-mp-cyan/20 ring-1 ring-mp-cyan' : 'hover:bg-mp-surface-hover'}`}
     >
-      {cell.solved ? '✓' : '✗'} {cell.submissionCount}回
+      {cell.solved ? '✓' : '✗'} {cell.submissionCount}回{struggling && <span aria-hidden="true"> ⚑</span>}
     </button>
   );
 }
@@ -169,6 +173,7 @@ export function PracticeStatsPage() {
     return stats.students.filter((s) => {
       if (filter === 'active' && s.submissionCount === 0) return false;
       if (filter === 'inactive' && s.submissionCount > 0) return false;
+      if (filter === 'struggling' && strugglingTaskIds(s.tasks).length === 0) return false;
       return !q || s.studentNumber.toLowerCase().includes(q) || s.displayName.toLowerCase().includes(q);
     });
   }, [stats, query, filter]);
@@ -188,6 +193,7 @@ export function PracticeStatsPage() {
   if (!stats || !examId) return <PageSkeleton />;
 
   const activeCount = stats.students.filter((s) => s.submissionCount > 0).length;
+  const strugglingCount = stats.students.filter((s) => strugglingTaskIds(s.tasks).length > 0).length;
   const totalSubmissions = stats.students.reduce((n, s) => n + s.submissionCount, 0);
   const selectedStudent = selected ? stats.students.find((s) => s.id === selected.studentId) : undefined;
 
@@ -197,7 +203,7 @@ export function PracticeStatsPage() {
       <main id="main-content" tabIndex={-1} className="outline-none">
         <h1 className="mb-4 text-xl font-bold text-mp-cyan">演習の状況: {stats.exam.title}</h1>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         <StatTile label="取り組んだ生徒" value={`${activeCount} / ${stats.students.length}`} />
         <StatTile label="提出の総数" value={String(totalSubmissions)} />
         <StatTile label="問題数" value={String(stats.tasks.length)} />
@@ -207,6 +213,7 @@ export function PracticeStatsPage() {
             stats.tasks.length === 0 ? 0 : stats.students.filter((s) => s.solvedCount === stats.tasks.length).length,
           )}
         />
+        <StatTile label={`つまずいている生徒（⚑）`} value={String(strugglingCount)} />
       </div>
 
       <section className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-3" aria-label="問題別の状況">
@@ -246,6 +253,7 @@ export function PracticeStatsPage() {
               ['all', 'すべて'],
               ['active', '取り組んだ'],
               ['inactive', '未着手'],
+              ['struggling', 'つまずき ⚑'],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -260,7 +268,8 @@ export function PracticeStatsPage() {
           ))}
         </div>
         <span className="text-xs text-mp-muted">
-          表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示
+          表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示 ・ ⚑ ={' '}
+          {STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題
         </span>
       </search>
 

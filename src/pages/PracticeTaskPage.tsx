@@ -14,7 +14,6 @@ import {
 } from '../api/practice';
 import { isAiHintEnabled, onAiHintSettingsChanged } from '../ai/aiHintSettings';
 import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
-import { statusGlyph } from '../lib/status';
 import {
   isServerExec,
   LANGUAGE_FILENAME,
@@ -23,11 +22,19 @@ import {
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
-import { SampleDiff } from '../components/SampleDiff';
+import { SampleCaseList } from '../components/SampleCaseList';
+import { CustomInputRunner } from '../components/CustomInputRunner';
+import { ErrorHints } from '../components/ErrorHints';
+import { TestCaseResultList } from '../components/TestCaseResultList';
+import { ColumnDivider } from '../components/ColumnDivider';
+import { TaskLimits } from '../components/TaskLimits';
+import { useTaskLayout } from '../hooks/useTaskLayout';
+import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
+import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { practiceBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
@@ -74,14 +81,6 @@ const STATUS_TEXT_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
   MLE: 'text-mp-orange',
 };
 
-const TESTCASE_STATUS_COLOR: Record<string, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  RE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
-};
-
 interface ExecutionResult {
   compileFailed: boolean;
   compileStderr: string;
@@ -105,6 +104,7 @@ export function PracticeTaskPage() {
 
   const [task, setTask] = useState<PracticeTask | null>(null);
   const [examTasks, setExamTasks] = useState<PracticeTaskSummary[]>([]);
+  const [setTitle, setSetTitle] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +115,11 @@ export function PracticeTaskPage() {
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
+  // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
+  const [customInput, setCustomInput] = useState('');
+  const [customRunning, setCustomRunning] = useState(false);
+  const [customFocusSignal, setCustomFocusSignal] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [submissions, setSubmissions] = useState<PracticeSubmissionSummary[]>([]);
   const [lastSubmitFlash, setLastSubmitFlash] = useState(false);
   const [aiHintOptedIn, setAiHintOptedIn] = useState(isAiHintEnabled);
@@ -148,6 +153,7 @@ export function PracticeTaskPage() {
         setCode(initial);
         initialCodeRef.current = initial;
         setExamTasks(exam.tasks);
+        setSetTitle(exam.title);
         loadSubmissions(taskId);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
@@ -166,6 +172,18 @@ export function PracticeTaskPage() {
   // back to the last submitted/loaded version, and on logout.
   const backupKey = !loading && profile && task ? practiceBackupKey(profile.id, task.id) : null;
   const backup = useCodeBackup(backupKey, code, dirty);
+
+  // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
+  // warnings next to any compile-error markers.
+  const { markers: editorMarkers, summary: fullwidthSummary } = useFullwidthCheck(
+    task?.language,
+    code,
+    compileMarkers,
+  );
+
+  // Draggable column widths (hooks/useTaskLayout), shared by the exam and
+  // practice task pages.
+  const taskLayout = useTaskLayout();
 
   async function executeAgainstAllTestCases(currentTask: PracticeTask): Promise<ExecutionResult> {
     return runClientSide(
@@ -230,6 +248,7 @@ export function PracticeTaskPage() {
           showCompileError(compileStderr);
           setVerdict({ overallStatus: 'CE', results: [], score: 0 });
           await submitPracticeTask(task.id, { compileFailed: true, outcomes: [], code });
+          markProgress(task.id, false);
           loadSubmissions(task.id);
           return;
         }
@@ -237,6 +256,7 @@ export function PracticeTaskPage() {
       }
       if (result.verdict.overallStatus === 'CE') showCompileError(result.compileStderr ?? '');
       setVerdict(result.verdict);
+      markProgress(task.id, result.verdict.overallStatus === 'AC');
       initialCodeRef.current = code;
       setLastSubmitFlash(true);
       setTimeout(() => setLastSubmitFlash(false), 2000);
@@ -247,6 +267,17 @@ export function PracticeTaskPage() {
       setSubmitting(false);
       setProgress(null);
     }
+  }
+
+  // Keep the navigation's ✓ / • in step with a submission made on this page.
+  function markProgress(id: string, solved: boolean) {
+    setExamTasks((prev) =>
+      prev.map((t) =>
+        t.id !== id || t.progress === 'solved'
+          ? t
+          : { ...t, progress: solved ? 'solved' : 'attempted' },
+      ),
+    );
   }
 
   function goToTask(targetId: string) {
@@ -285,8 +316,17 @@ export function PracticeTaskPage() {
   }
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
-  const busy = running || submitting;
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
+  const busy = running || submitting || customRunning;
+  const customRunAvailable = languageRunnable && !isServerExec(task.language);
+  // 「初期コードに戻す」: only offered once the code differs from the task's
+  // starter code. The keystroke/paste metrics are cumulative and stay as is.
+  const starterCode = task.starterCode ?? '';
+  const canReset = code !== starterCode;
+  const tryInCustomRunner = (input: string) => {
+    setCustomInput(input);
+    setCustomFocusSignal((n) => n + 1);
+  };
 
   const compilingMessage =
     task.language === 'C'
@@ -330,20 +370,31 @@ export function PracticeTaskPage() {
           <nav className="flex flex-wrap items-center gap-1.5" aria-label="問題一覧">
             {examTasks.map((t) => {
               const isCurrent = t.id === task.id;
+              const progressLabel =
+                t.progress === 'solved' ? '（正解済み）' : t.progress === 'attempted' ? '（挑戦中）' : '';
               return (
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
                   disabled={busy || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
-                  title={`問題 ${t.order + 1}: ${t.title}`}
+                  aria-label={`問題 ${t.order + 1}${progressLabel}`}
+                  title={`問題 ${t.order + 1}: ${t.title}${progressLabel}`}
                   className={`rounded px-2 py-0.5 text-xs font-bold disabled:cursor-default ${
                     isCurrent
                       ? 'bg-mp-cyan text-mp-btn-fg'
-                      : 'border border-mp-border text-mp-muted hover:bg-mp-surface-hover'
+                      : t.progress === 'solved'
+                        ? 'bg-mp-green/10 text-mp-green hover:bg-mp-green/15'
+                        : 'border border-mp-border text-mp-muted hover:bg-mp-surface-hover'
                   }`}
                 >
+                  {t.progress === 'solved' && <span aria-hidden="true">✓ </span>}
                   問題 {t.order + 1}
+                  {t.progress === 'attempted' && (
+                    <span aria-hidden="true" className="ml-1 text-mp-orange">
+                      •
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -366,32 +417,23 @@ export function PracticeTaskPage() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row"
+        ref={taskLayout.mainRef}
+        style={taskLayout.style}
+        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row md:gap-0"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-left) md:shrink-0">
           <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
+          <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
           <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>
-          {sampleTestCases.length === 0 ? (
-            <p className="text-sm text-mp-muted">サンプルはありません。</p>
-          ) : (
-            <div className="space-y-3">
-              {sampleTestCases.map((tc) => (
-                <div key={tc.id} className="rounded bg-mp-bg p-2.5 text-xs font-mono">
-                  <p>
-                    <strong>入力例:</strong> {tc.input || '(なし)'}
-                  </p>
-                  <p>
-                    <strong>期待される出力例:</strong> {tc.expectedOutput}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
+          <SampleCaseList
+            samples={sampleTestCases}
+            onTryInput={customRunAvailable ? tryInCustomRunner : undefined}
+          />
 
           <h2 className="mb-2 mt-4 text-sm font-bold text-mp-muted">提出履歴</h2>
           {submissions.length === 0 ? (
@@ -415,14 +457,35 @@ export function PracticeTaskPage() {
           )}
         </div>
 
+        <ColumnDivider
+          side="left"
+          label="問題文とエディタの境界"
+          layout={taskLayout.layout}
+          containerRef={taskLayout.mainRef}
+          onChange={taskLayout.update}
+          onReset={taskLayout.reset}
+        />
+
         {/* 中央カラム: エディタ */}
-        <div className="flex w-full flex-col md:w-1/3">
+        <div className="flex w-full min-w-0 flex-col md:flex-1">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
               <span className="text-xs text-mp-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
-            <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            <div className="flex items-center gap-2">
+              {canReset && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={busy}
+                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                >
+                  初期コードに戻す
+                </button>
+              )}
+              <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            </div>
           </div>
           <div className="flex-1">
             <CodeEditor
@@ -433,14 +496,26 @@ export function PracticeTaskPage() {
               }}
               language={MONACO_LANGUAGE[task.language]}
               height={500}
-              markers={compileMarkers}
+              markers={editorMarkers}
               onCmdEnter={handleCmdEnter}
             />
           </div>
+          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-mp-orange' : 'sr-only'}>
+            {fullwidthSummary ? `⚠ ${fullwidthSummary}` : ''}
+          </p>
         </div>
 
+        <ColumnDivider
+          side="right"
+          label="エディタと実行結果の境界"
+          layout={taskLayout.layout}
+          containerRef={taskLayout.mainRef}
+          onChange={taskLayout.update}
+          onReset={taskLayout.reset}
+        />
+
         {/* 右カラム: 実行結果 */}
-        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-right) md:shrink-0">
           <div className="flex gap-2">
             <button
               onClick={handleRun}
@@ -475,6 +550,18 @@ export function PracticeTaskPage() {
             <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
               {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
             </p>
+          )}
+
+          {customRunAvailable && (
+            <CustomInputRunner
+              language={task.language}
+              code={code}
+              input={customInput}
+              onInputChange={setCustomInput}
+              disabled={running || submitting}
+              onBusyChange={setCustomRunning}
+              focusSignal={customFocusSignal}
+            />
           )}
 
           {error && (
@@ -533,12 +620,15 @@ export function PracticeTaskPage() {
             )}
 
             {verdict?.overallStatus === 'CE' && compileError && (
-              <pre
-                role="alert"
-                className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
-              >
-                {compileError}
-              </pre>
+              <>
+                <pre
+                  role="alert"
+                  className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
+                >
+                  {compileError}
+                </pre>
+                <ErrorHints language={task.language} message={compileError} />
+              </>
             )}
           </div>
 
@@ -558,57 +648,34 @@ export function PracticeTaskPage() {
           )}
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <div className="space-y-2">
-              {task.testCases.map((tc) => {
-                const result = verdict.results.find((r) => r.testCaseId === tc.id);
-                return (
-                  <div key={tc.id} className="rounded bg-mp-bg p-2 text-xs">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="font-semibold">
-                        テストケース {tc.order + 1}
-                        {tc.isSample ? '' : '（非公開）'}
-                      </span>
-                      <span className={result?.status ? TESTCASE_STATUS_COLOR[result.status] ?? 'text-mp-red' : ''}>
-                        {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
-                        {result?.timeMs !== undefined && (
-                          <span className="ml-1 font-normal text-mp-muted" title="実行時間（この端末での目安）">
-                            {result.timeMs}ms
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {tc.isSample && result && (
-                      <div className="text-mp-muted">
-                        <p className="font-mono">入力: {tc.input || '(なし)'}</p>
-                        {result.status === 'AC' ? (
-                          <p className="font-mono">出力: {result.actualOutput}</p>
-                        ) : result.status === 'RE' || result.status === 'TLE' || result.status === 'MLE' ? (
-                          <p className="font-mono">
-                            出力: {result.actualOutput || '(なし)'}
-                            {result.status === 'TLE'
-                              ? '（実行時間超過）'
-                              : result.status === 'MLE'
-                                ? '（メモリ超過）'
-                                : '（実行時エラー）'}
-                          </p>
-                        ) : (
-                          <SampleDiff
-                            expected={tc.expectedOutput ?? ''}
-                            actual={result.actualOutput}
-                          />
-                        )}
-                      </div>
-                    )}
-                    {!tc.isSample && result?.status === 'WA' && result.hint && (
-                      <p className="text-mp-muted">ヒント: {result.hint}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
           )}
+
+          <QuestionTextCopy
+            setTitle={setTitle}
+            taskNumber={task.order + 1}
+            taskTitle={task.title}
+            language={task.language}
+            code={code}
+            testCases={task.testCases}
+            verdict={verdict}
+            compileError={compileError}
+          />
         </div>
       </main>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="初期コードに戻す"
+        message="いまのコードを消して、この問題の初期コードに戻します。提出したコードは提出履歴から読み込めます。"
+        confirmLabel="初期コードに戻す"
+        onConfirm={() => {
+          setConfirmReset(false);
+          setCode(starterCode);
+          setCompileMarkers([]);
+        }}
+        onCancel={() => setConfirmReset(false)}
+      />
 
       <ConfirmDialog
         open={pendingAction !== null}

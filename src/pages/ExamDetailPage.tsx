@@ -686,6 +686,14 @@ export function ExamDetailPage() {
               演習の状況を見る
             </Link>
           )}
+          {exam.tasks.length > 0 && (
+            <Link
+              to={`/teacher/exams/${exam.id}/print`}
+              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+            >
+              印刷用
+            </Link>
+          )}
           <button
             onClick={() => setBankPickerOpen(true)}
             className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"

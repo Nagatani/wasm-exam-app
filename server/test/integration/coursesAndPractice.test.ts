@@ -154,6 +154,8 @@ describe('practice mode', () => {
     });
     expect(s1.status).toBe(201);
     expect(s1.body.verdict.overallStatus).toBe('WA');
+    const afterWa = (await student.get(`/api/student/practice/exams/${practice.examId}`)).body.exam.tasks;
+    expect(afterWa.map((x: { progress: string }) => x.progress)).toEqual(['attempted']);
     const s2 = await student.post(`/api/student/practice/tasks/${t.id}/submit`, {
       code: 'second',
       compileFailed: false,
@@ -163,6 +165,13 @@ describe('practice mode', () => {
 
     const history = (await student.get(`/api/student/practice/tasks/${t.id}/submissions`)).body.submissions;
     expect(history.map((h: { code: string }) => h.code)).toEqual(['second', 'first']);
+    // The set's task list carries the student's own progress (solved after the AC)…
+    const tasks = (await student.get(`/api/student/practice/exams/${practice.examId}`)).body.exam.tasks;
+    expect(tasks.map((x: { progress: string }) => x.progress)).toEqual(['solved']);
+    // …and another student's view is unaffected.
+    const { client: other } = await signup('s002');
+    const otherTasks = (await other.get(`/api/student/practice/exams/${practice.examId}`)).body.exam.tasks;
+    expect(otherTasks.map((x: { progress: string }) => x.progress)).toEqual(['none']);
     // Practice submissions never touch the exam flow's tables.
     expect(await prisma.submission.count()).toBe(0);
   });

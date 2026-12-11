@@ -111,11 +111,11 @@ export function TeacherDashboard() {
     return { entries: [...map.entries()], hasUnscoped };
   }, [exams]);
 
-  async function handleDuplicate(examId: string) {
+  async function handleDuplicate(examId: string, asPractice = false) {
     setDuplicatingId(examId);
     setError(null);
     try {
-      await duplicateExam(examId);
+      await duplicateExam(examId, { asPractice });
       await loadExams();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '試験の複製に失敗しました。');
@@ -506,6 +506,17 @@ export function TeacherDashboard() {
               >
                 {duplicatingId === exam.id ? '複製中...' : '複製'}
               </button>
+              {exam.mode === 'EXAM' && (
+                <button
+                  type="button"
+                  onClick={() => handleDuplicate(exam.id, true)}
+                  disabled={duplicatingId === exam.id}
+                  title="時間制限なしの演習セットとして、非公開でコピーします（復習用に過去の試験を開放するときなど）"
+                  className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                >
+                  演習として複製
+                </button>
+              )}
             </li>
           ))}
         </ul>

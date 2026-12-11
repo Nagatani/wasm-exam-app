@@ -11,6 +11,15 @@ import {
   MONACO_LIGHT_THEME_NAME,
   ensureMonokaiProThemes,
 } from '../runner/monacoThemes';
+import {
+  clampFontSize,
+  EDITOR_FONT_SIZE_MAX,
+  EDITOR_FONT_SIZE_MIN,
+  loadEditorSettings,
+  onEditorSettingsChanged,
+  saveEditorSettings,
+  toMonacoOptions,
+} from '../lib/editorSettings';
 
 export interface EditorMarker {
   line: number;
@@ -118,6 +127,9 @@ export function CodeEditor({
   const monacoRef = useRef<Monaco | null>(null);
   const isSyncingFromPropRef = useRef(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Per-browser display preferences (lib/editorSettings), shared by every
+  // editor on the page and kept in sync when changed here or on /settings.
+  const [settings, setSettings] = useState(loadEditorSettings);
 
   const latestRef = useRef({
     value,
@@ -126,6 +138,7 @@ export function CodeEditor({
     readOnly,
     markers,
     resolvedAriaLabel,
+    settings,
     onChange,
     onKeystroke,
     onPasteText,
@@ -141,6 +154,7 @@ export function CodeEditor({
       readOnly,
       markers,
       resolvedAriaLabel,
+      settings,
       onChange,
       onKeystroke,
       onPasteText,
@@ -163,7 +177,7 @@ export function CodeEditor({
           value: latest.value,
           language: latest.language,
           theme: latest.themeName,
-          fontSize: 14,
+          ...toMonacoOptions(latest.settings),
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           automaticLayout: true,
@@ -285,6 +299,15 @@ export function CodeEditor({
     editorRef.current?.updateOptions({ readOnly });
   }, [readOnly]);
 
+  useEffect(() => onEditorSettingsChanged(() => setSettings(loadEditorSettings())), []);
+
+  useEffect(() => {
+    editorRef.current?.updateOptions(toMonacoOptions(settings));
+  }, [settings]);
+
+  const changeFontSize = (delta: number) =>
+    saveEditorSettings({ ...settings, fontSize: clampFontSize(settings.fontSize + delta) });
+
   useEffect(() => {
     editorRef.current?.updateOptions({ ariaLabel: resolvedAriaLabel });
   }, [resolvedAriaLabel]);
@@ -317,13 +340,37 @@ export function CodeEditor({
       ) : (
         <div ref={containerRef} style={{ height: heightStyle }} />
       )}
-      <p
-        id={hintId}
-        className="border-t border-mp-border bg-mp-surface px-2 py-1 text-[11px] text-mp-muted"
-      >
-        キーボード操作: <kbd className="font-mono">Ctrl+M</kbd>（macOS:{' '}
-        <kbd className="font-mono">Control+Shift+M</kbd>）で Tab キーによるフォーカス移動を切り替え
-      </p>
+      <div className="flex items-center justify-between gap-2 border-t border-mp-border bg-mp-surface px-2 py-1 text-[11px] text-mp-muted">
+        <p id={hintId}>
+          キーボード操作: <kbd className="font-mono">Ctrl+M</kbd>（macOS:{' '}
+          <kbd className="font-mono">Control+Shift+M</kbd>）で Tab キーによるフォーカス移動を切り替え
+        </p>
+        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="文字サイズ">
+          <button
+            type="button"
+            onClick={() => changeFontSize(-1)}
+            disabled={settings.fontSize <= EDITOR_FONT_SIZE_MIN}
+            aria-label="文字を小さくする"
+            title="文字を小さくする"
+            className="rounded border border-mp-border px-1.5 leading-5 hover:bg-mp-surface-hover disabled:opacity-40"
+          >
+            A−
+          </button>
+          <span className="w-8 text-center tabular-nums" aria-live="polite">
+            {settings.fontSize}px
+          </span>
+          <button
+            type="button"
+            onClick={() => changeFontSize(1)}
+            disabled={settings.fontSize >= EDITOR_FONT_SIZE_MAX}
+            aria-label="文字を大きくする"
+            title="文字を大きくする"
+            className="rounded border border-mp-border px-1.5 leading-5 hover:bg-mp-surface-hover disabled:opacity-40"
+          >
+            A+
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

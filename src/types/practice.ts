@@ -22,12 +22,17 @@ export interface PracticeExamSummary {
   lastSubmittedAt: string | null;
 }
 
+export type PracticeTaskProgress = 'solved' | 'attempted' | 'none';
+
 export interface PracticeTaskSummary {
   id: string;
   order: number;
   title: string;
   points: number;
   language: Language;
+  // The viewing student's own progress: solved = any AC submission,
+  // attempted = submitted but never AC.
+  progress: PracticeTaskProgress;
 }
 
 export interface PracticeExamDetail {

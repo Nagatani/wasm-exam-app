@@ -10,6 +10,7 @@ test.describe.configure({ mode: 'serial' });
 const PASSWORD = 'password123';
 const EXAM_TITLE = 'E2E 確認テスト';
 const PRACTICE_TITLE = 'E2E 演習セット';
+const TIMEUP_EXAM_TITLE = 'E2E 時間切れテスト';
 // CodeEditor.tsx's MARKER_OWNER for compile-error markers.
 const MARKER_OWNER = 'compile-errors';
 const SOLUTION = "const [a, b] = readline().split(' ').map(Number);\nprint(a + b);\n";
@@ -39,6 +40,25 @@ async function seed(request: APIRequestContext) {
   await post(`/api/tasks/${task.id}/test-cases`, { input: '10 20', expectedOutput: '30', isSample: false, order: 1 });
   const res = await request.patch(`/api/exams/${exam.id}`, { data: { status: 'PUBLISHED' } });
   expect(res.ok()).toBeTruthy();
+
+  // A two-task exam for the task-navigation / time-up spec.
+  const { exam: timeUpExam } = await post('/api/exams', {
+    title: TIMEUP_EXAM_TITLE,
+    mode: 'EXAM',
+    timeLimitMinutes: 30,
+    maxAttempts: 1,
+  });
+  for (const order of [0, 1]) {
+    const { task: t } = await post(`/api/exams/${timeUpExam.id}/tasks`, {
+      order,
+      title: `和（${order + 1}）`,
+      statementMarkdown: '空白区切りの2つの整数の和を出力してください。',
+      points: 10,
+      language: 'JS',
+    });
+    await post(`/api/tasks/${t.id}/test-cases`, { input: '2 3', expectedOutput: '5', isSample: true, order: 0 });
+  }
+  expect((await request.patch(`/api/exams/${timeUpExam.id}`, { data: { status: 'PUBLISHED' } })).ok()).toBeTruthy();
 
   // A practice set with one task, for the practice-mode spec.
   const { exam: practice } = await post('/api/exams', { title: PRACTICE_TITLE, mode: 'PRACTICE' });
@@ -122,8 +142,22 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
 
   const row = page.locator('li', { hasText: EXAM_TITLE });
   await row.getByRole('button', { name: '受験する' }).click();
+  // Nothing starts until the conditions are confirmed.
+  const startDialog = page.getByRole('dialog', { name: `「${EXAM_TITLE}」を開始します` });
+  await expect(startDialog).toContainText('30分');
+  await expect(startDialog).toContainText('1回目 / 1回まで');
+  await startDialog.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(startDialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
+  await row.getByRole('button', { name: '受験する' }).click();
+  await startDialog.getByRole('button', { name: '開始する' }).click();
 
   await expect(page.getByText('問題 1: 2つの整数の和')).toBeVisible();
+  // Language, points and the fixed per-test-case time limit above the statement.
+  const limits = page.getByRole('list', { name: '問題の条件' });
+  await expect(limits).toContainText('言語: JavaScript');
+  await expect(limits).toContainText('配点: 10点');
+  await expect(limits).toContainText('実行時間の上限: 1ケース 10 秒');
   const setCode = (code: string) => setEditorCode(page, code);
   const run = page.getByRole('button', { name: /コンパイル＆テスト実行/ });
 
@@ -139,10 +173,19 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
       MARKER_OWNER),
     )
     .toEqual([2]);
+  // …and explains the message in plain Japanese (lib/errorHints).
+  await expect(page.getByText('エラーメッセージの読み方')).toBeVisible();
+  await expect(page.getByText(/記号が足りないか余分です/)).toBeVisible();
 
   await setCode(SOLUTION);
   await run.click();
   await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  // Summary + one tile per test case; a tile jumps to (focuses) that case.
+  await expect(page.getByText('テストケース 2 / 2 件 通過')).toBeVisible();
+  await page.getByRole('button', { name: 'テストケース 2（非公開）: AC（結果へ移動）' }).click();
+  await expect(page.locator(':focus')).toContainText('テストケース 2（非公開）');
+  // Copying a question (with the code) is a practice-only aid.
+  await expect(page.getByRole('button', { name: '質問用にコピー' })).toHaveCount(0);
 
   await page.getByRole('button', { name: '下書き保存', exact: true }).click();
   await expect(page.getByText('● 保存しました')).toBeVisible();
@@ -159,6 +202,34 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'もう一度受験する' })).toHaveCount(0);
 });
 
+test('exam: the task navigation marks the last run, and unsaved code is saved at time-up', async ({ page }) => {
+  // Fake clock (time still flows) so the 30-minute limit can be skipped.
+  await page.clock.install();
+  await login(page, 's001');
+  await page.locator('li', { hasText: TIMEUP_EXAM_TITLE }).getByRole('button', { name: '受験する' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '開始する' }).click();
+  await expect(page.getByText('問題 1: 和（1）')).toBeVisible();
+
+  await setEditorCode(page, SOLUTION);
+  await page.getByRole('button', { name: /コンパイル＆テスト実行/ }).click();
+  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  const nav = page.getByRole('navigation', { name: '問題一覧' });
+  await expect(nav.getByRole('button', { name: '問題 1（最後の実行: AC）' })).toBeVisible();
+
+  // Move on (saving task 1), then write task 2 but never press 下書き保存.
+  await nav.getByRole('button', { name: /^問題 2/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '保存して移動' }).click();
+  await expect(page.getByText('問題 2: 和（2）')).toBeVisible();
+  await expect(nav.getByRole('button', { name: '問題 1（下書き保存済み）（最後の実行: AC）' })).toBeVisible();
+  await setEditorCode(page, SOLUTION);
+  await expect(page.getByText('● 未保存')).toBeVisible();
+
+  // Time runs out: the unsaved code is saved, then auto-submitted and graded.
+  await page.clock.fastForward('31:00');
+  await expect(page.getByText('提出完了')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('合計: 20 / 20 点')).toBeVisible();
+});
+
 test('the teacher sees the graded result and the submitted code', async ({ page }) => {
   await login(page, 'teacher01');
   await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
@@ -173,6 +244,18 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
   await expect(page.getByText('1 回目の受験の提出')).toBeVisible();
   // Run time measured in the student's browser is shown per test case.
   await expect(page.getByRole('cell', { name: /^\d+ms$/ }).first()).toBeVisible();
+
+  // 印刷用: every task's statement and samples, never hidden test cases.
+  await page.goto(`/teacher/exams/${examId}`);
+  await page.getByRole('link', { name: '印刷用' }).click();
+  await expect(page.getByRole('heading', { name: '問題 1: 2つの整数の和（10点）' })).toBeVisible();
+  await expect(page.getByText('入力例 1')).toBeVisible();
+  await expect(page.locator('pre', { hasText: '1 2' })).toBeVisible();
+  await expect(page.getByText('10 20')).toHaveCount(0);
+  await page.getByLabel('解答例も印刷する（講師用）').check();
+  await expect(page.getByText('（解答例は登録されていません）')).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button', { name: '印刷する' })).toBeHidden();
 });
 
 test('practice mode: unsaved code survives a reload and can be restored, then submitted', async ({ page }) => {
@@ -220,6 +303,9 @@ test('the teacher sees practice activity and the student’s submission history'
   await expect(history).toContainText('s001');
   await expect(history).toContainText('AC');
   await expect(history.getByText('readline().split')).toBeVisible();
+  // s001 solved on the first try → nobody is flagged as struggling.
+  await page.getByRole('button', { name: 'つまずき ⚑' }).click();
+  await expect(page.getByText(/表示 0 \/ 1 人/)).toBeVisible();
 });
 
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {
@@ -235,6 +321,132 @@ test('the teacher creates a sample practice set (作問サポート) and lands o
   await expect(page).toHaveURL(/\/teacher\/exams\/[^/]+$/);
   await expect(page.getByRole('heading', { name: 'サンプル演習（JavaScript）' })).toBeVisible();
   await expect(page.getByText('FizzBuzz').first()).toBeVisible();
+
+  // 演習として複製: a timed exam copied as an untimed, private practice set.
+  await page.goto('/teacher');
+  await page
+    .locator('li', { hasText: EXAM_TITLE })
+    .getByRole('button', { name: '演習として複製' })
+    .click();
+  const copy = page.locator('li', { hasText: `${EXAM_TITLE}（演習）` });
+  await expect(copy).toContainText('演習（時間制限なし）');
+  await expect(copy).toContainText('非公開');
+});
+
+test('practice helpers: full-width warning and running with your own input', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+
+  // A full-width semicolon in code is flagged; inside a string it is not.
+  await setEditorCode(page, 'print("合計；");\nconst x = 1；\n');
+  await expect(page.getByText('全角文字が 1 か所あります（2行目「；」）')).toBeVisible();
+  await setEditorCode(page, SOLUTION);
+  await expect(page.getByText(/全角文字が/)).toHaveCount(0);
+
+  // 「この入力で試す」 copies the sample into the 自由入力 box; then any input runs.
+  await page.getByRole('button', { name: 'この入力で試す' }).click();
+  const stdin = page.getByLabel('標準入力');
+  await expect(stdin).toHaveValue('4 5');
+  await stdin.fill('100 23');
+  await page.getByRole('button', { name: '▶ この入力で実行' }).click();
+  await expect(page.getByText('正常終了')).toBeVisible();
+  await expect(page.locator('pre', { hasText: /^123\s*$/ })).toBeVisible();
+
+  // A runtime error shows the error output.
+  await setEditorCode(page, 'throw new Error("boom");\n');
+  await page.getByRole('button', { name: '▶ この入力で実行' }).click();
+  await expect(page.getByText('実行時エラー')).toBeVisible();
+  await expect(page.locator('pre', { hasText: 'Error: boom' })).toBeVisible();
+  // A recognised runtime error also gets the plain-Japanese explanation.
+  await setEditorCode(page, 'print(foo);\n');
+  await page.getByRole('button', { name: '▶ この入力で実行' }).click();
+  await expect(page.getByText('「foo」が定義されていません', { exact: false })).toBeVisible();
+
+  // 「初期コードに戻す」 (after a confirmation) puts the starter code back.
+  await page.getByRole('button', { name: '初期コードに戻す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '初期コードに戻す' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue()))
+    .toBe('// ここに書く\n');
+  // Back at the starter code → nothing to reset.
+  await expect(page.getByRole('button', { name: '初期コードに戻す' })).toHaveCount(0);
+
+  // 「質問用にコピー」 puts task, last result and code on the clipboard.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await setEditorCode(page, 'print(1);\n');
+  await page.getByRole('button', { name: '▶ 実行（お試し）' }).click();
+  await expect(page.getByText('WA（不正解）', { exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: '質問用にコピー' }).click();
+  await expect(page.getByText('コピーしました。')).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain(`【質問】演習「${PRACTICE_TITLE}」 問題 1: 和を求める（演習）`);
+  expect(copied).toContain('直前の結果: WA（不正解）（テストケース 0 / 1 件 通過）');
+  expect(copied).toContain('print(1);');
+});
+
+test('editor settings: font size from the editor footer, aids from /settings', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  const editorOption = (name: string) =>
+    page.evaluate((n) => {
+      const m = (window as any).monaco;
+      return m.editor.getEditors()[0].getOption(m.editor.EditorOption[n]);
+    }, name);
+
+  await page.getByRole('button', { name: '文字を大きくする' }).click();
+  await page.getByRole('button', { name: '文字を大きくする' }).click();
+  await expect(page.getByText('16px')).toBeVisible();
+  await expect.poll(() => editorOption('fontSize')).toBe(16);
+
+  // Persisted per browser: /settings shows it, and switching the aids off applies to the editor.
+  await page.goto('/settings');
+  await expect(page.getByLabel('文字サイズ')).toHaveValue('16');
+  await page.getByLabel('括弧・引用符を自動で閉じる', { exact: true }).uncheck();
+  await page.goBack();
+  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await expect.poll(() => editorOption('fontSize')).toBe(16);
+  await expect.poll(() => editorOption('autoClosingBrackets')).toBe('never');
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: '標準の設定に戻す' }).click();
+  await expect(page.getByLabel('文字サイズ')).toHaveValue('14');
+  await expect(page.getByLabel('括弧・引用符を自動で閉じる', { exact: true })).toBeChecked();
+});
+
+test('task page columns can be resized by dragging or with the keyboard, and stay resized', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+  const divider = page.getByRole('separator', { name: '問題文とエディタの境界' });
+  await expect(divider).toHaveAttribute('aria-valuenow', '33');
+
+  // Drag the left divider to about 20% of the row.
+  const main = await page.locator('main').boundingBox();
+  const box = await divider.boundingBox();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(main!.x + main!.width * 0.2, box!.y + box!.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(divider).toHaveAttribute('aria-valuenow', /^(19|20|21)$/);
+
+  // Keyboard: → widens the left column by 2%; Home resets.
+  await divider.focus();
+  const before = Number(await divider.getAttribute('aria-valuenow'));
+  await page.keyboard.press('ArrowRight');
+  await expect(divider).toHaveAttribute('aria-valuenow', String(before + 2));
+
+  // Persisted per browser.
+  await page.reload();
+  await expect(page.getByRole('separator', { name: '問題文とエディタの境界' })).toHaveAttribute(
+    'aria-valuenow',
+    String(before + 2),
+  );
+  await page.getByRole('separator', { name: '問題文とエディタの境界' }).focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('separator', { name: '問題文とエディタの境界' })).toHaveAttribute('aria-valuenow', '33');
 });
 
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {

@@ -53,6 +53,41 @@ describe('task bank', () => {
     expect(titles(await t2.get('/api/task-bank'))).toEqual(['素数判定', '配列の合計'].sort());
   });
 
+  it('each entry carries aggregate usage stats for that exact task', async () => {
+    const { t1, e1 } = await setup();
+    const taskId = e1.tasks[0].id; // 配列の合計
+    const { userId: a } = await signup('s001');
+    const { userId: b } = await signup('s002');
+    const base = { taskId, language: 'C' as const, code: 'x', results: [] };
+    await prisma.submission.createMany({
+      data: [
+        { ...base, examId: e1.examId, studentId: a, overallStatus: 'AC' },
+        { ...base, examId: e1.examId, studentId: b, overallStatus: 'WA' },
+        { ...base, examId: e1.examId, studentId: b, overallStatus: 'AC' },
+      ],
+    });
+    await prisma.practiceSubmission.createMany({
+      data: [
+        { ...base, studentId: a, overallStatus: 'WA' },
+        { ...base, studentId: a, overallStatus: 'AC' },
+        { ...base, studentId: b, overallStatus: 'WA' },
+      ],
+    });
+    const rows = (await t1.get('/api/task-bank')).body.tasks as { title: string; stats: unknown }[];
+    expect(rows.find((r) => r.title === '配列の合計')!.stats).toEqual({
+      examSubmissions: 3,
+      examAccepted: 2,
+      practiceStudents: 2,
+      practiceSolvedStudents: 1,
+    });
+    expect(rows.find((r) => r.title === '文字列の反転')!.stats).toEqual({
+      examSubmissions: 0,
+      examAccepted: 0,
+      practiceStudents: 0,
+      practiceSolvedStudents: 0,
+    });
+  });
+
   it('scope=mine / scope=public', async () => {
     const { t2 } = await setup();
     expect(titles(await t2.get('/api/task-bank?scope=mine'))).toEqual(['素数判定']);
@@ -393,6 +428,29 @@ describe('exam duplication', () => {
     });
     expect(copy.tasks.map((t) => t.title)).toEqual(['Q1', 'Q2']);
     expect(copy.tasks.every((t) => t.testCases.length === 2)).toBe(true);
+  });
+
+  it('can copy a timed exam as an untimed practice set (演習として複製)', async () => {
+    const { client: teacher } = await signupTeacher();
+    const src = await createExam(teacher, { title: '期末試験', maxAttempts: 2, tasks: [{ title: 'Q1' }] });
+    const res = await teacher.post(`/api/exams/${src.examId}/duplicate`, { as: 'PRACTICE' });
+    expect(res.status).toBe(201);
+    const copy = await prisma.exam.findUniqueOrThrow({
+      where: { id: res.body.exam.id },
+      include: { tasks: { include: { testCases: true } } },
+    });
+    expect(copy).toMatchObject({
+      title: '期末試験（演習）',
+      mode: 'PRACTICE',
+      status: 'DRAFT',
+      timeLimitMinutes: null,
+      maxAttempts: null,
+    });
+    expect(copy.tasks[0].testCases).toHaveLength(2);
+    // The source exam is unchanged; a practice set can't be converted again, and junk is rejected.
+    expect(await prisma.exam.findUniqueOrThrow({ where: { id: src.examId } })).toMatchObject({ mode: 'EXAM' });
+    expect((await teacher.post(`/api/exams/${copy.id}/duplicate`, { as: 'PRACTICE' })).status).toBe(400);
+    expect((await teacher.post(`/api/exams/${src.examId}/duplicate`, { as: 'EXAM' })).status).toBe(400);
   });
 });
 

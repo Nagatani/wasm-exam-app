@@ -282,3 +282,16 @@ textarea.border-mp-border:not(:focus) {
     opacity: 0.65;
   }
 }
+
+/* ExamPrintPage: always print in light colors, whatever the screen theme. */
+@media print {
+  .print-sheet {
+    --mp-bg: #ffffff;
+    --mp-surface: #ffffff;
+    --mp-surface-hover: #ffffff;
+    --mp-border: #bbbbbb;
+    --mp-border-strong: #888888;
+    --mp-muted: #444444;
+    --mp-fg: #000000;
+  }
+}

@@ -174,6 +174,13 @@ export interface TaskBankEntry {
   // someone else's public task).
   mine: boolean;
   createdAt: string;
+  // Aggregate use of this exact task so far (no per-student data).
+  stats: {
+    examSubmissions: number;
+    examAccepted: number;
+    practiceStudents: number;
+    practiceSolvedStudents: number;
+  };
 }
 
 export type TaskBankScope = 'all' | 'mine' | 'public';
