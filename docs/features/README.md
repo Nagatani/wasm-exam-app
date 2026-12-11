@@ -30,3 +30,4 @@
 | 12 | 試験を演習として複製 | 教師ダッシュボード | [12-duplicate-as-practice.md](./12-duplicate-as-practice.md) |
 | 13 | 問題バンクに過去の利用状況を表示 | 問題バンク（講師） | [13-task-bank-stats.md](./13-task-bank-stats.md) |
 | 15 | 演習の状況で、つまずいている生徒を目立たせる | 演習の状況（講師） | [15-practice-struggling.md](./15-practice-struggling.md) |
+| 16 | 問題の印刷用ページ | 試験詳細（講師） | [16-print-page.md](./16-print-page.md) |

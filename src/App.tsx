@@ -18,6 +18,7 @@ const StudentDashboard = lazy(() => import('./pages/StudentDashboard').then((m) 
 const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard })));
 const ExamDetailPage = lazy(() => import('./pages/ExamDetailPage').then((m) => ({ default: m.ExamDetailPage })));
 const TaskEditorPage = lazy(() => import('./pages/TaskEditorPage').then((m) => ({ default: m.TaskEditorPage })));
+const ExamPrintPage = lazy(() => import('./pages/ExamPrintPage').then((m) => ({ default: m.ExamPrintPage })));
 const TaskPreviewPage = lazy(() => import('./pages/TaskPreviewPage').then((m) => ({ default: m.TaskPreviewPage })));
 const SandboxPage = lazy(() => import('./pages/SandboxPage').then((m) => ({ default: m.SandboxPage })));
 const StudentTaskPage = lazy(() => import('./pages/StudentTaskPage').then((m) => ({ default: m.StudentTaskPage })));
@@ -195,6 +196,15 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <ExamResultsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/exams/:examId/print"
+            title="印刷用"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <ExamPrintPage />
               </ProtectedRoute>
             }
           />

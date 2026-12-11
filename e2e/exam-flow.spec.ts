@@ -244,6 +244,18 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
   await expect(page.getByText('1 回目の受験の提出')).toBeVisible();
   // Run time measured in the student's browser is shown per test case.
   await expect(page.getByRole('cell', { name: /^\d+ms$/ }).first()).toBeVisible();
+
+  // 印刷用: every task's statement and samples, never hidden test cases.
+  await page.goto(`/teacher/exams/${examId}`);
+  await page.getByRole('link', { name: '印刷用' }).click();
+  await expect(page.getByRole('heading', { name: '問題 1: 2つの整数の和（10点）' })).toBeVisible();
+  await expect(page.getByText('入力例 1')).toBeVisible();
+  await expect(page.locator('pre', { hasText: '1 2' })).toBeVisible();
+  await expect(page.getByText('10 20')).toHaveCount(0);
+  await page.getByLabel('解答例も印刷する（講師用）').check();
+  await expect(page.getByText('（解答例は登録されていません）')).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button', { name: '印刷する' })).toBeHidden();
 });
 
 test('practice mode: unsaved code survives a reload and can be restored, then submitted', async ({ page }) => {
