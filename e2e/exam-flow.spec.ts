@@ -166,6 +166,10 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await setCode(SOLUTION);
   await run.click();
   await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  // Summary + one tile per test case; a tile jumps to (focuses) that case.
+  await expect(page.getByText('テストケース 2 / 2 件 通過')).toBeVisible();
+  await page.getByRole('button', { name: 'テストケース 2（非公開）: AC（結果へ移動）' }).click();
+  await expect(page.locator(':focus')).toContainText('テストケース 2（非公開）');
 
   await page.getByRole('button', { name: '下書き保存', exact: true }).click();
   await expect(page.getByText('● 保存しました')).toBeVisible();

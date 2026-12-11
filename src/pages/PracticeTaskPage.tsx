@@ -14,7 +14,6 @@ import {
 } from '../api/practice';
 import { isAiHintEnabled, onAiHintSettingsChanged } from '../ai/aiHintSettings';
 import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
-import { statusGlyph } from '../lib/status';
 import {
   isServerExec,
   LANGUAGE_FILENAME,
@@ -23,10 +22,10 @@ import {
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
-import { SampleDiff } from '../components/SampleDiff';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
 import { ErrorHints } from '../components/ErrorHints';
+import { TestCaseResultList } from '../components/TestCaseResultList';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -74,14 +73,6 @@ const STATUS_TEXT_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
   AC: 'text-mp-green',
   WA: 'text-mp-red',
   CE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
-};
-
-const TESTCASE_STATUS_COLOR: Record<string, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  RE: 'text-mp-yellow',
   TLE: 'text-mp-orange',
   MLE: 'text-mp-orange',
 };
@@ -626,54 +617,7 @@ export function PracticeTaskPage() {
           )}
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <div className="space-y-2">
-              {task.testCases.map((tc) => {
-                const result = verdict.results.find((r) => r.testCaseId === tc.id);
-                return (
-                  <div key={tc.id} className="rounded bg-mp-bg p-2 text-xs">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="font-semibold">
-                        テストケース {tc.order + 1}
-                        {tc.isSample ? '' : '（非公開）'}
-                      </span>
-                      <span className={result?.status ? TESTCASE_STATUS_COLOR[result.status] ?? 'text-mp-red' : ''}>
-                        {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
-                        {result?.timeMs !== undefined && (
-                          <span className="ml-1 font-normal text-mp-muted" title="実行時間（この端末での目安）">
-                            {result.timeMs}ms
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {tc.isSample && result && (
-                      <div className="text-mp-muted">
-                        <p className="font-mono">入力: {tc.input || '(なし)'}</p>
-                        {result.status === 'AC' ? (
-                          <p className="font-mono">出力: {result.actualOutput}</p>
-                        ) : result.status === 'RE' || result.status === 'TLE' || result.status === 'MLE' ? (
-                          <p className="font-mono">
-                            出力: {result.actualOutput || '(なし)'}
-                            {result.status === 'TLE'
-                              ? '（実行時間超過）'
-                              : result.status === 'MLE'
-                                ? '（メモリ超過）'
-                                : '（実行時エラー）'}
-                          </p>
-                        ) : (
-                          <SampleDiff
-                            expected={tc.expectedOutput ?? ''}
-                            actual={result.actualOutput}
-                          />
-                        )}
-                      </div>
-                    )}
-                    {!tc.isSample && result?.status === 'WA' && result.hint && (
-                      <p className="text-mp-muted">ヒント: {result.hint}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
           )}
         </div>
       </main>
