@@ -17,6 +17,8 @@ process.env.TEST_JUDGE_DATABASE_URL ??= TEST_DATABASE_URL.replace(/\/([^/?]+)_te
 process.env.TEST_JUDGE_URL ??= 'http://localhost:4001';
 // Image uploads written by the tests go to a temp dir, not server/uploads.
 const TEST_UPLOADS_DIR = path.join(os.tmpdir(), 'wasm-exam-test-uploads');
+// Self-hosted runtimes served at /runtimes: a temp dir the tests fill themselves.
+const TEST_RUNTIMES_DIR = path.join(os.tmpdir(), 'wasm-exam-test-runtimes');
 
 export default defineConfig({
   test: {
@@ -43,6 +45,7 @@ export default defineConfig({
             JUDGE_URL: '',
             NODE_ENV: 'test',
             UPLOADS_DIR: TEST_UPLOADS_DIR,
+            RUNTIMES_DIR: TEST_RUNTIMES_DIR,
           },
         },
       },

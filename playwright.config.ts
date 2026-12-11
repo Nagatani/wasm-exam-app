@@ -13,6 +13,12 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_e2e_test';
 const DIST = path.resolve('.e2e-dist');
+// E2E_RUNTIMES_DIR=<dir filled by scripts/fetch-runtimes.mjs>: build with
+// VITE_RUNTIMES_BASE_URL=/runtimes, serve that dir, and make the public CDNs
+// unresolvable in Chromium — so the run proves the self-hosted copies are
+// complete (anything still fetched from a CDN fails).
+const RUNTIMES_DIR = process.env.E2E_RUNTIMES_DIR ? path.resolve(process.env.E2E_RUNTIMES_DIR) : '';
+const CDN_HOSTS = ['cdn.jsdelivr.net', 'registry.wasmer.io', 'cdn.wasmer.io'];
 
 export default defineConfig({
   testDir: 'e2e',
@@ -31,7 +37,21 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(RUNTIMES_DIR
+          ? {
+              launchOptions: {
+                args: [`--host-resolver-rules=${CDN_HOSTS.map((h) => `MAP ${h} ~NOTFOUND`).join(', ')}`],
+              },
+            }
+          : {}),
+      },
+    },
+  ],
   webServer: {
     command: [
       'npm --prefix server run build',
@@ -61,6 +81,7 @@ export default defineConfig({
       // on any securitypolicyviolation event (see e2e/exam-flow.spec.ts).
       CSP_MODE: 'enforce',
       UPLOADS_DIR: path.join(os.tmpdir(), 'wasm-exam-e2e-uploads'),
+      ...(RUNTIMES_DIR ? { VITE_RUNTIMES_BASE_URL: '/runtimes', RUNTIMES_DIR } : {}),
     },
   },
 });

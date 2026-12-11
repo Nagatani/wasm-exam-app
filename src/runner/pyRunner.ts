@@ -1,4 +1,5 @@
-import { PYODIDE_VERSION, RUN_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
+import { RUN_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
+import { RUNTIME_SOURCES } from './runtimeSources';
 
 // Python client-side runner backed by Pyodide in a Web Worker (see
 // py.worker.ts). The worker is reused across a run's test cases so Pyodide
@@ -20,22 +21,11 @@ export interface PyRunResult {
   oom?: boolean;
 }
 
-// Where Pyodide is downloaded from: the jsDelivr CDN by default, or a
-// self-hosted copy of the pyodide dist via VITE_PYODIDE_BASE_URL at build time
-// (for networks that block the CDN — see docs/operations.md). Resolved here on
-// the main thread and sent with every message, because py.worker.ts is a
-// classic worker (it needs importScripts) and can't read import.meta.env.
-export const DEFAULT_PYODIDE_BASE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
-
-export function resolvePyodideBaseUrl(configured: string | undefined): string {
-  const url = (configured ?? '').trim();
-  if (!url) return DEFAULT_PYODIDE_BASE_URL;
-  return url.endsWith('/') ? url : `${url}/`;
-}
-
-const PYODIDE_BASE_URL = resolvePyodideBaseUrl(
-  import.meta.env ? import.meta.env.VITE_PYODIDE_BASE_URL : undefined,
-);
+// Where Pyodide is downloaded from (CDN or a self-hosted copy — see
+// runtimeSources.ts). Resolved here on the main thread and sent with every
+// message, because py.worker.ts is a classic worker (it needs importScripts)
+// and can't read import.meta.env.
+const PYODIDE_BASE_URL = RUNTIME_SOURCES.pyodideBaseUrl;
 
 // First call pulls the Pyodide runtime; later calls are fast.
 const LOAD_TIMEOUT_MS = 90_000;

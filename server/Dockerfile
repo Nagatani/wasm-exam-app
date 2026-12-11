@@ -25,11 +25,18 @@ RUN npm ci
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
 COPY public ./public
 COPY src ./src
+# Runner code shared by the browser and the judge (src/runner imports it).
+COPY judge/runner/shared ./judge/runner/shared
 # Same-origin relative API paths (`fetch("/api/...")`) — this build is always
 # served by this same server/port, whatever host it ends up on. Mirrors
 # .env.production.example; see CLAUDE.md "Consolidated serving".
 ENV VITE_API_BASE_URL=""
-RUN npm run build
+# SELF_HOST_RUNTIMES=1: the browser loads Pyodide / Monaco / clang from this
+# server's /runtimes (filled by the `runtimes` stage below) instead of public
+# CDNs. See docs/operations.md.
+ARG SELF_HOST_RUNTIMES=0
+RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runtimes; fi \
+ && npm run build
 
 # ---- 2. server build --------------------------------------------------------
 FROM node:22.12-alpine AS server-build
@@ -46,6 +53,18 @@ COPY server/src ./src
 # member" for every model/enum.
 RUN npm run prisma:generate
 RUN npm run build
+
+# ---- 2b. self-hosted browser runtimes (optional) ---------------------------
+# Downloads Pyodide / Monaco (npm) and clang (.webc, SHA-256 pinned) — about
+# 135MB — only when SELF_HOST_RUNTIMES=1; otherwise an empty directory, and the
+# frontend (built without VITE_RUNTIMES_BASE_URL) keeps using the CDNs.
+FROM node:22.12-slim AS runtimes
+WORKDIR /app
+COPY scripts/fetch-runtimes.mjs ./scripts/
+COPY src/runner/runtimeVersions.js ./src/runner/
+COPY judge/runner/shared/limits.js ./judge/runner/shared/
+ARG SELF_HOST_RUNTIMES=0
+RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then node scripts/fetch-runtimes.mjs /out; else mkdir -p /out; fi
 
 # ---- 3. runtime -------------------------------------------------------------
 FROM node:22.12-alpine AS runtime
@@ -68,6 +87,8 @@ COPY --from=server-build /app/server/dist ./server/dist
 COPY --from=server-build /app/server/node_modules/.prisma ./server/node_modules/.prisma
 COPY --from=server-build /app/server/prisma ./server/prisma
 COPY --from=frontend-build /app/dist ./dist
+# lib/runtimes.ts's default RUNTIMES_DIR (server/dist/../runtimes).
+COPY --from=runtimes /out ./server/runtimes
 
 # Unprivileged (the base image ships a `node` user/group at uid/gid 1000).
 USER node

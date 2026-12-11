@@ -35,6 +35,9 @@ server/generated
 # recreated on startup (fs.mkdirSync) if missing.
 server/uploads
 
+# Self-hosted browser runtimes (scripts/fetch-runtimes.mjs) — downloaded, ~135MB.
+server/runtimes
+
 # Local pg_dump snapshots (server/scripts/backup-db.sh's default output dir)
 # — contain personal data (student IDs, names, scores, initial passwords),
 # never commit them.

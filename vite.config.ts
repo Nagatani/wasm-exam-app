@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -12,8 +12,16 @@ const crossOriginIsolationHeaders = {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: { headers: crossOriginIsolationHeaders },
-  preview: { headers: crossOriginIsolationHeaders },
+export default defineConfig(({ mode }) => {
+  // Self-hosted runtimes (VITE_RUNTIMES_BASE_URL=/runtimes) are served by the
+  // API server; in dev, proxy them there so they stay same-origin.
+  const apiBase = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL || 'http://localhost:4000'
+  return {
+    plugins: [react(), tailwindcss()],
+    server: {
+      headers: crossOriginIsolationHeaders,
+      proxy: { '/runtimes': apiBase },
+    },
+    preview: { headers: crossOriginIsolationHeaders },
+  }
 })
