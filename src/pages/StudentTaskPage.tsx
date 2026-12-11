@@ -20,6 +20,7 @@ import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
+import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { clearBackup, examBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
@@ -178,6 +179,14 @@ export function StudentTaskPage() {
   const backupKey =
     !loading && profile && attemptId && task ? examBackupKey(profile.id, attemptId, task.id) : null;
   const backup = useCodeBackup(backupKey, code, code !== savedCodeRef.current);
+
+  // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
+  // warnings next to any compile-error markers.
+  const { markers: editorMarkers, summary: fullwidthSummary } = useFullwidthCheck(
+    task?.language,
+    code,
+    compileMarkers,
+  );
 
   const timeUp = deadline !== null && now >= deadline;
 
@@ -528,7 +537,7 @@ export function StudentTaskPage() {
               }}
               language={MONACO_LANGUAGE[task.language]}
               height={500}
-              markers={compileMarkers}
+              markers={editorMarkers}
               readOnly={timeUp}
               onCmdEnter={handleCmdEnter}
               onKeystroke={() => {
@@ -540,6 +549,9 @@ export function StudentTaskPage() {
               }}
             />
           </div>
+          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-mp-orange' : 'sr-only'}>
+            {fullwidthSummary ? `⚠ ${fullwidthSummary}` : ''}
+          </p>
         </div>
 
         {/* 右カラム: 実行結果 */}

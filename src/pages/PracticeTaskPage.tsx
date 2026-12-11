@@ -28,6 +28,7 @@ import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
+import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { practiceBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
@@ -166,6 +167,14 @@ export function PracticeTaskPage() {
   // back to the last submitted/loaded version, and on logout.
   const backupKey = !loading && profile && task ? practiceBackupKey(profile.id, task.id) : null;
   const backup = useCodeBackup(backupKey, code, dirty);
+
+  // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
+  // warnings next to any compile-error markers.
+  const { markers: editorMarkers, summary: fullwidthSummary } = useFullwidthCheck(
+    task?.language,
+    code,
+    compileMarkers,
+  );
 
   async function executeAgainstAllTestCases(currentTask: PracticeTask): Promise<ExecutionResult> {
     return runClientSide(
@@ -433,10 +442,13 @@ export function PracticeTaskPage() {
               }}
               language={MONACO_LANGUAGE[task.language]}
               height={500}
-              markers={compileMarkers}
+              markers={editorMarkers}
               onCmdEnter={handleCmdEnter}
             />
           </div>
+          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-mp-orange' : 'sr-only'}>
+            {fullwidthSummary ? `⚠ ${fullwidthSummary}` : ''}
+          </p>
         </div>
 
         {/* 右カラム: 実行結果 */}
