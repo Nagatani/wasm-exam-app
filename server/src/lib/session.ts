@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import type { User } from '@prisma/client';
 import { prisma } from './prisma';
+import { config } from '../config';
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -154,8 +155,6 @@ export async function purgeStaleSessions(now: Date = new Date()): Promise<number
   return count;
 }
 
-const DEFAULT_CLEANUP_INTERVAL_HOURS = 6;
-
 /**
  * Runs purgeStaleSessions once at startup and then every
  * SESSION_CLEANUP_INTERVAL_HOURS (default 6; 0 disables). Called from
@@ -163,9 +162,8 @@ const DEFAULT_CLEANUP_INTERVAL_HOURS = 6;
  * is unref()'d so it never keeps the process alive on its own.
  */
 export function startSessionCleanup(): void {
-  const raw = process.env.SESSION_CLEANUP_INTERVAL_HOURS;
-  const hours = raw === undefined || raw === '' ? DEFAULT_CLEANUP_INTERVAL_HOURS : Number(raw);
-  if (!Number.isFinite(hours) || hours <= 0) return;
+  const hours = config.sessionCleanupIntervalHours();
+  if (hours <= 0) return;
 
   const run = () =>
     purgeStaleSessions()

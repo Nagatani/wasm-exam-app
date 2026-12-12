@@ -1,3 +1,5 @@
+import { config } from '../config';
+
 // Bounds how much server-side judging runs concurrently. Java compile+run
 // (unlike C, which executes in the student's browser) hits this process, so a
 // class all clicking "実行" at once must not fan out into unbounded work.
@@ -12,19 +14,9 @@
 // Keep equal to the judge container's JUDGE_MAX_CONCURRENT (default 2) — more
 // only makes requests queue inside the judge instead of here, where the
 // interactive-first ordering below applies.
-const GLOBAL_LIMIT = Math.max(1, Number(process.env.JUDGE_CONCURRENCY ?? 2));
-
-const envInteractiveMaxQueue = Number(process.env.JUDGE_INTERACTIVE_MAX_QUEUE);
-const DEFAULT_INTERACTIVE_MAX_QUEUE =
-  Number.isInteger(envInteractiveMaxQueue) && envInteractiveMaxQueue > 0
-    ? envInteractiveMaxQueue
-    : 30;
-
-const envInteractiveWaitTimeoutMs = Number(process.env.JUDGE_INTERACTIVE_WAIT_TIMEOUT_MS);
-const DEFAULT_INTERACTIVE_WAIT_TIMEOUT_MS =
-  Number.isFinite(envInteractiveWaitTimeoutMs) && envInteractiveWaitTimeoutMs > 0
-    ? envInteractiveWaitTimeoutMs
-    : 25_000;
+const GLOBAL_LIMIT = config.judgeConcurrency();
+const DEFAULT_INTERACTIVE_MAX_QUEUE = config.judgeInteractiveMaxQueue();
+const DEFAULT_INTERACTIVE_WAIT_TIMEOUT_MS = config.judgeInteractiveWaitTimeoutMs();
 
 export class QueueRejectedError extends Error {
   constructor(message: string) {

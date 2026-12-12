@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { config } from '../config';
 import { getCookie } from '../lib/cookies';
 import { hashPassword, verifyPassword } from '../lib/password';
 import {
@@ -50,7 +51,7 @@ function cookieOptions() {
 // allowed regardless, so a fresh deployment can still bootstrap its first
 // teacher (see the role comment in the signup handler below).
 function signupAllowedByConfig(): boolean {
-  return (process.env.ALLOW_SIGNUP ?? 'true').trim().toLowerCase() !== 'false';
+  return config.allowSignup();
 }
 
 async function isSignupOpen(): Promise<boolean> {
