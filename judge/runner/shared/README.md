@@ -8,6 +8,11 @@ treats a program exactly like the in-browser "実行" preview did — same stdin
 helpers, same output formatting, same TS transform options, same Python
 execution template, same limits.
 
+`limits.js` is also read by the app server (`server/src`, CommonJS, via
+Node's `require(esm)`, hence `package.json`'s `"type": "module"` here) and by
+`judge/Judge.java` at startup (through Node), so every limit has one
+definition.
+
 Rules:
 - Plain ES modules, no dependencies, no browser- or Node-only globals (a
   dependency such as sucrase is passed in by the caller).

@@ -1,4 +1,11 @@
 export declare const RUN_TIME_LIMIT_MS: { C: number; JS: number; TS: number; PYTHON: number };
 export declare const C_MEMORY_LIMIT_BYTES: number;
 export declare const C_COMPILE_FLAGS: string[];
+export interface LimitRange {
+  default: number;
+  min: number;
+  max: number;
+}
+export declare const JAVA_TIME_LIMIT_MS: LimitRange;
+export declare const JAVA_MEMORY_LIMIT_MB: LimitRange;
 export declare const PYODIDE_VERSION: string;

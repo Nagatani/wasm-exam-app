@@ -48,6 +48,8 @@ RUN npm ci
 COPY server/tsconfig.json ./
 COPY server/prisma ./prisma
 COPY server/src ./src
+# Limits shared with the browser and the judge (src/ imports them; .d.ts for tsc).
+COPY judge/runner/shared /app/judge/runner/shared
 # Must generate the Prisma Client *before* tsc — src/**/*.ts imports types
 # from it (@prisma/client), so building first fails with "has no exported
 # member" for every model/enum.
@@ -88,6 +90,9 @@ COPY --from=server-build /app/server/dist ./server/dist
 COPY --from=server-build /app/server/node_modules/.prisma ./server/node_modules/.prisma
 COPY --from=server-build /app/server/prisma ./server/prisma
 COPY --from=frontend-build /app/dist ./dist
+# Loaded at runtime by server/dist (require(esm)); the same relative path as
+# from server/src.
+COPY judge/runner/shared ./judge/runner/shared
 # lib/runtimes.ts's default RUNTIMES_DIR (server/dist/../runtimes).
 COPY --from=runtimes /out ./server/runtimes
 COPY server/scripts/docker-start.sh ./server/scripts/docker-start.sh

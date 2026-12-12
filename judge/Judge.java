@@ -75,10 +75,6 @@ public final class Judge {
   private static final int MAX_CODE_BYTES = 200_000;
   private static final int MAX_REQUEST_BYTES = 2_000_000;
   private static final int MAX_STREAM_BYTES = 64 * 1024;
-  private static final long DEFAULT_TIME_LIMIT_MS = 2_000;
-  private static final long MAX_TIME_LIMIT_MS = 15_000;
-  private static final long DEFAULT_MEM_LIMIT_MB = 256;
-  private static final long MAX_MEM_LIMIT_MB = 512;
 
   // Node runner (JS/TS/Python/C-wasm) and the wasm32-wasi C toolchain.
   private static final Path RUNNER_DIR =
@@ -120,6 +116,10 @@ public final class Judge {
   static final class SharedLimits {
     Map<String, Long> timeLimitMs;
     List<String> cFlags;
+    // Java's per-test limits: { default, min, max } (JAVA_TIME_LIMIT_MS /
+    // JAVA_MEMORY_LIMIT_MB). The judge uses default and max; min is the editor's.
+    Map<String, Long> javaTimeLimitMs;
+    Map<String, Long> javaMemoryLimitMb;
   }
 
   // The node runner's request (run.mjs) — tests without per-test limits.
@@ -258,10 +258,11 @@ public final class Judge {
   }
 
   // Reads runner/shared/limits.js through Node once at startup, so the time
-  // limits and C flags have exactly one definition (shared with the browser).
+  // limits, Java's per-test limits and C flags have exactly one definition
+  // (shared with the browser and the app server).
   private static SharedLimits loadSharedLimits() throws IOException, InterruptedException {
     String script = "import(" + Json.quote(RUNNER_DIR.resolve("shared/limits.js").toUri().toString()) + ")"
-        + ".then(m => process.stdout.write(JSON.stringify({ timeLimitMs: m.RUN_TIME_LIMIT_MS, cFlags: m.C_COMPILE_FLAGS })))";
+        + ".then(m => process.stdout.write(JSON.stringify({ timeLimitMs: m.RUN_TIME_LIMIT_MS, cFlags: m.C_COMPILE_FLAGS, javaTimeLimitMs: m.JAVA_TIME_LIMIT_MS, javaMemoryLimitMb: m.JAVA_MEMORY_LIMIT_MB })))";
     Process p = new ProcessBuilder(NODE, "--input-type=module", "-e", script).redirectErrorStream(true).start();
     String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     if (!p.waitFor(20, TimeUnit.SECONDS) || p.exitValue() != 0) {
@@ -494,8 +495,8 @@ public final class Judge {
     // C uses the browser's fixed limit (shared/limits.js), not the request's.
     long timeLimitMs = isC
         ? SHARED.timeLimitMs.getOrDefault("C", 10_000L)
-        : clamp(test.timeLimitMs, DEFAULT_TIME_LIMIT_MS, MAX_TIME_LIMIT_MS);
-    long memLimitMb = clamp(test.memoryLimitMb, DEFAULT_MEM_LIMIT_MB, MAX_MEM_LIMIT_MB);
+        : clamp(test.timeLimitMs, SHARED.javaTimeLimitMs);
+    long memLimitMb = clamp(test.memoryLimitMb, SHARED.javaMemoryLimitMb);
     long cpuSeconds = (timeLimitMs / 1000) + 2;
     String stdin = javaStdin(isC, test.stdin);
 
@@ -581,9 +582,11 @@ public final class Judge {
 
   // ---- helpers ----------------------------------------------------------
 
-  private static long clamp(long value, long fallbackWhenNonPositive, long max) {
-    long v = value <= 0 ? fallbackWhenNonPositive : value;
-    return Math.min(v, max);
+  // `range` is a { default, min, max } from limits.js: non-positive → default,
+  // capped at max.
+  private static long clamp(long value, Map<String, Long> range) {
+    long v = value <= 0 ? range.get("default") : value;
+    return Math.min(v, range.get("max"));
   }
 
   private static byte[] readBody(InputStream in) throws IOException {
@@ -732,12 +735,23 @@ public final class Judge {
     for (Map.Entry<String, Object> entry : tmObj.entrySet()) {
       limits.timeLimitMs.put(entry.getKey(), asLong(entry.getValue(), "timeLimitMs." + entry.getKey()));
     }
+    limits.javaTimeLimitMs = parseLimitRange(obj.get("javaTimeLimitMs"), "javaTimeLimitMs");
+    limits.javaMemoryLimitMb = parseLimitRange(obj.get("javaMemoryLimitMb"), "javaMemoryLimitMb");
     List<Object> flagsArr = asArray(obj.get("cFlags"), "cFlags");
     limits.cFlags = new ArrayList<>(flagsArr.size());
     for (Object flag : flagsArr) {
       limits.cFlags.add(asString(flag, "cFlags[]"));
     }
     return limits;
+  }
+
+  private static Map<String, Long> parseLimitRange(Object value, String field) {
+    Map<String, Object> obj = asObject(value, field);
+    Map<String, Long> range = new LinkedHashMap<>();
+    for (String key : List.of("default", "min", "max")) {
+      range.put(key, asLong(obj.get(key), field + "." + key));
+    }
+    return range;
   }
 
   static String serializeSharedLimits(SharedLimits limits) {
@@ -747,6 +761,8 @@ public final class Judge {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("timeLimitMs", limits.timeLimitMs);
     m.put("cFlags", limits.cFlags);
+    m.put("javaTimeLimitMs", limits.javaTimeLimitMs);
+    m.put("javaMemoryLimitMb", limits.javaMemoryLimitMb);
     return Json.stringify(m);
   }
 

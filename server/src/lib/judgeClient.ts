@@ -1,3 +1,4 @@
+import { JAVA_TIME_LIMIT_MS, RUN_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { config } from '../config';
 
 // HTTP client for the sandboxed `judge` container (docker-compose `judge`
@@ -8,15 +9,8 @@ import { config } from '../config';
 // (JUDGE_CPUS / JUDGE_MAX_CONCURRENT), which for a 100-student class is
 // simpler and enough (docs/operations.md "採点の処理能力").
 
-// Mirrors judge/runner/shared/limits.js (RUN_TIME_LIMIT_MS) and Judge.java.
-const PER_TEST_LIMIT_MS: Record<'C' | 'JS' | 'TS' | 'PYTHON', number> = {
-  C: 10_000,
-  JS: 10_000,
-  TS: 10_000,
-  PYTHON: 15_000,
-};
-const JAVA_DEFAULT_TEST_LIMIT_MS = 2_000;
-const JAVA_MAX_TEST_LIMIT_MS = 15_000;
+// The per-test limits come from judge/runner/shared/limits.js, the file the
+// judge itself reads (loaded with require(esm), see shared/README.md).
 const COMPILE_AND_STARTUP_MARGIN_MS = 30_000;
 const PER_TEST_OVERHEAD_MS = 2_000;
 
@@ -37,12 +31,12 @@ export function computeJudgeTimeoutMs(
     testsBudgetMs = req.tests.reduce((sum, t) => {
       const limit =
         Number.isFinite(t.timeLimitMs) && t.timeLimitMs > 0
-          ? Math.min(JAVA_MAX_TEST_LIMIT_MS, t.timeLimitMs)
-          : JAVA_DEFAULT_TEST_LIMIT_MS;
+          ? Math.min(JAVA_TIME_LIMIT_MS.max, t.timeLimitMs)
+          : JAVA_TIME_LIMIT_MS.default;
       return sum + limit + PER_TEST_OVERHEAD_MS;
     }, 0);
   } else {
-    testsBudgetMs = req.tests.length * (PER_TEST_LIMIT_MS[lang] + PER_TEST_OVERHEAD_MS);
+    testsBudgetMs = req.tests.length * (RUN_TIME_LIMIT_MS[lang] + PER_TEST_OVERHEAD_MS);
   }
   return Math.max(minTimeoutMs, COMPILE_AND_STARTUP_MARGIN_MS + testsBudgetMs);
 }

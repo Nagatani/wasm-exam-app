@@ -13,6 +13,7 @@ import {
   QueueRejectedError,
 } from '../lib/executionQueue';
 import { attachRequestAbort } from '../lib/execution';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
 
@@ -51,8 +52,8 @@ const testCaseInputSchema = z.object({
   expectedOutput: z.string(),
   isSample: z.boolean().default(false),
   order: z.number().int(),
-  timeLimitMs: z.number().int().positive().default(2000),
-  memoryLimitMb: z.number().int().positive().default(256),
+  timeLimitMs: z.number().int().positive().default(JAVA_TIME_LIMIT_MS.default),
+  memoryLimitMb: z.number().int().positive().default(JAVA_MEMORY_LIMIT_MB.default),
 });
 
 const solutionInputSchema = z.object({
@@ -158,8 +159,6 @@ tasksRouter.patch('/:taskId', async (req, res) => {
 // test cases (outcome `testCaseId` = the input's index as a string, default
 // limits) — AI作問サポート uses this to compute expected outputs for a Java
 // draft whose test cases don't exist yet (2026-09-26).
-const DRAFT_TIME_LIMIT_MS = 2000;
-const DRAFT_MEMORY_LIMIT_MB = 256;
 const checkSolutionSchema = z.object({
   code: z.string().min(1).max(200_000),
   inputs: z.array(z.string().max(100_000)).min(1).max(50).optional(),
@@ -199,8 +198,8 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
     ? inputs.map((stdin, i) => ({
         id: String(i),
         stdin,
-        timeLimitMs: DRAFT_TIME_LIMIT_MS,
-        memoryLimitMb: DRAFT_MEMORY_LIMIT_MB,
+        timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+        memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
       }))
     : task.testCases.map((tc) => ({
         id: tc.id,

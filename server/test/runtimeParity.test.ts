@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PYODIDE_VERSION, RUN_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
+import {
+  JAVA_MEMORY_LIMIT_MB,
+  JAVA_TIME_LIMIT_MS,
+  PYODIDE_VERSION,
+  RUN_TIME_LIMIT_MS,
+} from '../../judge/runner/shared/limits.js';
 
 // The judge grades with the same runtimes the browser previews with (see
 // judge/runner/shared/README.md). Versions installed separately on each side
@@ -36,5 +41,21 @@ describe('browser ↔ judge runtime parity', () => {
     expect(read('src/runner/py.worker.ts')).toContain("from '../../judge/runner/shared/pyodideProgram.js'");
     expect(read('judge/runner/run.mjs')).toContain("from './shared/jsPrepare.js'");
     expect(read('judge/runner/pyWorker.mjs')).toContain("from './shared/pyodideProgram.js'");
+  });
+
+  it("Java's per-test limits: the DB defaults equal the shared defaults", () => {
+    const schema = read('server/prisma/schema.prisma');
+    expect(schema).toMatch(new RegExp(`timeLimitMs\\s+Int\\s+@default\\(${JAVA_TIME_LIMIT_MS.default}\\)`));
+    expect(schema).toMatch(new RegExp(`memoryLimitMb\\s+Int\\s+@default\\(${JAVA_MEMORY_LIMIT_MB.default}\\)`));
+    for (const r of [JAVA_TIME_LIMIT_MS, JAVA_MEMORY_LIMIT_MB]) {
+      expect(r.min).toBeLessThanOrEqual(r.default);
+      expect(r.default).toBeLessThanOrEqual(r.max);
+    }
+  });
+
+  it('the app server and the editor read limits from judge/runner/shared, not a copy', () => {
+    expect(read('server/src/lib/judgeClient.ts')).toContain("from '../../../judge/runner/shared/limits.js'");
+    expect(read('src/components/TestCaseRow.tsx')).toContain("from '../../judge/runner/shared/limits.js'");
+    expect(read('judge/Judge.java')).toContain('m.JAVA_TIME_LIMIT_MS');
   });
 });
