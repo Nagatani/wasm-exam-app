@@ -1,3 +1,17 @@
+import {
+  compareOutput,
+  type Comparison,
+  type ComparisonMode,
+  type OverallStatus,
+  type PerTestCaseResult,
+  type PerTestCaseStatus,
+} from '../../../shared/judging.js';
+
+// compareOutput and the judging wire types are shared with the frontend
+// (shared/judging.js); re-exported so server code imports them from here.
+export { compareOutput };
+export type { Comparison, ComparisonMode, OverallStatus, PerTestCaseResult, PerTestCaseStatus };
+
 export interface ClientTestCaseOutcome {
   testCaseId: string;
   // 'success'      — program exited cleanly; stdout is compared to expected
@@ -18,26 +32,6 @@ export interface JudgeInput {
   outcomes: ClientTestCaseOutcome[];
 }
 
-export type PerTestCaseStatus = 'AC' | 'WA' | 'RE' | 'TLE' | 'MLE';
-
-export interface PerTestCaseResult {
-  testCaseId: string;
-  isSample: boolean;
-  status: PerTestCaseStatus;
-  actualOutput: string;
-  // Copied from the outcome (see ClientTestCaseOutcome.timeMs).
-  timeMs?: number;
-  // A coarse, non-revealing category for *why* a WA happened (e.g. "the
-  // output would match under looser whitespace rules") — never the expected
-  // content itself, so it's safe to show even for a hidden test case. Only
-  // ever set on a WA that came from an actual output mismatch (not on a
-  // missing/RE/TLE/MLE result, which already says why on its own). See
-  // `computeWaHint` below.
-  hint?: string;
-}
-
-export type OverallStatus = 'AC' | 'WA' | 'CE' | 'TLE' | 'MLE';
-
 export interface JudgeVerdict {
   overallStatus: OverallStatus;
   results: PerTestCaseResult[];
@@ -50,70 +44,7 @@ interface JudgeableTestCase {
   isSample: boolean;
 }
 
-export type ComparisonMode =
-  | 'EXACT'
-  | 'TRIM_TRAILING_WS'
-  | 'IGNORE_BLANK_LINES'
-  | 'FLOAT'
-  | 'IGNORE_CASE';
-
-export interface Comparison {
-  mode: ComparisonMode;
-  floatTolerance: number;
-}
-
 const DEFAULT_COMPARISON: Comparison = { mode: 'EXACT', floatTolerance: 1e-6 };
-
-// Strip each line's trailing whitespace and drop trailing blank lines.
-function normalizeLines(s: string): string {
-  return s
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+$/, ''))
-    .join('\n')
-    .replace(/\n+$/, '');
-}
-
-function numbersClose(a: number, b: number, tol: number): boolean {
-  const diff = Math.abs(a - b);
-  return diff <= tol || diff <= tol * Math.max(Math.abs(a), Math.abs(b));
-}
-
-// The one place output equivalence is decided. `EXACT` is the historical rule
-// (trim the whole string, exact match); the others relax it in the ways
-// numeric / free-form problems usually need.
-export function compareOutput(expected: string, actual: string, cmp: Comparison): boolean {
-  switch (cmp.mode) {
-    case 'EXACT':
-      return expected.trim() === actual.trim();
-    case 'TRIM_TRAILING_WS':
-      return normalizeLines(expected) === normalizeLines(actual);
-    case 'IGNORE_BLANK_LINES': {
-      const strip = (s: string) =>
-        normalizeLines(s)
-          .split('\n')
-          .filter((line) => line.trim() !== '')
-          .join('\n');
-      return strip(expected) === strip(actual);
-    }
-    case 'IGNORE_CASE':
-      return normalizeLines(expected).toLowerCase() === normalizeLines(actual).toLowerCase();
-    case 'FLOAT': {
-      const e = expected.trim().split(/\s+/).filter(Boolean);
-      const a = actual.trim().split(/\s+/).filter(Boolean);
-      if (e.length !== a.length) return false;
-      for (let i = 0; i < e.length; i++) {
-        const en = Number(e[i]);
-        const an = Number(a[i]);
-        if (Number.isFinite(en) && Number.isFinite(an)) {
-          if (!numbersClose(en, an, cmp.floatTolerance)) return false;
-        } else if (e[i] !== a[i]) {
-          return false;
-        }
-      }
-      return true;
-    }
-  }
-}
 
 // Non-revealing WA diagnosis: try each looser comparison mode (skipping
 // whichever one `judgeSubmission` was already using — that one just failed)

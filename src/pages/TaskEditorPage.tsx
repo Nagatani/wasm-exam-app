@@ -759,8 +759,7 @@ export function TaskEditorPage() {
           const status: SolutionCheckStatus = compareOutput(
             tc.expectedOutput,
             outcome.stdout,
-            task.comparisonMode,
-            task.floatTolerance,
+            { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
           )
             ? 'match'
             : 'mismatch';

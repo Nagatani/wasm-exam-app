@@ -102,12 +102,10 @@ function computePreviewVerdict(
         timeMs: outcome.timeMs,
       };
     }
-    const matched = compareOutput(
-      tc.expectedOutput,
-      outcome.stdout,
-      task.comparisonMode,
-      task.floatTolerance,
-    );
+    const matched = compareOutput(tc.expectedOutput, outcome.stdout, {
+      mode: task.comparisonMode,
+      floatTolerance: task.floatTolerance,
+    });
     return {
       testCaseId: tc.id,
       status: matched ? 'AC' : 'WA',

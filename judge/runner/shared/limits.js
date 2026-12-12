@@ -9,5 +9,12 @@ export const C_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 // clang arguments (besides input/output) used for C in both places.
 export const C_COMPILE_FLAGS = [`-Wl,--max-memory=${C_MEMORY_LIMIT_BYTES}`];
 
+// Java is the only language whose limits a teacher sets per test case. The
+// judge uses `default` for a missing or non-positive value and caps at `max`;
+// the editor (TestCaseRow) keeps input within [min, max]. The DB column
+// defaults (server/prisma/schema.prisma) equal `default` (runtimeParity.test).
+export const JAVA_TIME_LIMIT_MS = { default: 2_000, min: 100, max: 15_000 };
+export const JAVA_MEMORY_LIMIT_MB = { default: 256, min: 16, max: 512 };
+
 // Pyodide release the browser loads from the CDN and the judge bundles.
 export const PYODIDE_VERSION = '0.28.0';

@@ -18,15 +18,19 @@
 # for the broader native-binding fragility this project already works around.
 # Only this stage's *output* (static files) is copied forward; its toolchain
 # never reaches the runtime image.
-FROM node:22.12-slim AS frontend-build
+# Node 22.13+: the server loads shared/ and judge/runner/shared/ with
+# require(esm), which 22.12 still flags with an ExperimentalWarning.
+FROM node:22.13-slim AS frontend-build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
 COPY public ./public
 COPY src ./src
-# Runner code shared by the browser and the judge (src/runner imports it).
+# Runner code shared by the browser and the judge (src/runner imports it),
+# and code/types shared with the server (shared/README.md).
 COPY judge/runner/shared ./judge/runner/shared
+COPY shared ./shared
 # Same-origin relative API paths (`fetch("/api/...")`) — this build is always
 # served by this same server/port, whatever host it ends up on. Mirrors
 # .env.production; see CLAUDE.md "Consolidated serving".
@@ -39,7 +43,7 @@ RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runt
  && npm run build
 
 # ---- 2. server build --------------------------------------------------------
-FROM node:22.12-alpine AS server-build
+FROM node:22.13-alpine AS server-build
 WORKDIR /app/server
 # Prisma's query engine needs a real OpenSSL on Alpine.
 RUN apk add --no-cache openssl
@@ -48,6 +52,9 @@ RUN npm ci
 COPY server/tsconfig.json ./
 COPY server/prisma ./prisma
 COPY server/src ./src
+# Code shared with the frontend and the judge (src/ imports it; .d.ts for tsc).
+COPY judge/runner/shared /app/judge/runner/shared
+COPY shared /app/shared
 # Must generate the Prisma Client *before* tsc — src/**/*.ts imports types
 # from it (@prisma/client), so building first fails with "has no exported
 # member" for every model/enum.
@@ -58,7 +65,7 @@ RUN npm run build
 # Downloads Pyodide / Monaco (npm) and clang (.webc, SHA-256 pinned) — about
 # 135MB — only when SELF_HOST_RUNTIMES=1; otherwise an empty directory, and the
 # frontend (built without VITE_RUNTIMES_BASE_URL) keeps using the CDNs.
-FROM node:22.12-slim AS runtimes
+FROM node:22.13-slim AS runtimes
 WORKDIR /app
 COPY scripts/fetch-runtimes.mjs ./scripts/
 COPY src/runner/runtimeVersions.js ./src/runner/
@@ -67,7 +74,7 @@ ARG SELF_HOST_RUNTIMES=0
 RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then node scripts/fetch-runtimes.mjs /out; else mkdir -p /out; fi
 
 # ---- 3. runtime -------------------------------------------------------------
-FROM node:22.12-alpine AS runtime
+FROM node:22.13-alpine AS runtime
 RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
@@ -88,6 +95,10 @@ COPY --from=server-build /app/server/dist ./server/dist
 COPY --from=server-build /app/server/node_modules/.prisma ./server/node_modules/.prisma
 COPY --from=server-build /app/server/prisma ./server/prisma
 COPY --from=frontend-build /app/dist ./dist
+# Loaded at runtime by server/dist (require(esm)); the same relative paths as
+# from server/src.
+COPY judge/runner/shared ./judge/runner/shared
+COPY shared ./shared
 # lib/runtimes.ts's default RUNTIMES_DIR (server/dist/../runtimes).
 COPY --from=runtimes /out ./server/runtimes
 COPY server/scripts/docker-start.sh ./server/scripts/docker-start.sh

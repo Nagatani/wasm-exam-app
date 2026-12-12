@@ -45,7 +45,10 @@ judge は1台で、コア数を増やすことで処理能力を上げます（�
 
 - [x] **R1. 設定の一元化**：環境変数を `server/src/config.ts` に集め、起動時に値を検証して既定値を一覧できるようにする。同時実行数は `GRADING_CONCURRENCY` を `JUDGE_CONCURRENCY` から導き、構成B では `JUDGE_CONCURRENCY` を compose が `JUDGE_MAX_CONCURRENT` から導く。
   - 残り：パス・CORS・CSP（`app.ts`、`uploads.ts`、`runtimes.ts`）は従来どおりその場で読んでいる。必要になったら移す。
-- [ ] **R2. 手作業で揃えている値と型の共有**：言語ごとの時間制限（`judgeClient.ts` が `judge/runner/shared/limits.js` を写している）、`TestCaseRow` の入力範囲、`compareOutput` のサーバー版とフロント版、3か所にある `PerTestCaseResult` 型を、`judge/runner/shared` と同じ方式の共有モジュールにまとめる。
+- [x] **R2. 手作業で揃えている値と型の共有**：
+  - Java のテストケースごとの時間・メモリ制限（既定値・入力範囲・上限）を `judge/runner/shared/limits.js` に移しました。judge（起動時に読み込み）、サーバー（`judgeClient.ts` のタイムアウト計算、テストケースの既定値）、作問画面の `TestCaseRow` が同じ値を使います。サーバーは CommonJS なので、Node の `require(esm)` で読み込みます。
+  - `compareOutput` と判定結果の型（`PerTestCaseResult`、`OverallStatus`、`ComparisonMode`、`Language` など）を、新しい `shared/judging.js`（＋`.d.ts`）にまとめました。サーバーとフロントエンドが同じ関数・同じ型を使います。
+  - DB の列の既定値と Prisma の enum は Prisma の定義のまま残し、共有側と一致することをテストで確かめます（`runtimeParity.test.ts`・`typeParity.test.ts`）。
 - [x] **R3. 旧採点経路の廃止**（上記の決定事項）：`attempts.ts` の `settleLegacyAttempt`、`student.ts` の旧提出処理、`isServerGraded()` の分岐、`SubmitPayload.serverGraded`／`serverExec`、フロントの提出前のブラウザ実行を削除する。統合テストは軽量なテスト用 judge（`server/test/integration/fakeJudge.ts`）で本番と同じ採点経路を通す。
 - [x] **R4. 複数 judge 振り分けの廃止**（上記の決定事項）：`judgeClient.ts` のプール・フェイルオーバー・一時除外、`judgePool.test.ts`、管理画面のプール表示、`JUDGE_URLS` の記述を削除する。
 - [ ] **R5. ルートの整理**：`routes/exams.ts`（約1000行）・`routes/student.ts`（約820行）の処理を `lib/` に移し、試験と演習で重なる「実行」処理を共通化する。
@@ -54,5 +57,5 @@ judge は1台で、コア数を増やすことで処理能力を上げます（�
 ### 進め方
 
 - 1項目を1つの PR にし、既存のテスト（unit / integration / judge / E2E）がすべて通ることを確認する。
-- 順番は S・R3・R4・R1（完了）→ R2 → R5 → R6。R5・R6 は動作を変えない移動から始める。
+- 順番は S・R3・R4・R1・R2（完了）→ R5 → R6。R5・R6 は動作を変えない移動から始める。
 - 採点経路に触れる変更では、judge テスト（`npm run test:judge`）と負荷テスト（`loadtest-grading.ts`）の両方を実行する。

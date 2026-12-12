@@ -1,3 +1,4 @@
+import type { OverallStatus, PerTestCaseResult } from '../../shared/judging.js';
 import type { Language } from './exam';
 
 export interface StudentExamSummary {
@@ -110,22 +111,8 @@ export interface StudentTaskResponse {
   draft: StudentTaskDraft | null;
 }
 
-export type PerTestCaseStatus = 'AC' | 'WA' | 'RE' | 'TLE' | 'MLE';
-
-export interface PerTestCaseResult {
-  testCaseId: string;
-  isSample: boolean;
-  status: PerTestCaseStatus;
-  actualOutput: string;
-  // Wall-clock run time (ms) — informational, never part of the verdict.
-  timeMs?: number;
-  // Non-revealing category for a WA (e.g. "may just be a whitespace/case
-  // difference") — never the expected output itself, so it's safe to show
-  // for a hidden test case too. Only present on the run-preview response.
-  hint?: string;
-}
-
-export type OverallStatus = 'AC' | 'WA' | 'CE' | 'TLE' | 'MLE';
+// Judging types shared with the server (shared/judging.d.ts).
+export type { OverallStatus, PerTestCaseResult, PerTestCaseStatus } from '../../shared/judging.js';
 
 export interface JudgeVerdict {
   overallStatus: OverallStatus;
