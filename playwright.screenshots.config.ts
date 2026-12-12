@@ -7,9 +7,9 @@ import { defineConfig, devices } from '@playwright/test';
 // `wasm_exam_e2e_test` database, seeds realistic Japanese demo data, and
 // captures up-to-date UI screenshots into `docs/images/`.
 //
-// Requires the dev PostgreSQL container (`docker compose up -d db`).
-// Optionally set `DOCS_SCREENSHOTS_JUDGE_URL=http://localhost:4001` if you also
-// want the admin service-status panel to show judge as healthy.
+// Requires the dev PostgreSQL container and the judge (`docker compose up -d
+// db judge`): the seeded exam submissions are graded on the judge.
+// DOCS_SCREENSHOTS_JUDGE_URL overrides the default dev judge.
 const PORT = Number(process.env.DOCS_SCREENSHOTS_PORT ?? 4174);
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ??
@@ -50,7 +50,7 @@ export default defineConfig({
       DATABASE_URL,
       CLIENT_DIST_PATH: DIST,
       VITE_API_BASE_URL: '',
-      JUDGE_URL: process.env.DOCS_SCREENSHOTS_JUDGE_URL ?? process.env.E2E_JUDGE_URL ?? '',
+      JUDGE_URL: process.env.DOCS_SCREENSHOTS_JUDGE_URL ?? process.env.E2E_JUDGE_URL ?? 'http://localhost:4001',
       ALLOW_SIGNUP: 'true',
       SESSION_CLEANUP_INTERVAL_HOURS: '0',
       CSP_MODE: 'enforce',

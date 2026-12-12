@@ -39,10 +39,12 @@ export default defineConfig({
           fileParallelism: false,
           env: {
             DATABASE_URL: TEST_DATABASE_URL,
-            // Java execution goes through the judge container; the
-            // integration suite covers the client-exec path only and keeps
-            // the judge out of the loop (empty ⇒ "not configured").
+            // Replaced at startServer() by the in-process stand-in judge
+            // (test/integration/fakeJudge.ts); real compile/run is the
+            // `judge` project's job.
             JUDGE_URL: '',
+            // Fast retries when a test takes the stand-in judge down.
+            GRADING_RETRY_MS: '1000',
             NODE_ENV: 'test',
             UPLOADS_DIR: TEST_UPLOADS_DIR,
             RUNTIMES_DIR: TEST_RUNTIMES_DIR,

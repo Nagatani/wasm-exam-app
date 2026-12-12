@@ -1,24 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
-import { beginGrading, getGradingQueuePosition, isServerGraded } from '../lib/grading';
-import { judgeSubmission, type JudgeInput } from '../lib/judge';
-import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient';
-import { withJudgeSlot, QueueRejectedError } from '../lib/executionQueue';
+import { beginGrading, getGradingQueuePosition } from '../lib/grading';
+import { judgeSubmission } from '../lib/judge';
 import {
   attemptDeadline,
   extraMinutesFor,
   extraAttemptsFor,
   effectiveMaxAttempts,
-  isServerExec,
   maybeSettleAttempt,
 } from '../lib/attempts';
 import {
   attachRequestAbort,
   MAX_CODE_LENGTH,
-  outcomeSchema,
   resolveOutcomes,
   RunRequestError,
   type ResolvedOutcomes,
@@ -479,20 +474,14 @@ studentRouter.post('/tasks/:taskId/run', async (req, res) => {
 // Final submission (finalize the current attempt)
 // ---------------------------------------------------------------------------
 
-// Everything the review page needs to grade the current attempt client-side:
-// per task, its language, the student's draft code, and the test-case inputs.
-// 404 if there is no in-progress attempt; 409 if the deadline passed and it
+// The review page before the final submit: per task, whether it has a saved
+// draft (and its code, to spot unsaved local edits). 404 if there is no in-progress attempt; 409 if the deadline passed and it
 // was auto-finalized as a result of this call.
 studentRouter.get('/exams/:examId/attempt', async (req, res) => {
   const userId = req.user!.id;
   const exam = await prisma.exam.findUnique({
     where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        include: { testCases: { orderBy: { order: 'asc' } } },
-      },
-    },
+    include: { tasks: { orderBy: { order: 'asc' } } },
   });
   if (!exam) {
     res.status(404).json({ error: '試験が見つかりません。' });
@@ -513,11 +502,7 @@ studentRouter.get('/exams/:examId/attempt', async (req, res) => {
   const draftByTask = new Map(drafts.map((d) => [d.taskId, d]));
   const extra = await extraMinutesFor(exam.id, userId);
 
-  const serverGraded = isServerGraded();
   res.json({
-    // true → the judge grades every task from its saved draft after the
-    // final submit; the browser sends no outcomes (lib/grading.ts).
-    serverGraded,
     attempt: {
       id: latest.id,
       attemptNumber: latest.attemptNumber,
@@ -537,44 +522,21 @@ studentRouter.get('/exams/:examId/attempt', async (req, res) => {
         title: t.title,
         points: t.points,
         language: t.language,
-        // Whether the server (not the browser) runs this task's code at the
-        // final submit.
-        serverExec: serverGraded || isServerExec(t.language),
         hasDraft: !!d,
         draftCode: d?.code ?? null,
-        testCases: t.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
       };
     }),
   });
 });
 
-const submitSchema = z.object({
-  // Per-task results for client-executed languages (C/JS/TS/Python). The
-  // browser ran the *saved draft* against every test case; the server still
-  // decides AC/WA/CE. Server-exec tasks (Java) are omitted — the server runs
-  // their stored draft itself.
-  tasks: z.array(
-    z.object({
-      taskId: z.string(),
-      compileFailed: z.boolean(),
-      outcomes: z.array(outcomeSchema),
-    }),
-  ),
-});
-
+// Final submit: lock the attempt now (submit time = this click) and grade
+// every drafted task on the judge in the background (lib/grading.ts). The
+// body is ignored — the saved drafts are what gets graded.
 studentRouter.post('/exams/:examId/submit', async (req, res) => {
   const userId = req.user!.id;
-  const parsed = submitSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-
   const exam = await prisma.exam.findUnique({
     where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: {
-      tasks: { orderBy: { order: 'asc' }, include: { testCases: true } },
-    },
+    select: { id: true },
   });
   if (!exam) {
     res.status(404).json({ error: '試験が見つかりません。' });
@@ -587,144 +549,13 @@ studentRouter.post('/exams/:examId/submit', async (req, res) => {
     return;
   }
 
-  // Server-side grading: lock the attempt now (submit time = this click) and
-  // grade every drafted task on the judge in the background.
-  if (isServerGraded()) {
-    const submittedAt = new Date();
-    if (!(await beginGrading(latest.id, submittedAt))) {
-      res.status(409).json({ error: 'この受験は既に提出済みです。' });
-      return;
-    }
-    res.status(202).json({
-      attempt: { attemptNumber: latest.attemptNumber, status: 'GRADING', submittedAt, score: null },
-      perTask: [],
-    });
-    return;
-  }
-
-  // Legacy (no judge): the browser ran the client-exec drafts and reports
-  // outcomes; the server still decides the verdict.
-  const drafts = await prisma.taskDraft.findMany({ where: { attemptId: latest.id } });
-  const draftByTask = new Map(drafts.map((d) => [d.taskId, d]));
-  const clientByTask = new Map(parsed.data.tasks.map((t) => [t.taskId, t]));
-
-  const perTask: Array<{
-    taskId: string;
-    status: 'AC' | 'WA' | 'CE' | 'TLE' | 'MLE';
-    score: number;
-    compileStderr: string;
-  }> = [];
-  const submissionData: Prisma.SubmissionCreateManyInput[] = [];
-
-  for (const task of exam.tasks) {
-    const draft = draftByTask.get(task.id);
-    if (!draft) continue; // never drafted → no submission → "未提出"
-
-    let judgeInput: JudgeInput;
-    let compileStderr = '';
-
-    if (isServerExec(task.language)) {
-      if (!isJudgeConfigured()) {
-        res.status(503).json({ error: `${task.title}: この言語の実行環境が利用できません。` });
-        return;
-      }
-      const tests = task.testCases.map((tc) => ({
-        id: tc.id,
-        stdin: tc.input,
-        timeLimitMs: tc.timeLimitMs,
-        memoryLimitMb: tc.memoryLimitMb,
-      }));
-      let jr;
-      try {
-        jr = await withJudgeSlot(userId, () => runOnJudge({ code: draft.code, tests }));
-      } catch (err) {
-        if (err instanceof QueueRejectedError) {
-          res.status(429).json({ error: err.message });
-          return;
-        }
-        if (err instanceof JudgeError) {
-          res.status(502).json({ error: '実行環境でエラーが発生しました。' });
-          return;
-        }
-        throw err;
-      }
-      if (!jr.compile.ok) {
-        judgeInput = { compileFailed: true, outcomes: [] };
-        compileStderr = jr.compile.stderr;
-      } else {
-        judgeInput = {
-          compileFailed: false,
-          outcomes: jr.results.map((r) => ({
-            testCaseId: r.id,
-            stage: r.timedOut
-              ? ('tle' as const)
-              : r.oom
-                ? ('mle' as const)
-                : (r.exitCode ?? 1) !== 0
-                  ? ('runtime_error' as const)
-                  : ('success' as const),
-            stdout: r.stdout,
-          })),
-        };
-      }
-    } else {
-      const c = clientByTask.get(task.id);
-      if (!c) {
-        res.status(400).json({ error: `「${task.title}」の実行結果が送信されていません。` });
-        return;
-      }
-      judgeInput = { compileFailed: c.compileFailed, outcomes: c.outcomes };
-    }
-
-    const verdict = judgeSubmission(
-      task.testCases,
-      task.points,
-      judgeInput,
-      { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-      task.allowPartialCredit,
-    );
-    perTask.push({
-      taskId: task.id,
-      status: verdict.overallStatus,
-      score: verdict.score,
-      compileStderr,
-    });
-    submissionData.push({
-      examId: exam.id,
-      taskId: task.id,
-      studentId: userId,
-      attemptId: latest.id,
-      language: task.language,
-      code: draft.code,
-      results: verdict.results as unknown as Prisma.InputJsonValue,
-      overallStatus: verdict.overallStatus,
-      score: verdict.score,
-      keystrokeCount: draft.keystrokeCount,
-      pasteCount: draft.pasteCount,
-      pastedCharCount: draft.pastedCharCount,
-      timeSpentSeconds: draft.timeSpentSeconds,
-    });
-  }
-
-  const totalScore = submissionData.reduce((sum, d) => sum + (d.score ?? 0), 0);
   const submittedAt = new Date();
-
-  // Guarded flip so a double-submit can't grade twice.
-  const locked = await prisma.examAttempt.updateMany({
-    where: { id: latest.id, status: 'IN_PROGRESS' },
-    data: { status: 'SUBMITTED', submittedAt, score: totalScore },
-  });
-  if (locked.count === 0) {
+  if (!(await beginGrading(latest.id, submittedAt))) {
     res.status(409).json({ error: 'この受験は既に提出済みです。' });
     return;
   }
-  if (submissionData.length > 0) {
-    await prisma.submission.createMany({ data: submissionData });
-  }
-
-  res.status(201).json({
-    attempt: { attemptNumber: latest.attemptNumber, score: totalScore, submittedAt },
-    perTask,
+  res.status(202).json({
+    attempt: { attemptNumber: latest.attemptNumber, status: 'GRADING', submittedAt, score: null },
   });
 });
 

@@ -109,13 +109,13 @@ async function seedDemoData(baseURL: string, playwright: typeof import('@playwri
     ].join('\n'),
     starterCode: "const [a, b] = readline().split(' ').map(Number);\n// ここに解答を書く\n",
   });
-  const { testCase: t1c1 } = await apiPost(teacherApi, `/api/tasks/${task1.id}/test-cases`, {
+  await apiPost(teacherApi, `/api/tasks/${task1.id}/test-cases`, {
     order: 0,
     input: '1 2',
     expectedOutput: '3',
     isSample: true,
   });
-  const { testCase: t1c2 } = await apiPost(teacherApi, `/api/tasks/${task1.id}/test-cases`, {
+  await apiPost(teacherApi, `/api/tasks/${task1.id}/test-cases`, {
     order: 1,
     input: '-5 12',
     expectedOutput: '7',
@@ -139,13 +139,13 @@ async function seedDemoData(baseURL: string, playwright: typeof import('@playwri
     ].join('\n'),
     starterCode: 'const n = Number(readline());\n// ここに解答を書く\n',
   });
-  const { testCase: t2c1 } = await apiPost(teacherApi, `/api/tasks/${task2.id}/test-cases`, {
+  await apiPost(teacherApi, `/api/tasks/${task2.id}/test-cases`, {
     order: 0,
     input: '4',
     expectedOutput: 'EVEN',
     isSample: true,
   });
-  const { testCase: t2c2 } = await apiPost(teacherApi, `/api/tasks/${task2.id}/test-cases`, {
+  await apiPost(teacherApi, `/api/tasks/${task2.id}/test-cases`, {
     order: 1,
     input: '7',
     expectedOutput: 'ODD',
@@ -242,31 +242,14 @@ async function seedDemoData(baseURL: string, playwright: typeof import('@playwri
       pasteCount: 0,
       pastedCharCount: 0,
     });
-    await apiPost(api, `/api/student/exams/${exam.id}/submit`, {
-      tasks: [
-        {
-          taskId: task1.id,
-          compileFailed: false,
-          outcomes: [
-            { testCaseId: t1c1.id, stage: 'success', stdout: '3\n', timeMs: 12 },
-            { testCaseId: t1c2.id, stage: 'success', stdout: '7\n', timeMs: 11 },
-          ],
-        },
-        {
-          taskId: task2.id,
-          compileFailed: false,
-          outcomes: [
-            { testCaseId: t2c1.id, stage: 'success', stdout: 'EVEN\n', timeMs: 10 },
-            {
-              testCaseId: t2c2.id,
-              stage: 'success',
-              stdout: examTask2Correct ? 'ODD\n' : 'EVEN\n',
-              timeMs: 10,
-            },
-          ],
-        },
-      ],
-    });
+    // The judge grades the saved drafts; wait until the result is in.
+    await apiPost(api, `/api/student/exams/${exam.id}/submit`, {});
+    await expect
+      .poll(
+        async () => (await (await api.get(`/api/student/exams/${exam.id}/result`)).json()).grading,
+        { timeout: 60_000 },
+      )
+      .toBe(false);
 
     // Submit PRACTICE
     await apiPost(api, `/api/student/practice/tasks/${pTask1.id}/submit`, {

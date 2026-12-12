@@ -8,7 +8,6 @@ import type {
   StudentExamSummary,
   StudentTaskResponse,
   SubmitPayload,
-  SubmitTaskResult,
   TaskDraftMetrics,
 } from '../types/student';
 
@@ -71,17 +70,15 @@ export function getSubmitPayload(examId: string) {
   return apiFetch<SubmitPayload>(`/api/student/exams/${examId}/attempt`);
 }
 
-// Finalize the current attempt. `tasks` carries per-task results only for
-// client-executed languages; server-exec tasks are graded server-side.
-export function submitExam(examId: string, tasks: SubmitTaskResult[]) {
-  // Server-side grading answers 202 with attempt.status 'GRADING' and no
-  // perTask (the result arrives later via getStudentExamResult).
+// Finalize the current attempt: the server locks it (202, status GRADING)
+// and the judge grades the saved drafts; the result arrives later via
+// getStudentExamResult.
+export function submitExam(examId: string) {
   return apiFetch<{
-    attempt: { attemptNumber: number; score: number | null; submittedAt: string; status?: 'GRADING' };
-    perTask: { taskId: string; status: 'AC' | 'WA' | 'CE' | 'TLE' | 'MLE'; score: number; compileStderr: string }[];
+    attempt: { attemptNumber: number; score: null; submittedAt: string; status: 'GRADING' };
   }>(`/api/student/exams/${examId}/submit`, {
     method: 'POST',
-    body: JSON.stringify({ tasks }),
+    body: JSON.stringify({}),
   });
 }
 

@@ -4,8 +4,16 @@ import { createApp } from '../../src/app';
 import { prisma } from '../../src/lib/prisma';
 import { resetLoginRateLimit } from '../../src/lib/loginRateLimit';
 import { clearSessionCache } from '../../src/lib/session';
+import { resetGradingQueue, waitForGradingIdle } from '../../src/lib/grading';
+import { clearHealthCache } from '../../src/lib/health';
+import { FakeJudge } from './fakeJudge';
 
-export { prisma };
+export { prisma, waitForGradingIdle };
+export { fakeProgram } from './fakeJudge';
+
+// Exams are always graded on a judge; this suite uses an in-process stand-in
+// (fakeJudge.ts) so it runs the real grading path without Docker.
+export const fakeJudge = new FakeJudge();
 
 // ---------------------------------------------------------------------------
 // Server lifecycle
@@ -19,6 +27,9 @@ export function getBaseUrl(): string {
 }
 
 export async function startServer(): Promise<void> {
+  // The integration project leaves JUDGE_URL empty → the stand-in judge; the
+  // `judge` project points it at the real container and keeps it.
+  if (!process.env.JUDGE_URL) process.env.JUDGE_URL = await fakeJudge.start();
   const app = createApp();
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => resolve());
@@ -29,6 +40,7 @@ export async function startServer(): Promise<void> {
 export async function stopServer(): Promise<void> {
   await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
   server = null;
+  await fakeJudge.stop();
   await prisma.$disconnect();
 }
 
@@ -42,6 +54,10 @@ export async function resetDb(): Promise<void> {
   // In-memory login lockouts & session cache live in the same process as the app under test.
   resetLoginRateLimit();
   clearSessionCache();
+  await waitForGradingIdle();
+  resetGradingQueue();
+  fakeJudge.reset();
+  clearHealthCache();
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables
     WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
@@ -236,4 +252,13 @@ export function outcomes(testCaseIds: string[], stdout: string | string[]) {
 
 export function draftBody(code: string) {
   return { code, keystrokeCount: 5, pasteCount: 0, pastedCharCount: 0, timeSpentSeconds: 30 };
+}
+
+// Final submit (202, GRADING) → wait for the in-process grading queue → the
+// graded result.
+export async function submitAndGrade(student: Client, examId: string) {
+  const res = await student.post(`/api/student/exams/${examId}/submit`);
+  if (res.status !== 202) throw new Error(`submit failed: ${res.status} ${res.text}`);
+  await waitForGradingIdle();
+  return (await student.get(`/api/student/exams/${examId}/result`)).body;
 }

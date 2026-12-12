@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { languageSchema, parseLanguageParam } from '../lib/language';
-import { isRegradeCapable, isServerExec, judgeInputFromContainer, judgeLanguage } from '../lib/attempts';
+import { isServerExec, judgeInputFromContainer } from '../lib/attempts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient';
 import {
   withJudgeCapacity,
@@ -347,10 +347,6 @@ tasksRouter.post('/:taskId/regrade', async (req, res) => {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
   }
-  if (!isRegradeCapable(task.language)) {
-    res.status(400).json({ error: 'サーバー側で再採点できるのは Java / C のみです。' });
-    return;
-  }
   if (!isJudgeConfigured()) {
     res.status(503).json({ error: 'judge が未設定です。' });
     return;
@@ -363,7 +359,7 @@ tasksRouter.post('/:taskId/regrade', async (req, res) => {
     timeLimitMs: tc.timeLimitMs,
     memoryLimitMb: tc.memoryLimitMb,
   }));
-  const language = judgeLanguage(task.language);
+  const language = task.language;
 
   let changed = 0;
   let failed = 0;

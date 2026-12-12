@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   attemptDeadline,
-  isRegradeCapable,
   isServerExec,
   judgeInputFromContainer,
-  judgeLanguage,
 } from '../src/lib/attempts';
 
 const START = new Date('2026-09-25T10:00:00.000Z');
@@ -51,13 +49,6 @@ describe('language routing', () => {
     for (const lang of ['C', 'JS', 'TS', 'PYTHON'] as const) expect(isServerExec(lang)).toBe(false);
   });
 
-  it('every language is regrade-capable (the judge runs all of them since 2026-09-26)', () => {
-    for (const lang of ['JAVA', 'C', 'JS', 'TS', 'PYTHON'] as const) expect(isRegradeCapable(lang)).toBe(true);
-  });
-
-  it('judgeLanguage maps to the judge protocol value (the same names)', () => {
-    for (const lang of ['JAVA', 'C', 'JS', 'TS', 'PYTHON'] as const) expect(judgeLanguage(lang)).toBe(lang);
-  });
 });
 
 describe('judgeInputFromContainer', () => {
