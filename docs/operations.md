@@ -55,7 +55,7 @@ cp server/.env.prod.docker.example server/.env.prod.docker
 npm run docker:prod
 
 # 4. 確認
-curl http://127.0.0.1:4000/health   # {"ok":true}
+npm run smoke -- http://127.0.0.1:4000   # 下記「動作確認」
 docker compose -f docker-compose.prod.yml logs -f server
 ```
 
@@ -87,7 +87,7 @@ npm start
 ```
 
 - `npm run deploy` は次を順に実行し、どこかで失敗したらそこで止まります：`npm ci`（ルートと `server/`）→ Prisma Client の生成 → `npm run build:full` → `prisma migrate deploy` → `docker compose up -d --build judge`（応答を待つ）。ビルドが失敗した場合は DB に触れません。
-- judge を別の場所で動かしている場合（`JUDGE_URLS` など）は `npm run deploy -- --no-judge` で judge の手順を省きます。CPU を増やす場合は「採点の処理能力」を参照してください。
+- judge を別の場所で動かしている場合は `npm run deploy -- --no-judge` で judge の手順を省きます。CPU を増やす場合は「採点の処理能力」を参照してください。
 - フロントエンドのビルド設定はリポジトリの `.env.production` にあります（`VITE_API_BASE_URL` が空なので、API 呼び出しが同一オリジンの相対パス `/api/...` になり、どのホスト名で配信しても同じビルドが動きます）。このファイルは編集せず、サーバーごとの設定（`VITE_RUNTIMES_BASE_URL` など）は `.env.production.local`（Git 管理外）に書いてください。
 
 ## アップグレード
@@ -148,8 +148,9 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 
 - **本採点はすべて judge で行います**。試験の最終提出・時間切れの自動提出・再採点では、全言語（C / Java / JS / TS / Python）の下書きを judge が実行して採点します。生徒の「実行」（お試し）は Java 以外はブラウザ内です。
 - **judge はブラウザと同じ実行環境で採点**するので、「実行」と本採点で結果がずれません。C は clang 16 で WebAssembly（wasm32-wasi）にして Node の WASI で実行、Python はブラウザと同じ版の Pyodide、JS/TS はブラウザと共通の入出力コード（`judge/runner/shared/`）を使います。時間制限もブラウザと同じ（C/JS/TS 10秒・Python 15秒。テストケースごとの設定は Java のみ有効）。
-- 最終提出は押した時点で確定し（提出時刻もその時点）、採点は裏で行います（生徒の画面は待ち順付きの「採点中」→数秒で結果）。**judge が止まっていても提出は失われません**。「採点中」のまま `GRADING_RETRY_MS`（既定15秒）を基底とした指数バックオフ（ジッター付き・上限60秒）で再試行し、judge が戻れば自動で採点されます。サーバーを再起動しても、採点中の受験は起動時に再開されます。
-- `JUDGE_URL` を空にすると judge を使わない構成になります。Java の問題は「準備中」表示になり、C / JS / TS / Python は生徒のブラウザで実行した結果をもとに採点します（時間切れの自動提出では、これらの言語の下書きは再実行できず0点）。**確認テストでは judge を使う構成を推奨します。**
+- 最終提出は押した時点で確定し（提出時刻もその時点）、採点は裏で行います（生徒の画面は待ち順付きの「採点中」→数秒で結果）。**judge が止まっていても提出は失われません**。「採点中」のまま `GRADING_RETRY_MS`（既定5秒）を基底とした指数バックオフ（ジッター付き・上限60秒）で再試行し、それでも駄目なら次項の見回りが judge の復旧後に採点し直します。サーバーを再起動しても、採点中の受験は起動時に再開されます。
+- **採点の見回り**：1分ごと（`GRADING_SWEEP_INTERVAL_SECONDS`）に、①制限時間を過ぎたのに誰も画面を開いていない受験を締切時刻で自動提出し、②再試行を使い切った「採点中」の受験を、judge が応答するようになっていれば採点し直します。サーバーの再起動や誰かのアクセスを待たずに結果がそろいます。
+- **試験には judge が必須です**。`JUDGE_URL` が空だと、試験の最終提出は受け付けますが「採点中」のまま採点されず（judge を設定して再起動すると採点されます）、Java は実行できません。公開前チェックでもエラーになります。演習の C / JS / TS / Python は生徒のブラウザの実行結果で判定するので、judge がなくても使えます。
 - **サンドボックスはコンテナ自体**です。`cap_drop: ALL`・`read_only`・tmpfs の作業領域（`noexec`）・`pids_limit`・`mem_limit`・`cpus`・`no-new-privileges`・非 root ユーザーで動かし、生徒のコードはホストでは一切実行しません。
 - **イメージの中身**：JDK 24（Java、`--enable-preview`）、clang 16 + wasi-libc（C）、Node 22 + `judge/runner/`（JS/TS/Python。Pyodide と sucrase はブラウザと同じ版に固定）。Python はビルド時に作る Pyodide のメモリスナップショットから提出ごとに新しいインタープリタを復元します（生徒のコードを動かす前の状態なので、提出どうしが影響し合うことはありません）。
 - `judge/`（`judge/runner/shared/` を含む）を変更したら、judge イメージの再ビルドが必要です。
@@ -160,9 +161,21 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 |---|---|---|
 | 到達方法 | ホストの `127.0.0.1:4001`（外部には非公開）。`JUDGE_URL=http://localhost:4001` | 内部ネットワークの `http://judge:8080`（`JUDGE_URL` は compose が設定） |
 | ログ | `docker compose logs -f judge` | `docker compose -f docker-compose.prod.yml logs -f judge` |
-| ヘルスチェック | `curl http://localhost:4001/health` | `docker compose -f docker-compose.prod.yml exec server node -e "fetch('http://judge:8080/health').then(r=>r.text()).then(console.log)"` |
+| ヘルスチェック | `curl http://localhost:4001/health` | `docker compose -f docker-compose.prod.yml ps`（judge・server とも Docker の healthcheck 付き。server は judge が healthy になってから起動） |
 
 講師画面の ☰ →「管理者メニュー」の「サービス状態」でも DB と judge の状態を確認できます。
+
+### 動作確認（授業・試験の前に）
+
+- **`npm run smoke -- <URL>`**（例：`npm run smoke -- https://exam.example.ac.jp`）：稼働中のサーバーを外から確認します。プロセスの応答、DB と judge への接続、`index.html` の配信と必須ヘッダー（COOP / COEP / CSP / nosniff）、`/assets` のキャッシュ、学内配信している場合は `/runtimes` の Pyodide・Monaco・clang。問題があれば終了コード 1 で終わるので、デプロイ後の確認や cron に使えます。
+- 教員アカウントを `SMOKE_USER` / `SMOKE_PASSWORD` で渡すと、下の自己診断も実行します。
+- **採点環境の自己診断**（☰ →「管理者メニュー」→「自己診断を実行」、または `POST /api/admin/self-test`）：5言語の模範解答を judge で実行し、本番の採点と同じ判定処理で AC になるかを確かめます（数秒〜十数秒）。
+- **`GET /api/health`**（認証不要）：`{ ok, db, judge }` を返し、DB か judge が使えないと 503。外部の監視サービスから定期的に叩く用途を想定しています（結果は5秒キャッシュ。個人情報は含みません）。`/health` はプロセスが動いているかだけを返します（Docker の healthcheck はこちらを使うので、judge が止まっても server は再起動されません）。
+
+### 停止・再起動
+
+- `docker stop` や Ctrl+C（SIGTERM / SIGINT）を受けると、新しい接続を止め、処理中のリクエストを最大8秒待ってから終了します。
+- 採点の途中で止めても失われません。「採点中」の受験は次の起動時に再開されます。
 
 ### 負荷制御の設定
 
@@ -170,7 +183,11 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 |---|---|---|---|
 | `JUDGE_CONCURRENCY` | server | 2 | server が同時に judge へ送る最大数。**judge の `JUDGE_MAX_CONCURRENT` と同じ値に**（構成B は compose が揃えます） |
 | `GRADING_CONCURRENCY` | server | `JUDGE_CONCURRENCY` の2倍 | 同時に採点処理を進める受験の数 |
-| `JUDGE_REQUEST_TIMEOUT_MS` | server | 60000 | judge への1リクエストのタイムアウト |
+| `JUDGE_REQUEST_TIMEOUT_MS` | server | 60000 | judge への1リクエストのタイムアウトの下限（テストケース数・言語の制限時間から長めに自動計算） |
+| `JUDGE_INTERACTIVE_MAX_QUEUE` | server | 30 | 「実行」（Java）の待ち行列の上限（超過は 429） |
+| `JUDGE_INTERACTIVE_WAIT_TIMEOUT_MS` | server | 25000 | 「実行」（Java）の待ち時間の上限 |
+| `GRADING_RETRY_MS` / `GRADING_MAX_RETRIES` | server | 5000 / 8 | 採点失敗時の再試行の間隔（指数バックオフの基底）と回数 |
+| `GRADING_SWEEP_INTERVAL_SECONDS` | server | 60 | 採点の見回りの間隔（0 で無効） |
 | `JUDGE_MAX_CONCURRENT` | judge（compose） | 2 | コンテナ内の同時コンパイル・実行数 |
 | `JUDGE_CPUS` | judge（compose） | 2.0 | judge に割り当てる CPU |
 | `JUDGE_MEM_LIMIT` | judge（compose） | 1g | judge のメモリ上限 |
@@ -178,6 +195,8 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - 生徒の「実行」（Java）と講師の解答例検証は、裏の採点より**優先して**処理されます（最終提出が殺到しても「実行」が採点待ちの後ろに並びません）。講師の再採点（`regrade`）はバックグラウンド優先度で実行されるため、生徒の Java「実行」を妨げません。
 - 「実行」はユーザーあたり同時1件までです（超過は即 429）。裏の採点は順番待ちになるだけです。
 - `server` は**単一インスタンスで運用してください**。同時実行の制御・ログイン試行の記録はプロセスのメモリ上にあるため、複数インスタンスにすると制限が正しく効きません。
+- judge も1台です。処理能力は judge に割り当てる CPU（`JUDGE_CPUS` と `JUDGE_MAX_CONCURRENT`）で調整します（下記）。
+- server の設定値（環境変数）はすべて `server/src/config.ts` で読み込み、起動時に検証します。値が不正（例：`JUDGE_CONCURRENCY=four`）だとエラーを出して起動しません。起動ログの `config:` 行に、実際に使われる主な値が出ます。
 
 ### 採点の処理能力（一斉提出への備え）
 
@@ -210,7 +229,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 
 C（clang ツールチェイン、初回 約106MB）と Python（Pyodide、初回 約10MB）はブラウザが初回に取得します。1クラスが一斉に取得すると学内回線を圧迫し、最初のコンパイルに数分かかることがあります。
 
-- **生徒ダッシュボードの「実行環境の準備状況」**：開くと自動で取得を始め、C / Python の状態（未取得 / 準備中 / 準備完了 / 取得失敗）を表示します。その試験で使う言語の準備ができるまで「受験する」は押せません（受験中の回の再開は妨げません）。受験前に「準備完了」にしておくよう生徒に案内してください。
+- **生徒ダッシュボードの「実行環境の準備状況」**：開くと、その生徒の受験可能・開始前の試験と演習で使われている言語の分だけ自動で取得を始め、C / Python の状態（未取得 / 準備中 / 準備完了 / 取得失敗）を表示します（使わない言語は取得しません。C も Python も使わなければ表示もしません）。その試験で使う言語の準備ができるまで「受験する」は押せません（受験中の回の再開は妨げません）。受験前に「準備完了」にしておくよう生徒に案内してください。
 - **演習室 PC の事前準備**：授業前に各 PC で生徒ダッシュボードを一度開いておくとブラウザにキャッシュされ、本番の一斉取得を避けられます。
 - **配信元**：既定では Pyodide（v0.28.0）と Monaco エディタは jsDelivr CDN、clang は Wasmer の CDN（版を固定したパッケージファイル）から取得します。下記の「学内サーバーからの配信」に切り替えると、3つとも本アプリのサーバーから配信できます。
 - **ブラウザへの保存**：clang（約110MB）は、取得後にブラウザの Cache Storage に保存し、次回からはダウンロードしません（ブラウザを再起動しても残ります）。サイズが大きく、通常の HTTP キャッシュでは空き容量の少ない PC で保存されないことがあるためです。使う前に毎回ハッシュで照合し、壊れていれば取り直します。Pyodide・Monaco は通常の HTTP キャッシュに任せています。消したい場合は、ブラウザの「サイトデータの削除」で消えます。
@@ -255,12 +274,6 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
 
 - パスワードハッシュ（`scrypt`）は Node.js の libuv スレッドプール（既定 4）を使用します。
 - コンテナ版（`server/Dockerfile`・`docker-compose.prod.yml`）では既定で `UV_THREADPOOL_SIZE=16` を設定しています（環境変数で上書き可能）。ホスト運用（構成A）で 100 人が一斉にログイン・初回パスワード変更を行う場合は、ホストの CPU コア数に応じて `UV_THREADPOOL_SIZE=8`〜`16` を指定してください。
-
-### マルチ judge 構成（`JUDGE_URLS`）
-
-- 単一 `judge` コンテナで採点待ち時間が長くなる場合は、複数の `judge` コンテナを起動し、`server` の環境変数 `JUDGE_URLS` にカンマ区切りで指定します（例：`JUDGE_URLS=http://judge:8080,http://judge-2:8080`）。未指定時は `JUDGE_URL` が使われます。
-- `server` は in-flight 数が最小の judge へジョブを振り分け、障害時は残りの健全な judge へフェイルオーバーします。`JUDGE_CONCURRENCY` は全 judge の `JUDGE_MAX_CONCURRENT` の合計値に合わせてください（1 台あたりの目安：`mem_limit ≈ 0.4g × 同時実行数 + 0.5g`、`pids_limit ≈ 256 × 同時実行数`）。
-- Java プレビュー等のインタラクティブ待機キューは `JUDGE_INTERACTIVE_MAX_QUEUE`（既定 30）および `JUDGE_INTERACTIVE_WAIT_TIMEOUT_MS`（既定 25000ms）で保護されます。講師の再採点（`regrade`）はバックグラウンド優先度で実行されるため、生徒の Java「実行」を妨げません。
 
 ### Pyodide / WebLLM 学内ミラーの必須ヘッダー
 
