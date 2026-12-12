@@ -64,7 +64,7 @@
 | `docker compose ps` / `docker compose logs -f judge` | 稼働状況 / judge のログ |
 
 - `judge/runner/shared/` はブラウザ側のランナーも読み込む共有コードです（`limits.js` はサーバーも読み込みます）。挙動を変えるときはここを変更し（片側だけに複製しない）、judge イメージを再ビルドしてください。
-- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。サーバーは CommonJS なので、Node 22.12 以降の `require(esm)` でこれらの ES モジュールを読み込みます。
+- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。サーバーは CommonJS なので、Node の `require(esm)` でこれらの ES モジュールを読み込みます（22.12 では起動時に `ExperimentalWarning` が1行出ますが、動作は同じです。22.13 以降は出ません）。
 - `docker-compose.yml` と `docker-compose.prod.yml` を同じディレクトリで同時に起動しないでください（同じプロジェクト名になり、judge が上書きされます）。
 - リポジトリを更新してマイグレーションが増えたときは `npm --prefix server run prisma:migrate` を実行してください。
 

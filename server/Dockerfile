@@ -18,7 +18,9 @@
 # for the broader native-binding fragility this project already works around.
 # Only this stage's *output* (static files) is copied forward; its toolchain
 # never reaches the runtime image.
-FROM node:22.12-slim AS frontend-build
+# Node 22.13+: the server loads shared/ and judge/runner/shared/ with
+# require(esm), which 22.12 still flags with an ExperimentalWarning.
+FROM node:22.13-slim AS frontend-build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -41,7 +43,7 @@ RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runt
  && npm run build
 
 # ---- 2. server build --------------------------------------------------------
-FROM node:22.12-alpine AS server-build
+FROM node:22.13-alpine AS server-build
 WORKDIR /app/server
 # Prisma's query engine needs a real OpenSSL on Alpine.
 RUN apk add --no-cache openssl
@@ -63,7 +65,7 @@ RUN npm run build
 # Downloads Pyodide / Monaco (npm) and clang (.webc, SHA-256 pinned) — about
 # 135MB — only when SELF_HOST_RUNTIMES=1; otherwise an empty directory, and the
 # frontend (built without VITE_RUNTIMES_BASE_URL) keeps using the CDNs.
-FROM node:22.12-slim AS runtimes
+FROM node:22.13-slim AS runtimes
 WORKDIR /app
 COPY scripts/fetch-runtimes.mjs ./scripts/
 COPY src/runner/runtimeVersions.js ./src/runner/
@@ -72,7 +74,7 @@ ARG SELF_HOST_RUNTIMES=0
 RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then node scripts/fetch-runtimes.mjs /out; else mkdir -p /out; fi
 
 # ---- 3. runtime -------------------------------------------------------------
-FROM node:22.12-alpine AS runtime
+FROM node:22.13-alpine AS runtime
 RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
