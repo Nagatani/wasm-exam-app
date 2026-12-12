@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
-import { type JudgeInput } from './judge';
+import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue';
 import { isServerExec, judgeInputFromContainer } from './attempts';
@@ -125,4 +125,36 @@ export async function resolveOutcomes(
     judgeInput: judgeInputFromContainer(judgeResult),
     compileStderr: judgeResult.compile.ok ? '' : judgeResult.compile.stderr,
   };
+}
+
+export interface RunAndJudgeResult {
+  verdict: JudgeVerdict;
+  compileStderr: string;
+}
+
+// The "run" both flows share — the exam preview (POST /api/student/tasks/:id/run)
+// and practice's run and submit: resolve the outcomes from the request body
+// (browser-reported, or run on the judge for Java; canceled if the client
+// disconnects) and judge them with the task's settings. Throws RunRequestError.
+export async function runAndJudge(
+  req: Request,
+  res: Response,
+  task: TaskWithTestCases,
+  userId: string,
+): Promise<RunAndJudgeResult> {
+  const { signal, cleanup } = attachRequestAbort(req, res);
+  let resolved: ResolvedOutcomes;
+  try {
+    resolved = await resolveOutcomes(req.body, task, userId, signal);
+  } finally {
+    cleanup();
+  }
+  const verdict = judgeSubmission(
+    task.testCases,
+    task.points,
+    resolved.judgeInput,
+    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
+    task.allowPartialCredit,
+  );
+  return { verdict, compileStderr: resolved.compileStderr };
 }

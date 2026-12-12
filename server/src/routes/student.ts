@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { beginGrading, getGradingQueuePosition } from '../lib/grading';
-import { judgeSubmission } from '../lib/judge';
 import {
   attemptDeadline,
   extraMinutesFor,
@@ -10,13 +9,8 @@ import {
   effectiveMaxAttempts,
   maybeSettleAttempt,
 } from '../lib/attempts';
-import {
-  attachRequestAbort,
-  MAX_CODE_LENGTH,
-  resolveOutcomes,
-  RunRequestError,
-  type ResolvedOutcomes,
-} from '../lib/execution';
+import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution';
+import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility';
 import { createRouter } from '../lib/http';
 
 export const studentRouter = createRouter();
@@ -38,20 +32,6 @@ function latestAttempt(examId: string, studentId: string) {
 // `maxAttempts === null` means unlimited retakes.
 function canStartAnother(maxAttempts: number | null, submittedCount: number): boolean {
   return maxAttempts === null || submittedCount < maxAttempts;
-}
-
-// Course scoping: a course-bound exam is only visible to its enrolled
-// students; an exam with no course is visible to everyone (pre-course).
-async function enrolledCourseIds(userId: string): Promise<Set<string>> {
-  const rows = await prisma.enrollment.findMany({
-    where: { userId },
-    select: { courseId: true },
-  });
-  return new Set(rows.map((r) => r.courseId));
-}
-
-function examVisible(courseId: string | null, enrolled: Set<string>): boolean {
-  return courseId === null || enrolled.has(courseId);
 }
 
 interface AttemptView {
@@ -82,14 +62,6 @@ async function attemptView(attemptId: string): Promise<AttemptView> {
     draftedTaskIds: a.drafts.map((d) => d.taskId),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Ephemeral "run" (preview) — judges but never persists. The task fixes the
-// language, so the body carries no language field; only the per-mode payload
-// differs (client-exec sends per-test outcomes, server-exec sends source).
-// The actual client-exec/server-exec dispatch (`resolveOutcomes`) lives in
-// ../lib/execution.ts, shared with practice mode's own /run and /submit.
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Exam listing / entry
@@ -202,7 +174,7 @@ studentRouter.post('/exams/:examId/attempts', async (req, res) => {
     where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
     include: { _count: { select: { tasks: true } } },
   });
-  if (!exam || !examVisible(exam.courseId, await enrolledCourseIds(userId))) {
+  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     // Also 404s for a mode:PRACTICE exam (excluded by the query above) —
     // practice-mode exams never have an ExamAttempt, see routes/practice.ts.
     res.status(404).json({ error: '試験が見つかりません。' });
@@ -288,7 +260,7 @@ studentRouter.get('/exams/:examId', async (req, res) => {
       },
     },
   });
-  if (!exam || !examVisible(exam.courseId, await enrolledCourseIds(userId))) {
+  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     res.status(404).json({ error: '試験が見つかりません。' });
     return;
   }
@@ -349,7 +321,7 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
   if (
     !task ||
     task.exam.status !== 'PUBLISHED' ||
-    !examVisible(task.exam.courseId, await enrolledCourseIds(userId))
+    !(await examVisibleTo(task.exam.courseId, userId))
   ) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -433,6 +405,9 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   res.json({ ok: true, updatedAt: draft.updatedAt });
 });
 
+// Ephemeral "run" (preview) — judges but never persists. The task fixes the
+// language, so the body carries no language field (lib/execution.ts
+// runAndJudge, shared with practice mode's run and submit).
 studentRouter.post('/tasks/:taskId/run', async (req, res) => {
   const task = await prisma.task.findUnique({
     where: { id: req.params.taskId },
@@ -446,28 +421,7 @@ studentRouter.post('/tasks/:taskId/run', async (req, res) => {
     return;
   }
 
-  const { signal, cleanup } = attachRequestAbort(req, res);
-  let resolved: ResolvedOutcomes;
-  try {
-    resolved = await resolveOutcomes(req.body, task, req.user!.id, signal);
-  } catch (err) {
-    if (err instanceof RunRequestError) {
-      if (!res.writableEnded) res.status(err.status).json({ error: err.message });
-      return;
-    }
-    throw err;
-  } finally {
-    cleanup();
-  }
-
-  const verdict = judgeSubmission(
-    task.testCases,
-    task.points,
-    resolved.judgeInput,
-    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-    task.allowPartialCredit,
-  );
-  res.json({ verdict, compileStderr: resolved.compileStderr });
+  res.json(await runAndJudge(req, res, task, req.user!.id));
 });
 
 // ---------------------------------------------------------------------------

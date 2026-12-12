@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
-import { judgeSubmission } from '../lib/judge';
-import { attachRequestAbort, resolveOutcomes, RunRequestError, type ResolvedOutcomes } from '../lib/execution';
+import { runAndJudge } from '../lib/execution';
+import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility';
 import { createRouter } from '../lib/http';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
@@ -18,18 +18,6 @@ import { createRouter } from '../lib/http';
 export const practiceRouter = createRouter();
 
 practiceRouter.use(requireAuth);
-
-async function enrolledCourseIds(userId: string): Promise<Set<string>> {
-  const rows = await prisma.enrollment.findMany({
-    where: { userId },
-    select: { courseId: true },
-  });
-  return new Set(rows.map((r) => r.courseId));
-}
-
-function examVisible(courseId: string | null, enrolled: Set<string>): boolean {
-  return courseId === null || enrolled.has(courseId);
-}
 
 // ---------------------------------------------------------------------------
 // Practice set (Exam, mode: PRACTICE) listing / entry
@@ -129,7 +117,7 @@ practiceRouter.get('/exams/:examId', async (req, res) => {
       },
     },
   });
-  if (!exam || !examVisible(exam.courseId, await enrolledCourseIds(userId))) {
+  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     res.status(404).json({ error: '演習セットが見つかりません。' });
     return;
   }
@@ -174,7 +162,7 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
     !task ||
     task.exam.mode !== 'PRACTICE' ||
     task.exam.status !== 'PUBLISHED' ||
-    !examVisible(task.exam.courseId, await enrolledCourseIds(userId))
+    !(await examVisibleTo(task.exam.courseId, userId))
   ) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -217,7 +205,7 @@ async function loadPracticeTask(taskId: string, userId: string) {
     !task ||
     task.exam.mode !== 'PRACTICE' ||
     task.exam.status !== 'PUBLISHED' ||
-    !examVisible(task.exam.courseId, await enrolledCourseIds(userId))
+    !(await examVisibleTo(task.exam.courseId, userId))
   ) {
     return null;
   }
@@ -234,28 +222,7 @@ practiceRouter.post('/tasks/:taskId/run', async (req, res) => {
     return;
   }
 
-  const { signal, cleanup } = attachRequestAbort(req, res);
-  let resolved: ResolvedOutcomes;
-  try {
-    resolved = await resolveOutcomes(req.body, task, userId, signal);
-  } catch (err) {
-    if (err instanceof RunRequestError) {
-      if (!res.writableEnded) res.status(err.status).json({ error: err.message });
-      return;
-    }
-    throw err;
-  } finally {
-    cleanup();
-  }
-
-  const verdict = judgeSubmission(
-    task.testCases,
-    task.points,
-    resolved.judgeInput,
-    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-    task.allowPartialCredit,
-  );
-  res.json({ verdict, compileStderr: resolved.compileStderr });
+  res.json(await runAndJudge(req, res, task, userId));
 });
 
 // Judges the same way as /run, but records the result as a PracticeSubmission
@@ -282,27 +249,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
     return;
   }
 
-  const { signal, cleanup } = attachRequestAbort(req, res);
-  let resolved: ResolvedOutcomes;
-  try {
-    resolved = await resolveOutcomes(req.body, task, userId, signal);
-  } catch (err) {
-    if (err instanceof RunRequestError) {
-      if (!res.writableEnded) res.status(err.status).json({ error: err.message });
-      return;
-    }
-    throw err;
-  } finally {
-    cleanup();
-  }
-
-  const verdict = judgeSubmission(
-    task.testCases,
-    task.points,
-    resolved.judgeInput,
-    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-    task.allowPartialCredit,
-  );
+  const { verdict, compileStderr } = await runAndJudge(req, res, task, userId);
 
   const submission = await prisma.practiceSubmission.create({
     data: {
@@ -318,7 +265,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
 
   res.status(201).json({
     verdict,
-    compileStderr: resolved.compileStderr,
+    compileStderr,
     submittedAt: submission.submittedAt,
   });
 });
