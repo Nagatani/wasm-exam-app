@@ -256,6 +256,7 @@ WCAG 2.1 / 2.2 AA 準拠を基準としたフロントエンド監査結果に�
   - **完了条件**: 教員が `AdminPage` から IP ロックを即時解除でき、統合テストで解除後に再ログイン可能であることを確認できる。
 
 - [x] **P4. 単一 `judge` コンテナのスループット限界解消とマルチ `judge` プール対応**
+  - **※ その後の決定**：複数 judge への振り分け（`JUDGE_URLS`）は、100人規模では judge 1台の CPU を増やす方が単純で十分なため廃止しました（[`refactoring-plan.md`](./refactoring-plan.md)）。
   - **優先度**: 高 ／ **推奨フェーズ**: Phase 1 ／ **工数目安**: 中
   - **対象ファイル**: `server/src/lib/judgeClient.ts`、`server/src/lib/executionQueue.ts`、`docker-compose.prod.yml`、`docs/operations.md`
   - **現状の課題・根拠**:
