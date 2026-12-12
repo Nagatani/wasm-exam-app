@@ -342,6 +342,14 @@ test('the teacher edits a task: basic info, test cases, bulk add and solution ch
   await page.reload();
   await expect(page.getByLabel('タイトル')).toHaveValue('和（作問・編集後）');
 
+  // 画像を挿入: uploaded, then inserted into the statement as Markdown.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await page.locator('input[type="file"][accept^="image/"]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('#task-statement')).toHaveValue(/!\[画像\]\(\/uploads\/[0-9a-f-]+\.png\)/);
+
   // Bulk add two cases (one sample).
   await page.getByRole('button', { name: '一括追加', exact: true }).click();
   await page.getByLabel('一括追加するテストケースの内容').fill('@sample\n2 2\n---\n4\n===\n7 8\n---\n15');
