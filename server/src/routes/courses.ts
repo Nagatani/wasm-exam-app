@@ -1,9 +1,9 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { createRouter } from '../lib/http';
 
-export const coursesRouter = Router();
+export const coursesRouter = createRouter();
 
 coursesRouter.use(requireAuth, requireRole('TEACHER'));
 

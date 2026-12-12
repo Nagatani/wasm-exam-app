@@ -1,8 +1,8 @@
-import { Router } from 'express';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { parseLanguageParam } from '../lib/language';
+import { createRouter } from '../lib/http';
 
 // A searchable view across every task the caller is allowed to discover:
 // their own (via the task's exam's `createdById`) plus anything another
@@ -11,7 +11,7 @@ import { parseLanguageParam } from '../lib/language';
 // "any teacher can edit any exam" admin-console model (see CLAUDE.md). No
 // separate bank/template model: every task ever authored is itself a bank
 // entry, reusing the existing duplicate-into-exam endpoint to "add" one.
-export const taskBankRouter = Router();
+export const taskBankRouter = createRouter();
 
 taskBankRouter.use(requireAuth, requireRole('TEACHER'));
 

@@ -1,0 +1,161 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { prisma } from './prisma';
+import { notFound } from './http';
+import { isServerExec } from './attempts';
+import { isJudgeConfigured } from './judgeClient';
+import { LANGUAGE_NAME } from './language';
+import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads';
+
+export interface PublishIssue {
+  level: 'error' | 'warn';
+  message: string;
+  taskId?: string;
+}
+
+// Pre-publish sanity check (GET /api/exams/:examId/publish-check) — things a
+// teacher usually wants to fix before making an exam visible to students.
+// Advisory only; publishing isn't blocked.
+export async function getPublishIssues(examId: string): Promise<PublishIssue[]> {
+  const exam = await prisma.exam.findUnique({
+    where: { id: examId },
+    include: {
+      tasks: {
+        orderBy: { order: 'asc' },
+        include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
+      },
+    },
+  });
+  if (!exam) throw notFound('試験が見つかりません。');
+
+  const issues: PublishIssue[] = [];
+  if (exam.tasks.length === 0) {
+    issues.push({ level: 'error', message: '問題が1つも登録されていません。' });
+  }
+
+  const uploadPrefix = `${UPLOADS_URL_PREFIX}/`;
+  const uploadRefRe = /\/uploads\/([^\s)"'<>?#]+)/g;
+
+  let totalPoints = 0;
+  for (const t of exam.tasks) {
+    totalPoints += t.points;
+    const label = `問題「${t.title}」`;
+    if (t.testCases.length === 0) {
+      issues.push({ level: 'error', taskId: t.id, message: `${label}: テストケースがありません。` });
+    } else if (!t.testCases.some((tc) => tc.isSample)) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: サンプルテストケースがありません（生徒に入出力例が表示されません）。`,
+      });
+    }
+    if (t.points === 0) {
+      issues.push({ level: 'warn', taskId: t.id, message: `${label}: 配点が0点です。` });
+    }
+    if (t.statementMarkdown.trim() === '') {
+      issues.push({ level: 'warn', taskId: t.id, message: `${label}: 問題文が空です。` });
+    }
+    if (!t.solutions.some((s) => s.language === t.language && s.code.trim() !== '')) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: ${LANGUAGE_NAME[t.language]} の解答例が登録されていません。`,
+      });
+    }
+    if (t.testCases.some((tc) => tc.expectedOutput.trim() === '')) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: 期待される出力が空のテストケースがあります。`,
+      });
+    }
+    const seenInputs = new Set<string>();
+    let hasDuplicateInput = false;
+    for (const tc of t.testCases) {
+      if (seenInputs.has(tc.input)) {
+        hasDuplicateInput = true;
+        break;
+      }
+      seenInputs.add(tc.input);
+    }
+    if (hasDuplicateInput) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: 入力が重複しているテストケースがあります。`,
+      });
+    }
+    if (t.comparisonMode === 'FLOAT' && t.testCases.some((tc) => !/-?\d/.test(tc.expectedOutput))) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: 比較モードが「数値許容誤差」ですが、数値を含まない期待出力があります。`,
+      });
+    }
+    // EXAM without a judge gets one exam-level error below instead.
+    if (exam.mode === 'PRACTICE' && isServerExec(t.language) && !isJudgeConfigured()) {
+      issues.push({
+        level: 'error',
+        taskId: t.id,
+        message: `${label}: Java の実行環境（judge）が未設定のため、この問題は受験できません。`,
+      });
+    }
+
+    // Check `/uploads/<filename>` image references in statementMarkdown against UPLOADS_DIR.
+    const checkedUploads = new Set<string>();
+    for (const match of t.statementMarkdown.matchAll(uploadRefRe)) {
+      const rawRef = match[1];
+      if (!rawRef || checkedUploads.has(rawRef)) continue;
+      checkedUploads.add(rawRef);
+      const safeName = path.basename(rawRef);
+      const resolved = path.resolve(UPLOADS_DIR, safeName);
+      const isSafe =
+        safeName === rawRef &&
+        safeName !== '.' &&
+        safeName !== '..' &&
+        resolved.startsWith(UPLOADS_DIR + path.sep);
+      let exists = false;
+      if (isSafe) {
+        try {
+          await fs.access(resolved);
+          exists = true;
+        } catch {
+          exists = false;
+        }
+      }
+      if (!exists) {
+        issues.push({
+          level: 'error',
+          taskId: t.id,
+          message: `${label}: 問題文で参照されている画像が見つかりません（${uploadPrefix}${rawRef}）。`,
+        });
+      }
+    }
+  }
+  if (exam.tasks.length > 0 && totalPoints === 0) {
+    issues.push({ level: 'warn', message: '合計配点が0点です。' });
+  }
+  // An EXAM is always graded on the judge (lib/grading.ts): without one,
+  // final submits are recorded but stay 採点中 until a judge is configured.
+  // PRACTICE submits of C/JS/TS/Python are judged from the browser's outcomes,
+  // so a practice set only needs the judge for Java (per-task error above).
+  if (exam.mode === 'EXAM' && !isJudgeConfigured()) {
+    issues.push({
+      level: 'error',
+      message:
+        '採点サーバー（judge）が未設定のため、この試験は採点できません（提出は受け付けますが「採点中」のままになります）。JUDGE_URL を設定してください。',
+    });
+  }
+  // opensAt/closesAt are EXAM-only concepts — a PRACTICE exam ignores them
+  // even if somehow set, so there's nothing to warn about here.
+  if (exam.mode === 'EXAM') {
+    if (exam.opensAt && exam.closesAt && exam.closesAt.getTime() <= exam.opensAt.getTime()) {
+      issues.push({ level: 'error', message: '受付終了日時が公開開始日時より前（または同時）です。' });
+    }
+    if (exam.closesAt && exam.closesAt.getTime() < Date.now()) {
+      issues.push({ level: 'warn', message: '受付終了日時が既に過去です。' });
+    }
+  }
+
+  return issues;
+}
