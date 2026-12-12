@@ -51,11 +51,14 @@ judge は1台で、コア数を増やすことで処理能力を上げます（�
   - DB の列の既定値と Prisma の enum は Prisma の定義のまま残し、共有側と一致することをテストで確かめます（`runtimeParity.test.ts`・`typeParity.test.ts`）。
 - [x] **R3. 旧採点経路の廃止**（上記の決定事項）：`attempts.ts` の `settleLegacyAttempt`、`student.ts` の旧提出処理、`isServerGraded()` の分岐、`SubmitPayload.serverGraded`／`serverExec`、フロントの提出前のブラウザ実行を削除する。統合テストは軽量なテスト用 judge（`server/test/integration/fakeJudge.ts`）で本番と同じ採点経路を通す。
 - [x] **R4. 複数 judge 振り分けの廃止**（上記の決定事項）：`judgeClient.ts` のプール・フェイルオーバー・一時除外、`judgePool.test.ts`、管理画面のプール表示、`JUDGE_URLS` の記述を削除する。
-- [ ] **R5. ルートの整理**：`routes/exams.ts`（約1000行）・`routes/student.ts`（約820行）の処理を `lib/` に移し、試験と演習で重なる「実行」処理を共通化する。
+- [x] **R5. ルートの整理**：
+  - ルートの処理を `lib/` に移しました。`routes/exams.ts` は 991行 → 474行、`routes/student.ts` は 654行 → 177行です。移した先は `examCopy.ts`・`publishCheck.ts`・`submissionDetail.ts`・`studentAccommodations.ts`・`studentExams.ts`、`examResults.ts` の `examResultsCsv()` です。
+  - 試験と演習で重なっていた「実行して判定する」処理を `lib/execution.ts` の `runAndJudge()` に、コースによる公開範囲の判定を `lib/visibility.ts` にまとめました。
+  - **あわせて直した不具合**：Express 4 は async のルートで起きた例外を処理しないため、想定外のエラー（DB の一時的な接続断など）が1つ起きるとサーバーのプロセスが終了していました。すべてのルーターを `lib/http.ts` の `createRouter()` にして、エラーを最後のエラーハンドラーに渡すようにしました。`lib/` は `HttpError` を投げ、エラーハンドラーがステータスとメッセージを返します（想定外のエラーはログに出して 500）。
 - [ ] **R6. 大きな画面ファイルの分割**：`TaskEditorPage.tsx`（約2300行）、`AiAssistPanel.tsx`（約1200行）、`ExamResultsPage.tsx`、`ExamDetailPage.tsx`。まず中身を変えずにファイルを分け、その後でセクションごとのフックに整理する。
 
 ### 進め方
 
 - 1項目を1つの PR にし、既存のテスト（unit / integration / judge / E2E）がすべて通ることを確認する。
-- 順番は S・R3・R4・R1・R2（完了）→ R5 → R6。R5・R6 は動作を変えない移動から始める。
+- 順番は S・R3・R4・R1・R2・R5（完了）→ R6。R5・R6 は動作を変えない移動から始める。
 - 採点経路に触れる変更では、judge テスト（`npm run test:judge`）と負荷テスト（`loadtest-grading.ts`）の両方を実行する。
