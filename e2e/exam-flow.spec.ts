@@ -308,6 +308,68 @@ test('the teacher sees practice activity and the student’s submission history'
   await expect(page.getByText(/表示 0 \/ 1 人/)).toBeVisible();
 });
 
+// The authoring screens (TaskEditorPage, ExamDetailPage) end to end: each
+// independently saved section, bulk add, verifying the reference solution in
+// the browser, adopting its output as the expected output, and the exam-wide
+// verification.
+test('the teacher edits a task: basic info, test cases, bulk add and solution check', async ({ page }) => {
+  await login(page, 'teacher01');
+  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  const api = async (method: 'post' | 'put', url: string, data: unknown) => {
+    const res = await page.request[method](url, { data });
+    expect(res.ok(), `${url} → ${res.status()}`).toBeTruthy();
+    return res.json();
+  };
+  const { exam } = await api('post', '/api/exams', { title: 'E2E 作問', mode: 'EXAM', timeLimitMinutes: 30 });
+  const { task } = await api('post', `/api/exams/${exam.id}/tasks`, {
+    order: 0,
+    title: '和（作問）',
+    statementMarkdown: '2つの整数の和を出力してください。',
+    points: 10,
+    language: 'JS',
+  });
+  // The second case's expected output is wrong on purpose.
+  await api('post', `/api/tasks/${task.id}/test-cases`, { input: '1 2', expectedOutput: '3', isSample: true, order: 0 });
+  await api('post', `/api/tasks/${task.id}/test-cases`, { input: '5 5', expectedOutput: '11', isSample: false, order: 1 });
+  await api('put', `/api/tasks/${task.id}/solutions/JS`, { code: SOLUTION });
+
+  await page.goto(`/teacher/exams/${exam.id}/tasks/${task.id}`);
+  // 基本情報: edit, the dirty badge, save.
+  await page.getByLabel('タイトル').fill('和（作問・編集後）');
+  await expect(page.getByText('● 未保存').first()).toBeVisible();
+  await page.getByRole('button', { name: '基本情報を保存' }).click();
+  await expect(page.getByText('保存しました').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('タイトル')).toHaveValue('和（作問・編集後）');
+
+  // Bulk add two cases (one sample).
+  await page.getByRole('button', { name: '一括追加', exact: true }).click();
+  await page.getByLabel('一括追加するテストケースの内容').fill('@sample\n2 2\n---\n4\n===\n7 8\n---\n15');
+  await expect(page.getByText('2件を認識（うちサンプル 1件）')).toBeVisible();
+  await page.getByRole('button', { name: 'この内容で追加（2件）' }).click();
+  const expectedBoxes = page.getByLabel('期待される出力（stdout）');
+  await expect(expectedBoxes).toHaveCount(4);
+  await expect(expectedBoxes.nth(3)).toHaveValue('15');
+
+  // Verify the saved solution in the browser: one mismatch (5 5 → 10, not 11).
+  await page.getByRole('button', { name: '解答例でテストケースを検証' }).click();
+  await expect(page.getByRole('heading', { name: '解答例の検証結果' })).toBeVisible();
+  await expect(page.getByText('1 件が期待される出力と一致していません。', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: '実際の出力を期待値にする' }).click();
+  // The solution's actual stdout, trailing newline included.
+  await expect(expectedBoxes.nth(1)).toHaveValue('10\n');
+  await page.getByRole('button', { name: '解答例でテストケースを検証' }).click();
+  await expect(page.getByText('すべてのテストケースで期待される出力と一致しました。')).toBeVisible();
+
+  // The exam page verifies every task's solution at once.
+  await page.goto(`/teacher/exams/${exam.id}`);
+  await expect(page.getByText('公開前チェック')).toBeVisible();
+  await expect(page.getByText('和（作問・編集後）')).toBeVisible();
+  await page.getByRole('button', { name: '全問題の解答例を一括検証' }).click();
+  await expect(page.getByText('全問題の解答例検証結果')).toBeVisible();
+  await expect(page.getByText(/AC: 1 問/)).toBeVisible();
+});
+
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {
   await login(page, 'teacher01');
   await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
