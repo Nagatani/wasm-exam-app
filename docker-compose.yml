@@ -51,6 +51,13 @@ services:
       - /tmp:size=64m,mode=1777
     environment:
       JUDGE_MAX_CONCURRENT: ${JUDGE_MAX_CONCURRENT:-2}
+    # The judge's own HTTP server answers (node is in the image anyway).
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     ports:
       # Loopback only. In the two-terminal dev workflow the app server runs on
       # the host and reaches the judge here; set JUDGE_URL=http://localhost:4001.

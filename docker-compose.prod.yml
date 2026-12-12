@@ -54,6 +54,13 @@ services:
       - /tmp:size=64m,mode=1777
     environment:
       JUDGE_MAX_CONCURRENT: ${JUDGE_MAX_CONCURRENT:-2}
+    # The judge's own HTTP server answers (node is in the image anyway).
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     networks:
       - internal
     # No `ports:` on purpose — see the file-level comment above.
@@ -74,18 +81,11 @@ services:
       # Reached by Docker service-name DNS on the `internal` network, not a
       # published port — keep this in sync if you ever rename the service
       # above. Anything set for JUDGE_URL in server/.env.prod.docker is
-      # overridden by this.
-      # For horizontal scaling (multiple judge containers on `internal`), set
-      # JUDGE_URLS as a comma-separated list (e.g.
-      # JUDGE_URLS=http://judge:8080,http://judge-2:8080) and set
-      # JUDGE_CONCURRENCY to the sum of all judges' JUDGE_MAX_CONCURRENT.
-      # Sizing rule of thumb per judge container:
-      #   mem_limit ≈ 0.4g * JUDGE_MAX_CONCURRENT + 0.5g
-      #   pids_limit ≈ 256 * JUDGE_MAX_CONCURRENT
+      # overridden by this. One judge; scale it with JUDGE_CPUS /
+      # JUDGE_MAX_CONCURRENT (rule of thumb: JUDGE_MEM_LIMIT ≈ 0.4g per
+      # concurrent run + 0.5g).
       JUDGE_URL: http://judge:8080
-      JUDGE_URLS: ${JUDGE_URLS:-}
-      # Same value as the judge's JUDGE_MAX_CONCURRENT (or total across all
-      # judges when using JUDGE_URLS) — always in step.
+      # Same value as the judge's JUDGE_MAX_CONCURRENT — always in step.
       JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-${JUDGE_MAX_CONCURRENT:-2}}
       # Libuv threadpool size for concurrent scrypt password hashing during
       # classroom login/password-change rushes (overridable via env).
@@ -102,8 +102,20 @@ services:
     networks:
       - internal
       - public
+    # Process liveness only (/health): a judge outage must not restart the
+    # server — /api/health reports that one (503) for monitoring.
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      # Migrations run before the server starts listening.
+      start_period: 60s
+    # docker stop sends SIGTERM; the server closes cleanly within ~8s.
+    stop_grace_period: 15s
     depends_on:
-      - judge
+      judge:
+        condition: service_healthy
 
 volumes:
   uploads:

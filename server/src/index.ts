@@ -1,15 +1,32 @@
 import './lib/loadEnv';
+import { config, describeConfig, validateConfig } from './config';
 import { createApp } from './app';
+import { prisma } from './lib/prisma';
 import { startSessionCleanup } from './lib/session';
 import { resumePendingGrading } from './lib/grading';
+import { startGradingSweeper } from './lib/gradingSweeper';
 
-const PORT = Number(process.env.PORT ?? 4000);
+// A typo in a tuning knob must stop the server, not silently run on the
+// default (config.ts).
+const problems = validateConfig();
+if (problems.length > 0) {
+  for (const p of problems) console.error(`config: ${p}`);
+  process.exit(1);
+}
+console.log(`config: ${describeConfig()}`);
+if (!config.judgeUrl()) {
+  console.warn(
+    'config: JUDGE_URL is not set — exams cannot be graded (submits stay 採点中) and Java cannot run.',
+  );
+}
 
-createApp().listen(PORT, () => {
+const PORT = config.port();
+const server = createApp().listen(PORT, () => {
   console.log(`server listening on :${PORT}`);
 });
 
 startSessionCleanup();
+startGradingSweeper();
 
 // Attempts left in GRADING (e.g. the server restarted mid-grading) are
 // re-queued; their drafts are still there to grade from.
@@ -18,3 +35,23 @@ resumePendingGrading()
     if (n > 0) console.log(`grading: resumed ${n} pending attempt(s)`);
   })
   .catch((err) => console.error('grading: could not resume pending attempts:', err));
+
+// `docker stop` / Ctrl+C: stop accepting requests, let in-flight ones finish
+// (bounded), close the DB pool, exit. Nothing is lost by stopping mid-grading:
+// those attempts stay GRADING and are resumed on the next start.
+const SHUTDOWN_GRACE_MS = 8_000;
+let shuttingDown = false;
+function shutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal}: shutting down`);
+  const force = setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS);
+  force.unref();
+  server.close(() => {
+    void prisma.$disconnect().finally(() => process.exit(0));
+  });
+  // Idle keep-alive sockets would otherwise hold close() until the grace ends.
+  server.closeIdleConnections();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
