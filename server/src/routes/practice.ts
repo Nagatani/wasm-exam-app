@@ -1,10 +1,10 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { judgeSubmission } from '../lib/judge';
 import { attachRequestAbort, resolveOutcomes, RunRequestError, type ResolvedOutcomes } from '../lib/execution';
+import { createRouter } from '../lib/http';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
 // support. Deliberately routes around every ExamAttempt/TaskDraft concept —
@@ -15,7 +15,7 @@ import { attachRequestAbort, resolveOutcomes, RunRequestError, type ResolvedOutc
 // visibility + `status === 'PUBLISHED'`, exactly like the real exam flow's
 // visibility rules.
 
-export const practiceRouter = Router();
+export const practiceRouter = createRouter();
 
 practiceRouter.use(requireAuth);
 

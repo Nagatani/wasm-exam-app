@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
@@ -18,8 +17,9 @@ import {
   RunRequestError,
   type ResolvedOutcomes,
 } from '../lib/execution';
+import { createRouter } from '../lib/http';
 
-export const studentRouter = Router();
+export const studentRouter = createRouter();
 
 studentRouter.use(requireAuth);
 

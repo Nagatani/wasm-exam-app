@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { toPublicUser } from '../lib/publicUser';
@@ -9,8 +8,9 @@ import { getExecutionQueueStats } from '../lib/executionQueue';
 import { getGradingQueueStats } from '../lib/grading';
 import { clearIpRateLimit } from '../lib/loginRateLimit';
 import { invalidateSessionCacheForUser } from '../lib/session';
+import { createRouter } from '../lib/http';
 
-export const adminRouter = Router();
+export const adminRouter = createRouter();
 
 // Quick liveness and operational metrics of the backing services, for the
 // teacher admin dashboard.

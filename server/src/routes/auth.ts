@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
@@ -25,8 +24,9 @@ import {
   getRecoveryCodeStatus,
   issueRecoveryCodesForUser,
 } from '../lib/recoveryCodes';
+import { createRouter } from '../lib/http';
 
-export const authRouter = Router();
+export const authRouter = createRouter();
 
 const credentialsSchema = z.object({
   studentNumber: z

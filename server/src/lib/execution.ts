@@ -5,6 +5,7 @@ import { type JudgeInput } from './judge';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue';
 import { isServerExec, judgeInputFromContainer } from './attempts';
+import { HttpError } from './http';
 
 /**
  * Creates an AbortController tied to an Express request/response lifecycle so
@@ -54,14 +55,9 @@ export const serverExecSchema = z.object({
   code: z.string().min(1).max(MAX_CODE_LENGTH),
 });
 
-export class RunRequestError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+// A run request the server answers with an error status (bad body, judge
+// unavailable / busy, canceled). An HttpError, so errorHandler answers it.
+export class RunRequestError extends HttpError {}
 
 export type TaskWithTestCases = Prisma.TaskGetPayload<{ include: { testCases: true } }>;
 

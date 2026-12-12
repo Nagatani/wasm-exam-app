@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -19,8 +18,9 @@ import {
 } from '../lib/taskPortable';
 import { buildSampleExam } from '../lib/sampleExams';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from '../lib/uploads';
+import { createRouter } from '../lib/http';
 
-export const examsRouter = Router();
+export const examsRouter = createRouter();
 
 // Every route here is teacher-only admin console functionality — students
 // browsing published exams is a separate (Phase 4) concern with its own,
