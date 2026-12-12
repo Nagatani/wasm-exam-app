@@ -11,10 +11,10 @@ import { StartExamDialog } from '../components/StartExamDialog';
 import { listPracticeExams } from '../api/practice';
 import {
   getRuntimeReadiness,
-  prewarmAllClientRunners,
   prewarmClientRunner,
   type RunnerReadiness,
 } from '../runner/clientRunner';
+import { neededHeavyRuntimes, type HeavyRuntime } from '../lib/runtimeNeeds';
 import { ApiError } from '../api/client';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { Language } from '../types/exam';
@@ -50,7 +50,15 @@ const READINESS_LABEL: Record<RunnerReadiness, string> = {
   error: '取得に失敗',
 };
 
-function RuntimeReadinessCard({ ready }: { ready: Readiness }) {
+const RUNTIME_ROW_LABEL: Record<HeavyRuntime, string> = {
+  C: 'C（コンパイラ ~106MB）',
+  PYTHON: 'Python（~10MB）',
+};
+
+// Shows (and offers to fetch) only the runtimes this student's exams and
+// practice sets actually use; nothing at all when none are needed.
+function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: HeavyRuntime[] }) {
+  if (needed.length === 0) return null;
   const row = (label: string, state: RunnerReadiness) => (
     <span className="flex items-center gap-1">
       <span
@@ -80,12 +88,13 @@ function RuntimeReadinessCard({ ready }: { ready: Readiness }) {
           aria-live="polite"
           className="flex flex-wrap items-center gap-x-4 gap-y-1"
         >
-          {row('C（コンパイラ ~106MB）', ready.c)}
-          {row('Python（~10MB）', ready.python)}
+          {needed.map((l) => (
+            <span key={l}>{row(RUNTIME_ROW_LABEL[l], l === 'C' ? ready.c : ready.python)}</span>
+          ))}
         </div>
         <button
           type="button"
-          onClick={() => prewarmAllClientRunners()}
+          onClick={() => needed.forEach((l) => prewarmClientRunner(l))}
           className="rounded border border-mp-border bg-mp-bg px-2 py-0.5 text-xs font-bold hover:bg-mp-surface-hover"
         >
           今すぐ準備する
@@ -94,7 +103,6 @@ function RuntimeReadinessCard({ ready }: { ready: Readiness }) {
       <p className="text-xs text-mp-muted">
         C / Python の問題は初回にランタイムのダウンロードが必要です（以降はブラウザにキャッシュ）。
         受験前にこの表示が「準備完了」になっていると、最初の「実行」で待たされません。
-        JavaScript / TypeScript / Java は準備不要です。
       </p>
     </section>
   );
@@ -128,6 +136,7 @@ export function StudentDashboard() {
   const [practiceExams, setPracticeExams] = useState<PracticeExamSummary[]>([]);
   const [selectedCourseKey, setSelectedCourseKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [practiceLoaded, setPracticeLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   // 受験する → StartExamDialog first; the attempt starts only from its 開始する.
@@ -143,11 +152,21 @@ export function StudentDashboard() {
       .finally(() => setLoading(false));
     listPracticeExams()
       .then(({ exams }) => setPracticeExams(exams))
-      .catch(() => setPracticeExams([]));
-    // Begin fetching the heavy client runtimes (clang ~106MB, Pyodide ~10MB)
-    // now so they're likely ready by the time the student opens a task.
-    prewarmAllClientRunners();
+      .catch(() => setPracticeExams([]))
+      .finally(() => setPracticeLoaded(true));
   }, []);
+
+  const neededRuntimes = useMemo(
+    () => (loading || !practiceLoaded ? [] : neededHeavyRuntimes(exams, practiceExams)),
+    [loading, practiceLoaded, exams, practiceExams],
+  );
+  // Begin fetching the heavy client runtimes this student will need (clang
+  // ~106MB, Pyodide ~10MB) so they're likely ready by the time a task opens —
+  // but only those: in a 100-student Python class, prewarming clang too would
+  // pull ~10GB through the campus network for nothing. Prewarm is idempotent.
+  useEffect(() => {
+    neededRuntimes.forEach((l) => prewarmClientRunner(l));
+  }, [neededRuntimes]);
 
   async function enterFirstTask(examId: string) {
     const state = await getStudentExam(examId);
@@ -448,7 +467,7 @@ export function StudentDashboard() {
           </section>
         )}
 
-        <RuntimeReadinessCard ready={ready} />
+        <RuntimeReadinessCard ready={ready} needed={neededRuntimes} />
 
         {error && (
           <p role="alert" className="mb-4 text-sm text-mp-red">

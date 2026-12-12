@@ -13,12 +13,6 @@ export function getRuntimeReadiness(): { c: RunnerReadiness; python: RunnerReadi
   return { c: cRunnerState(), python: pyRunnerState() };
 }
 
-// Start fetching both heavy runtimes now.
-export function prewarmAllClientRunners(): void {
-  prewarmCRunner();
-  prewarmPyRunner();
-}
-
 // One entry point for every browser-executed language (C, JS, TS, Python).
 // Java is server-executed and never comes through here. The shape it returns
 // is exactly what the student flow feeds to the server's judge:

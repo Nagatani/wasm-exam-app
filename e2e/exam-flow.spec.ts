@@ -472,6 +472,21 @@ test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   await expect(page.getByText('MLE（メモリ超過）')).toBeVisible({ timeout: 60_000 });
 });
 
+test('the dashboard prepares only the runtimes the student’s exams and practice sets use', async ({ page }) => {
+  // The seeded exams are JS and the practice set JS + Python: Pyodide is
+  // prepared, the ~106MB clang must never be requested.
+  const webcRequests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('.webc')) webcRequests.push(r.url());
+  });
+  await login(page, 's001');
+  const card = page.getByRole('heading', { name: '実行環境の準備状況' }).locator('..');
+  await expect(card).toContainText('Python（~10MB）');
+  await expect(card).not.toContainText('C（コンパイラ');
+  await page.waitForTimeout(2000);
+  expect(webcRequests).toEqual([]);
+});
+
 // Opt-in (E2E_WITH_C=1): the first C compile downloads the ~106MB clang
 // toolchain from the Wasmer registry, too heavy for every CI run. Covers the
 // @wasmer/sdk path end to end, including under the enforced CSP.
