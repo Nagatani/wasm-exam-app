@@ -6,8 +6,11 @@ import {
   clearIpLockout,
   getServiceHealth,
   promoteToTeacher,
+  runSelfTest,
+  type SelfTestReport,
   type ServiceHealth,
 } from '../api/admin';
+import { LANGUAGE_LABEL } from '../lib/language';
 import {
   approvePasswordResetRequest,
   forceLogoutStudent,
@@ -129,6 +132,73 @@ function ServiceStatus() {
         </div>
       )}
 
+    </div>
+  );
+}
+
+// 採点環境の自己診断: proves the whole grading path (judge + verdict) works in
+// every language — 授業・試験の前の確認用.
+function SelfTest() {
+  const [report, setReport] = useState<SelfTestReport | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run() {
+    setRunning(true);
+    setError(null);
+    try {
+      setReport(await runSelfTest());
+    } catch (err) {
+      setReport(null);
+      setError(err instanceof ApiError ? err.message : '自己診断に失敗しました。');
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      <button
+        type="button"
+        onClick={() => void run()}
+        disabled={running}
+        className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+      >
+        {running ? '診断中...' : '自己診断を実行'}
+      </button>
+      {error && (
+        <p role="alert" className="text-mp-red">
+          {error}
+        </p>
+      )}
+      {report && (
+        <div role="status" aria-live="polite" className="space-y-2">
+          <p className={`font-bold ${report.ok ? 'text-mp-green' : 'text-mp-red'}`}>
+            {report.ok
+              ? '✓ すべての言語で正常に採点できました'
+              : report.judge !== 'ok'
+                ? `✗ judge に接続できません（${report.judge === 'disabled' ? 'JUDGE_URL が未設定' : '応答なし'}）`
+                : report.db !== 'ok'
+                  ? '✗ DB に接続できません'
+                  : '✗ 採点できない言語があります'}
+          </p>
+          {report.languages.length > 0 && (
+            <ul className="space-y-1 text-xs">
+              {report.languages.map((l) => (
+                <li key={l.language} className="flex flex-wrap items-center gap-x-3">
+                  <span aria-hidden="true" className={l.ok ? 'text-mp-green' : 'text-mp-red'}>
+                    ●
+                  </span>
+                  <span className="w-24 font-bold">{LANGUAGE_LABEL[l.language]}</span>
+                  <span className="font-mono">{l.status}</span>
+                  <span className="text-mp-muted">{(l.ms / 1000).toFixed(1)}秒</span>
+                  {l.error && <span className="w-full break-all font-mono text-mp-red">{l.error}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -617,6 +687,13 @@ export function AdminPage() {
 
         <Section title="サービス状態" description="30秒ごとに自動更新します。">
           <ServiceStatus />
+        </Section>
+
+        <Section
+          title="採点環境の自己診断"
+          description="5言語の模範解答を judge で実行して採点し、正しく AC になるかを確認します。授業や試験の前に実行してください（数秒〜十数秒かかります）。"
+        >
+          <SelfTest />
         </Section>
 
         <Section

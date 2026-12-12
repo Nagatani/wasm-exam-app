@@ -15,9 +15,10 @@ import {
 } from './helpers';
 import { sweepGrading } from '../../src/lib/gradingSweeper';
 import { clearHealthCache } from '../../src/lib/health';
+import { SELF_TEST_LANGUAGES } from '../../src/lib/selfTest';
 
-// Operational safety nets: the health endpoint, the grading sweeper, and
-// what happens without a judge.
+// Operational safety nets: health endpoints, the grading self-test, the
+// grading sweeper, and what happens without a judge.
 
 beforeAll(startServer);
 afterAll(stopServer);
@@ -36,6 +37,35 @@ describe('GET /api/health', () => {
     const res = await new Client().get('/api/health');
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ ok: false, db: 'ok', judge: 'error' });
+  });
+});
+
+describe('POST /api/admin/self-test', () => {
+  it('is teacher-only', async () => {
+    await signupTeacher();
+    const { client: student } = await signup('s001');
+    expect((await student.post('/api/admin/self-test')).status).toBe(403);
+    expect((await new Client().post('/api/admin/self-test')).status).toBe(401);
+  });
+
+  it('runs a reference program in every language through the judge', async () => {
+    const { client: teacher } = await signupTeacher();
+    const res = await teacher.post('/api/admin/self-test');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ db: 'ok', judge: 'ok' });
+    expect(res.body.languages.map((l: { language: string }) => l.language)).toEqual([...SELF_TEST_LANGUAGES]);
+    expect(fakeJudge.runs.map((r) => r.language)).toEqual([...SELF_TEST_LANGUAGES]);
+    // The stand-in judge prints nothing for real code, so the verdict is WA:
+    // the report says so instead of claiming success.
+    expect(res.body.ok).toBe(false);
+    expect(res.body.languages.every((l: { status: string }) => l.status === 'WA')).toBe(true);
+  });
+
+  it('reports the judge as down without running anything', async () => {
+    const { client: teacher } = await signupTeacher();
+    fakeJudge.down = true;
+    const res = await teacher.post('/api/admin/self-test');
+    expect(res.body).toMatchObject({ ok: false, judge: 'error', languages: [] });
   });
 });
 

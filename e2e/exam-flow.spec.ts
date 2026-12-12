@@ -487,6 +487,19 @@ test('the dashboard prepares only the runtimes the student’s exams and practic
   expect(webcRequests).toEqual([]);
 });
 
+test('the admin menu’s grading self-test runs every language through the judge', async ({ page }) => {
+  test.setTimeout(120_000);
+  await login(page, 'teacher01');
+  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await page.goto('/teacher/admin');
+  await page.getByRole('button', { name: '自己診断を実行' }).click();
+  await expect(page.getByText('すべての言語で正常に採点できました')).toBeVisible({ timeout: 90_000 });
+  const report = page.getByRole('status').filter({ hasText: 'すべての言語で正常に採点できました' });
+  for (const label of ['C言語', 'Java', 'JavaScript', 'TypeScript', 'Python']) {
+    await expect(report).toContainText(`${label}AC`);
+  }
+});
+
 // Opt-in (E2E_WITH_C=1): the first C compile downloads the ~106MB clang
 // toolchain from the Wasmer registry, too heavy for every CI run. Covers the
 // @wasmer/sdk path end to end, including under the enforced CSP.

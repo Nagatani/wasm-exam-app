@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { toPublicUser } from '../lib/publicUser';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { getHealth } from '../lib/health';
+import { runSelfTest } from '../lib/selfTest';
 import { getExecutionQueueStats } from '../lib/executionQueue';
 import { getGradingQueueStats } from '../lib/grading';
 import { clearIpRateLimit } from '../lib/loginRateLimit';
@@ -23,6 +24,12 @@ adminRouter.get('/service-health', requireAuth, requireRole('TEACHER'), async (_
       grading: getGradingQueueStats(),
     },
   });
+});
+
+// 採点環境の自己診断: a known-good program in every language through the
+// judge and judgeSubmission() (lib/selfTest.ts). A few seconds; 授業前の確認用.
+adminRouter.post('/self-test', requireAuth, requireRole('TEACHER'), async (req, res) => {
+  res.json(await runSelfTest(req.user!.id));
 });
 
 const promoteSchema = z.object({
