@@ -15,23 +15,12 @@ export interface GradingQueueMetrics {
   concurrency: number;
 }
 
-export interface JudgePoolNodeMetrics {
-  url: string;
-  inFlight: number;
-  healthy: boolean;
-}
-
 export interface ServiceHealth {
   db: 'ok' | 'error';
   judge: 'ok' | 'error' | 'disabled';
-  judgePool?: {
-    healthy: number;
-    total: number;
-  };
   metrics?: {
     execution: ExecutionQueueMetrics;
     grading: GradingQueueMetrics;
-    judgePool: JudgePoolNodeMetrics[];
   };
 }
 

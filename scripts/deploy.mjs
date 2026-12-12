@@ -8,7 +8,7 @@
 // Starting / restarting the server itself is left to whatever keeps it
 // running (pm2, systemd, ...) — printed at the end.
 // Build before migrating: a failed build then leaves the database untouched.
-// `--no-judge` skips step 4 (judge elsewhere, e.g. JUDGE_URLS).
+// `--no-judge` skips step 4 (the judge runs elsewhere).
 // Topology B doesn't use this: its container migrates on start
 // (server/scripts/docker-start.sh) and `npm run docker:prod` rebuilds it.
 import { spawn } from 'node:child_process';

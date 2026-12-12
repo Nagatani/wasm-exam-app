@@ -90,11 +90,6 @@ function ServiceStatus() {
         <span className={dot(health.judge)}>
           <span aria-hidden="true">●</span> judge（採点・Java 実行）:{' '}
           {word[health.judge] ?? health.judge}
-          {health.judgePool && health.judgePool.total > 0 && (
-            <span className="ml-1 text-xs text-mp-muted">
-              ({health.judgePool.healthy}/{health.judgePool.total})
-            </span>
-          )}
         </span>
       </div>
 
@@ -134,30 +129,6 @@ function ServiceStatus() {
         </div>
       )}
 
-      {metrics && metrics.judgePool.length > 0 && (
-        <div className="rounded border border-mp-border bg-mp-bg p-3">
-          <h3 className="text-xs font-bold text-mp-muted">judge プール詳細</h3>
-          <ul className="mt-1.5 space-y-1 text-xs">
-            {metrics.judgePool.map((node) => (
-              <li key={node.url} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono">
-                  <span
-                    aria-hidden="true"
-                    className={node.healthy ? 'mr-1.5 text-mp-green' : 'mr-1.5 text-mp-red'}
-                  >
-                    ●
-                  </span>
-                  {node.url}
-                </span>
-                <span className="text-mp-muted">
-                  {node.healthy ? '正常' : '異常'} ・ 実行中{' '}
-                  <span className="font-mono text-mp-fg">{node.inFlight}</span> 件
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

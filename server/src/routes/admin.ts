@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { toPublicUser } from '../lib/publicUser';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { checkJudgeHealth, getJudgePoolSnapshot } from '../lib/judgeClient';
+import { getHealth } from '../lib/health';
 import { getExecutionQueueStats } from '../lib/executionQueue';
 import { getGradingQueueStats } from '../lib/grading';
 import { clearIpRateLimit } from '../lib/loginRateLimit';
@@ -14,33 +14,13 @@ export const adminRouter = Router();
 // Quick liveness and operational metrics of the backing services, for the
 // teacher admin dashboard.
 adminRouter.get('/service-health', requireAuth, requireRole('TEACHER'), async (_req, res) => {
-  let db: 'ok' | 'error' = 'ok';
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-  } catch {
-    db = 'error';
-  }
-  const judgeHealth = await checkJudgeHealth();
-  const judge: 'ok' | 'error' | 'disabled' = !judgeHealth.configured
-    ? 'disabled'
-    : judgeHealth.ok
-      ? 'ok'
-      : 'error';
+  const { db, judge } = await getHealth();
   res.json({
     db,
     judge,
-    judgePool: {
-      healthy: judgeHealth.healthyCount,
-      total: judgeHealth.totalCount,
-    },
     metrics: {
       execution: getExecutionQueueStats(),
       grading: getGradingQueueStats(),
-      judgePool: getJudgePoolSnapshot().map(({ url, inFlight, healthy }) => ({
-        url,
-        inFlight,
-        healthy,
-      })),
     },
   });
 });
