@@ -7,12 +7,10 @@ import {
   submitExam,
 } from '../api/student';
 import { ApiError } from '../api/client';
-import { runClientSide } from '../runner/clientRunner';
 import type {
   ExamResultPerTask,
   StudentExamResult,
   SubmitPayload,
-  SubmitTaskResult,
 } from '../types/student';
 import { UserDrawer } from '../components/UserDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -68,7 +66,6 @@ export function StudentExamFinishedPage() {
   const [result, setResult] = useState<StudentExamResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [statusText, setStatusText] = useState('');
   const [retaking, setRetaking] = useState(false);
   const [submitStage, setSubmitStage] = useState<'none' | 'undrafted' | 'final'>('none');
   const autoSubmittedRef = useRef(false);
@@ -146,23 +143,9 @@ export function StudentExamFinishedPage() {
       setSubmitting(true);
       setError(null);
       try {
-        // Server-side grading: the judge grades every saved draft after the
-        // submit, so nothing runs here. Legacy (no judge): run the
-        // client-exec drafts and report their outcomes.
-        const clientResults: SubmitTaskResult[] = [];
-        for (const t of payload.serverGraded ? [] : payload.tasks) {
-          if (t.serverExec || !t.hasDraft || t.draftCode == null) continue;
-          setStatusText(`「${t.title}」を採点中...`);
-          const { compileFailed, outcomes } = await runClientSide(
-            t.language,
-            t.draftCode,
-            t.testCases,
-            () => {},
-          );
-          clientResults.push({ taskId: t.id, compileFailed, outcomes });
-        }
-        setStatusText('提出しています...');
-        await submitExam(examId, clientResults);
+        // The judge grades every saved draft after the submit; nothing runs
+        // in the browser here.
+        await submitExam(examId);
         // The attempt is final now — its unsaved-edit backups are moot.
         if (profile) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
         await loadResult();
@@ -176,7 +159,6 @@ export function StudentExamFinishedPage() {
         );
       } finally {
         setSubmitting(false);
-        setStatusText('');
       }
     },
     [examId, payload, submitting, loadResult, profile],
@@ -315,7 +297,7 @@ export function StudentExamFinishedPage() {
           </p>
 
           {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
-          {submitting && <p className="mb-3 text-sm text-mp-cyan">{statusText || '処理中...'}</p>}
+          {submitting && <p className="mb-3 text-sm text-mp-cyan">提出しています...</p>}
 
           <div className="flex gap-2">
             {!pastDeadline && (

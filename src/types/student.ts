@@ -148,30 +148,16 @@ export interface SubmitPayloadTask {
   title: string;
   points: number;
   language: Language;
-  serverExec: boolean;
   hasDraft: boolean;
   draftCode: string | null;
-  testCases: { id: string; input: string }[];
 }
 
-// GET /api/student/exams/:examId/attempt — everything the review page needs to
-// grade the in-progress attempt client-side.
+// GET /api/student/exams/:examId/attempt — the review page before the final
+// submit. The judge grades the saved drafts afterwards; nothing runs here.
 export interface SubmitPayload {
-  // true → the judge grades every task from its saved draft after the final
-  // submit (server-side grading); the browser runs nothing and sends no
-  // outcomes. false (no judge configured) → legacy client-reported flow.
-  serverGraded: boolean;
   attempt: { id: string; attemptNumber: number; startedAt: string; deadline: string };
   exam: { id: string; title: string; totalPoints: number };
   tasks: SubmitPayloadTask[];
-}
-
-// Per-task client-exec result sent with the final submit (server-exec tasks
-// are graded server-side from their stored draft and omitted here).
-export interface SubmitTaskResult {
-  taskId: string;
-  compileFailed: boolean;
-  outcomes: JudgeOutcome[];
 }
 
 export interface ExamResultPerTask {

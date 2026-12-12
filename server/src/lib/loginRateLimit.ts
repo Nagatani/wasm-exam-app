@@ -15,6 +15,8 @@
 // Behind a reverse proxy, set TRUST_PROXY (see app.ts) or every request looks
 // like it comes from the proxy's address and the per-IP cap becomes global.
 
+import { config } from '../config';
+
 interface Bucket {
   failures: number;
   resetAt: number;
@@ -22,16 +24,11 @@ interface Bucket {
 
 const buckets = new Map<string, Bucket>();
 
-function intEnv(name: string, fallback: number): number {
-  const v = Number(process.env[name]);
-  return Number.isInteger(v) && v > 0 ? v : fallback;
-}
-
 function limits() {
   return {
-    perAccount: intEnv('LOGIN_MAX_FAILURES', 10),
-    perIp: intEnv('LOGIN_MAX_FAILURES_PER_IP', 300),
-    windowMs: intEnv('LOGIN_LOCKOUT_MINUTES', 15) * 60_000,
+    perAccount: config.loginMaxFailures(),
+    perIp: config.loginMaxFailuresPerIp(),
+    windowMs: config.loginLockoutMinutes() * 60_000,
   };
 }
 

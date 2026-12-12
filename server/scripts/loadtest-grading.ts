@@ -267,7 +267,7 @@ async function main() {
   const submits = await Promise.all(
     submitters.map(async ({ client }) => {
       const s = performance.now();
-      const r = await client.req('POST', `/api/student/exams/${examId}/submit`, { tasks: [] });
+      const r = await client.req('POST', `/api/student/exams/${examId}/submit`, {});
       if (r.status === 202) {
         submitLatencies.push(performance.now() - s);
       } else {

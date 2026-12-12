@@ -376,7 +376,7 @@ describe('sample exam / practice sets (作問サポート)', () => {
       expect(t.testCases.some((tc) => !tc.isSample)).toBe(true);
       expect(t.solutions.map((s) => s.language)).toEqual(['PYTHON']);
     }
-    // The publish check finds nothing blocking (no judge here → one warn at most).
+    // The publish check finds nothing blocking.
     const check = await teacher.get(`/api/exams/${exam.id}/publish-check`);
     expect(check.body.issues.filter((i: { level: string }) => i.level === 'error')).toEqual([]);
   });
@@ -522,28 +522,6 @@ describe('publish check', () => {
     expect(imgIssues.some((i) => i.message.includes(existingUrl))).toBe(false);
     expect(imgIssues.some((i) => i.level === 'error' && i.message.includes('nonexistent-file.png'))).toBe(true);
     expect(imgIssues.some((i) => i.level === 'error' && i.message.includes('../secret.png'))).toBe(true);
-  });
-
-  it('warns once that browser-executed languages are not server-graded without a judge (EXAM only)', async () => {
-    const { client: teacher } = await signupTeacher();
-    const exam = await createExam(teacher, {
-      publish: false,
-      tasks: [{ language: 'C' }, { language: 'PYTHON' }, { language: 'PYTHON' }],
-    });
-    const issues: Array<{ level: string; message: string }> = (
-      await teacher.get(`/api/exams/${exam.examId}/publish-check`)
-    ).body.issues;
-    const judgeWarnings = issues.filter((i) => i.message.includes('judge'));
-    expect(judgeWarnings).toHaveLength(1);
-    expect(judgeWarnings[0].level).toBe('warn');
-    expect(judgeWarnings[0].message).toContain('C / Python');
-
-    // Practice sets are graded in the browser by design — no warning.
-    const practice = await createExam(teacher, { mode: 'PRACTICE', publish: false, tasks: [{ language: 'JS' }] });
-    const practiceIssues: Array<{ message: string }> = (
-      await teacher.get(`/api/exams/${practice.examId}/publish-check`)
-    ).body.issues;
-    expect(practiceIssues.some((i) => i.message.includes('judge'))).toBe(false);
   });
 });
 

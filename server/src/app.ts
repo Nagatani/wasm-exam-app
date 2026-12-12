@@ -4,6 +4,7 @@
 import express, { type Express } from 'express';
 import path from 'node:path';
 import { corsMiddleware } from './lib/cors';
+import { getHealth } from './lib/health';
 import { CSP_REPORT_PATH, cspMiddleware, cspMode, cspReportHandler } from './lib/csp';
 import { authRouter } from './routes/auth';
 import { adminRouter } from './routes/admin';
@@ -71,8 +72,15 @@ export function createApp(): Express {
     ),
   );
 
+  // Process liveness only (the process answers HTTP).
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
+  });
+  // Readiness for exams: DB + judge (lib/health.ts). 503 when either is down,
+  // so a Docker healthcheck / uptime monitor can alert on it.
+  app.get('/api/health', async (_req, res) => {
+    const health = await getHealth();
+    res.status(health.ok ? 200 : 503).json(health);
   });
 
   app.use('/api/auth', authRouter);

@@ -18,6 +18,8 @@ vi.mock('../src/lib/judgeClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/lib/judgeClient')>();
   return {
     ...actual,
+    // The queue only runs with a judge configured.
+    isJudgeConfigured: () => true,
     runOnJudge: (...args: unknown[]) => mockRunOnJudge(...args),
   };
 });

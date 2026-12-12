@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createExam,
   draftBody,
+  fakeJudge,
+  fakeProgram,
   outcomes,
   prisma,
   resetDb,
@@ -9,8 +11,11 @@ import {
   signupTeacher,
   startServer,
   stopServer,
+  submitAndGrade,
+  waitForGradingIdle,
   type Client,
 } from './helpers';
+import { resumePendingGrading } from '../../src/lib/grading';
 
 beforeAll(startServer);
 afterAll(stopServer);
@@ -23,6 +28,8 @@ async function setup(opts: Parameters<typeof createExam>[1] = {}) {
   return { teacher, student, studentId, ...exam };
 }
 
+// Start (or resume) an attempt, save a draft for every task whose program
+// prints `stdout` on the stand-in judge, final-submit, and wait for grading.
 async function takeAndSubmit(
   student: Client,
   examId: string,
@@ -32,11 +39,10 @@ async function takeAndSubmit(
   const start = await student.post(`/api/student/exams/${examId}/attempts`);
   expect([200, 201]).toContain(start.status);
   for (const t of tasks) {
-    expect((await student.put(`/api/student/tasks/${t.id}/draft`, draftBody('print(1)'))).status).toBe(200);
+    const code = fakeProgram({ out: stdout });
+    expect((await student.put(`/api/student/tasks/${t.id}/draft`, draftBody(code))).status).toBe(200);
   }
-  return student.post(`/api/student/exams/${examId}/submit`, {
-    tasks: tasks.map((t) => ({ taskId: t.id, compileFailed: false, outcomes: outcomes(t.testCaseIds, stdout) })),
-  });
+  return submitAndGrade(student, examId);
 }
 
 describe('exam listing and visibility', () => {
@@ -115,69 +121,78 @@ describe('attempt lifecycle', () => {
     expect(await prisma.submission.count()).toBe(0);
   });
 
-  it('final submit grades drafted tasks, skips undrafted ones, and locks the attempt', async () => {
+  it('final submit locks the attempt at once, then the judge grades drafted tasks only', async () => {
     const { student, studentId, examId, tasks } = await setup({
       tasks: [{ points: 10 }, { points: 20 }, { points: 30 }],
     });
     await student.post(`/api/student/exams/${examId}/attempts`);
-    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('a'));
-    await student.put(`/api/student/tasks/${tasks[1].id}/draft`, draftBody('b'));
+    const a = fakeProgram({ out: ['3', '30'] });
+    const b = fakeProgram({ out: ['3', '31'] });
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(a));
+    await student.put(`/api/student/tasks/${tasks[1].id}/draft`, draftBody(b));
     // tasks[2] never drafted → 未提出
 
-    const res = await student.post(`/api/student/exams/${examId}/submit`, {
-      tasks: [
-        { taskId: tasks[0].id, compileFailed: false, outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']) },
-        { taskId: tasks[1].id, compileFailed: false, outcomes: outcomes(tasks[1].testCaseIds, ['3', '31']) },
-      ],
-    });
-    expect(res.status).toBe(201);
-    expect(res.body.attempt.score).toBe(10);
-    expect(res.body.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'WA']);
+    const res = await student.post(`/api/student/exams/${examId}/submit`);
+    expect(res.status).toBe(202);
+    expect(res.body.attempt.status).toBe('GRADING');
+    // Locked immediately: no more drafts, no second submit.
+    expect((await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('late'))).status).toBe(409);
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
+
+    await waitForGradingIdle();
+    const result = (await student.get(`/api/student/exams/${examId}/result`)).body;
+    expect(result.grading).toBe(false);
+    expect(result.attempt.score).toBe(10);
+    expect(result.perTask.map((p: { status: string | null }) => p.status)).toEqual(['AC', 'WA', null]);
+
+    // The judge ran exactly the saved drafts, test cases in order.
+    expect(fakeJudge.runs.map((r) => [r.language, r.code])).toEqual([
+      ['JS', a],
+      ['JS', b],
+    ]);
+    expect(fakeJudge.runs[0].tests.map((t) => t.stdin)).toEqual(['1 2', '10 20']);
 
     const subs = await prisma.submission.findMany({ where: { studentId }, orderBy: { score: 'desc' } });
     expect(subs).toHaveLength(2);
-    expect(subs[0]).toMatchObject({ taskId: tasks[0].id, overallStatus: 'AC', score: 10, code: 'a', keystrokeCount: 5 });
+    expect(subs[0]).toMatchObject({ taskId: tasks[0].id, overallStatus: 'AC', score: 10, code: a, keystrokeCount: 5 });
     const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
-    expect(attempt.status).toBe('SUBMITTED');
-    expect(attempt.score).toBe(10);
-
-    // Double submit is rejected and doesn't write a second set.
-    const again = await student.post(`/api/student/exams/${examId}/submit`, { tasks: [] });
-    expect(again.status).toBe(409);
-    expect(await prisma.submission.count()).toBe(2);
-    // Drafts are frozen too.
-    expect((await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('late'))).status).toBe(409);
+    expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
   });
 
-  it('a drafted client-exec task without submitted results → 400, attempt stays open', async () => {
+  it('whatever the client sends with the submit is ignored: only the saved draft is graded', async () => {
     const { student, examId, tasks } = await setup();
     await student.post(`/api/student/exams/${examId}/attempts`);
-    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('a'));
-    expect((await student.post(`/api/student/exams/${examId}/submit`, { tasks: [] })).status).toBe(400);
-    expect((await prisma.examAttempt.findFirstOrThrow()).status).toBe('IN_PROGRESS');
-  });
-
-  it('the client can’t fake AC: a wrong stdout is WA whatever else it sends', async () => {
-    const { student, examId, tasks } = await setup();
-    const res = await student.post(`/api/student/exams/${examId}/attempts`).then(async () => {
-      await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('a'));
-      return student.post(`/api/student/exams/${examId}/submit`, {
-        tasks: [
-          {
-            taskId: tasks[0].id,
-            compileFailed: false,
-            outcomes: outcomes(tasks[0].testCaseIds, 'nope').map((o) => ({ ...o, status: 'AC', score: 999 })),
-            overallStatus: 'AC',
-            score: 999,
-          },
-        ],
-      });
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: 'nope' })));
+    const res = await student.post(`/api/student/exams/${examId}/submit`, {
+      tasks: [{ taskId: tasks[0].id, compileFailed: false, outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']) }],
+      overallStatus: 'AC',
+      score: 999,
     });
-    expect(res.status).toBe(201);
-    expect(res.body.attempt.score).toBe(0);
-    expect(res.body.perTask[0].status).toBe('WA');
+    expect(res.status).toBe(202);
+    await waitForGradingIdle();
+    const result = (await student.get(`/api/student/exams/${examId}/result`)).body;
+    expect(result.attempt.score).toBe(0);
+    expect(result.perTask[0].status).toBe('WA');
   });
 
+  it('CE / TLE / MLE / RE from the judge become the stored verdicts', async () => {
+    const { student, examId, tasks } = await setup({
+      tasks: [{ points: 10 }, { points: 10 }, { points: 10 }, { points: 10 }],
+    });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    const programs = [
+      fakeProgram({ ce: 'syntax error' }),
+      fakeProgram({ stage: 'tle' }),
+      fakeProgram({ stage: 'mle' }),
+      fakeProgram({ stage: 're' }),
+    ];
+    for (const [i, code] of programs.entries()) {
+      await student.put(`/api/student/tasks/${tasks[i].id}/draft`, draftBody(code));
+    }
+    const result = await submitAndGrade(student, examId);
+    expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['CE', 'TLE', 'MLE', 'WA']);
+    expect(result.attempt.score).toBe(0);
+  });
   it('partial credit is applied at final submit', async () => {
     const { student, examId, tasks } = await setup({
       tasks: [
@@ -189,8 +204,8 @@ describe('attempt lifecycle', () => {
       ],
     });
     const res = await takeAndSubmit(student, examId, tasks, ['1', '2', '3', 'x']);
-    expect(res.body.perTask[0]).toMatchObject({ status: 'WA', score: 8 });
-    expect(res.body.attempt.score).toBe(8);
+    expect(res.perTask[0]).toMatchObject({ status: 'WA', score: 8 });
+    expect(res.attempt.score).toBe(8);
   });
 });
 
@@ -207,7 +222,7 @@ describe('retakes', () => {
     const { teacher, student, examId, tasks } = await setup({ maxAttempts: null });
     await takeAndSubmit(student, examId, tasks, ['3', '30']); // 10
     const second = await takeAndSubmit(student, examId, tasks, 'wrong'); // 0
-    expect(second.body.attempt.score).toBe(0);
+    expect(second.attempt.score).toBe(0);
 
     const result = await student.get(`/api/student/exams/${examId}/result`);
     expect(result.body.attempt).toMatchObject({ attemptNumber: 2, score: 0 });
@@ -273,7 +288,7 @@ describe('retakes', () => {
     expect(dash).toMatchObject({ maxAttempts: 2, attemptsUsed: 1, canStart: true });
     expect((await student.get(`/api/student/exams/${examId}/result`)).body).toMatchObject({ maxAttempts: 2, canRetake: true });
     const second = await takeAndSubmit(student, examId, tasks, 'wrong');
-    expect(second.body.attempt).toMatchObject({ attemptNumber: 2, score: 0 });
+    expect(second.attempt).toMatchObject({ attemptNumber: 2, score: 0 });
     expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
 
     // Only the granted student; history kept; the results view reports it.
@@ -338,26 +353,29 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     });
   }
 
-  it('an expired attempt is settled on the next read; client-exec drafts grade WA/0', async () => {
+  it('an expired attempt is settled on the next read and its drafts are graded on the judge', async () => {
     const { student, studentId, examId, tasks } = await setup({
       timeLimitMinutes: 30,
       tasks: [{ points: 10 }, { points: 10 }],
     });
     await student.post(`/api/student/exams/${examId}/attempts`);
-    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('a'));
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
     await expire(studentId, 31);
 
     const review = await student.get(`/api/student/exams/${examId}/attempt`);
     expect(review.status).toBe(409);
+    await waitForGradingIdle();
 
     const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
-    expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 0 });
+    expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
+    // submittedAt is the deadline, not when it happened to be noticed.
+    expect(attempt.submittedAt!.getTime()).toBe(attempt.startedAt.getTime() + 30 * 60_000);
     const subs = await prisma.submission.findMany({ where: { studentId } });
     expect(subs).toHaveLength(1); // only the drafted task
-    expect(subs[0]).toMatchObject({ taskId: tasks[0].id, overallStatus: 'WA', score: 0 });
+    expect(subs[0]).toMatchObject({ taskId: tasks[0].id, overallStatus: 'AC', score: 10 });
 
     // The late client submit is refused rather than re-grading.
-    expect((await student.post(`/api/student/exams/${examId}/submit`, { tasks: [] })).status).toBe(409);
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
   });
 
   it('the teacher results view also settles expired attempts', async () => {
@@ -365,6 +383,8 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('a'));
     await expire(studentId, 31);
+    await teacher.get(`/api/exams/${examId}/results`); // settles → GRADING
+    await waitForGradingIdle();
     const dash = await teacher.get(`/api/exams/${examId}/results`);
     const row = dash.body.students.find((s: { id: string }) => s.id === studentId);
     expect(row.attemptCount).toBe(1);
@@ -438,5 +458,32 @@ describe('results export', () => {
     expect(lines).toHaveLength(3);
     expect(lines.find((l) => l.startsWith('s001'))).toContain('10');
     expect(res.headers.get('content-disposition')).toContain("filename*=UTF-8''");
+  });
+});
+
+describe('judge outage', () => {
+  it('a submit during an outage is kept as GRADING and graded once the judge is back', async () => {
+    const { student, studentId, examId, tasks } = await setup();
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
+
+    fakeJudge.down = true;
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
+    await waitForGradingIdle(); // first try failed; a retry is pending
+    const during = (await student.get(`/api/student/exams/${examId}/result`)).body;
+    expect(during.grading).toBe(true);
+    expect(await prisma.submission.count()).toBe(0);
+
+    fakeJudge.down = false;
+    // What the sweeper / a restart does: the attempt is already queued
+    // (waiting on its retry), so it isn't queued twice.
+    expect(await resumePendingGrading()).toBe(0);
+    await expect
+      .poll(async () => (await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).status, {
+        timeout: 5_000,
+      })
+      .toBe('SUBMITTED');
+    expect((await student.get(`/api/student/exams/${examId}/result`)).body.attempt.score).toBe(10);
+    expect(await prisma.submission.count()).toBe(1);
   });
 });

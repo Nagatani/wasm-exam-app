@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { type JudgeInput } from './judge';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue';
-import { isServerExec } from './attempts';
+import { isServerExec, judgeInputFromContainer } from './attempts';
 
 /**
  * Creates an AbortController tied to an Express request/response lifecycle so
@@ -125,25 +125,8 @@ export async function resolveOutcomes(
     throw err;
   }
 
-  if (!judgeResult.compile.ok) {
-    return {
-      judgeInput: { compileFailed: true, outcomes: [] },
-      compileStderr: judgeResult.compile.stderr,
-    };
-  }
-
-  const outcomes = judgeResult.results.map((r) => ({
-    testCaseId: r.id,
-    stage: r.timedOut
-      ? ('tle' as const)
-      : r.oom
-        ? ('mle' as const)
-        : (r.exitCode ?? 1) !== 0
-          ? ('runtime_error' as const)
-          : ('success' as const),
-    stdout: r.stdout,
-    timeMs: r.timeMs,
-  }));
-
-  return { judgeInput: { compileFailed: false, outcomes }, compileStderr: '' };
+  return {
+    judgeInput: judgeInputFromContainer(judgeResult),
+    compileStderr: judgeResult.compile.ok ? '' : judgeResult.compile.stderr,
+  };
 }

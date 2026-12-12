@@ -112,6 +112,10 @@ print(a + b)
   },
 };
 
+// The grading self-test (lib/selfTest.ts) runs this problem's reference
+// solutions — already proven AC in every language by the judge suite.
+export const SELF_TEST_PROBLEM: Pick<SampleProblem, 'inputs' | 'solve' | 'solution'> = SUM;
+
 const EVEN_ODD: SampleProblem = {
   title: '偶数か奇数か',
   tags: ['サンプル', '条件分岐'],

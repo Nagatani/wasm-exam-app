@@ -470,7 +470,8 @@ examsRouter.get('/:examId/publish-check', async (req, res) => {
         message: `${label}: 比較モードが「数値許容誤差」ですが、数値を含まない期待出力があります。`,
       });
     }
-    if (isServerExec(t.language) && !isJudgeConfigured()) {
+    // EXAM without a judge gets one exam-level error below instead.
+    if (exam.mode === 'PRACTICE' && isServerExec(t.language) && !isJudgeConfigured()) {
       issues.push({
         level: 'error',
         taskId: t.id,
@@ -512,19 +513,15 @@ examsRouter.get('/:examId/publish-check', async (req, res) => {
   if (exam.tasks.length > 0 && totalPoints === 0) {
     issues.push({ level: 'warn', message: '合計配点が0点です。' });
   }
-  // Without a judge, an EXAM's grading falls back to browser-reported outcomes
-  // for C/JS/TS/Python (and a deadline auto-finalize can't run those drafts:
-  // they score 0). One exam-level warning — Java tasks already get a per-task
-  // error above. PRACTICE submits are graded client-side by design either way.
-  const browserGradedLanguages = [
-    ...new Set(exam.tasks.map((t) => t.language).filter((l) => !isServerExec(l))),
-  ];
-  if (exam.mode === 'EXAM' && !isJudgeConfigured() && browserGradedLanguages.length > 0) {
+  // An EXAM is always graded on the judge (lib/grading.ts): without one,
+  // final submits are recorded but stay 採点中 until a judge is configured.
+  // PRACTICE submits of C/JS/TS/Python are judged from the browser's outcomes,
+  // so a practice set only needs the judge for Java (per-task error above).
+  if (exam.mode === 'EXAM' && !isJudgeConfigured()) {
     issues.push({
-      level: 'warn',
+      level: 'error',
       message:
-        `採点サーバー（judge）が未設定のため、${browserGradedLanguages.map((l) => LANGUAGE_LABEL[l]).join(' / ')} の問題は生徒のブラウザでの実行結果で採点されます` +
-        '（生徒の端末の速さで時間切れの判定が変わることがあり、時間切れの自動提出ではこれらの問題は0点になります）。確認テストでは judge の設定を推奨します。',
+        '採点サーバー（judge）が未設定のため、この試験は採点できません（提出は受け付けますが「採点中」のままになります）。JUDGE_URL を設定してください。',
     });
   }
   // opensAt/closesAt are EXAM-only concepts — a PRACTICE exam ignores them

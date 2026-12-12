@@ -2,39 +2,27 @@ import type { Prisma, Task, TestCase } from '@prisma/client';
 import { prisma } from './prisma';
 import { judgeSubmission, type JudgeVerdict } from './judge';
 import { isJudgeConfigured, runOnJudge } from './judgeClient';
+import { config } from '../config';
 import { withJudgeCapacity } from './executionQueue';
-import { judgeInputFromContainer, judgeLanguage } from './attempts';
+import { judgeInputFromContainer } from './attempts';
 
-// Server-side grading of finished exam attempts (2026-09-26, "本採点のサーバー
-// 実行化"). When the judge is configured, an attempt's final submit — by the
-// student or automatically at the deadline — no longer trusts outcomes the
-// browser reports: the attempt is locked as GRADING right away (so the submit
-// time is the click / the deadline, whatever the queue looks like), and a
-// background job runs every drafted task's code through the judge — for all
-// five languages, with the same runtimes and limits as the browser preview
-// (see judge/Judge.java and judge/runner/shared/) — then writes the immutable
-// Submission rows and flips the attempt to SUBMITTED with its score.
+// Grading of finished exam attempts. An attempt's final submit — by the
+// student or automatically at the deadline — locks it as GRADING right away
+// (so the submit time is the click / the deadline, whatever the queue looks
+// like), and a background job runs every drafted task's saved code through the
+// judge — for all five languages, with the same runtimes and limits as the
+// browser preview (judge/Judge.java, judge/runner/shared/) — then writes the
+// immutable Submission rows and flips the attempt to SUBMITTED with its score.
+// The verdict itself is judgeSubmission()'s plain output comparison.
 //
-// Without a judge (JUDGE_URL empty) the legacy flow stays: the browser runs
-// the client-exec languages and reports outcomes (routes/student.ts submit).
-//
-// The queue is in-process (like executionQueue.ts): single server instance,
-// and on startup `resumePendingGrading()` re-enqueues any attempt left in
-// GRADING (e.g. a restart mid-grading) — the drafts it grades from are kept.
+// The queue is in-process (like executionQueue.ts): single server instance.
+// Nothing is lost on a restart or a judge outage: the drafts stay, and
+// GRADING attempts are re-queued at startup and by the sweeper
+// (lib/gradingSweeper.ts) once the judge answers again.
 
-export function isServerGraded(): boolean {
-  return isJudgeConfigured();
-}
-
-const envBaseRetryMs = Number(process.env.GRADING_RETRY_MS);
-const BASE_RETRY_DELAY_MS = Math.max(
-  1000,
-  Number.isFinite(envBaseRetryMs) && envBaseRetryMs > 0 ? envBaseRetryMs : 5_000,
-);
+const BASE_RETRY_DELAY_MS = config.gradingRetryMs();
 const MAX_RETRY_DELAY_MS = Math.max(BASE_RETRY_DELAY_MS, 60_000);
-const envMaxRetries = Number(process.env.GRADING_MAX_RETRIES);
-const MAX_RETRIES =
-  Number.isInteger(envMaxRetries) && envMaxRetries >= 0 ? envMaxRetries : 8;
+const MAX_RETRIES = config.gradingMaxRetries();
 
 // Exponential backoff with ±20% jitter, capped at `maxDelayMs`.
 // `retryIndex` is 0-based (0 for the first retry after the initial failure).
@@ -49,14 +37,7 @@ export function computeRetryDelayMs(
   const jittered = exp * (0.8 + random() * 0.4);
   return Math.max(1, Math.min(maxDelayMs, Math.round(jittered)));
 }
-// Attempts graded at once. Twice the judge slot count by default, so while one
-// attempt is between tasks (DB writes) another already has its next judge
-// request queued — the judge slots (withJudgeCapacity) stay busy, and they
-// alone bound the actual judge load.
-const CONCURRENCY = Math.max(
-  1,
-  Number(process.env.GRADING_CONCURRENCY ?? 2 * Number(process.env.JUDGE_CONCURRENCY ?? 2)),
-);
+const CONCURRENCY = config.gradingConcurrency();
 
 // Run one task's code through the judge and derive the verdict exactly like
 // every other path (judgeSubmission).
@@ -72,7 +53,7 @@ export async function gradeCodeOnJudge(
     memoryLimitMb: tc.memoryLimitMb,
   }));
   const jr = await withJudgeCapacity(() =>
-    runOnJudge({ language: judgeLanguage(task.language), code, tests }),
+    runOnJudge({ language: task.language, code, tests }),
   );
   return judgeSubmission(
     testCases,
@@ -108,7 +89,11 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
   const attempt = await prisma.examAttempt.findUnique({
     where: { id: attemptId },
     include: {
-      exam: { include: { tasks: { orderBy: { order: 'asc' }, include: { testCases: true } } } },
+      exam: {
+        include: {
+          tasks: { orderBy: { order: 'asc' }, include: { testCases: { orderBy: { order: 'asc' } } } },
+        },
+      },
       drafts: true,
     },
   });
@@ -213,8 +198,10 @@ export function getGradingQueuePosition(
   return { position: order.length + 1, total };
 }
 
+// Without a judge nothing can be graded: the attempt stays GRADING (its
+// submit is recorded) until a judge is configured and the server restarts.
 export function enqueueGrading(attemptId: string): void {
-  if (queued.has(attemptId)) return;
+  if (!isJudgeConfigured() || queued.has(attemptId)) return;
   queued.add(attemptId);
   order.push(attemptId);
   pump();
@@ -234,8 +221,10 @@ function pump(): void {
       .catch((err) => {
         const failures = (retryCountByAttempt.get(id) ?? 0) + 1;
         if (failures > MAX_RETRIES) {
+          // Not lost: it stays GRADING and the sweeper re-queues it once the
+          // judge is healthy again.
           console.error(
-            `grading attempt ${id} failed after ${MAX_RETRIES} retries; giving up:`,
+            `grading attempt ${id} failed after ${MAX_RETRIES} retries; leaving it to the sweeper:`,
             err,
           );
           queued.delete(id);
@@ -270,16 +259,19 @@ function pump(): void {
   }
 }
 
-// Re-enqueue attempts left in GRADING (server restart mid-grading).
+// Queue every GRADING attempt not already queued (server restart mid-grading,
+// or one that ran out of retries during a judge outage). Returns how many
+// were newly queued.
 export async function resumePendingGrading(): Promise<number> {
-  if (!isServerGraded()) return 0;
+  if (!isJudgeConfigured()) return 0;
   const pending = await prisma.examAttempt.findMany({
     where: { status: 'GRADING' },
     select: { id: true },
     orderBy: { submittedAt: 'asc' },
   });
-  pending.forEach((a) => enqueueGrading(a.id));
-  return pending.length;
+  const fresh = pending.filter((a) => !queued.has(a.id));
+  fresh.forEach((a) => enqueueGrading(a.id));
+  return fresh.length;
 }
 
 // Tests: resolve once nothing is running or queued (pending retries excluded).

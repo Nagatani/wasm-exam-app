@@ -69,11 +69,10 @@ export default defineConfig({
       CLIENT_DIST_PATH: DIST,
       // Same-origin build: API calls are relative (like .env.production).
       VITE_API_BASE_URL: '',
-      // With E2E_JUDGE_URL (e.g. http://localhost:4001, `docker compose up -d
-      // judge`) the final submit is graded on the judge (server-side grading)
-      // and the parity spec runs; without it the legacy client-reported flow
-      // is exercised.
-      JUDGE_URL: process.env.E2E_JUDGE_URL ?? '',
+      // Exams are always graded on the judge: start it first (`docker
+      // compose up -d judge`, or `npm run dev:all`). E2E_JUDGE_URL overrides
+      // the default dev judge.
+      JUDGE_URL: process.env.E2E_JUDGE_URL ?? 'http://localhost:4001',
       ALLOW_SIGNUP: 'true',
       SESSION_CLEANUP_INTERVAL_HOURS: '0',
       // Run the real CSP (not report-only) so the specs prove the allow-list

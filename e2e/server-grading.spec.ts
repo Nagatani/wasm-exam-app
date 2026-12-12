@@ -1,13 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
-// Server-side grading parity (runs only with E2E_JUDGE_URL, i.e. a judge):
-// the same programs are run by the browser ("実行" preview) and by the judge
+// Browser ↔ judge grading parity: the same programs are run by the browser ("実行" preview) and by the judge
 // (final submit), and must get the same verdicts and byte-identical output.
 // The programs deliberately touch behaviour that differs between runtimes if
 // they aren't matched: C type sizes (wasm32 vs native), JS output
 // formatting of objects/floats, Python float/bigint/rounding.
 
-test.skip(!process.env.E2E_JUDGE_URL, 'set E2E_JUDGE_URL (a running judge) to test server-side grading');
 test.describe.configure({ mode: 'serial' });
 
 const PASSWORD = 'password123';
