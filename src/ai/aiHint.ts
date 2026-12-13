@@ -9,7 +9,8 @@ import {
 import { stripThinkingBlocks } from './aiModelConfig';
 import type { JudgeVerdict } from '../types/student';
 import {
-  buildStageContext,
+  buildHintUserMessage,
+  looksDegenerate,
   looksLikeCode,
   MAX_FOLLOW_UP_QUESTION_CHARS,
   MAX_FOLLOW_UP_TURNS,
@@ -62,10 +63,20 @@ export interface GenerateHintOptions {
 //   問題では実質的に修正済みコードそのものを書かせる抜け道になっていた（実例:
 //   「正しいのは `for (int i = 0; i < n; i++)` です」とそのまま出力）。この許容を
 //   撤廃し、コード・擬似コード・具体的な条件式を全ステージで一律禁止する。
+// 実測（2026-12-13、Qwen3.5 2B / 4B、典型的な1行バグ5種 × 各段階3回）:
+// 「修正の考え方を説明して」「具体的な修正は書かないで」という内容の禁止は守られず、
+// 4B では修正方針（旧ヒント3）の11/12が修正内容を文章でそのまま述べ、着眼点（ヒント1）
+// も12/12が具体的な仕組みを名指しした。そこで「何を書かないか」ではなく「何を書くか」
+// を変えた:
+// 1 = 問題文の条件・例への注目（モデルに生徒のコードを見せない: buildHintUserMessage）
+// 2 = 手で追うための具体的な入力と、注目する値（確かめ方）。修正内容を述べた割合は
+//     11/12 → 2回の計測で計 8/30（約3割）に下がった。ヒント1は 4B で 0/15。
+// 3 = 見直す場所（処理のまとまりの名前）。原因に触れることが多いため最後に置き、
+//     新しい問題の既定の公開段階（aiHintMaxStage = 2）には含めない。
 const STAGE_INSTRUCTION: Record<HintStage, string> = {
-  1: '生徒はまだ自分でどこが間違っているか分かっていません。問題文とコード全体を見て、「どのあたりに注目して見直すべきか」という抽象的な着眼点だけを1〜2文で伝えてください。「〇〇の処理が足りない」「〇〇回しか実行されない」のように、具体的にどの仕組み・処理が問題かを名指しすることも禁止です。生徒が問題文とコードをもう一度自分で見直したくなるような、一般的な問いかけにとどめてください。',
-  2: '問題文・コード・実行結果を踏まえて、「コードのどのあたりが疑わしいか」をもう一歩具体的に指摘してください（変数名や処理のまとまり単位で触れる程度は構いません）。ただし、何が正しい値・条件であるべきかや、修正の具体的な内容には踏み込まないでください。',
-  3: '問題文・コード・実行結果を踏まえて、「どう直せばよいか」という修正の考え方を説明してください。どこに注目し、どう考え方を変えればよいかを言葉で説明することに徹してください。',
+  1: '生徒への問いかけを1〜2文で書いてください。問題文の条件や入出力例のうち、見落としやすいもの（境界の値、負の数、0、範囲の端、並べ替えの順序など）を1つ取り上げ、「自分のコードはその場合にどう動くか、確かめてみましょう」という形で問いかけます。生徒のコードは見せていません。コードの内容を推測して述べないでください。',
+  2: '生徒が自分で原因に気づけるように、手で追って確かめるための小さな具体的な入力を1つ選び、「この入力でプログラムを1行ずつ追い、〇〇の値（または出力）がどう変わるかを紙に書いて、問題文から期待される結果と比べてみましょう」という形で、確かめ方の手順を示してください。原因が何か、どこをどう直せばよいかは一切述べないでください。',
+  3: 'コードの中で見直してほしい場所を、処理のまとまりの名前（例: 「繰り返しの範囲を決めている部分」「最初に値を用意している部分」「条件を判定している部分」）で1つだけ示し、「そこが問題文の求めることと合っているか確かめてみましょう」と促してください。その場所の何が間違っているか、正しい値や条件は何か、どう直すかは一切述べないでください。',
 };
 
 // Blanket rule applied to every stage, on top of the per-stage instruction
@@ -81,7 +92,7 @@ function isCompileErrorGuardActive(stage: HintStage, verdict: JudgeVerdict): boo
 
 const GENERATE_FAILURE_MESSAGE = 'ヒントの生成に失敗しました。もう一度お試しください。';
 const CONTAINS_CODE_MESSAGE =
-  'AIの回答にコードの一部が含まれていた可能性があるため表示を取り消しました。もう一度お試しください（内容は毎回変わります）。';
+  'AIの回答がヒントとして適切でなかった（コードを含む、同じ言葉の繰り返しなど）ため表示を取り消しました。もう一度お試しください（内容は毎回変わります）。';
 
 // How many times to silently retry when the guard catches code in the
 // output, before giving up and surfacing CONTAINS_CODE_MESSAGE to the
@@ -112,7 +123,6 @@ async function requestHintOnce(
   }
 
   const languageLabel = LANGUAGE_LABEL[ctx.language];
-  const stageContext = buildStageContext(stage, ctx);
   // A CE at stage 1 has no useful "approach" to point at yet beyond "it
   // doesn't compile" — nudge the model toward that rather than guessing.
   const extraGuard = isCompileErrorGuardActive(stage, ctx.verdict)
@@ -127,13 +137,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
 
 回答は日本語で、2〜4文程度の短い文章のみにしてください。見出しや箇条書き、コードブロック（\`\`\`）は使わないでください。`;
 
-  const user = `【問題文】
-${ctx.statementMarkdown}
-
-【生徒の現在のコード（${languageLabel}）】
-${ctx.code || '(まだ何も書かれていません)'}
-
-【${stageContext}】`;
+  const user = buildHintUserMessage(stage, ctx, languageLabel);
 
   let accumulated = '';
   let abortedByEngine = false;
@@ -188,7 +192,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
   if (!content) {
     throw new Error(GENERATE_FAILURE_MESSAGE);
   }
-  if (looksLikeCode(content, ctx.language)) {
+  if (looksLikeCode(content, ctx.language) || looksDegenerate(content)) {
     throw new Error(CONTAINS_CODE_MESSAGE);
   }
   return content;
@@ -246,7 +250,6 @@ async function requestFollowUpOnce(
 
   const { stage, ctx, hintText, history } = input;
   const languageLabel = LANGUAGE_LABEL[ctx.language];
-  const stageContext = buildStageContext(stage, ctx);
   const extraGuard = isCompileErrorGuardActive(stage, ctx.verdict)
     ? '\n\nこの生徒のコードはまだコンパイルが通っていません。まずはエラーメッセージが指している箇所を確認するよう促してください。'
     : '';
@@ -259,13 +262,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
 
 回答は日本語で、2〜4文程度の短い文章のみにしてください。見出しや箇条書き、コードブロック（\`\`\`）は使わないでください。`;
 
-  const userContext = `【問題文】
-${ctx.statementMarkdown}
-
-【生徒の現在のコード（${languageLabel}）】
-${ctx.code || '(まだ何も書かれていません)'}
-
-【${stageContext}】`;
+  const userContext = buildHintUserMessage(stage, ctx, languageLabel);
 
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
     { role: 'system', content: system },
@@ -327,7 +324,7 @@ ${ctx.code || '(まだ何も書かれていません)'}
   if (!content) {
     throw new Error(FOLLOW_UP_FAILURE_MESSAGE);
   }
-  if (looksLikeCode(content, ctx.language)) {
+  if (looksLikeCode(content, ctx.language) || looksDegenerate(content)) {
     throw new Error(CONTAINS_CODE_MESSAGE);
   }
   return content;

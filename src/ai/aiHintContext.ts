@@ -10,8 +10,8 @@ export type HintStage = 1 | 2 | 3;
 
 export const HINT_STAGE_LABEL: Record<HintStage, string> = {
   1: 'ヒント1: 着眼点',
-  2: 'ヒント2: 疑わしい箇所',
-  3: 'ヒント3: 修正方針',
+  2: 'ヒント2: 確かめ方',
+  3: 'ヒント3: 見直す場所',
 };
 
 export interface HintContext {
@@ -35,6 +35,18 @@ const OVERALL_STATUS_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
 // only ever carry it for samples in the first place (see
 // server/src/routes/practice.ts), so there's nothing to redact here beyond
 // simply not asking for it.
+// The user message of a hint request. Stage 1 never shows the model the
+// student's code: measured with real models (2026-12-13), any stage that saw
+// the code tended to name the bug or the fix, and a stage-1 hint is meant to
+// point at the problem statement only — so it structurally can't.
+export function buildHintUserMessage(stage: HintStage, ctx: HintContext, languageLabel: string): string {
+  const code =
+    stage === 1
+      ? ''
+      : `【生徒の現在のコード（${languageLabel}）】\n${ctx.code || '(まだ何も書かれていません)'}\n\n`;
+  return `【問題文】\n${ctx.statementMarkdown}\n\n${code}【${buildStageContext(stage, ctx)}】`;
+}
+
 export function buildStageContext(stage: HintStage, ctx: HintContext): string {
   const lines: string[] = [`直近の実行結果: ${OVERALL_STATUS_LABEL[ctx.verdict.overallStatus]}`];
 
@@ -133,6 +145,24 @@ export function looksLikeCode(text: string, language?: Language): boolean {
   if (language) {
     const extra = LANGUAGE_EXTRA_CODE_PATTERN[language];
     if (extra?.test(text)) return true;
+  }
+  return false;
+}
+
+// A small model sometimes loops on one short phrase until max_tokens (seen
+// with Qwen3.5 2B: 「正しく正しく正しく…」). Such a reply is rejected and
+// retried like one containing code.
+export function looksDegenerate(text: string): boolean {
+  if (/(.{1,8}?)\1{5,}/su.test(text.replace(/\s+/g, ''))) return true;
+  // The same sentence or clause over and over (numbers ignored, so a
+  // counting loop like 「2 個なら 2、3 個なら 3、…」 counts as one).
+  const counts = new Map<string, number>();
+  for (const part of text.split(/[。、！？!?\n]/)) {
+    const key = part.replace(/\s+/g, '').replace(/\d+/g, '#');
+    if (key.length < 6) continue;
+    const n = (counts.get(key) ?? 0) + 1;
+    if (n >= 3) return true;
+    counts.set(key, n);
   }
   return false;
 }
