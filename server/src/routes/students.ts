@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { generateInitialPassword } from '../lib/provisioning';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session';
+import { isUniqueViolation } from '../lib/prismaErrors';
 import { assertCourseExists } from '../lib/fields';
 import { createRouter } from '../lib/http';
 
@@ -74,8 +75,11 @@ studentsRouter.post('/bulk', async (req, res) => {
 
   const existing = await prisma.user.findMany({
     where: { studentNumber: { in: rows.map((r) => r.studentNumber) } },
-    select: { id: true, studentNumber: true },
+    select: { id: true, studentNumber: true, role: true },
   });
+  // A course's audience is students: an existing teacher account in the list
+  // is skipped and never enrolled.
+  const existingStudentIds = new Set(existing.filter((u) => u.role === 'STUDENT').map((u) => u.id));
   const existingByNumber = new Map(existing.map((u) => [u.studentNumber, u.id]));
 
   const skipped: string[] = [];
@@ -86,7 +90,7 @@ studentsRouter.post('/bulk', async (req, res) => {
     const existingId = existingByNumber.get(row.studentNumber);
     if (existingId) {
       skipped.push(row.studentNumber);
-      targetUserIds.push(existingId);
+      if (existingStudentIds.has(existingId)) targetUserIds.push(existingId);
       continue;
     }
     toCreate.push({
@@ -106,16 +110,27 @@ studentsRouter.post('/bulk', async (req, res) => {
   );
 
   if (prepared.length > 0) {
-    await prisma.user.createMany({
-      data: prepared.map((p) => ({
-        studentNumber: p.studentNumber,
-        displayName: p.displayName,
-        passwordHash: p.passwordHash,
-        role: 'STUDENT',
-        mustChangePassword: true,
-        initialPassword: p.initialPassword,
-      })),
-    });
+    try {
+      await prisma.user.createMany({
+        data: prepared.map((p) => ({
+          studentNumber: p.studentNumber,
+          displayName: p.displayName,
+          passwordHash: p.passwordHash,
+          role: 'STUDENT',
+          mustChangePassword: true,
+          initialPassword: p.initialPassword,
+        })),
+      });
+    } catch (err) {
+      // A concurrent request created one of these numbers since the check:
+      // nothing was created (createMany is one statement), so the teacher can
+      // simply retry.
+      if (isUniqueViolation(err)) {
+        res.status(409).json({ error: '同じ学籍番号が同時に登録されました。もう一度お試しください。' });
+        return;
+      }
+      throw err;
+    }
     if (parsed.data.courseId) {
       const inserted = await prisma.user.findMany({
         where: { studentNumber: { in: prepared.map((p) => p.studentNumber) } },
@@ -141,6 +156,7 @@ studentsRouter.post('/bulk', async (req, res) => {
       if (toEnroll.length > 0) {
         await prisma.enrollment.createMany({
           data: toEnroll.map((userId) => ({ courseId, userId })),
+          skipDuplicates: true,
         });
       }
       enrolled = toEnroll.length;
