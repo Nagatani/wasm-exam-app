@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { languageSchema } from './language';
+import { testCaseText } from './testCaseText';
 import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits';
 
 // JSON export/import shape for a task (statement, test cases, reference
@@ -19,8 +20,8 @@ const comparisonModeSchema = z.enum([
 ]);
 
 const portableTestCaseSchema = z.object({
-  input: z.string(),
-  expectedOutput: z.string(),
+  input: testCaseText,
+  expectedOutput: testCaseText,
   isSample: z.boolean(),
   order: z.number().int(),
   timeLimitMs: importedJavaTimeLimitMs,

@@ -53,4 +53,26 @@ export const COMPARE_CASES: CompareCase[] = [
   { name: 'FLOAT compares non-numeric tokens exactly', mode: 'FLOAT', expected: 'ans 1.0', actual: 'ans 1.0000001', match: true },
   { name: 'FLOAT non-numeric token mismatch', mode: 'FLOAT', expected: 'Yes 1', actual: 'yes 1', match: false },
   { name: 'FLOAT equal integer notation', mode: 'FLOAT', expected: '2', actual: '2.000', match: true },
+  { name: 'FLOAT exponent notation', mode: 'FLOAT', expected: '1000', actual: '1e3', match: true },
+  { name: 'FLOAT -0 equals 0', mode: 'FLOAT', expected: '0', actual: '-0.0', match: true },
+  { name: 'FLOAT leading + and bare decimal point', mode: 'FLOAT', expected: '0.5', actual: '+.5', match: true },
+  { name: 'FLOAT hex is not a number', mode: 'FLOAT', expected: '16', actual: '0x10', match: false },
+  { name: 'FLOAT binary is not a number', mode: 'FLOAT', expected: '2', actual: '0b10', match: false },
+  { name: 'FLOAT nan spelled per language', mode: 'FLOAT', expected: 'nan', actual: 'NaN', match: true },
+  { name: 'FLOAT infinity spelled per language', mode: 'FLOAT', expected: 'inf -inf', actual: 'Infinity -Infinity', match: true },
+  { name: 'FLOAT infinity is not a large number', mode: 'FLOAT', expected: 'inf', actual: '1e308', match: false },
+  { name: 'FLOAT nan is not a number', mode: 'FLOAT', expected: 'nan', actual: '0', match: false },
+  { name: 'FLOAT empty output vs a number', mode: 'FLOAT', expected: '1', actual: '', match: false },
+
+  // Line endings — normalized in every mode.
+  { name: 'EXACT CRLF expected vs LF output', mode: 'EXACT', expected: '1\r\n2\r\n', actual: '1\n2\n', match: true },
+  { name: 'TRIM_TRAILING_WS CRLF output', mode: 'TRIM_TRAILING_WS', expected: 'a\nb', actual: 'a\r\nb\r\n', match: true },
+  { name: 'IGNORE_BLANK_LINES CRLF blank lines', mode: 'IGNORE_BLANK_LINES', expected: 'a\r\n\r\nb', actual: 'a\nb', match: true },
+  { name: 'IGNORE_CASE CRLF', mode: 'IGNORE_CASE', expected: 'YES\r\nNO', actual: 'yes\nno', match: true },
+  { name: 'FLOAT CRLF', mode: 'FLOAT', expected: '1.0\r\n2.0', actual: '1\n2', match: true },
+  { name: 'CRLF normalization keeps content significant', mode: 'EXACT', expected: '1\r\n2', actual: '1\n3', match: false },
+
+  // Empty output.
+  { name: 'EXACT empty vs empty', mode: 'EXACT', expected: '', actual: '\n', match: true },
+  { name: 'EXACT whitespace-only output is empty', mode: 'EXACT', expected: '1', actual: '   \n', match: false },
 ];
