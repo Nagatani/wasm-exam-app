@@ -1,12 +1,10 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { languageSchema, parseLanguageParam } from '../lib/language';
-import { isServerExec, judgeInputFromContainer } from '../lib/attempts';
+import { isServerExec } from '../lib/attempts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient';
 import {
-  withJudgeCapacity,
   withJudgeSlot,
   QueueAbortedError,
   QueueRejectedError,
