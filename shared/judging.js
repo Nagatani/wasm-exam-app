@@ -12,7 +12,22 @@ function normalizeLines(s) {
     .replace(/\n+$/, '');
 }
 
+// A FLOAT token's number: plain decimal / exponent notation only (Number()
+// would also take 0x10 / 0b1 / 0o7 / ''), and nan / inf spelled any way the
+// five languages print them.
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+const SPECIAL = /^([+-]?)(nan|inf|infinity)$/i;
+function parseNumber(token) {
+  if (DECIMAL.test(token)) return Number(token);
+  const m = SPECIAL.exec(token);
+  if (!m) return null;
+  if (m[2].toLowerCase() === 'nan') return NaN;
+  return m[1] === '-' ? -Infinity : Infinity;
+}
+
 function numbersClose(a, b, tol) {
+  if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) && Number.isNaN(b);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return a === b;
   const diff = Math.abs(a - b);
   return diff <= tol || diff <= tol * Math.max(Math.abs(a), Math.abs(b));
 }
@@ -21,6 +36,10 @@ function numbersClose(a, b, tol) {
 // (trim the whole string, exact match); the others relax it in the ways
 // numeric / free-form problems usually need.
 export function compareOutput(expected, actual, cmp) {
+  // Line endings never matter: a test case typed or loaded on Windows has
+  // \r\n, a program's output \n (or the reverse).
+  expected = expected.replace(/\r\n?/g, '\n');
+  actual = actual.replace(/\r\n?/g, '\n');
   switch (cmp.mode) {
     case 'EXACT':
       return expected.trim() === actual.trim();
@@ -41,9 +60,9 @@ export function compareOutput(expected, actual, cmp) {
       const a = actual.trim().split(/\s+/).filter(Boolean);
       if (e.length !== a.length) return false;
       for (let i = 0; i < e.length; i++) {
-        const en = Number(e[i]);
-        const an = Number(a[i]);
-        if (Number.isFinite(en) && Number.isFinite(an)) {
+        const en = parseNumber(e[i]);
+        const an = parseNumber(a[i]);
+        if (en !== null && an !== null) {
           if (!numbersClose(en, an, cmp.floatTolerance)) return false;
         } else if (e[i] !== a[i]) {
           return false;
