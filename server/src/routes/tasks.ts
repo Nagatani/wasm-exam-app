@@ -15,6 +15,7 @@ import { attachRequestAbort } from '../lib/execution';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
+import { testCaseText } from '../lib/testCaseText';
 import { createRouter } from '../lib/http';
 
 export const tasksRouter = createRouter();
@@ -48,8 +49,8 @@ const taskUpdateSchema = z.object({
 });
 
 const testCaseInputSchema = z.object({
-  input: z.string(),
-  expectedOutput: z.string(),
+  input: testCaseText,
+  expectedOutput: testCaseText,
   isSample: z.boolean().default(false),
   order: z.number().int(),
   timeLimitMs: z.number().int().positive().default(JAVA_TIME_LIMIT_MS.default),
@@ -290,8 +291,8 @@ const bulkTestCaseSchema = z.object({
   cases: z
     .array(
       z.object({
-        input: z.string(),
-        expectedOutput: z.string(),
+        input: testCaseText,
+        expectedOutput: testCaseText,
         isSample: z.boolean().default(false),
       }),
     )

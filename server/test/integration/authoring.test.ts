@@ -170,6 +170,30 @@ describe('task bank', () => {
   });
 });
 
+describe('test case text', () => {
+  it('is stored with \\n line endings, whichever route saves it', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false });
+    const taskId = exam.tasks[0].id;
+    const one = await teacher.post(`/api/tasks/${taskId}/test-cases`, {
+      input: '1\r\n2\r\n',
+      expectedOutput: '3\r\n',
+      order: 0,
+    });
+    expect(one.body.testCase).toMatchObject({ input: '1\n2\n', expectedOutput: '3\n' });
+    const bulk = await teacher.post(`/api/tasks/${taskId}/test-cases/bulk`, {
+      cases: [{ input: 'a\rb', expectedOutput: 'c\r\n' }],
+    });
+    expect(bulk.body.testCases.at(-1)).toMatchObject({ input: 'a\nb', expectedOutput: 'c\n' });
+    const patched = await teacher.patch(`/api/test-cases/${one.body.testCase.id}`, { expectedOutput: 'x\r\ny' });
+    expect(patched.body.testCase.expectedOutput).toBe('x\ny');
+    const file = JSON.parse((await teacher.get(`/api/tasks/${taskId}/export`)).text);
+    file.tasks[0].testCases[0].input = 'p\r\nq';
+    const imported = await teacher.post(`/api/exams/${exam.examId}/tasks/import`, file);
+    expect(imported.body.tasks[0].testCases[0].input).toBe('p\nq');
+  });
+});
+
 describe('export / import', () => {
   it('round-trips a task into another exam, always arriving private', async () => {
     const { client: teacher } = await signupTeacher();
