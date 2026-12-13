@@ -3,6 +3,7 @@ import { updateTestCase, deleteTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { TestCase } from '../types/exam';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
 
 export interface TestCaseRowHandle {
   // Persists this row if dirty and resolves with the updated TestCase, or
@@ -22,13 +23,9 @@ export interface TestCaseDuplicatePayload {
 const fieldClass =
   'w-full rounded border border-mp-border bg-mp-bg px-2 py-1 font-mono text-sm text-mp-fg';
 
-// judge/Judge.java clamps to these (falls back to the default when a value is
-// <= 0, caps at the max) — kept in sync manually since the judge doesn't
-// expose its limits over the API.
-const TIME_LIMIT_MIN_MS = 100;
-const TIME_LIMIT_MAX_MS = 15_000;
-const MEMORY_LIMIT_MIN_MB = 16;
-const MEMORY_LIMIT_MAX_MB = 512;
+// Java's per-test limit ranges, shared with the judge (which caps at the max).
+const { min: TIME_LIMIT_MIN_MS, max: TIME_LIMIT_MAX_MS } = JAVA_TIME_LIMIT_MS;
+const { min: MEMORY_LIMIT_MIN_MB, max: MEMORY_LIMIT_MAX_MB } = JAVA_MEMORY_LIMIT_MB;
 
 function summarizeValue(value: string, maxLen = 40): string {
   const normalized = value.replace(/\r?\n/g, '↵');

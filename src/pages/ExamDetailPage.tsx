@@ -316,7 +316,10 @@ export function ExamDetailPage() {
             if (
               outcome &&
               outcome.stage === 'success' &&
-              compareOutput(tc.expectedOutput, outcome.stdout, task.comparisonMode, task.floatTolerance)
+              compareOutput(tc.expectedOutput, outcome.stdout, {
+                mode: task.comparisonMode,
+                floatTolerance: task.floatTolerance,
+              })
             ) {
               passed += 1;
             }

@@ -15,7 +15,8 @@
 │   ├── test/               # 単体・結合・judge 経由のテスト
 │   └── Dockerfile          # 運用構成B（コンテナ実行）用のイメージ
 ├── judge/                  # 採点・Java 実行用サンドボックス（Docker）
-│   └── runner/shared/      # ブラウザと judge が共有する実行コード
+│   └── runner/shared/      # ブラウザ・judge・サーバーが共有する実行コードと制限値
+├── shared/                 # フロントエンドとサーバーが共有するコードと型（出力の比較、判定結果の型）
 ├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）
 ├── e2e/                    # Playwright によるブラウザ E2E テスト
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
@@ -62,7 +63,8 @@
 | `docker compose up -d --build judge` | `judge/` を変更したときの再ビルド |
 | `docker compose ps` / `docker compose logs -f judge` | 稼働状況 / judge のログ |
 
-- `judge/runner/shared/` はブラウザ側のランナーも読み込む共有コードです。挙動を変えるときはここを変更し（片側だけに複製しない）、judge イメージを再ビルドしてください。
+- `judge/runner/shared/` はブラウザ側のランナーも読み込む共有コードです（`limits.js` はサーバーも読み込みます）。挙動を変えるときはここを変更し（片側だけに複製しない）、judge イメージを再ビルドしてください。
+- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。サーバーは CommonJS なので、Node の `require(esm)` でこれらの ES モジュールを読み込みます（22.12 では起動時に `ExperimentalWarning` が1行出ますが、動作は同じです。22.13 以降は出ません）。
 - `docker-compose.yml` と `docker-compose.prod.yml` を同じディレクトリで同時に起動しないでください（同じプロジェクト名になり、judge が上書きされます）。
 - リポジトリを更新してマイグレーションが増えたときは `npm --prefix server run prisma:migrate` を実行してください。
 

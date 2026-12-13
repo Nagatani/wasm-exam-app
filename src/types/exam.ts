@@ -1,5 +1,15 @@
+import type {
+  ComparisonMode,
+  Language,
+  OverallStatus,
+  PerTestCaseResult,
+  PerTestCaseStatus,
+} from '../../shared/judging.js';
+
+// Judging types shared with the server (shared/judging.d.ts).
+export type { ComparisonMode, Language, PerTestCaseStatus };
+
 export type ExamStatus = 'DRAFT' | 'PUBLISHED';
-export type Language = 'C' | 'JAVA' | 'JS' | 'TS' | 'PYTHON';
 // EXAM: the existing timed/attempt-limited flow. PRACTICE: untimed,
 // unlimited-retry learning support — see CLAUDE.md "演習モード".
 export type ExamMode = 'EXAM' | 'PRACTICE';
@@ -73,13 +83,6 @@ export interface TaskSummary {
     solutions: number;
   };
 }
-
-export type ComparisonMode =
-  | 'EXACT'
-  | 'TRIM_TRAILING_WS'
-  | 'IGNORE_BLANK_LINES'
-  | 'FLOAT'
-  | 'IGNORE_CASE';
 
 export interface ExamDetail {
   id: string;
@@ -186,7 +189,7 @@ export interface TaskBankEntry {
 export type TaskBankScope = 'all' | 'mine' | 'public';
 export type TaskBankSort = 'newest' | 'title' | 'points';
 
-export type SubmissionOverallStatus = 'AC' | 'WA' | 'CE' | 'TLE' | 'MLE';
+export type SubmissionOverallStatus = OverallStatus;
 
 export interface TaskResultColumn {
   id: string;
@@ -232,8 +235,6 @@ export interface ExamResults {
   students: StudentResultRow[];
 }
 
-export type PerTestCaseStatus = 'AC' | 'WA' | 'RE' | 'TLE' | 'MLE';
-
 export interface SubmissionDetailTestCase {
   id: string;
   order: number;
@@ -242,19 +243,8 @@ export interface SubmissionDetailTestCase {
   isSample: boolean;
 }
 
-export interface SubmissionDetailResult {
-  testCaseId: string;
-  isSample: boolean;
-  status: PerTestCaseStatus;
-  actualOutput: string;
-  // Wall-clock run time (ms); absent on submissions judged before 2026-09-26.
-  timeMs?: number;
-  // Same non-revealing WA category as the student-facing run preview (see
-  // src/types/student.ts). Redundant for a teacher, who already sees
-  // `expectedOutput` unconditionally here, but kept in sync since it's
-  // persisted alongside the rest of `results`.
-  hint?: string;
-}
+// A persisted per-test result as the teacher's submission detail shows it.
+export type SubmissionDetailResult = PerTestCaseResult;
 
 export interface SubmissionDetailTask {
   taskId: string;

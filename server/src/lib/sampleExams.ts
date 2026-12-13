@@ -1,5 +1,6 @@
 import type { Language } from '@prisma/client';
 import { PORTABLE_EXAM_SCHEMA, type PortableExam, type PortableTask } from './taskPortable';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 // 作問サポート: ready-made sample exam / practice sets a teacher can create in
 // one click (POST /api/exams/samples) and then edit. The content is fixed and
@@ -624,9 +625,6 @@ const LANGUAGE_NAME: Record<Language, string> = {
   PYTHON: 'Python',
 };
 
-// The test case defaults (time/memory limits matter for Java only).
-const DEFAULT_TIME_LIMIT_MS = 2000;
-const DEFAULT_MEMORY_LIMIT_MB = 256;
 
 function toTask(entry: SampleSetEntry, language: Language, aiHint: boolean): PortableTask {
   const { problem } = entry;
@@ -651,8 +649,8 @@ function toTask(entry: SampleSetEntry, language: Language, aiHint: boolean): Por
         expectedOutput: problem.solve(input),
         isSample,
         order,
-        timeLimitMs: DEFAULT_TIME_LIMIT_MS,
-        memoryLimitMb: DEFAULT_MEMORY_LIMIT_MB,
+        timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+        memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
       };
     }),
     solutions: [{ language, code: problem.solution[language] }],
