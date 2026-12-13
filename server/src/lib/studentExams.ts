@@ -27,6 +27,28 @@ export function latestAttempt(examId: string, studentId: string) {
   });
 }
 
+// A task of a published, visible EXAM for the exam-flow task routes (view,
+// draft, run), with its test cases in order. 404 for anything else — a
+// practice set's task included (those go through routes/practice.ts).
+export async function findStudentExamTask(taskId: string, userId: string) {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    include: {
+      exam: { select: { status: true, mode: true, courseId: true } },
+      testCases: { orderBy: { order: 'asc' } },
+    },
+  });
+  if (
+    !task ||
+    task.exam.status !== 'PUBLISHED' ||
+    task.exam.mode !== 'EXAM' ||
+    !(await examVisibleTo(task.exam.courseId, userId))
+  ) {
+    throw notFound('問題が見つかりません。');
+  }
+  return task;
+}
+
 // `maxAttempts === null` means unlimited retakes.
 function canStartAnother(maxAttempts: number | null, submittedCount: number): boolean {
   return maxAttempts === null || submittedCount < maxAttempts;
