@@ -17,10 +17,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -98,6 +101,12 @@ public final class Judge {
   private static SharedLimits SHARED;
 
   private static final Semaphore RUN_SLOTS = new Semaphore(MAX_CONCURRENT_RUNS, true);
+  // Processes this service started for a job and hasn't finished with yet
+  // (see startJobProcess / reapStrays). Guarded by PROCESS_LOCK, which also
+  // serializes starting a process against reaping, so a process is never
+  // seen between its start and its registration.
+  private static final Object PROCESS_LOCK = new Object();
+  private static final Set<Long> LIVE_JOB_PROCESSES = new HashSet<>();
   private static final Path WORK_ROOT = Path.of(System.getenv().getOrDefault("JUDGE_WORK", "/work"));
 
   private Judge() {}
@@ -423,33 +432,37 @@ public final class Judge {
     pb.environment().put("PATH", "/usr/lib/llvm-16/bin:/usr/bin:/bin");
     pb.environment().put("LANG", "C.UTF-8");
 
-    Process process = pb.start();
-    process.getOutputStream().close();
+    Process process = startJobProcess(pb);
+    try {
+      process.getOutputStream().close();
 
-    StreamDrainer outDrainer = new StreamDrainer(process.getInputStream());
-    StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
-    outDrainer.start();
-    errDrainer.start();
+      StreamDrainer outDrainer = new StreamDrainer(process.getInputStream());
+      StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
+      outDrainer.start();
+      errDrainer.start();
 
-    boolean exited = process.waitFor(COMPILE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-    if (!exited) {
-      process.destroyForcibly();
-      process.waitFor(2, TimeUnit.SECONDS);
-      return new CompileInfo(false, "compilation timed out");
-    }
-    outDrainer.join(1_000);
-    errDrainer.join(1_000);
+      boolean exited = process.waitFor(COMPILE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+      if (!exited) {
+        process.destroyForcibly();
+        process.waitFor(2, TimeUnit.SECONDS);
+        return new CompileInfo(false, "compilation timed out");
+      }
+      outDrainer.join(1_000);
+      errDrainer.join(1_000);
 
-    String stderr = errDrainer.text();
-    // Killed by a signal (e.g. the container's OOM killer: 137): the judge's
-    // fault, not a compile error — a 500 makes grading retry.
-    if (process.exitValue() >= 128) {
-      throw new IllegalStateException("clang was killed (status " + process.exitValue() + ")");
+      String stderr = errDrainer.text();
+      // Killed by a signal (e.g. the container's OOM killer: 137): the judge's
+      // fault, not a compile error — a 500 makes grading retry.
+      if (process.exitValue() >= 128) {
+        throw new IllegalStateException("clang was killed (status " + process.exitValue() + ")");
+      }
+      if (process.exitValue() != 0) {
+        return new CompileInfo(false, stderr.isBlank() ? "clang exited with status " + process.exitValue() : stderr);
+      }
+      return new CompileInfo(true, stderr.trim());
+    } finally {
+      finishJobProcess(process);
     }
-    if (process.exitValue() != 0) {
-      return new CompileInfo(false, stderr.isBlank() ? "clang exited with status " + process.exitValue() : stderr);
-    }
-    return new CompileInfo(true, stderr.trim());
   }
 
   // JS / TS / Python: one run.mjs process per request (it runs every test
@@ -468,41 +481,44 @@ public final class Judge {
     pb.environment().put("PATH", "/usr/local/bin:/usr/bin:/bin");
     pb.environment().put("HOME", jobDir.toString());
     pb.environment().put("LANG", "C.UTF-8");
-    Process process = pb.start();
+    Process process = startJobProcess(pb);
+    try {
+      byte[] input = serializeNodeRunRequest(new NodeRunRequest(language, req.code, tests))
+          .getBytes(StandardCharsets.UTF_8);
+      Thread stdinPump = new Thread(() -> {
+        try (OutputStream os = process.getOutputStream()) {
+          os.write(input);
+        } catch (IOException ignored) {
+          // runner died early; reported below
+        }
+      }, "runner-stdin");
+      stdinPump.setDaemon(true);
+      stdinPump.start();
 
-    byte[] input = serializeNodeRunRequest(new NodeRunRequest(language, req.code, tests))
-        .getBytes(StandardCharsets.UTF_8);
-    Thread stdinPump = new Thread(() -> {
-      try (OutputStream os = process.getOutputStream()) {
-        os.write(input);
-      } catch (IOException ignored) {
-        // runner died early; reported below
+      // The response carries every test's output (capped per stream below by
+      // capStreams), so allow far more than one stream's worth here.
+      StreamDrainer outDrainer = new StreamDrainer(process.getInputStream(), MAX_STREAM_BYTES * (tests.size() + 2) * 2);
+      StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
+      outDrainer.start();
+      errDrainer.start();
+
+      boolean exited = process.waitFor(overallMs, TimeUnit.MILLISECONDS);
+      if (!exited) {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+        process.waitFor(2, TimeUnit.SECONDS);
+        throw new IllegalStateException("runner timed out");
       }
-    }, "runner-stdin");
-    stdinPump.setDaemon(true);
-    stdinPump.start();
-
-    // The response carries every test's output (capped per stream below by
-    // capStreams), so allow far more than one stream's worth here.
-    StreamDrainer outDrainer = new StreamDrainer(process.getInputStream(), MAX_STREAM_BYTES * (tests.size() + 2) * 2);
-    StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
-    outDrainer.start();
-    errDrainer.start();
-
-    boolean exited = process.waitFor(overallMs, TimeUnit.MILLISECONDS);
-    if (!exited) {
-      process.descendants().forEach(ProcessHandle::destroyForcibly);
-      process.destroyForcibly();
-      process.waitFor(2, TimeUnit.SECONDS);
-      throw new IllegalStateException("runner timed out");
+      outDrainer.join(2_000);
+      errDrainer.join(1_000);
+      if (process.exitValue() != 0) {
+        throw new IllegalStateException("runner failed: " + errDrainer.text());
+      }
+      RunResponse response = parseRunResponse(outDrainer.text());
+      return capStreams(response);
+    } finally {
+      finishJobProcess(process);
     }
-    outDrainer.join(2_000);
-    errDrainer.join(1_000);
-    if (process.exitValue() != 0) {
-      throw new IllegalStateException("runner failed: " + errDrainer.text());
-    }
-    RunResponse response = parseRunResponse(outDrainer.text());
-    return capStreams(response);
   }
 
   // Apply this service's usual per-stream cap to a runner response.
@@ -576,53 +592,135 @@ public final class Judge {
     pb.environment().put("HOME", jobDir.toString());
     pb.environment().put("LANG", "C.UTF-8");
 
-    Process process = pb.start();
-    long startedNanos = System.nanoTime();
-
-    Thread stdinPump = new Thread(() -> {
-      try (OutputStream os = process.getOutputStream()) {
-        os.write(stdin.getBytes(StandardCharsets.UTF_8));
-        os.flush();
-      } catch (IOException ignored) {
-        // program may not consume all stdin — that's fine
-      }
-    }, "stdin");
-    stdinPump.setDaemon(true);
-    stdinPump.start();
-
-    StreamDrainer outDrainer = new StreamDrainer(process.getInputStream());
-    StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
-    outDrainer.start();
-    errDrainer.start();
-
-    boolean exited = process.waitFor(timeLimitMs + (isC ? C_RUN_GRACE_MS : 500), TimeUnit.MILLISECONDS);
-    long timeMs = (System.nanoTime() - startedNanos) / 1_000_000;
-    boolean timedOut = false;
-    if (!exited) {
-      timedOut = true;
-      process.descendants().forEach(ProcessHandle::destroyForcibly);
-      process.destroyForcibly();
-      process.waitFor(2, TimeUnit.SECONDS);
-    }
-
-    outDrainer.join(1_000);
-    errDrainer.join(1_000);
-
-    Integer exitCode = null;
+    Process process = startJobProcess(pb);
     try {
-      exitCode = process.exitValue();
-    } catch (IllegalThreadStateException ignored) {
-      // still not dead; leave exitCode null
+      long startedNanos = System.nanoTime();
+
+      Thread stdinPump = new Thread(() -> {
+        try (OutputStream os = process.getOutputStream()) {
+          os.write(stdin.getBytes(StandardCharsets.UTF_8));
+          os.flush();
+        } catch (IOException ignored) {
+          // program may not consume all stdin — that's fine
+        }
+      }, "stdin");
+      stdinPump.setDaemon(true);
+      stdinPump.start();
+
+      StreamDrainer outDrainer = new StreamDrainer(process.getInputStream());
+      StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
+      outDrainer.start();
+      errDrainer.start();
+
+      boolean exited = process.waitFor(timeLimitMs + (isC ? C_RUN_GRACE_MS : 500), TimeUnit.MILLISECONDS);
+      long timeMs = (System.nanoTime() - startedNanos) / 1_000_000;
+      boolean timedOut = false;
+      if (!exited) {
+        timedOut = true;
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+        process.waitFor(2, TimeUnit.SECONDS);
+      }
+
+      outDrainer.join(1_000);
+      errDrainer.join(1_000);
+
+      Integer exitCode = null;
+      try {
+        exitCode = process.exitValue();
+      } catch (IllegalThreadStateException ignored) {
+        // still not dead; leave exitCode null
+      }
+
+      String stdout = outDrainer.text();
+      String stderr = errDrainer.text();
+      // C: no reliable OOM signal (an allocation past --max-memory just fails
+      // inside the program, as in the browser) — always false. Java: -Xmx.
+      boolean oom = !isC
+          && (stderr.contains("OutOfMemoryError") || stderr.contains("java.lang.OutOfMemoryError"));
+
+      return new TestOutcome(test.id, stdout, stderr, exitCode, timedOut, oom, timeMs);
+    } finally {
+      finishJobProcess(process);
     }
+  }
 
-    String stdout = outDrainer.text();
-    String stderr = errDrainer.text();
-    // C: no reliable OOM signal (an allocation past --max-memory just fails
-    // inside the program, as in the browser) — always false. Java: -Xmx.
-    boolean oom = !isC
-        && (stderr.contains("OutOfMemoryError") || stderr.contains("java.lang.OutOfMemoryError"));
+  // ---- job processes ------------------------------------------------------
+  //
+  // Every student program runs as the same user in this one container, so a
+  // process it leaves behind (e.g. a background `sleep` started from Java's
+  // ProcessBuilder or JS's child_process, which outlives the program and is
+  // re-parented to the container's init) could keep running into later
+  // students' gradings and read their job directories. After each job
+  // process ends, every process that no running job owns is killed.
 
-    return new TestOutcome(test.id, stdout, stderr, exitCode, timedOut, oom, timeMs);
+  private static Process startJobProcess(ProcessBuilder pb) throws IOException {
+    synchronized (PROCESS_LOCK) {
+      Process process = pb.start();
+      LIVE_JOB_PROCESSES.add(process.pid());
+      return process;
+    }
+  }
+
+  private static void finishJobProcess(Process process) {
+    // Still-attached children first (a live process tree), then anything that
+    // escaped it.
+    process.descendants().forEach(ProcessHandle::destroyForcibly);
+    if (process.isAlive()) process.destroyForcibly();
+    synchronized (PROCESS_LOCK) {
+      LIVE_JOB_PROCESSES.remove(process.pid());
+      int killed = reapStrays();
+      if (killed > 0) System.err.println("killed " + killed + " leftover process(es) of a finished job");
+    }
+  }
+
+  // Kill strays until none are left (a few rounds, for one that forks while
+  // being killed; the container's pids_limit bounds how many there can be).
+  // Caller holds PROCESS_LOCK.
+  private static int reapStrays() {
+    long self = ProcessHandle.current().pid();
+    Set<Long> killed = new HashSet<>();
+    for (int round = 0; round < 5; round++) {
+      List<ProcessHandle> strays = ProcessHandle.allProcesses()
+          .filter((h) -> h.isAlive() && isStray(h, self))
+          .toList();
+      if (strays.isEmpty()) break;
+      for (ProcessHandle h : strays) {
+        if (h.destroyForcibly()) killed.add(h.pid());
+      }
+      // Let them go (init reaps them) before looking again, so a dying
+      // process isn't counted twice and a forked child shows up.
+      for (ProcessHandle h : strays) {
+        try {
+          h.onExit().get(200, TimeUnit.MILLISECONDS);
+        } catch (Exception ignored) {
+          // still exiting; the next round sees it again if it's alive
+        }
+      }
+    }
+    return killed.size();
+  }
+
+  // A stray is a process that no running job owns:
+  // - re-parented to the container's init (pid 1, `init: true`) — a job
+  //   process's orphan; or
+  // - a direct child of this service that isn't a live job process (when the
+  //   service itself is pid 1, orphans are re-parented to it instead).
+  // A process outside our tree with no visible parent (`docker exec`, e.g.
+  // the healthcheck) is left alone, as are this service and its ancestors.
+  static boolean isStray(ProcessHandle h, long self) {
+    long pid = h.pid();
+    if (pid == self || pid == 1) return false;
+    ProcessHandle current = h;
+    for (int depth = 0; depth < 64; depth++) {
+      Optional<ProcessHandle> parent = current.parent();
+      if (parent.isEmpty()) return false;
+      long ppid = parent.get().pid();
+      if (ppid == self) return !LIVE_JOB_PROCESSES.contains(current.pid());
+      if (ppid == 1) return true;
+      current = parent.get();
+    }
+    return false;
   }
 
   // ---- helpers ----------------------------------------------------------
