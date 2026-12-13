@@ -71,6 +71,8 @@ async function javaSetup(opts: Parameters<typeof createExam>[1] = {}) {
   const { client: teacher } = await signupTeacher();
   const { client: student, userId: studentId } = await signup('s001');
   const exam = await createExam(teacher, { ...opts, tasks: opts.tasks ?? [{ language: 'JAVA' }] });
+  // 実行 needs an in-progress attempt (starting again later is idempotent).
+  await student.post(`/api/student/exams/${exam.examId}/attempts`);
   return { teacher, student, studentId, ...exam };
 }
 

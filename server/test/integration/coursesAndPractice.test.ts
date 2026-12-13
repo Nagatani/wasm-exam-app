@@ -50,6 +50,7 @@ describe('course (roster) scoping', () => {
     expect((await outsider.get(`/api/student/tasks/${scoped.tasks[0].id}`)).status).toBe(404);
     const run = await outsider.post(`/api/student/tasks/${scoped.tasks[0].id}/run`, { code: 'x' });
     expect(run.status).toBe(404);
+    expect((await outsider.get(`/api/student/exams/${scoped.examId}/result`)).status).toBe(404);
   });
 
   it('the results dashboard of a course-scoped exam lists only enrollees', async () => {

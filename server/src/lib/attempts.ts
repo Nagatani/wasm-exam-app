@@ -85,7 +85,9 @@ export function judgeInputFromContainer(jr: Awaited<ReturnType<typeof runOnJudge
 // it settled (i.e. is no longer in progress). Only minimal attempt + exam
 // deadline fields are read, never tasks/test cases/drafts. Concurrency-safe:
 // beginGrading's status flip is a single guarded UPDATE.
-export async function maybeSettleAttempt(attemptId: string): Promise<boolean> {
+// `graceMs` delays the settle past the deadline (the draft save the client
+// sends at time-up may arrive a moment late).
+export async function maybeSettleAttempt(attemptId: string, graceMs = 0): Promise<boolean> {
   const attempt = await prisma.examAttempt.findUnique({
     where: { id: attemptId },
     select: {
@@ -107,7 +109,7 @@ export async function maybeSettleAttempt(attemptId: string): Promise<boolean> {
     attempt.exam.closesAt,
     await extraMinutesFor(attempt.examId, attempt.studentId),
   );
-  if (Date.now() < deadline.getTime()) return false;
+  if (Date.now() < deadline.getTime() + graceMs) return false;
 
   return beginGrading(attempt.id, deadline);
 }

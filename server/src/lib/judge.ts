@@ -77,6 +77,8 @@ const STAGE_TO_STATUS: Record<'runtime_error' | 'tle' | 'mle', PerTestCaseStatus
 // `SubmissionStatus` value, so it rolls into `WA`; `TLE`/`MLE` are only
 // reported when *every* failing test case agrees, otherwise the mix is `WA`.
 function computeOverall(results: PerTestCaseResult[]): OverallStatus {
+  // No test cases proves nothing: not AC (it would score full points).
+  if (results.length === 0) return 'WA';
   if (results.every((r) => r.status === 'AC')) return 'AC';
   const failing = results.filter((r) => r.status !== 'AC');
   if (failing.length > 0 && failing.every((r) => r.status === 'TLE')) return 'TLE';

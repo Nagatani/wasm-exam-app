@@ -292,6 +292,31 @@ examsRouter.patch('/:examId', async (req, res) => {
   const existing = await prisma.exam.findUnique({ where: { id: req.params.examId } });
   if (!existing) throw notFound('試験が見つかりません。');
 
+  // The partial schema can't see the other fields: check the exam as it
+  // would be after the update (an EXAM without a time limit would end every
+  // attempt the moment it starts).
+  const mode = parsed.data.mode ?? existing.mode;
+  const timeLimitMinutes =
+    parsed.data.timeLimitMinutes !== undefined ? parsed.data.timeLimitMinutes : existing.timeLimitMinutes;
+  if (mode === 'EXAM' && timeLimitMinutes == null) {
+    res.status(400).json({ error: '制限時間は1分以上で入力してください。' });
+    return;
+  }
+  // Attempts exist only for EXAM and practice submissions only for PRACTICE;
+  // switching after students started would strand them.
+  if (parsed.data.mode !== undefined && parsed.data.mode !== existing.mode) {
+    const [attempts, practiceSubmissions] = await Promise.all([
+      prisma.examAttempt.count({ where: { examId: existing.id } }),
+      prisma.practiceSubmission.count({ where: { task: { examId: existing.id } } }),
+    ]);
+    if (attempts > 0 || practiceSubmissions > 0) {
+      res.status(409).json({
+        error: '生徒の受験・提出がある試験は、試験と演習を切り替えられません。複製してから切り替えてください。',
+      });
+      return;
+    }
+  }
+
   const exam = await prisma.exam.update({
     where: { id: req.params.examId },
     data: parsed.data,

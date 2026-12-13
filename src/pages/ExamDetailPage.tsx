@@ -269,7 +269,16 @@ export function ExamDetailPage() {
               id="exam-mode"
               className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
               value={exam.mode}
-              onChange={(e) => setExam({ ...exam, mode: e.target.value as ExamMode })}
+              onChange={(e) => {
+                const mode = e.target.value as ExamMode;
+                // The time input shows 60 for an empty limit; store it, or an
+                // EXAM would be saved without one.
+                setExam({
+                  ...exam,
+                  mode,
+                  timeLimitMinutes: mode === 'EXAM' ? (exam.timeLimitMinutes ?? 60) : exam.timeLimitMinutes,
+                });
+              }}
             >
               <option value="EXAM">試験（時間制限あり）</option>
               <option value="PRACTICE">演習（時間制限なし・何度でも挑戦可）</option>

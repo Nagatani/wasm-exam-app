@@ -96,6 +96,26 @@ describe('attempt lifecycle', () => {
     expect(await prisma.examAttempt.count({ where: { studentId } })).toBe(1);
   });
 
+  it('a task’s statement, inputs and run need an in-progress attempt', async () => {
+    const { student, examId, tasks } = await setup();
+    const run = () =>
+      student.post(`/api/student/tasks/${tasks[0].id}/run`, {
+        compileFailed: false,
+        outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']),
+      });
+    // Not started yet.
+    expect((await student.get(`/api/student/tasks/${tasks[0].id}`)).status).toBe(409);
+    expect((await run()).status).toBe(409);
+    // Started.
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    expect((await student.get(`/api/student/tasks/${tasks[0].id}`)).status).toBe(200);
+    expect((await run()).status).toBe(200);
+    // Submitted.
+    await submitAndGrade(student, examId);
+    expect((await student.get(`/api/student/tasks/${tasks[0].id}`)).status).toBe(409);
+    expect((await run()).status).toBe(409);
+  });
+
   it('draft save requires an in-progress attempt and is never graded', async () => {
     const { student, examId, tasks } = await setup();
     expect((await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('x'))).status).toBe(409);
@@ -110,7 +130,8 @@ describe('attempt lifecycle', () => {
   });
 
   it('run is an ephemeral preview: server judges, nothing is persisted', async () => {
-    const { student, tasks } = await setup();
+    const { student, examId, tasks } = await setup();
+    await student.post(`/api/student/exams/${examId}/attempts`);
     const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
       compileFailed: false,
       outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']),
@@ -322,12 +343,13 @@ describe('retakes', () => {
 });
 
 describe('scheduling window', () => {
-  it('before opensAt: visible but not startable', async () => {
+  it('before opensAt: visible but not startable, and its tasks are unreadable', async () => {
     const future = new Date(Date.now() + 3600_000).toISOString();
-    const { student, examId } = await setup({ opensAt: future });
+    const { student, examId, tasks } = await setup({ opensAt: future });
     const row = (await student.get('/api/student/exams')).body.exams[0];
     expect(row).toMatchObject({ notYetOpen: true, canStart: false });
     expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
+    expect((await student.get(`/api/student/tasks/${tasks[0].id}`)).status).toBe(409);
   });
 
   it('after closesAt: no new attempt', async () => {
@@ -376,6 +398,42 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
 
     // The late client submit is refused rather than re-grading.
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
+  });
+
+  it('a draft save after the deadline is refused (beyond a short grace) and the attempt settles', async () => {
+    const { student, studentId, examId, tasks } = await setup({ timeLimitMinutes: 30 });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
+    await expire(studentId, 31);
+
+    const late = await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('late'));
+    expect(late.status).toBe(409);
+    await waitForGradingIdle();
+    expect((await prisma.taskDraft.findFirstOrThrow()).code).not.toBe('late');
+    expect(await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).toMatchObject({
+      status: 'SUBMITTED',
+      score: 10,
+    });
+  });
+
+  it('the save sent at time-up is accepted for a few seconds after the deadline and graded', async () => {
+    const { student, studentId, examId, tasks } = await setup({ timeLimitMinutes: 30 });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await prisma.examAttempt.updateMany({
+      where: { studentId },
+      data: { startedAt: new Date(Date.now() - 30 * 60_000 - 2_000) }, // 2s past
+    });
+    const save = await student.put(
+      `/api/student/tasks/${tasks[0].id}/draft`,
+      draftBody(fakeProgram({ out: ['3', '30'] })),
+    );
+    expect(save.status).toBe(200);
+    // The submit that follows is past the deadline: finalized at the deadline.
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
+    await waitForGradingIdle();
+    const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
+    expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
+    expect(attempt.submittedAt!.getTime()).toBe(attempt.startedAt.getTime() + 30 * 60_000);
   });
 
   it('the teacher results view also settles expired attempts', async () => {

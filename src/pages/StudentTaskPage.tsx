@@ -174,7 +174,12 @@ export function StudentTaskPage() {
         setAttemptId(state.attempt.id);
         setLastRuns(readLastRuns(state.attempt.id));
       })
-      .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
+      .catch((err) => {
+        // 409: no in-progress attempt (not started, or it ended) — same as
+        // `state.attempt` being null.
+        if (err instanceof ApiError && err.status === 409) setNoAttempt(true);
+        else setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
+      })
       .finally(() => setLoading(false));
   }, [taskId, examId]);
 
