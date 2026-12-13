@@ -181,6 +181,9 @@ const queued = new Set<string>();
 const runningIds = new Set<string>();
 const order: string[] = [];
 let running = 0;
+// Bumped by resetGradingQueue: a job started before the reset updates none of
+// the queue's state when it finishes (running would otherwise go negative).
+let generation = 0;
 let idleWaiters: Array<() => void> = [];
 const retryTimers = new Set<ReturnType<typeof setTimeout>>();
 const retryCountByAttempt = new Map<string, number>();
@@ -231,15 +234,18 @@ export function enqueueGrading(attemptId: string): void {
 function pump(): void {
   while (running < CONCURRENCY && order.length > 0) {
     const id = order.shift()!;
+    const gen = generation;
     running += 1;
     runningIds.add(id);
     void gradeAttempt(id)
       .then(() => {
+        if (gen !== generation) return;
         queued.delete(id);
         retryCountByAttempt.delete(id);
         taskVerdictCache.delete(id);
       })
       .catch((err) => {
+        if (gen !== generation) return;
         const failures = (retryCountByAttempt.get(id) ?? 0) + 1;
         if (failures > MAX_RETRIES) {
           // Not lost: it stays GRADING and the sweeper re-queues it once the
@@ -268,6 +274,7 @@ function pump(): void {
         retryTimers.add(timer);
       })
       .finally(() => {
+        if (gen !== generation) return;
         runningIds.delete(id);
         running -= 1;
         pump();
@@ -310,4 +317,9 @@ export function resetGradingQueue(): void {
   runningIds.clear();
   queued.clear();
   order.length = 0;
+  generation += 1;
+  running = 0;
+  const waiters = idleWaiters;
+  idleWaiters = [];
+  waiters.forEach((w) => w());
 }

@@ -19,6 +19,11 @@ process.env.TEST_JUDGE_URL ??= 'http://localhost:4001';
 const TEST_UPLOADS_DIR = path.join(os.tmpdir(), 'wasm-exam-test-uploads');
 // Self-hosted runtimes served at /runtimes: a temp dir the tests fill themselves.
 const TEST_RUNTIMES_DIR = path.join(os.tmpdir(), 'wasm-exam-test-runtimes');
+// A stub frontend build (index.html only, written by globalSetup.ts), so the
+// SPA fallback is really there in the tests — with no dist/ built (CI's
+// server job) a "never index.html" check would pass trivially.
+const TEST_CLIENT_DIST = path.join(os.tmpdir(), 'wasm-exam-test-client-dist');
+process.env.TEST_CLIENT_DIST ??= TEST_CLIENT_DIST;
 
 export default defineConfig({
   test: {
@@ -28,6 +33,8 @@ export default defineConfig({
           name: 'unit',
           include: ['test/**/*.test.ts'],
           exclude: ['test/integration/**', 'test/judge/**'],
+          // Settings exported in the shell don't reach the unit tests.
+          setupFiles: ['test/unitEnv.ts'],
         },
       },
       {
@@ -48,6 +55,7 @@ export default defineConfig({
             NODE_ENV: 'test',
             UPLOADS_DIR: TEST_UPLOADS_DIR,
             RUNTIMES_DIR: TEST_RUNTIMES_DIR,
+            CLIENT_DIST_PATH: TEST_CLIENT_DIST,
           },
         },
       },

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createExam,
   draftBody,
@@ -15,7 +15,7 @@ import {
   waitForGradingIdle,
   type Client,
 } from './helpers';
-import { resumePendingGrading } from '../../src/lib/grading';
+import { getGradingQueueStats, resumePendingGrading } from '../../src/lib/grading';
 
 beforeAll(startServer);
 afterAll(stopServer);
@@ -54,10 +54,12 @@ describe('exam listing and visibility', () => {
     expect((await student.get(`/api/student/tasks/${tasks[0].id}`)).status).toBe(404);
   });
 
-  it('never sends a hidden test case’s expected output to the student', async () => {
-    const { student, examId, tasks } = await setup({
+  it('never sends a hidden test case’s expected output or the solution to the student', async () => {
+    const { teacher, student, examId, tasks } = await setup({
       tasks: [{ cases: [['1 2', 'SAMPLE_OUT', true], ['3 4', 'HIDDEN_SECRET_OUT', false]] }],
     });
+    await teacher.put(`/api/tasks/${tasks[0].id}/solutions/js`, { code: 'print("SOLUTION_MARKER")' });
+    const leaks = (text: string) => text.includes('HIDDEN_SECRET_OUT') || text.includes('SOLUTION_MARKER');
     await student.post(`/api/student/exams/${examId}/attempts`);
     const res = await student.get(`/api/student/tasks/${tasks[0].id}`);
     expect(res.status).toBe(200);
@@ -76,7 +78,15 @@ describe('exam listing and visibility', () => {
       outcomes: outcomes(tasks[0].testCaseIds, 'wrong'),
     });
     expect(run.status).toBe(200);
-    expect(run.text).not.toContain('HIDDEN_SECRET_OUT');
+    expect(leaks(run.text)).toBe(false);
+    expect(leaks(res.text)).toBe(false);
+
+    // After grading: the submit/result summaries don't carry them either.
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: 'wrong' })));
+    await submitAndGrade(student, examId);
+    for (const path of ['/api/student/exams', `/api/student/exams/${examId}/result`]) {
+      expect(leaks((await student.get(path)).text), path).toBe(false);
+    }
   });
 });
 
@@ -240,6 +250,48 @@ describe('attempt lifecycle', () => {
   });
 });
 
+describe('Java preview', () => {
+  it('rejects client-reported outcomes: the server runs Java itself', async () => {
+    const { student, examId, tasks } = await setup({ tasks: [{ language: 'JAVA' }] });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
+      compileFailed: false,
+      outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('while an attempt is grading', () => {
+  // The stand-in judge is down, so the attempt stays GRADING (retrying) for
+  // as long as the test needs — no race with a fast grader.
+  it('blocks a new attempt, hides the score, and a 差し戻し then leaves nothing behind', async () => {
+    const { teacher, student, studentId, examId, tasks } = await setup({ maxAttempts: null });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
+    fakeJudge.down = true;
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
+    await waitForGradingIdle(); // the first try failed; a retry is pending
+
+    const row = (await student.get('/api/student/exams')).body.exams[0];
+    expect(row).toMatchObject({ grading: true, canStart: false, latestScore: null });
+    expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
+    const result = (await student.get(`/api/student/exams/${examId}/result`)).body;
+    expect(result).toMatchObject({ grading: true, canRetake: false });
+    expect(result.attempt.score).toBeNull();
+
+    // 差し戻し mid-grading, then the judge comes back and the retry runs.
+    expect((await teacher.delete(`/api/exams/${examId}/students/${studentId}/results`)).status).toBe(204);
+    fakeJudge.down = false;
+    await vi.waitFor(() => expect(getGradingQueueStats()).toMatchObject({ running: 0, queued: 0, retrying: 0 }), {
+      timeout: 5000,
+    });
+    await waitForGradingIdle();
+    expect(await prisma.examAttempt.count()).toBe(0);
+    expect(await prisma.submission.count()).toBe(0);
+  });
+});
+
 describe('retakes', () => {
   it('maxAttempts=1 blocks a second attempt', async () => {
     const { student, examId, tasks } = await setup({ maxAttempts: 1 });
@@ -274,8 +326,22 @@ describe('retakes', () => {
     const during = (await student.get('/api/student/exams')).body.exams[0];
     expect(during.hasInProgress).toBe(true);
     expect(during.latestScore).toBeNull();
-    // The exam view doesn't leak the prior evaluation either.
-    expect((await student.get(`/api/student/exams/${examId}`)).text).not.toContain('"score"');
+    // The exam view doesn't leak the prior evaluation either: no evaluation
+    // field anywhere in it (keys, not text — a title may say "score").
+    const keys: string[] = [];
+    const collect = (v: unknown): void => {
+      if (Array.isArray(v)) v.forEach(collect);
+      else if (v && typeof v === 'object') {
+        for (const [k, child] of Object.entries(v)) {
+          keys.push(k);
+          collect(child);
+        }
+      }
+    };
+    collect((await student.get(`/api/student/exams/${examId}`)).body);
+    for (const field of ['score', 'latestScore', 'overallStatus', 'results', 'passedCount']) {
+      expect(keys).not.toContain(field);
+    }
   });
 
   it('submission-detail shows the latest attempt by default and earlier ones on request', async () => {

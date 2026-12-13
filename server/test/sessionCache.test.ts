@@ -161,8 +161,12 @@ describe('session short-lived LRU/TTL cache (P5)', () => {
     await getUserForSessionToken('u2-tok-a');
     expect(mockFindUnique).toHaveBeenCalledTimes(3);
 
-    const revoked = await revokeAllUserSessions(u1.id);
-    expect(revoked).toBe(2);
+    await revokeAllUserSessions(u1.id);
+    // Only u1's live sessions are revoked in the database.
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { userId: u1.id, revoked: false, expiresAt: { gt: expect.any(Date) } },
+      data: { revoked: true },
+    });
 
     // u2 remains cached (still 3 DB calls).
     expect(await getUserForSessionToken('u2-tok-a')).toEqual(u2);

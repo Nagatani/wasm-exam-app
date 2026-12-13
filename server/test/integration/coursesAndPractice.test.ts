@@ -182,7 +182,57 @@ describe('practice mode', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('SAMPLE_OUT');
     expect(res.text).not.toContain('HIDDEN_SECRET_OUT');
-    expect(res.body.task ?? res.body).toMatchObject({ aiHintEnabled: true, aiHintMaxStage: 2 });
+    expect(res.body.task).toMatchObject({ aiHintEnabled: true, aiHintMaxStage: 2 });
+  });
+
+  it('never sends the hidden expected output or the solution through run, submit or history', async () => {
+    const { teacher, student } = await setup();
+    const p = await createExam(teacher, {
+      mode: 'PRACTICE',
+      tasks: [{ cases: [['1', 'SAMPLE_OUT', true], ['2', 'HIDDEN_SECRET_OUT', false]] }],
+    });
+    const t = p.tasks[0];
+    await teacher.put(`/api/tasks/${t.id}/solutions/js`, { code: 'print("SOLUTION_MARKER")' });
+    const leaks = (text: string) => text.includes('HIDDEN_SECRET_OUT') || text.includes('SOLUTION_MARKER');
+    const body = { code: 'print(1)', compileFailed: false, outcomes: outcomes(t.testCaseIds, 'wrong') };
+
+    const run = await student.post(`/api/student/practice/tasks/${t.id}/run`, body);
+    expect(run.status).toBe(200);
+    expect(leaks(run.text)).toBe(false);
+    const submit = await student.post(`/api/student/practice/tasks/${t.id}/submit`, body);
+    expect(submit.status).toBe(201);
+    expect(leaks(submit.text)).toBe(false);
+    for (const path of [
+      `/api/student/practice/tasks/${t.id}`,
+      `/api/student/practice/tasks/${t.id}/submissions`,
+      `/api/student/practice/exams/${p.examId}`,
+      '/api/student/practice/exams',
+    ]) {
+      const res = await student.get(path);
+      expect(res.status, path).toBe(200);
+      expect(leaks(res.text), path).toBe(false);
+    }
+  });
+
+  it('a draft practice set and a course-scoped one are hidden from outsiders', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: outsider } = await signup('s002');
+    const draft = await createExam(teacher, { mode: 'PRACTICE', publish: false });
+    const courseId: string = (await teacher.post('/api/courses', { name: 'C組' })).body.course.id;
+    const scoped = await createExam(teacher, { mode: 'PRACTICE', courseId });
+
+    expect((await outsider.get('/api/student/practice/exams')).body.exams).toEqual([]);
+    for (const set of [draft, scoped]) {
+      expect((await outsider.get(`/api/student/practice/exams/${set.examId}`)).status).toBe(404);
+      expect((await outsider.get(`/api/student/practice/tasks/${set.tasks[0].id}`)).status).toBe(404);
+      const submit = await outsider.post(`/api/student/practice/tasks/${set.tasks[0].id}/submit`, {
+        code: 'x',
+        compileFailed: false,
+        outcomes: outcomes(set.tasks[0].testCaseIds, 'x'),
+      });
+      expect(submit.status).toBe(404);
+    }
+    expect(await prisma.practiceSubmission.count()).toBe(0);
   });
 
   it('run never persists; every submit is kept as history, newest first', async () => {

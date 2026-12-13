@@ -95,7 +95,7 @@ export function SubmissionDetailView({
                     <th scope="col" className="px-2 py-1 text-left">期待</th>
                     <th scope="col" className="px-2 py-1 text-left">実際</th>
                     <th scope="col" className="px-2 py-1 text-left">判定</th>
-                    <th scope="col" className="px-2 py-1 text-left" title="実行時間。C/JS/TS/Python は生徒の端末で計測した目安、Java は judge での計測（JVM の起動時間を含む）">
+                    <th scope="col" className="px-2 py-1 text-left" title="実行時間。judge での計測（Java は JVM の起動時間を含む）。判定には使いません">
                       時間
                     </th>
                   </tr>
