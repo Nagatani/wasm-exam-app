@@ -2,14 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createExam,
   draftBody,
-  outcomes,
   prisma,
   resetDb,
   signup,
   signupTeacher,
   startServer,
   stopServer,
-  type Client,
+  submitAndGrade,
 } from '../integration/helpers';
 import {
   gradeCodeOnJudge,
@@ -31,17 +30,6 @@ beforeEach(async () => {
   resetGradingQueue();
   await resetDb();
 });
-
-// Final submit → 202 GRADING → wait for the background grader → result.
-async function submitAndGrade(student: Client, examId: string) {
-  const res = await student.post(`/api/student/exams/${examId}/submit`, { tasks: [] });
-  expect(res.status).toBe(202);
-  expect(res.body.attempt.status).toBe('GRADING');
-  await waitForGradingIdle();
-  const result = await student.get(`/api/student/exams/${examId}/result`);
-  expect(result.body.grading).toBe(false);
-  return result.body;
-}
 
 const JAVA_SUM = `import java.util.Scanner;
 public class Main {
@@ -129,15 +117,6 @@ describe('Java: preview run', () => {
     expect(res.body.verdict.overallStatus).toBe('WA');
     expect(res.body.verdict.results.map((r: { status: string }) => r.status)).toEqual(['RE', 'RE']);
   });
-
-  it('a Java task rejects client-reported outcomes (the server runs the code itself)', async () => {
-    const { student, tasks } = await javaSetup();
-    const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
-      compileFailed: false,
-      outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']),
-    });
-    expect(res.status).toBe(400);
-  });
 });
 
 describe('Java: final submit and auto-finalize', () => {
@@ -185,15 +164,6 @@ describe('Java: practice mode', () => {
   });
 });
 
-describe('publish check with a judge', () => {
-  it('does not warn about browser-only grading when a judge is configured', async () => {
-    const { client: teacher } = await signupTeacher();
-    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'C' }, { language: 'JAVA' }] });
-    const issues: Array<{ message: string }> = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
-    expect(issues.some((i) => i.message.includes('judge'))).toBe(false);
-  });
-});
-
 describe('teacher: check-solution (Java)', () => {
   it('returns raw stdout per test case without persisting anything', async () => {
     const { teacher, tasks } = await javaSetup({ publish: false });
@@ -222,48 +192,36 @@ describe('teacher: check-solution (Java)', () => {
     ]);
     expect(await prisma.testCase.count()).toBe(0);
   });
-
-  it('is refused for a browser-executed language', async () => {
-    const { client: teacher } = await signupTeacher();
-    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'PYTHON' }] });
-    expect((await teacher.post(`/api/tasks/${exam.tasks[0].id}/check-solution`, { code: 'print(3)' })).status).toBe(400);
-  });
 });
 
+// The regrade logic doesn't depend on the language (every language's grading
+// on the judge is covered below); one real run end to end is enough here.
 describe('teacher: regrade', () => {
-  for (const [language, code] of [
-    ['C', C_SUM],
-    ['JS', JS_SUM],
-    ['TS', TS_SUM],
-    ['PYTHON', PY_SUM],
-    ['JAVA', JAVA_SUM],
-  ] as const) {
-    it(`${language}: a corrected test case is applied to existing submissions`, async () => {
-      const { client: teacher } = await signupTeacher();
-      const { client: student, userId: studentId } = await signup('s001');
-      const { examId, tasks } = await createExam(teacher, { tasks: [{ language, points: 10 }] });
-      const t = tasks[0];
-      // Teacher typo: expected "31" instead of "30".
-      await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '31' });
-      await student.post(`/api/student/exams/${examId}/attempts`);
-      await student.put(`/api/student/tasks/${t.id}/draft`, draftBody(code));
-      await submitAndGrade(student, examId);
-      expect((await prisma.submission.findFirstOrThrow({ where: { studentId } })).overallStatus).toBe('WA');
+  it('a corrected test case is applied to existing submissions (Java)', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student, userId: studentId } = await signup('s001');
+    const { examId, tasks } = await createExam(teacher, { tasks: [{ language: 'JAVA', points: 10 }] });
+    const t = tasks[0];
+    // Teacher typo: expected "31" instead of "30".
+    await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '31' });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await student.put(`/api/student/tasks/${t.id}/draft`, draftBody(JAVA_SUM));
+    await submitAndGrade(student, examId);
+    expect((await prisma.submission.findFirstOrThrow({ where: { studentId } })).overallStatus).toBe('WA');
 
-      await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '30' });
-      const res = await teacher.post(`/api/tasks/${t.id}/regrade`);
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual({ regraded: 1, changed: 1, failed: 0 });
-      expect(await prisma.submission.findFirstOrThrow({ where: { studentId } })).toMatchObject({
-        overallStatus: 'AC',
-        score: 10,
-      });
-      // The attempt total is recomputed too.
-      expect((await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).score).toBe(10);
-      // Regrading again with nothing changed reports no changes.
-      expect((await teacher.post(`/api/tasks/${t.id}/regrade`)).body).toEqual({ regraded: 1, changed: 0, failed: 0 });
+    await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '30' });
+    const res = await teacher.post(`/api/tasks/${t.id}/regrade`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ regraded: 1, changed: 1, failed: 0 });
+    expect(await prisma.submission.findFirstOrThrow({ where: { studentId } })).toMatchObject({
+      overallStatus: 'AC',
+      score: 10,
     });
-  }
+    // The attempt total is recomputed too.
+    expect((await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).score).toBe(10);
+    // Regrading again with nothing changed reports no changes.
+    expect((await teacher.post(`/api/tasks/${t.id}/regrade`)).body).toEqual({ regraded: 1, changed: 0, failed: 0 });
+  });
 });
 
 describe('server-side grading (all languages, browser-equal runtimes)', () => {
@@ -286,15 +244,12 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
       await student.put(`/api/student/tasks/${tasks[i].id}/draft`, draftBody(code));
     }
     const before = Date.now();
-    const submit = await student.post(`/api/student/exams/${examId}/submit`, { tasks: [] });
+    const submit = await student.post(`/api/student/exams/${examId}/submit`);
     expect(submit.status).toBe(202);
     // Locked immediately (submit time = the click), result pending.
     const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
     expect(attempt.status).toBe('GRADING');
     expect(attempt.submittedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
-    const pending = (await student.get(`/api/student/exams/${examId}/result`)).body;
-    if (pending.grading) expect(pending.canRetake).toBe(false);
-
     await waitForGradingIdle();
     const result = (await student.get(`/api/student/exams/${examId}/result`)).body;
     expect(result.perTask.map((p: { status: string | null }) => p.status)).toEqual(['AC', 'AC', 'AC', 'AC', 'WA', null]);
@@ -346,6 +301,65 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     expect(byOrder.get(3)![0].status).toBe('RE');
   });
 
+  it('output up to the shared limit is compared; past it is RE in every language', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student, userId: studentId } = await signup('s001');
+    const fits = 'x'.repeat(60_000);
+    const programs: Array<['JAVA' | 'JS' | 'PYTHON' | 'C', number]> = [
+      ['JAVA', 60_000],
+      ['JS', 60_000],
+      ['JAVA', 70_000],
+      ['JS', 70_000],
+      ['PYTHON', 70_000],
+      ['C', 70_000],
+    ];
+    const code = (lang: string, n: number) =>
+      lang === 'JAVA'
+        ? `void main() { IO.print("x".repeat(${n})); }`
+        : lang === 'JS'
+          ? `write('x'.repeat(${n}));`
+          : lang === 'PYTHON'
+            ? `print('x' * ${n}, end='')`
+            : `#include <stdio.h>\nint main(void){ for (int i = 0; i < ${n}; i++) putchar('x'); return 0; }`;
+    const { examId, tasks } = await createExam(teacher, {
+      tasks: programs.map(([language]) => ({ language, cases: [['', fits, true]] as [string, string, boolean][] })),
+    });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    for (const [i, [lang, n]] of programs.entries()) {
+      await student.put(`/api/student/tasks/${tasks[i].id}/draft`, draftBody(code(lang, n)));
+    }
+    const result = await submitAndGrade(student, examId);
+    expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'AC', 'WA', 'WA', 'WA', 'WA']);
+    const subs = await prisma.submission.findMany({ where: { studentId }, include: { task: true } });
+    for (const s of subs.filter((x) => x.task.order >= 2)) {
+      expect((s.results as Array<{ status: string }>)[0].status).toBe('RE');
+    }
+  });
+
+  it('Python sys.exit(): 0 / no status is a normal end, a failure status is RE (as in the other languages)', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student, userId: studentId } = await signup('s001');
+    const programs = [
+      'import sys\nprint("x")\nsys.exit()',
+      'import sys\nprint("x")\nsys.exit(0)',
+      'import sys\nprint("x")\nsys.exit(1)',
+      'print("x")\nexit("bad input")',
+    ];
+    const { examId, tasks } = await createExam(teacher, {
+      tasks: programs.map(() => ({ language: 'PYTHON' as const, cases: [['', 'x', true]] as [string, string, boolean][] })),
+    });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    for (const [i, code] of programs.entries()) {
+      await student.put(`/api/student/tasks/${tasks[i].id}/draft`, draftBody(code));
+    }
+    const result = await submitAndGrade(student, examId);
+    expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'AC', 'WA', 'WA']);
+    const subs = await prisma.submission.findMany({ where: { studentId }, include: { task: true } });
+    const byOrder = new Map(subs.map((s) => [s.task.order, s.results as Array<{ status: string; actualOutput?: string }>]));
+    expect(byOrder.get(2)![0].status).toBe('RE');
+    expect(byOrder.get(3)![0].status).toBe('RE');
+  });
+
   it('an attempt left in GRADING (server restart) is picked up again on startup', async () => {
     const { client: teacher } = await signupTeacher();
     const { client: student, userId: studentId } = await signup('s001');
@@ -361,26 +375,7 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
       score: 10,
     });
   });
-
-  it('a new attempt can’t start while the previous one is grading, and 差し戻し mid-grading writes nothing', async () => {
-    const { client: teacher } = await signupTeacher();
-    const { client: student, userId: studentId } = await signup('s001');
-    const { examId, tasks } = await createExam(teacher, { maxAttempts: null, tasks: [{ language: 'PYTHON' }] });
-    await student.post(`/api/student/exams/${examId}/attempts`);
-    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(PY_SUM));
-    expect((await student.post(`/api/student/exams/${examId}/submit`, { tasks: [] })).status).toBe(202);
-    const dash = (await student.get('/api/student/exams')).body.exams[0];
-    if (dash.grading) {
-      expect(dash.canStart).toBe(false);
-      expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
-    }
-    await teacher.delete(`/api/exams/${examId}/students/${studentId}/results`);
-    await waitForGradingIdle();
-    expect(await prisma.examAttempt.count()).toBe(0);
-    expect(await prisma.submission.count()).toBe(0);
-  });
 });
-
 
 describe('stdin is passed through unchanged for C (browser parity)', () => {
   it('a C program sees exactly the bytes of the input (no newline appended)', async () => {

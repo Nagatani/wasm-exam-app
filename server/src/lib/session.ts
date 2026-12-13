@@ -122,13 +122,18 @@ export async function revokeSessionByToken(token: string): Promise<void> {
 }
 
 /**
- * Revokes all active sessions for a user and immediately purges any cached
- * session entries for that user.
+ * Revokes all active sessions for a user (except the one with `exceptToken`)
+ * and immediately purges any cached session entries for that user.
  */
-export async function revokeAllUserSessions(userId: string): Promise<number> {
+export async function revokeAllUserSessions(userId: string, exceptToken?: string): Promise<number> {
   invalidateSessionCacheForUser(userId);
   const { count } = await prisma.session.updateMany({
-    where: { userId, revoked: false, expiresAt: { gt: new Date() } },
+    where: {
+      userId,
+      revoked: false,
+      expiresAt: { gt: new Date() },
+      ...(exceptToken ? { tokenHash: { not: hashToken(exceptToken) } } : {}),
+    },
     data: { revoked: true },
   });
   invalidateSessionCacheForUser(userId);

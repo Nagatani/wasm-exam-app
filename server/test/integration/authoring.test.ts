@@ -11,6 +11,8 @@ import {
   stopServer,
   type Client,
 } from './helpers';
+import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 beforeAll(startServer);
 afterAll(stopServer);
@@ -167,6 +169,70 @@ describe('task bank', () => {
     await setup();
     const { client: student } = await signup('s001');
     expect((await student.get('/api/task-bank')).status).toBe(403);
+  });
+});
+
+describe('test case text', () => {
+  it('is stored with \\n line endings, whichever route saves it', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false });
+    const taskId = exam.tasks[0].id;
+    const one = await teacher.post(`/api/tasks/${taskId}/test-cases`, {
+      input: '1\r\n2\r\n',
+      expectedOutput: '3\r\n',
+      order: 0,
+    });
+    expect(one.body.testCase).toMatchObject({ input: '1\n2\n', expectedOutput: '3\n' });
+    const bulk = await teacher.post(`/api/tasks/${taskId}/test-cases/bulk`, {
+      cases: [{ input: 'a\rb', expectedOutput: 'c\r\n' }],
+    });
+    expect(bulk.body.testCases.at(-1)).toMatchObject({ input: 'a\nb', expectedOutput: 'c\n' });
+    const patched = await teacher.patch(`/api/test-cases/${one.body.testCase.id}`, { expectedOutput: 'x\r\ny' });
+    expect(patched.body.testCase.expectedOutput).toBe('x\ny');
+    const file = JSON.parse((await teacher.get(`/api/tasks/${taskId}/export`)).text);
+    file.tasks[0].testCases[0].input = 'p\r\nq';
+    const imported = await teacher.post(`/api/exams/${exam.examId}/tasks/import`, file);
+    expect(imported.body.tasks[0].testCases[0].input).toBe('p\nq');
+  });
+});
+
+describe('Java test-case limits (judge/runner/shared/limits.js)', () => {
+  it('the API accepts limits within [min, max] and rejects others; new cases get the default', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }] });
+    const taskId = exam.tasks[0].id;
+    const add = (extra: object) =>
+      teacher.post(`/api/tasks/${taskId}/test-cases`, { input: '1', expectedOutput: '1', order: 9, ...extra });
+
+    const created = await add({});
+    expect(created.status).toBe(201);
+    expect(created.body.testCase).toMatchObject({
+      timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+    });
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max })).status).toBe(201);
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max + 1 })).status).toBe(400);
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.min - 1 })).status).toBe(400);
+    expect((await add({ timeLimitMs: JAVA_TIME_LIMIT_MS.max + 1 })).status).toBe(400);
+
+    const id = created.body.testCase.id;
+    expect((await teacher.patch(`/api/test-cases/${id}`, { memoryLimitMb: 512 })).status).toBe(400);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { timeLimitMs: 50 })).status).toBe(400);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { memoryLimitMb: 64 })).body.testCase.memoryLimitMb).toBe(64);
+  });
+
+  it('an imported file’s limits are clamped into range instead of rejected', async () => {
+    const { client: teacher } = await signupTeacher();
+    const src = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }] });
+    const file = JSON.parse((await teacher.get(`/api/tasks/${src.tasks[0].id}/export`)).text);
+    file.tasks[0].testCases[0].memoryLimitMb = 512; // e.g. exported before the limit was lowered
+    file.tasks[0].testCases[0].timeLimitMs = 60_000;
+    const imported = await teacher.post(`/api/exams/${src.examId}/tasks/import`, file);
+    expect(imported.status).toBe(201);
+    expect(imported.body.tasks[0].testCases[0]).toMatchObject({
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max,
+      timeLimitMs: JAVA_TIME_LIMIT_MS.max,
+    });
   });
 });
 
@@ -445,6 +511,18 @@ describe('exam settings update (PATCH)', () => {
   });
 });
 
+describe('publish check: output limit', () => {
+  it('errors on an expected output past the shared output limit', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, {
+      publish: false,
+      tasks: [{ cases: [['', 'x'.repeat(OUTPUT_LIMIT_BYTES + 1), true]] }],
+    });
+    const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
+    expect(issues.some((i: { level: string; message: string }) => i.level === 'error' && i.message.includes('KB を超える'))).toBe(true);
+  });
+});
+
 describe('exam duplication', () => {
   it('copies metadata + every task, but resets to DRAFT and clears the schedule', async () => {
     const { client: teacher } = await signupTeacher();
@@ -499,21 +577,72 @@ describe('exam duplication', () => {
 });
 
 describe('publish check', () => {
-  it('flags a task with no test cases / no sample / 0 points and attaches taskId', async () => {
+  it('flags each task problem separately and attaches taskId', async () => {
     const { client: teacher } = await signupTeacher();
     const exam = await createExam(teacher, {
       publish: false,
-      tasks: [{ title: 'OK' }, { title: '空', points: 0, cases: [['1', '1', false]] }],
+      tasks: [
+        { title: 'OK' },
+        { title: 'サンプルなし', points: 0, cases: [['1', '1', false]] },
+        { title: 'ケースなし', cases: [['1', '1', true]] },
+        { title: '期待値なし', cases: [['1', '', true]] },
+        { title: '数値でない', cases: [['1', 'abc', true]] },
+      ],
     });
-    // Populate statementMarkdown + matching solution so 'OK' has no task-level issues.
-    await teacher.patch(`/api/tasks/${exam.tasks[0].id}`, { statementMarkdown: '2数の和を出力せよ。' });
-    await teacher.put(`/api/tasks/${exam.tasks[0].id}/solutions/js`, { code: 'print(3);' });
+    const [ok, noSample, noCases, emptyExpected, floatTask] = exam.tasks;
+    // 'OK' gets a statement and a solution so it has no task-level issues.
+    await teacher.patch(`/api/tasks/${ok.id}`, { statementMarkdown: '2数の和を出力せよ。' });
+    await teacher.put(`/api/tasks/${ok.id}/solutions/js`, { code: 'print(3);' });
+    // The only test case of 'ケースなし' is deleted (also exercises the DELETE route).
+    expect((await teacher.delete(`/api/test-cases/${noCases.testCaseIds[0]}`)).status).toBe(204);
+    await teacher.patch(`/api/tasks/${floatTask.id}`, { comparisonMode: 'FLOAT' });
 
     const res = await teacher.get(`/api/exams/${exam.examId}/publish-check`);
     expect(res.status).toBe(200);
     const issues: Array<{ level: string; message: string; taskId?: string }> = res.body.issues;
-    expect(issues.some((i) => i.message.includes('空') && i.taskId === exam.tasks[1].id)).toBe(true);
-    expect(issues.some((i) => i.message.includes('OK'))).toBe(false);
+    const has = (taskId: string, level: string, text: string) =>
+      issues.some((i) => i.taskId === taskId && i.level === level && i.message.includes(text));
+
+    expect(issues.some((i) => i.taskId === ok.id)).toBe(false);
+    expect(has(noSample.id, 'warn', 'サンプルテストケースがありません')).toBe(true);
+    expect(has(noSample.id, 'warn', '配点が0点')).toBe(true);
+    expect(has(noCases.id, 'error', 'テストケースがありません')).toBe(true);
+    expect(has(emptyExpected.id, 'warn', '期待される出力が空')).toBe(true);
+    expect(has(floatTask.id, 'warn', '数値を含まない期待出力')).toBe(true);
+    // A non-zero total: no exam-level 0-point warning.
+    expect(issues.some((i) => !i.taskId && i.message.includes('合計配点が0点'))).toBe(false);
+  });
+
+  it('flags an exam with no tasks, a zero total, and a bad scheduling window', async () => {
+    const { client: teacher } = await signupTeacher();
+    const empty = await createExam(teacher, { publish: false, tasks: [] });
+    const emptyIssues: Array<{ level: string; message: string }> = (
+      await teacher.get(`/api/exams/${empty.examId}/publish-check`)
+    ).body.issues;
+    expect(emptyIssues.some((i) => i.level === 'error' && i.message.includes('問題が1つも登録されていません'))).toBe(true);
+
+    const zero = await createExam(teacher, { publish: false, tasks: [{ points: 0 }] });
+    const zeroIssues: Array<{ level: string; message: string }> = (
+      await teacher.get(`/api/exams/${zero.examId}/publish-check`)
+    ).body.issues;
+    expect(zeroIssues.some((i) => i.message.includes('合計配点が0点'))).toBe(true);
+
+    const window = async (opensAt: string, closesAt: string) => {
+      const e = await createExam(teacher, { publish: false, opensAt, closesAt });
+      return (await teacher.get(`/api/exams/${e.examId}/publish-check`)).body.issues as Array<{
+        level: string;
+        message: string;
+      }>;
+    };
+    const now = Date.now();
+    const reversed = await window(new Date(now + 7200_000).toISOString(), new Date(now + 3600_000).toISOString());
+    const past = await window(new Date(now - 7200_000).toISOString(), new Date(now - 3600_000).toISOString());
+    const fine = await window(new Date(now + 3600_000).toISOString(), new Date(now + 7200_000).toISOString());
+    const scheduleIssue = (list: Array<{ message: string }>) =>
+      list.filter((i) => /終了日時|締切|受験期間|過去/.test(i.message));
+    expect(scheduleIssue(reversed).length).toBeGreaterThan(0);
+    expect(scheduleIssue(past).length).toBeGreaterThan(0);
+    expect(scheduleIssue(fine)).toEqual([]);
   });
 
   it('warns on missing solution, empty statement, duplicate inputs, and errors on missing /uploads images', async () => {
@@ -566,6 +695,24 @@ describe('publish check', () => {
     expect(imgIssues.some((i) => i.message.includes(existingUrl))).toBe(false);
     expect(imgIssues.some((i) => i.level === 'error' && i.message.includes('nonexistent-file.png'))).toBe(true);
     expect(imgIssues.some((i) => i.level === 'error' && i.message.includes('../secret.png'))).toBe(true);
+  });
+});
+
+describe('with a judge configured', () => {
+  it('the publish check has no error for C and Java tasks', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'C' }, { language: 'JAVA' }] });
+    const issues: Array<{ level: string; message: string }> = (
+      await teacher.get(`/api/exams/${exam.examId}/publish-check`)
+    ).body.issues;
+    expect(issues.filter((i) => i.level === 'error')).toEqual([]);
+  });
+
+  it('check-solution is refused for a browser-executed language (and 404 for an unknown task)', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'PYTHON' }] });
+    expect((await teacher.post(`/api/tasks/${exam.tasks[0].id}/check-solution`, { code: 'print(3)' })).status).toBe(400);
+    expect((await teacher.post('/api/tasks/nope/check-solution', { code: 'x' })).status).toBe(404);
   });
 });
 

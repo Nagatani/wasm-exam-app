@@ -169,7 +169,7 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
   }
 
   if (toCreate.length > 0) {
-    await prisma.enrollment.createMany({ data: toCreate });
+    await prisma.enrollment.createMany({ data: toCreate, skipDuplicates: true });
   }
 
   res.status(201).json({

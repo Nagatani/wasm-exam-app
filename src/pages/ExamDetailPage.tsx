@@ -16,13 +16,14 @@ import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../lib/language';
 import type { ExamDetail, ExamMode, ExamStatus, Language } from '../types/exam';
 import type { CourseSummary } from '../types/course';
 import { BackHeader } from '../components/BackHeader';
+import { NumberInput } from '../components/NumberInput';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TaskBankPicker } from '../components/TaskBankPicker';
 import { PageSkeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { HelpPopover } from '../components/HelpPopover';
 import { EXAM_MODE_HELP_TEXT } from '../lib/examModeHelp';
-import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { confirmLeaveIfDirty, guardLeaveClick, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { datetimeLocalToIso, toDatetimeLocalValue } from '../lib/datetime';
 import { changedOrders, moveItem } from '../lib/reorder';
 import { useBatchVerify } from '../hooks/useBatchVerify';
@@ -48,6 +49,8 @@ export function ExamDetailPage() {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamDetail | null>(null);
+  const examRef = useRef(exam);
+  examRef.current = exam;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,6 +64,8 @@ export function ExamDetailPage() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const savedSnapshotRef = useRef('');
+  const [addingTask, setAddingTask] = useState(false);
+  const reorderingRef = useRef(false);
   const batchVerify = useBatchVerify();
 
   function refreshPublishCheck(id: string) {
@@ -100,11 +105,13 @@ export function ExamDetailPage() {
   // replacing the whole page with <PageSkeleton /> (which would unmount the
   // still-open picker modal along with it, discarding its in-progress
   // search).
+  // Only the task list is taken from the response: the metadata form may
+  // hold unsaved edits.
   async function reloadTasksQuietly() {
     if (!examId) return;
     try {
-      const { exam } = await getExam(examId);
-      setExam(exam);
+      const { exam: fresh } = await getExam(examId);
+      setExam((prev) => (prev ? { ...prev, tasks: fresh.tasks } : fresh));
       refreshPublishCheck(examId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '試験の取得に失敗しました。');
@@ -114,6 +121,8 @@ export function ExamDetailPage() {
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     if (!exam) return;
+    const sent = exam;
+    const sentKey = examFormKey(sent);
     setSaving(true);
     setError(null);
     try {
@@ -129,11 +138,12 @@ export function ExamDetailPage() {
         defaultLanguage: exam.defaultLanguage,
         status: exam.status,
       });
-      setExam((prev) => {
-        const next = prev ? { ...prev, ...updated } : prev;
-        if (next) savedSnapshotRef.current = examFormKey(next);
-        return next;
-      });
+      savedSnapshotRef.current = examFormKey({ ...sent, ...updated });
+      // Edits typed while the save was in flight stay (and stay unsaved).
+      const current = examRef.current;
+      if (current && examFormKey(current) === sentKey) {
+        setExam((prev) => (prev ? { ...prev, ...updated, tasks: prev.tasks } : prev));
+      }
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
       refreshPublishCheck(exam.id);
@@ -146,7 +156,13 @@ export function ExamDetailPage() {
 
   async function handleDelete() {
     if (!exam) return;
-    await deleteExam(exam.id);
+    setError(null);
+    try {
+      await deleteExam(exam.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '試験の削除に失敗しました。');
+      return;
+    }
     navigate('/teacher');
   }
 
@@ -164,13 +180,22 @@ export function ExamDetailPage() {
   }
 
   async function handleAddTask() {
-    if (!exam) return;
-    const nextOrder = exam.tasks.length;
-    const { task } = await createTask(exam.id, {
-      order: nextOrder,
-      title: `問題${nextOrder + 1}`,
-    });
-    navigate(`/teacher/exams/${exam.id}/tasks/${task.id}`);
+    if (!exam || addingTask) return;
+    // Opening the new task leaves this page: ask first, before creating it.
+    if (!(await confirmLeaveIfDirty(dirty)())) return;
+    setAddingTask(true);
+    setError(null);
+    try {
+      const nextOrder = exam.tasks.length;
+      const { task } = await createTask(exam.id, {
+        order: nextOrder,
+        title: `問題${nextOrder + 1}`,
+      });
+      navigate(`/teacher/exams/${exam.id}/tasks/${task.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '問題の追加に失敗しました。');
+      setAddingTask(false);
+    }
   }
 
   async function handleDuplicateTask(taskId: string) {
@@ -178,7 +203,7 @@ export function ExamDetailPage() {
     setError(null);
     try {
       await duplicateTask(taskId);
-      await load();
+      await reloadTasksQuietly();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '問題の複製に失敗しました。');
     } finally {
@@ -192,10 +217,12 @@ export function ExamDetailPage() {
   // failure, reload from the server rather than leaving the list showing an
   // order that didn't actually save.
   async function reorderTasks(from: number, to: number) {
-    if (!exam) return;
+    // One reorder at a time (see TaskEditorPage's reorderTestCases).
+    if (!exam || reorderingRef.current) return;
     const reordered = moveItem(exam.tasks, from, to);
     if (reordered === exam.tasks) return;
-    setExam({ ...exam, tasks: reordered.map((t, i) => ({ ...t, order: i })) });
+    reorderingRef.current = true;
+    setExam((prev) => (prev ? { ...prev, tasks: reordered.map((t, i) => ({ ...t, order: i })) } : prev));
     setReorderError(null);
     try {
       await Promise.all(
@@ -203,12 +230,14 @@ export function ExamDetailPage() {
       );
     } catch (err) {
       setReorderError(err instanceof ApiError ? err.message : '並び替えの保存に失敗しました。');
-      await load();
+      await reloadTasksQuietly();
+    } finally {
+      reorderingRef.current = false;
     }
   }
-
   const dirty = exam ? examFormKey(exam) !== savedSnapshotRef.current : false;
   useUnsavedGuard(dirty);
+  const leaveGuard = guardLeaveClick(dirty);
 
   if (loading) {
     return <PageSkeleton />;
@@ -290,13 +319,14 @@ export function ExamDetailPage() {
                 <label className="mb-1 block text-sm text-mp-muted" htmlFor="time-limit">
                   制限時間（分）
                 </label>
-                <input
+                <NumberInput
                   id="time-limit"
-                  type="number"
+                  integer
                   min={1}
+                  max={10080}
                   className="w-32 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
                   value={exam.timeLimitMinutes ?? 60}
-                  onChange={(e) => setExam({ ...exam, timeLimitMinutes: Number(e.target.value) })}
+                  onValueChange={(timeLimitMinutes) => setExam({ ...exam, timeLimitMinutes })}
                   required
                 />
               </div>
@@ -305,16 +335,15 @@ export function ExamDetailPage() {
                   受験可能回数
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumberInput
                     id="max-attempts"
-                    type="number"
+                    integer
                     min={1}
+                    max={100}
                     disabled={exam.maxAttempts === null}
                     className="w-20 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg disabled:opacity-50"
                     value={exam.maxAttempts ?? 1}
-                    onChange={(e) =>
-                      setExam({ ...exam, maxAttempts: Math.max(1, Number(e.target.value)) })
-                    }
+                    onValueChange={(maxAttempts) => setExam({ ...exam, maxAttempts })}
                   />
                   <label className="flex items-center gap-1 text-sm text-mp-muted">
                     <input
@@ -492,6 +521,7 @@ export function ExamDetailPage() {
                   {issue.taskId && (
                     <Link
                       to={`/teacher/exams/${exam.id}/tasks/${issue.taskId}`}
+                      onClick={leaveGuard}
                       className="ml-2 text-xs font-semibold text-mp-cyan underline hover:opacity-80"
                     >
                       編集する
@@ -530,6 +560,7 @@ export function ExamDetailPage() {
           {exam.mode === 'EXAM' && (
             <Link
               to={`/teacher/exams/${exam.id}/results`}
+              onClick={leaveGuard}
               className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
             >
               成績を見る
@@ -538,6 +569,7 @@ export function ExamDetailPage() {
           {exam.mode === 'PRACTICE' && (
             <Link
               to={`/teacher/exams/${exam.id}/practice-stats`}
+              onClick={leaveGuard}
               className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
             >
               演習の状況を見る
@@ -546,6 +578,7 @@ export function ExamDetailPage() {
           {exam.tasks.length > 0 && (
             <Link
               to={`/teacher/exams/${exam.id}/print`}
+              onClick={leaveGuard}
               className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
             >
               印刷用
@@ -559,7 +592,8 @@ export function ExamDetailPage() {
           </button>
           <button
             onClick={handleAddTask}
-            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+            disabled={addingTask}
+            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
           >
             + 問題を追加
           </button>
@@ -590,7 +624,8 @@ export function ExamDetailPage() {
               </button>
               <button
                 onClick={handleAddTask}
-                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+                disabled={addingTask}
+                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
               >
                 + 問題を追加
               </button>
@@ -646,6 +681,7 @@ export function ExamDetailPage() {
                 </div>
                 <Link
                   to={`/teacher/exams/${exam.id}/tasks/${task.id}`}
+                  onClick={leaveGuard}
                   className="flex flex-1 flex-wrap items-center justify-between gap-2"
                 >
                   <div className="flex flex-wrap items-center gap-2">

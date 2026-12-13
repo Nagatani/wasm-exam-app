@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { LANGUAGES } from '../src/lib/language';
+import { ALL_LANGUAGES, isServerExec as clientIsServerExec } from '../../src/lib/language';
+import { OUTPUT_LIMIT_BYTES, capOutput } from '../../judge/runner/shared/output.js';
 import {
   attemptDeadline,
   isServerExec,
@@ -44,11 +47,13 @@ describe('attemptDeadline', () => {
 });
 
 describe('language routing', () => {
-  it('only Java runs server-side in the exam flow', () => {
-    expect(isServerExec('JAVA')).toBe(true);
-    for (const lang of ['C', 'JS', 'TS', 'PYTHON'] as const) expect(isServerExec(lang)).toBe(false);
+  // The server and the frontend each decide which languages run on the judge
+  // for a preview; they must agree (the frontend sends no outcomes for those).
+  it('the server and the frontend agree: only Java previews on the judge', () => {
+    const server = LANGUAGES.filter(isServerExec);
+    expect(server).toEqual(['JAVA']);
+    expect(ALL_LANGUAGES.filter(clientIsServerExec)).toEqual(server);
   });
-
 });
 
 describe('judgeInputFromContainer', () => {
@@ -77,6 +82,14 @@ describe('judgeInputFromContainer', () => {
       { testCaseId: 'c', stage: 'mle', stdout: '' },
       { testCaseId: 'd', stage: 'runtime_error', stdout: 'partial' },
     ]);
+  });
+
+  it('a clean exit whose output went past the shared limit is a runtime error', () => {
+    const input = judgeInputFromContainer({
+      compile: { ok: true, stderr: '' },
+      results: [{ ...base, id: 'x', stdout: capOutput('y'.repeat(OUTPUT_LIMIT_BYTES * 2)) }],
+    });
+    expect(input.outcomes[0].stage).toBe('runtime_error');
   });
 
   it('timedOut wins over oom', () => {

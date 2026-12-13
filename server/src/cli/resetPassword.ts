@@ -3,13 +3,16 @@
 //
 // Usage (from repo root):
 //   npm --prefix server run reset-password -- <studentNumber> [newPassword] [--no-force-change]
+// In the server container (topology B), compiled into dist:
+//   docker compose -f docker-compose.prod.yml exec server \
+//     node server/dist/cli/resetPassword.js <studentNumber> [newPassword] [--no-force-change]
 //
 // If [newPassword] is omitted, a random initial password is generated and
 // printed once.
-import '../src/lib/loadEnv';
-import { prisma } from '../src/lib/prisma';
-import { hashPassword } from '../src/lib/password';
-import { generateInitialPassword } from '../src/lib/provisioning';
+import '../lib/loadEnv';
+import { prisma } from '../lib/prisma';
+import { hashPassword } from '../lib/password';
+import { generateInitialPassword } from '../lib/provisioning';
 
 async function main() {
   const args = process.argv.slice(2);

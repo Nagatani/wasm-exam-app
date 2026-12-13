@@ -1,87 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const mockAttemptFindUnique = vi.fn();
+// maybeSettleAttempt's two branches are covered end to end by the
+// integration suite (examFlow.test.ts, "auto-finalize at the deadline");
+// what's left here is the batch settler's concurrency and failure handling,
+// which needs a controllable beginGrading.
 const mockAttemptFindMany = vi.fn();
-const mockAttemptUpdateMany = vi.fn();
 const mockExtensionFindUnique = vi.fn();
-const mockSubmissionCreateMany = vi.fn();
 const mockBeginGrading = vi.fn();
-const mockIsServerGraded = vi.fn();
 
 vi.mock('../src/lib/prisma', () => ({
   prisma: {
     examAttempt: {
-      findUnique: (...args: unknown[]) => mockAttemptFindUnique(...args),
       findMany: (...args: unknown[]) => mockAttemptFindMany(...args),
-      updateMany: (...args: unknown[]) => mockAttemptUpdateMany(...args),
     },
     examTimeExtension: {
       findUnique: (...args: unknown[]) => mockExtensionFindUnique(...args),
-    },
-    submission: {
-      createMany: (...args: unknown[]) => mockSubmissionCreateMany(...args),
     },
   },
 }));
 
 vi.mock('../src/lib/grading', () => ({
   beginGrading: (...args: unknown[]) => mockBeginGrading(...args),
-  isServerGraded: () => mockIsServerGraded(),
 }));
 
-import { maybeSettleAttempt, settleExpiredAttemptsForExam } from '../src/lib/attempts';
-
-describe('maybeSettleAttempt (two-stage settlement)', () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('uses minimal select and calls beginGrading without fetching tasks/drafts when server-graded', async () => {
-    const startedAt = new Date(Date.now() - 120 * 60_000); // 2h ago
-    mockAttemptFindUnique.mockResolvedValueOnce({
-      id: 'att-1',
-      examId: 'exam-1',
-      studentId: 'stu-1',
-      status: 'IN_PROGRESS',
-      startedAt,
-      exam: { timeLimitMinutes: 60, closesAt: null },
-    });
-    mockExtensionFindUnique.mockResolvedValueOnce(null);
-    mockIsServerGraded.mockReturnValue(true);
-    mockBeginGrading.mockResolvedValueOnce(true);
-
-    const settled = await maybeSettleAttempt('att-1');
-
-    expect(settled).toBe(true);
-    expect(mockAttemptFindUnique).toHaveBeenCalledTimes(1);
-    const queryArg = mockAttemptFindUnique.mock.calls[0][0] as Record<string, unknown>;
-    expect(queryArg).toHaveProperty('select');
-    expect(queryArg).not.toHaveProperty('include');
-    expect(mockBeginGrading).toHaveBeenCalledTimes(1);
-    expect(mockBeginGrading).toHaveBeenCalledWith(
-      'att-1',
-      new Date(startedAt.getTime() + 60 * 60_000),
-    );
-  });
-
-  it('returns false immediately without loading tasks/drafts when deadline has not passed', async () => {
-    mockAttemptFindUnique.mockResolvedValueOnce({
-      id: 'att-2',
-      examId: 'exam-1',
-      studentId: 'stu-1',
-      status: 'IN_PROGRESS',
-      startedAt: new Date(Date.now() - 5 * 60_000),
-      exam: { timeLimitMinutes: 60, closesAt: null },
-    });
-    mockExtensionFindUnique.mockResolvedValueOnce(null);
-
-    const settled = await maybeSettleAttempt('att-2');
-
-    expect(settled).toBe(false);
-    expect(mockAttemptFindUnique).toHaveBeenCalledTimes(1);
-    expect(mockBeginGrading).not.toHaveBeenCalled();
-  });
-});
+import { settleExpiredAttemptsForExam } from '../src/lib/attempts';
 
 describe('settleExpiredAttemptsForExam', () => {
   afterEach(() => {
@@ -103,7 +45,6 @@ describe('settleExpiredAttemptsForExam', () => {
       // Not expired (started 10m ago)
       { id: 'act-1', studentId: 's5', startedAt: new Date(now - 10 * 60_000) },
     ]);
-    mockIsServerGraded.mockReturnValue(true);
 
     let inFlight = 0;
     let peakInFlight = 0;

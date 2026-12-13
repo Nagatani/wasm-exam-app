@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Client, getBaseUrl, PASSWORD, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers';
 import { purgeStaleSessions } from '../../src/lib/session';
@@ -39,8 +40,13 @@ describe('signup / login / logout', () => {
     const { client, userId } = await signupTeacher();
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user.passwordHash).not.toContain(PASSWORD);
+    const token = client.cookieValue('session_token');
+    expect(token).toBeTruthy();
     const sessions = await prisma.session.findMany({ where: { userId } });
     expect(sessions).toHaveLength(1);
+    // The row holds the SHA-256 of the cookie's token, never the token.
+    expect(sessions[0].tokenHash).toBe(createHash('sha256').update(token!).digest('hex'));
+    expect(JSON.stringify(sessions)).not.toContain(token!);
     expect((await client.get('/api/auth/me')).status).toBe(200);
   });
 
@@ -70,7 +76,7 @@ describe('signup / login / logout', () => {
     });
     expect(
       (await client.post('/api/auth/change-password', { currentPassword: 'nope', newPassword: 'newpassword1' })).status,
-    ).not.toBe(200);
+    ).toBe(401);
     const ok = await client.post('/api/auth/change-password', {
       currentPassword: PASSWORD,
       newPassword: 'newpassword1',
@@ -81,14 +87,56 @@ describe('signup / login / logout', () => {
     expect(user.initialPassword).toBeNull();
     expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'newpassword1' })).status).toBe(200);
   });
+
+  it('change-password signs out every other session and keeps this one', async () => {
+    const { client } = await signupTeacher();
+    const other = new Client();
+    expect((await other.post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD })).status).toBe(200);
+    expect(
+      (await client.post('/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'newpassword1' })).status,
+    ).toBe(200);
+    expect((await client.get('/api/auth/me')).status).toBe(200);
+    expect((await other.get('/api/auth/me')).status).toBe(401);
+  });
+
+  it('two simultaneous signups of one number: one succeeds, the other is a 409 (not a 500)', async () => {
+    await signupTeacher();
+    const statuses = (
+      await Promise.all(
+        [0, 1, 2].map(() => new Client().post('/api/auth/signup', { studentNumber: 's001', password: PASSWORD })),
+      )
+    ).map((r) => r.status);
+    expect(statuses.sort()).toEqual([201, 409, 409]);
+  });
 });
 
 describe('role gating', () => {
   it('unauthenticated requests get 401 on every protected router', async () => {
     const anon = new Client();
-    for (const path of ['/api/exams', '/api/courses', '/api/task-bank', '/api/student/exams', '/api/student/practice/exams']) {
+    for (const path of [
+      '/api/exams',
+      '/api/courses',
+      '/api/task-bank',
+      '/api/student/exams',
+      '/api/student/practice/exams',
+      '/api/tasks/any',
+      '/api/students/reset-requests',
+      '/api/admin/service-health',
+    ]) {
       expect((await anon.get(path)).status, path).toBe(401);
     }
+    // Routers whose routes are all writes, and the per-route admin gates.
+    for (const path of [
+      '/api/uploads',
+      '/api/students/bulk',
+      '/api/admin/self-test',
+      '/api/admin/promote-to-teacher',
+      '/api/admin/clear-ip-lockout',
+    ]) {
+      expect((await anon.post(path, {})).status, path).toBe(401);
+    }
+    expect((await anon.patch('/api/test-cases/any', {})).status).toBe(401);
+    expect((await anon.delete('/api/test-cases/any')).status).toBe(401);
   });
 
   it('a STUDENT gets 403 on teacher-only routes', async () => {
@@ -112,8 +160,8 @@ describe('role gating', () => {
   });
 });
 
-// Each failed login runs a real bcrypt compare (cost 12, ~250ms on a CI
-// runner), and these tests make ~20 of them — well past vitest's 5s default.
+// Each failed login runs a real scrypt hash, and these tests make ~20 of
+// them — past vitest's 5s default on a slow CI runner.
 const MANY_LOGINS_TIMEOUT = { timeout: 30_000 };
 
 describe('login rate limiting', MANY_LOGINS_TIMEOUT, () => {
@@ -142,6 +190,19 @@ describe('login rate limiting', MANY_LOGINS_TIMEOUT, () => {
       expect((await c.post('/api/auth/login', { studentNumber: 'teacher01', password: 'wrongpass1' })).status).toBe(401);
     }
     expect((await c.post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD })).status).toBe(200);
+  });
+});
+
+describe('password reset requests are rate-limited like logins', () => {
+  it('the 11th request for one number from one IP is a 429, and no more requests are filed', async () => {
+    await signupTeacher();
+    await signup('s001');
+    const anon = new Client();
+    for (let i = 0; i < 10; i++) {
+      expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 's001' })).status).toBe(200);
+    }
+    expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 's001' })).status).toBe(429);
+    expect(await prisma.passwordResetRequest.count()).toBe(1);
   });
 });
 

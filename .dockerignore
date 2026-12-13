@@ -1,20 +1,26 @@
 # Keeps the server/Dockerfile build context (repo root) small and avoids ever
 # sending secrets/local state into an image layer, even though the Dockerfile
 # only COPYs specific paths anyway.
-node_modules
-server/node_modules
+**/node_modules
 server/dist
 server/generated
 server/uploads
 dist
 dist-ssr
 .git
-.env
-.env.*
+# .env files anywhere in the tree (a bare `.env` only matches the root),
+# then the tracked, secret-free ones the build needs back.
+**/.env
+**/.env.*
 !.env.example
 !.env.production
 !server/.env.example
 !server/.env.prod.docker.example
+# Dumps contain personal data; test output and the E2E build aren't needed.
+server/backups
+.e2e-dist
+playwright-report
+test-results
 *.log
 .DS_Store
 legacy

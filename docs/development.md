@@ -11,13 +11,14 @@
 │   └── ai/                 # ブラウザ内LLM（AI作問サポート・AIヒント）
 ├── server/                 # バックエンド（Express + TypeScript + Prisma + PostgreSQL）
 │   ├── prisma/             # スキーマとマイグレーション
+│   ├── src/cli/            # 管理用 CLI（パスワードの再設定。dist にもビルドされる）
 │   ├── scripts/            # バックアップ・リストア、負荷試験、E2E 用DB準備、コンテナの起動スクリプト
 │   ├── test/               # 単体・結合・judge 経由のテスト
 │   └── Dockerfile          # 運用構成B（コンテナ実行）用のイメージ
 ├── judge/                  # 採点・Java 実行用サンドボックス（Docker）
 │   └── runner/shared/      # ブラウザ・judge・サーバーが共有する実行コードと制限値
 ├── shared/                 # フロントエンドとサーバーが共有するコードと型（出力の比較、判定結果の型）
-├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）
+├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）、smoke.mjs（デプロイ後の確認）
 ├── e2e/                    # Playwright によるブラウザ E2E テスト
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
 ├── docker-compose.prod.yml # 運用構成B：server + judge（judge は内部ネットワークのみ）

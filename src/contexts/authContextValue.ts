@@ -7,7 +7,11 @@ import type { UserProfile } from '../types/user';
 export interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
+  // The session couldn't be checked (server unreachable); retried on its own.
+  unreachable: boolean;
   refresh: () => Promise<void>;
+  // Check the session again now.
+  retry: () => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);

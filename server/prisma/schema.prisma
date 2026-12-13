@@ -379,7 +379,7 @@ model TestCase {
   isSample       Boolean @default(false)
   order          Int
   timeLimitMs    Int     @default(2000)
-  memoryLimitMb  Int     @default(256)
+  memoryLimitMb  Int     @default(128)
 
   task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
 

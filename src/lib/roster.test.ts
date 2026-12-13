@@ -37,3 +37,27 @@ describe('parseAccountRoster (create accounts)', () => {
     ]);
   });
 });
+
+describe('spreadsheet / 学務 system exports', () => {
+  it('reads quoted fields, including commas and quotes inside them', () => {
+    assert.deepEqual(parseAccountRoster('"s001","山田, 太郎"\n"s002","佐藤 ""花子"""'), [
+      { studentNumber: 's001', displayName: '山田, 太郎' },
+      { studentNumber: 's002', displayName: '佐藤 "花子"' },
+    ]);
+    assert.deepEqual(parseRoster('"s001","山田 太郎"\n"s002"'), ['s001', 's002']);
+  });
+
+  it('skips an English or Japanese header row and a leading BOM', () => {
+    for (const header of ['student_id,name', 'Student ID,Name', 'studentNumber,displayName', 'ID,氏名', '学生番号,氏名']) {
+      assert.deepEqual(parseAccountRoster(`﻿${header}\ns001,山田`), [{ studentNumber: 's001', displayName: '山田' }], header);
+      assert.deepEqual(parseRoster(`﻿${header}\ns001,山田`), ['s001'], header);
+    }
+  });
+
+  it('keeps spaces inside a tab-separated name', () => {
+    assert.deepEqual(parseAccountRoster('s001\t山田 太郎\r\ns002\t佐藤 花子\r\n'), [
+      { studentNumber: 's001', displayName: '山田 太郎' },
+      { studentNumber: 's002', displayName: '佐藤 花子' },
+    ]);
+  });
+});

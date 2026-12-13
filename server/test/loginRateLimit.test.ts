@@ -34,6 +34,19 @@ describe('loginRateLimit', () => {
     expect(loginBlockedForMs('s999', classroomIp, now)).toBeGreaterThan(0);
   });
 
+  it('a lockout lifts once its window has passed, and the count starts over', () => {
+    const now = 1_000_000;
+    const windowMs = 15 * 60_000; // LOGIN_LOCKOUT_MINUTES default
+    for (let i = 0; i < 10; i++) recordLoginFailure('s1', '198.51.100.7', now);
+    const blocked = loginBlockedForMs('s1', '198.51.100.7', now);
+    expect(blocked).toBe(windowMs);
+    expect(loginBlockedForMs('s1', '198.51.100.7', now + windowMs - 1)).toBe(1);
+    expect(loginBlockedForMs('s1', '198.51.100.7', now + windowMs)).toBe(0);
+    // A new failure after the window opens a fresh one-failure window.
+    recordLoginFailure('s1', '198.51.100.7', now + windowMs);
+    expect(loginBlockedForMs('s1', '198.51.100.7', now + windowMs)).toBe(0);
+  });
+
   it('clearIpRateLimit(ip) clears only that IP and preserves other IPs and per-account locks', () => {
     process.env.LOGIN_MAX_FAILURES_PER_IP = '5';
     const now = 1_000_000;
