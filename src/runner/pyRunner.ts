@@ -1,5 +1,5 @@
 import { RUN_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
-import { RUNTIME_SOURCES } from './runtimeSources';
+import { RUNTIME_SOURCES } from './runtimeSources.ts';
 
 // Python client-side runner backed by Pyodide in a Web Worker (see
 // py.worker.ts). The worker is reused across a run's test cases so Pyodide

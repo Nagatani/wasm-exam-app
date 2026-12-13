@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clearBackup, readBackup, writeBackup, type LocalBackup } from '../lib/localBackup';
+import { backupAction, checkStoredBackup, writeToFlush } from '../lib/codeBackupPolicy';
 
 const WRITE_DEBOUNCE_MS = 500;
 
@@ -36,12 +37,12 @@ export function useCodeBackup(key: string | null, code: string, dirty: boolean) 
       setChecked(null);
       return;
     }
-    const backup = readBackup(key);
-    if (backup && backup.code === codeRef.current) clearBackup(key);
-    setChecked({ key, pending: backup && backup.code !== codeRef.current ? backup : null });
+    const { pending: found, clearStored } = checkStoredBackup(readBackup(key), codeRef.current);
+    if (clearStored) clearBackup(key);
+    setChecked({ key, pending: found });
     return () => {
-      const write = pendingWriteRef.current;
-      if (write && write.key === key) {
+      const write = writeToFlush(pendingWriteRef.current, key);
+      if (write) {
         writeBackup(write.key, write.code);
         pendingWriteRef.current = null;
       }
@@ -52,11 +53,13 @@ export function useCodeBackup(key: string | null, code: string, dirty: boolean) 
   const pending = ready ? checked.pending : null;
 
   useEffect(() => {
-    if (!ready || !key) return;
-    if (!dirty) {
+    if (!key) return;
+    const action = backupAction({ ready, dirty, pending });
+    if (action === 'none') return;
+    if (action !== 'write') {
       pendingWriteRef.current = null;
-      // A pending backup stays until the banner is answered.
-      if (!pending) clearBackup(key);
+      // 'keep': a pending backup stays until the banner is answered.
+      if (action === 'clear') clearBackup(key);
       return;
     }
     pendingWriteRef.current = { key, code };
