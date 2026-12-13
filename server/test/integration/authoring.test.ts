@@ -11,6 +11,7 @@ import {
   stopServer,
   type Client,
 } from './helpers';
+import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 beforeAll(startServer);
@@ -507,6 +508,18 @@ describe('exam settings update (PATCH)', () => {
     await prisma.exam.update({ where: { id: exam.examId }, data: { timeLimitMinutes: null } });
     const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
     expect(issues).toContainEqual({ level: 'error', message: '制限時間が設定されていません。' });
+  });
+});
+
+describe('publish check: output limit', () => {
+  it('errors on an expected output past the shared output limit', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, {
+      publish: false,
+      tasks: [{ cases: [['', 'x'.repeat(OUTPUT_LIMIT_BYTES + 1), true]] }],
+    });
+    const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
+    expect(issues.some((i: { level: string; message: string }) => i.level === 'error' && i.message.includes('KB を超える'))).toBe(true);
   });
 });
 
