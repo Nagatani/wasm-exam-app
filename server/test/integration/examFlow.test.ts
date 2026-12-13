@@ -305,6 +305,15 @@ describe('retakes', () => {
     expect((await student.get(base)).status).toBe(403);
   });
 
+  it('the result offers no retake once the exam has closed, even with attempts left', async () => {
+    const { student, examId, tasks } = await setup({ maxAttempts: 2 });
+    await takeAndSubmit(student, examId, tasks, ['3', '30']);
+    expect((await student.get(`/api/student/exams/${examId}/result`)).body.canRetake).toBe(true);
+    await prisma.exam.update({ where: { id: examId }, data: { closesAt: new Date(Date.now() - 1000) } });
+    expect((await student.get(`/api/student/exams/${examId}/result`)).body.canRetake).toBe(false);
+    expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
+  });
+
   it('a per-student extra attempt lets one student retake past maxAttempts, keeping history', async () => {
     const { teacher, student, studentId, examId, tasks } = await setup({ maxAttempts: 1 });
     const { client: other } = await signup('s002');

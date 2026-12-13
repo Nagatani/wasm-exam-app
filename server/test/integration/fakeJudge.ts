@@ -62,6 +62,21 @@ export class FakeJudge {
   // While down, /health and /run answer 503 (a judge outage).
   down = false;
   runs: RunRequest[] = [];
+  // While held, /run requests wait (to observe work in progress).
+  private held: Promise<void> | null = null;
+  private releaseHeld: (() => void) | null = null;
+
+  // Hold every /run until the returned release() is called.
+  hold(): () => void {
+    this.held = new Promise<void>((resolve) => (this.releaseHeld = resolve));
+    return () => this.release();
+  }
+
+  release(): void {
+    this.releaseHeld?.();
+    this.held = null;
+    this.releaseHeld = null;
+  }
 
   async start(): Promise<string> {
     this.server = http.createServer((req, res) => {
@@ -77,7 +92,7 @@ export class FakeJudge {
         req.on('end', () => {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as RunRequest;
           this.runs.push(body);
-          send(200, run(body));
+          void (this.held ?? Promise.resolve()).then(() => send(200, run(body)));
         });
         return;
       }
@@ -91,6 +106,7 @@ export class FakeJudge {
   reset(): void {
     this.down = false;
     this.runs = [];
+    this.release();
   }
 
   async stop(): Promise<void> {

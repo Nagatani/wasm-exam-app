@@ -501,7 +501,11 @@ export async function getStudentResult(examId: string, userId: string) {
     };
   }
 
-  const canRetake = !hasInProgress && canStartAnother(maxAttempts, finished.length);
+  // As startAttempt decides: within the exam's window, too.
+  const now = Date.now();
+  const inWindow =
+    (!exam.opensAt || now >= exam.opensAt.getTime()) && (!exam.closesAt || now < exam.closesAt.getTime());
+  const canRetake = inWindow && !hasInProgress && canStartAnother(maxAttempts, finished.length);
 
   const base = {
     exam: { id: exam.id, title: exam.title, tasks: exam.tasks, totalPoints },

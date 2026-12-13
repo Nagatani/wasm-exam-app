@@ -6,6 +6,7 @@ import {
   type PerTestCaseResult,
   type PerTestCaseStatus,
 } from '../../../shared/judging.js';
+import { isOutputOverLimit } from '../../../judge/runner/shared/output.js';
 
 // compareOutput and the judging wire types are shared with the frontend
 // (shared/judging.js); re-exported so server code imports them from here.
@@ -108,6 +109,11 @@ export function judgeSubmission(
       return { testCaseId: tc.id, isSample: tc.isSample, status: 'WA', actualOutput: '' };
     }
     const timing = outcome.timeMs === undefined ? {} : { timeMs: outcome.timeMs };
+    // Output past the shared limit is never compared (the runners already
+    // report it as a runtime error; this also covers a client that doesn't).
+    if (outcome.stage === 'success' && isOutputOverLimit(outcome.stdout)) {
+      return { testCaseId: tc.id, isSample: tc.isSample, status: 'RE', actualOutput: '', ...timing };
+    }
     if (outcome.stage !== 'success') {
       return {
         testCaseId: tc.id,

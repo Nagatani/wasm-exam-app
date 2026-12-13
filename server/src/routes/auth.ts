@@ -7,7 +7,6 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_MAX_AGE_MS,
   createSession,
-  invalidateSessionCacheForUser,
   revokeAllUserSessions,
   revokeSessionByToken,
 } from '../lib/session';
@@ -25,6 +24,7 @@ import {
   issueRecoveryCodesForUser,
 } from '../lib/recoveryCodes';
 import { createRouter } from '../lib/http';
+import { isUniqueViolation } from '../lib/prismaErrors';
 
 export const authRouter = createRouter();
 
@@ -97,14 +97,24 @@ authRouter.post('/signup', async (req, res) => {
   // before any user exists could both become TEACHER) since the window only
   // exists for the few seconds between a fresh deploy and the first signup.
   const userCount = await prisma.user.count();
-  const user = await prisma.user.create({
-    data: {
-      studentNumber,
-      passwordHash,
-      displayName: studentNumber,
-      role: userCount === 0 ? 'TEACHER' : 'STUDENT',
-    },
-  });
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        studentNumber,
+        passwordHash,
+        displayName: studentNumber,
+        role: userCount === 0 ? 'TEACHER' : 'STUDENT',
+      },
+    });
+  } catch (err) {
+    // The same number signed up by a concurrent request since the check.
+    if (isUniqueViolation(err)) {
+      res.status(409).json({ error: 'この学籍番号は既に登録されています。' });
+      return;
+    }
+    throw err;
+  }
 
   const token = await createSession(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, cookieOptions());
@@ -188,7 +198,9 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
     // Clear the printed-credential fields once the student picks their own.
     data: { passwordHash, mustChangePassword: false, initialPassword: null },
   });
-  invalidateSessionCacheForUser(user.id);
+  // Sign out every other session: whoever logged in with the old password
+  // (e.g. someone who saw the printed initial password) must not stay in.
+  await revokeAllUserSessions(user.id, getCookie(req, SESSION_COOKIE_NAME));
   res.json({ ok: true });
 });
 
@@ -303,6 +315,11 @@ authRouter.post('/request-password-reset', async (req, res) => {
     });
     return;
   }
+
+  // Every request counts toward the same limit as a failed login (per number
+  // and IP, and per IP), so the endpoint can't be used to file requests for
+  // every student number.
+  recordLoginFailure(studentNumber, ip);
 
   const user = await prisma.user.findUnique({ where: { studentNumber } });
   if (user && user.role === 'STUDENT') {
