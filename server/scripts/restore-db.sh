@@ -15,17 +15,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-if [ -z "${DATABASE_URL:-}" ] && [ -f "$SCRIPT_DIR/../.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$SCRIPT_DIR/../.env"
-  set +a
-fi
-
-if [ -z "${DATABASE_URL:-}" ]; then
-  echo "DATABASE_URL is not set (checked the environment and server/.env)." >&2
-  exit 1
-fi
+# shellcheck source=db-url.sh
+source "$SCRIPT_DIR/db-url.sh"
+load_database_url "$SCRIPT_DIR/../.env" || exit 1
 
 BACKUP_FILE="${1:-}"
 if [ -z "$BACKUP_FILE" ] || [ ! -f "$BACKUP_FILE" ]; then
@@ -40,7 +32,7 @@ if ! command -v pg_restore >/dev/null 2>&1; then
 fi
 
 echo "This will DROP and recreate every object in the database at:"
-echo "  $DATABASE_URL"
+echo "  $MASKED_DB_URL"
 echo "from: $BACKUP_FILE"
 read -r -p "Type 'yes' to continue: " CONFIRM
 if [ "$CONFIRM" != "yes" ]; then
@@ -48,6 +40,6 @@ if [ "$CONFIRM" != "yes" ]; then
   exit 1
 fi
 
-pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$DATABASE_URL" "$BACKUP_FILE"
+pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$PG_URL" "$BACKUP_FILE"
 echo "Restore complete."
 echo "Run 'npm --prefix server run prisma:deploy' next to confirm the schema matches the current migrations."

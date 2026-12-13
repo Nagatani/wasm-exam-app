@@ -27,9 +27,11 @@ POSTGRES_DB="${POSTGRES_DB:-wasm_exam}"
 
 cd "$REPO_ROOT"
 
-if ! docker compose ps db >/dev/null 2>&1; then
+# `docker compose ps db` succeeds even when the service is stopped: ask for
+# the running services and look for db among them.
+if ! docker compose ps --status running --services 2>/dev/null | grep -qx db; then
   echo "docker compose couldn't find a running 'db' service." >&2
-  echo "Run this from the repo root with the dev DB up: docker compose up -d db" >&2
+  echo "Start the dev DB first: docker compose up -d db" >&2
   exit 1
 fi
 

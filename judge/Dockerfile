@@ -10,8 +10,11 @@
 #   - Node 22 + runner/ (JS / TS via the shared harness + sucrase, Python via
 #     the pinned Pyodide npm package)
 
+# Base images are pinned to a release (not a floating major tag) so a rebuild
+# can't silently change the runtimes the grading depends on; bump them on
+# purpose and re-run the judge suite (npm run test:judge).
 # Node binary (copied into the final image) + the runner's npm dependencies.
-FROM node:22-bookworm-slim AS runner
+FROM node:22.24-bookworm-slim AS runner
 WORKDIR /runner
 COPY runner/package.json runner/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
@@ -21,7 +24,7 @@ COPY runner/ ./
 # instead of booting Pyodide (~1.1s) — the main grading-throughput win.
 RUN node makeSnapshot.mjs
 
-FROM eclipse-temurin:24-jdk
+FROM eclipse-temurin:24.0.2_12-jdk
 
 # clang 16 + lld (wasm-ld) + wasi-libc (sysroot) + the wasm32 compiler-rt
 # builtins: the browser's @wasmer/sdk clang is 16.0.0, so this matches its

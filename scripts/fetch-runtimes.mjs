@@ -66,13 +66,25 @@ function install(path, fill) {
   }
 }
 
+// npm is npm.cmd on Windows, which execFile can only start through a shell.
+const isWindows = process.platform === 'win32';
+
 function npmPackage(spec) {
   const work = mkdtempSync(join(tmpdir(), 'fetch-runtimes-'));
-  const file = execFileSync('npm', ['pack', spec, '--silent', '--pack-destination', work], {
-    encoding: 'utf8',
-  }).trim().split('\n').pop();
-  execFileSync('tar', ['-xzf', join(work, file), '-C', work]);
-  return { dir: join(work, 'package'), cleanup: () => rmSync(work, { recursive: true, force: true }) };
+  const cleanup = () => rmSync(work, { recursive: true, force: true });
+  try {
+    const file = execFileSync(
+      isWindows ? 'npm.cmd' : 'npm',
+      ['pack', spec, '--silent', '--pack-destination', work],
+      { encoding: 'utf8', shell: isWindows },
+    ).trim().split(/\r?\n/).pop();
+    execFileSync('tar', ['-xzf', join(work, file), '-C', work]);
+    return { dir: join(work, 'package'), cleanup };
+  } catch (err) {
+    // A failed pack / extract must not leave the temp dir behind.
+    cleanup();
+    throw err;
+  }
 }
 
 async function main() {

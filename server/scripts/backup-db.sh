@@ -20,17 +20,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="${1:-$SCRIPT_DIR/../backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 
-if [ -z "${DATABASE_URL:-}" ] && [ -f "$SCRIPT_DIR/../.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$SCRIPT_DIR/../.env"
-  set +a
-fi
-
-if [ -z "${DATABASE_URL:-}" ]; then
-  echo "DATABASE_URL is not set (checked the environment and server/.env)." >&2
-  exit 1
-fi
+# shellcheck source=db-url.sh
+source "$SCRIPT_DIR/db-url.sh"
+load_database_url "$SCRIPT_DIR/../.env" || exit 1
 
 if ! command -v pg_dump >/dev/null 2>&1; then
   echo "pg_dump was not found on PATH. Install the PostgreSQL client tools" >&2
@@ -43,7 +35,7 @@ TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}.dump"
 
 echo "Backing up to $OUT_FILE ..."
-if ! pg_dump --format=custom --file="$OUT_FILE" "$DATABASE_URL"; then
+if ! pg_dump --format=custom ${PG_SCHEMA_ARGS[@]+"${PG_SCHEMA_ARGS[@]}"} --file="$OUT_FILE" "$PG_URL"; then
   # pg_dump creates the output file before it can fail (e.g. a client/server
   # version mismatch aborts after opening it) — don't leave a 0-byte file
   # that looks like a successful backup sitting in the backup dir.
