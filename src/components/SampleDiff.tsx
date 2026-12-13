@@ -4,6 +4,8 @@
 // The judge trims the whole string before comparing, so a leading/trailing
 // whitespace-only difference is NOT a failure; interior differences are.
 
+import { outputLines } from '../lib/outputLines';
+
 interface SampleDiffProps {
   expected: string;
   actual: string;
@@ -37,6 +39,7 @@ function Column({
     <div>
       <p className="mb-0.5 text-mp-muted">{label}</p>
       <div className="overflow-x-auto rounded bg-mp-bg">
+        {lines.length === 0 && <div className="px-1 text-mp-muted">(出力なし)</div>}
         {lines.map((line, i) => {
           const same = i < otherLines.length && otherLines[i] === line;
           return (
@@ -58,8 +61,8 @@ export function SampleDiff({
   actual,
   actualLabel = 'あなたの出力',
 }: SampleDiffProps) {
-  const expectedLines = expected.split('\n');
-  const actualLines = actual.split('\n');
+  const expectedLines = outputLines(expected);
+  const actualLines = outputLines(actual);
   const lineCountDiffers = expectedLines.length !== actualLines.length;
 
   return (

@@ -23,6 +23,9 @@ self.onmessage = async (e: MessageEvent<RunRequest>) => {
     if (!program.entrypoint) {
       throw new Error('コンパイル結果にエントリーポイントが見つかりません。');
     }
+    // The time limit starts now: the SDK init and module load above can take
+    // seconds on a slow PC and must not count against the program.
+    self.postMessage({ id, started: true });
     const instance = await program.entrypoint.run({ stdin });
     const output = await instance.wait();
     self.postMessage({ id, ok: output.ok, stdout: output.stdout, stderr: output.stderr, exitCode: output.code });

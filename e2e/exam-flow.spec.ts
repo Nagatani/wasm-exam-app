@@ -225,7 +225,19 @@ test('exam: the task navigation marks the last run, and unsaved code is saved at
   await expect(page.getByText('● 未保存')).toBeVisible();
 
   // Time runs out: the unsaved code is saved, then auto-submitted and graded.
-  await page.clock.fastForward('31:00');
+  // The pages count the deadline on the server's clock (serverNow in the
+  // responses, src/lib/serverClock.ts), so the server's clock has to move
+  // with the page's fake one: shift serverNow by the same 31 minutes.
+  const SKIP_MS = 31 * 60_000;
+  await page.route(/\/api\/student\/exams\/[^/]+(\/attempt)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json().catch(() => null);
+    if (body && typeof body.serverNow === 'string') {
+      body.serverNow = new Date(Date.parse(body.serverNow) + SKIP_MS).toISOString();
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.clock.fastForward(SKIP_MS);
   await expect(page.getByText('提出完了')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('合計: 20 / 20 点')).toBeVisible();
 });

@@ -343,6 +343,9 @@ export async function getStudentExam(examId: string, userId: string) {
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
     },
     attempt: current ? await attemptView(current.id) : null,
+    // The page converts the deadline to the device's clock with this
+    // (src/lib/serverClock.ts): a device clock can be minutes off.
+    serverNow: new Date(),
     attemptsUsed: submittedCount,
     canStartNew:
       current === null &&
@@ -384,6 +387,7 @@ export async function getAttemptReview(examId: string, userId: string) {
       startedAt: latest.startedAt,
       deadline: attemptDeadline(latest.startedAt, exam.timeLimitMinutes!, exam.closesAt, extra),
     },
+    serverNow: new Date(),
     exam: {
       id: exam.id,
       title: exam.title,
