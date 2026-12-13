@@ -65,11 +65,19 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     res.status(err.status).json({ error: err.message });
     return;
   }
-  // body-parser's own 4xx errors (malformed JSON, oversized body) keep
-  // Express's default handling.
+  // body-parser's own 4xx errors (malformed JSON, oversized body, …): the
+  // same JSON shape as every other error, never Express's HTML page (which
+  // outside production includes a stack trace).
   const status = (err as { status?: unknown } | null)?.status;
   if (typeof status === 'number' && status >= 400 && status < 500) {
-    next(err);
+    const type = (err as { type?: unknown }).type;
+    const message =
+      type === 'entity.too.large'
+        ? '送信するデータが大きすぎます。'
+        : type === 'entity.parse.failed'
+          ? 'リクエストの形式が正しくありません。'
+          : 'リクエストを処理できませんでした。';
+    res.status(status).json({ error: message });
     return;
   }
   console.error(`[error] ${req.method} ${req.path}:`, err);

@@ -91,7 +91,13 @@ services:
       # classroom login/password-change rushes (overridable via env).
       UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-16}
     ports:
-      - '4000:4000'
+      # Loopback only: the reverse proxy on this host (TLS) is the way in.
+      # A port published on every interface would let clients skip the proxy
+      # (plain HTTP, and a spoofable X-Forwarded-For with TRUST_PROXY=1) —
+      # and Docker's published ports bypass ufw/firewalld. A proxy in another
+      # container or host needs SERVER_BIND_ADDRESS set to an address it
+      # reaches (docs/operations.md).
+      - '${SERVER_BIND_ADDRESS:-127.0.0.1}:4000:4000'
     volumes:
       # Teacher-uploaded task-statement images (server/src/lib/uploads.ts)
       # land in the container's own writable layer without this — gone on the

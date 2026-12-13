@@ -3,6 +3,11 @@ import type { JudgeOutcome } from '../types/student';
 import { compileC, cRunnerState, prewarmCRunner, runCompiledC, type RunnerReadiness } from './cRunner';
 import { prepareJs, runJsOnce } from './jsRunner';
 import { preparePy, prewarmPyRunner, pyRunnerState, runPyOnce } from './pyRunner';
+import {
+  OUTPUT_LIMIT_MESSAGE,
+  capOutput,
+  isOutputOverLimit,
+} from '../../judge/runner/shared/output.js';
 
 export type { RunnerReadiness };
 
@@ -108,6 +113,17 @@ async function executeClientSide(
         : r.ok
         ? 'success'
         : 'runtime_error';
+    // Output past the shared limit is a runtime error, exactly as on the judge.
+    if (isOutputOverLimit(r.stdout)) {
+      outcomes.push({
+        testCaseId: id,
+        stage: stage === 'success' ? 'runtime_error' : stage,
+        stdout: capOutput(r.stdout),
+        stderr: `${r.stderr ?? ''}${r.stderr ? '\n' : ''}${OUTPUT_LIMIT_MESSAGE}`,
+        timeMs,
+      });
+      return;
+    }
     outcomes.push({ testCaseId: id, stage, stdout: r.stdout, stderr: r.stderr ?? '', timeMs });
   };
 

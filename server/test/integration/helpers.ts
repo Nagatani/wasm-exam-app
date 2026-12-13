@@ -108,6 +108,11 @@ export class Client {
     return { status: res.status, body: parsed as T, text, headers: res.headers };
   }
 
+  // The session cookie, for a hand-made fetch (e.g. a raw, non-JSON body).
+  cookieHeader(): string {
+    return this.cookie;
+  }
+
   get<T = any>(path: string) {
     return this.request<T>('GET', path);
   }

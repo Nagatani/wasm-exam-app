@@ -135,19 +135,36 @@ export function PracticeTaskPage() {
   const handleCmdEnter = useCallback(() => runActionRef.current(), []);
   const initialCodeRef = useRef('');
 
+  // The task the page shows now: a history response for another task (the
+  // student switched meanwhile) is dropped.
+  const currentTaskIdRef = useRef(taskId);
+  currentTaskIdRef.current = taskId;
+
   function loadSubmissions(id: string) {
     getPracticeTaskSubmissions(id)
-      .then(({ submissions }) => setSubmissions(submissions))
-      .catch(() => setSubmissions([]));
+      .then(({ submissions }) => {
+        if (currentTaskIdRef.current === id) setSubmissions(submissions);
+      })
+      .catch(() => {
+        if (currentTaskIdRef.current === id) setSubmissions([]);
+      });
   }
 
   useEffect(() => {
     if (!taskId || !examId) return;
+    // Nothing of the previous task carries over to this one.
+    let cancelled = false;
     setLoading(true);
     setVerdict(null);
     setCompileError(null);
+    setCompileMarkers([]);
+    setProgress(null);
+    setCustomInput('');
+    setSubmissions([]);
+    setError(null);
     Promise.all([getPracticeTask(taskId), getPracticeExam(examId)])
       .then(([{ task }, { exam }]) => {
+        if (cancelled) return;
         setTask(task);
         const initial = task.starterCode ?? '';
         setCode(initial);
@@ -156,8 +173,15 @@ export function PracticeTaskPage() {
         setSetTitle(exam.title);
         loadSubmissions(taskId);
       })
-      .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [taskId, examId]);
 
   useEffect(() => {

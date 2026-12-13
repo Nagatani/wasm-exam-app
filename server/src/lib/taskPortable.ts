@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { languageSchema } from './language';
+import { orderField, pointsField } from './fields';
+import { testCaseText } from './testCaseText';
+import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits';
 
 // JSON export/import shape for a task (statement, test cases, reference
 // solutions). Used by both GET /api/tasks/:taskId/export (writes this) and
@@ -18,12 +21,12 @@ const comparisonModeSchema = z.enum([
 ]);
 
 const portableTestCaseSchema = z.object({
-  input: z.string(),
-  expectedOutput: z.string(),
+  input: testCaseText,
+  expectedOutput: testCaseText,
   isSample: z.boolean(),
-  order: z.number().int(),
-  timeLimitMs: z.number().int().positive(),
-  memoryLimitMb: z.number().int().positive(),
+  order: orderField,
+  timeLimitMs: importedJavaTimeLimitMs,
+  memoryLimitMb: importedJavaMemoryLimitMb,
 });
 
 const portableSolutionSchema = z.object({
@@ -37,7 +40,7 @@ export const portableTaskSchema = z
     statementMarkdown: z.string(),
     language: languageSchema,
     starterCode: z.string().nullable(),
-    points: z.number().int().nonnegative(),
+    points: pointsField,
     comparisonMode: comparisonModeSchema,
     floatTolerance: z.number().positive(),
     allowPartialCredit: z.boolean(),

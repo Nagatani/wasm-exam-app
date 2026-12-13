@@ -19,6 +19,7 @@ export function SolutionEditor({
   ref,
   taskId,
   language,
+  languageChangePending,
   starterCode,
   initialCode,
   initialSavedCode,
@@ -27,11 +28,15 @@ export function SolutionEditor({
   dirtyTestCaseCount,
   onRunCheck,
   onDirtyChange,
+  onSaved,
   onCmdS,
 }: {
   ref?: Ref<SolutionEditorHandle>;
   taskId: string;
+  // The task's saved language (the solution is saved under it).
   language: Language;
+  // The basic-info form has an unsaved language change.
+  languageChangePending?: boolean;
   starterCode: string;
   initialCode: string;
   // The actual last-persisted solution, when it differs from `initialCode`
@@ -45,6 +50,7 @@ export function SolutionEditor({
   dirtyTestCaseCount: number;
   onRunCheck: (code: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onSaved?: (language: Language, code: string) => void;
   onCmdS?: () => void;
 }) {
   const [code, setCode] = useState(initialCode);
@@ -75,6 +81,7 @@ export function SolutionEditor({
     try {
       await upsertSolution(taskId, language, code);
       setSavedCode(code);
+      onSaved?.(language, code);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
@@ -125,6 +132,11 @@ export function SolutionEditor({
           初期テンプレートをコピー
         </button>
       </div>
+      {languageChangePending && (
+        <p className="mb-2 rounded border border-mp-orange bg-mp-orange/10 px-2 py-1 text-xs text-mp-orange">
+          言語の変更はまだ保存されていません。この解答例は保存済みの言語（{LANGUAGE_LABEL[language]}）のものです。基本情報を保存すると、新しい言語の解答例に切り替わります（その前に、この解答例の未保存の編集は保存してください）。
+        </p>
+      )}
       <ConfirmDialog
         open={copyConfirmOpen}
         title="初期テンプレートをコピー"

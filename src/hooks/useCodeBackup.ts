@@ -13,8 +13,13 @@ const WRITE_DEBOUNCE_MS = 500;
  * - While nothing is pending: `dirty` → the code is written (debounced);
  *   clean → the backup is removed. Pages still clear it explicitly after a
  *   successful server save, since that doesn't change `code`.
- * - While a backup is pending it is left untouched in storage, so reloading
- *   again before answering the banner still offers it.
+ * - While a backup is pending it is left untouched in storage until the
+ *   student edits: then the edits are backed up over it (the banner still
+ *   offers the old copy from memory) — losing what was typed in a crash is
+ *   worse than a reload no longer offering the older copy.
+ * - A write still waiting for its debounce is flushed when the key changes
+ *   or the page unmounts (Back/Forward to another task skips the page's own
+ *   save-before-leave), so the last half second of typing isn't lost.
  */
 export function useCodeBackup(key: string | null, code: string, dirty: boolean) {
   // Which key the stored backup was last checked for, plus what was found —
@@ -23,6 +28,8 @@ export function useCodeBackup(key: string | null, code: string, dirty: boolean) 
   const [checked, setChecked] = useState<{ key: string; pending: LocalBackup | null } | null>(null);
   const codeRef = useRef(code);
   codeRef.current = code;
+  // The debounced write not done yet, if any.
+  const pendingWriteRef = useRef<{ key: string; code: string } | null>(null);
 
   useEffect(() => {
     if (!key) {
@@ -32,18 +39,31 @@ export function useCodeBackup(key: string | null, code: string, dirty: boolean) 
     const backup = readBackup(key);
     if (backup && backup.code === codeRef.current) clearBackup(key);
     setChecked({ key, pending: backup && backup.code !== codeRef.current ? backup : null });
+    return () => {
+      const write = pendingWriteRef.current;
+      if (write && write.key === key) {
+        writeBackup(write.key, write.code);
+        pendingWriteRef.current = null;
+      }
+    };
   }, [key]);
 
   const ready = key !== null && checked?.key === key;
   const pending = ready ? checked.pending : null;
 
   useEffect(() => {
-    if (!ready || !key || pending) return;
+    if (!ready || !key) return;
     if (!dirty) {
-      clearBackup(key);
+      pendingWriteRef.current = null;
+      // A pending backup stays until the banner is answered.
+      if (!pending) clearBackup(key);
       return;
     }
-    const id = setTimeout(() => writeBackup(key, code), WRITE_DEBOUNCE_MS);
+    pendingWriteRef.current = { key, code };
+    const id = setTimeout(() => {
+      writeBackup(key, code);
+      pendingWriteRef.current = null;
+    }, WRITE_DEBOUNCE_MS);
     return () => clearTimeout(id);
   }, [ready, key, code, dirty, pending]);
 

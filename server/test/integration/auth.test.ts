@@ -81,6 +81,27 @@ describe('signup / login / logout', () => {
     expect(user.initialPassword).toBeNull();
     expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'newpassword1' })).status).toBe(200);
   });
+
+  it('change-password signs out every other session and keeps this one', async () => {
+    const { client } = await signupTeacher();
+    const other = new Client();
+    expect((await other.post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD })).status).toBe(200);
+    expect(
+      (await client.post('/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'newpassword1' })).status,
+    ).toBe(200);
+    expect((await client.get('/api/auth/me')).status).toBe(200);
+    expect((await other.get('/api/auth/me')).status).toBe(401);
+  });
+
+  it('two simultaneous signups of one number: one succeeds, the other is a 409 (not a 500)', async () => {
+    await signupTeacher();
+    const statuses = (
+      await Promise.all(
+        [0, 1, 2].map(() => new Client().post('/api/auth/signup', { studentNumber: 's001', password: PASSWORD })),
+      )
+    ).map((r) => r.status);
+    expect(statuses.sort()).toEqual([201, 409, 409]);
+  });
 });
 
 describe('role gating', () => {
@@ -112,8 +133,8 @@ describe('role gating', () => {
   });
 });
 
-// Each failed login runs a real bcrypt compare (cost 12, ~250ms on a CI
-// runner), and these tests make ~20 of them — well past vitest's 5s default.
+// Each failed login runs a real scrypt hash, and these tests make ~20 of
+// them — past vitest's 5s default on a slow CI runner.
 const MANY_LOGINS_TIMEOUT = { timeout: 30_000 };
 
 describe('login rate limiting', MANY_LOGINS_TIMEOUT, () => {
@@ -142,6 +163,19 @@ describe('login rate limiting', MANY_LOGINS_TIMEOUT, () => {
       expect((await c.post('/api/auth/login', { studentNumber: 'teacher01', password: 'wrongpass1' })).status).toBe(401);
     }
     expect((await c.post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD })).status).toBe(200);
+  });
+});
+
+describe('password reset requests are rate-limited like logins', () => {
+  it('the 11th request for one number from one IP is a 429, and no more requests are filed', async () => {
+    await signupTeacher();
+    await signup('s001');
+    const anon = new Client();
+    for (let i = 0; i < 10; i++) {
+      expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 's001' })).status).toBe(200);
+    }
+    expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 's001' })).status).toBe(429);
+    expect(await prisma.passwordResetRequest.count()).toBe(1);
   });
 });
 

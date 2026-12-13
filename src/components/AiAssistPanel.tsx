@@ -497,6 +497,7 @@ export function AiAssistPanel({
     if (!draft) return;
     setConfirmOverwrite(false);
     setApplying(true);
+    setError(null);
     try {
       const selectedCases = draft.verified.filter((_, i) => draftSelected[i] !== false);
       await onApply({
@@ -509,6 +510,10 @@ export function AiAssistPanel({
       setDraftSelected([]);
       setPrompt('');
       setOpen(false);
+    } catch (err) {
+      // Nothing was applied (the page creates the test cases first); the
+      // draft stays here so the teacher can retry.
+      setError(err instanceof ApiError ? err.message : '下書きの反映に失敗しました。');
     } finally {
       setApplying(false);
     }

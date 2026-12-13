@@ -77,7 +77,8 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   const students = exam.courseId
     ? (
         await prisma.enrollment.findMany({
-          where: { courseId: exam.courseId },
+          // Students only (a teacher enrolled, or promoted, isn't graded).
+          where: { courseId: exam.courseId, user: { role: 'STUDENT' } },
           include: { user: true },
           orderBy: { user: { studentNumber: 'asc' } },
         })
