@@ -464,6 +464,9 @@ export function WebLlmSettingsCard({
               <p className="mb-1.5 font-bold text-mp-fg">
                 ダウンロード済みモデル（{cachedModels.length}件）
               </p>
+              <p className="mb-1.5 text-[11px] text-mp-muted">
+                モデルはこのブラウザ全体で共有されます。削除すると、同じブラウザを使うほかのアカウント（AI作問サポート・AIヒント）からも消えます。
+              </p>
               <ul className="space-y-1">
                 {cachedModels.map((entry) => (
                   <li key={entry.id} className="flex items-center justify-between gap-2">
