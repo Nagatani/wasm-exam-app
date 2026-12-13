@@ -6,6 +6,7 @@ import { isServerExec } from './attempts';
 import { isJudgeConfigured } from './judgeClient';
 import { LANGUAGE_NAME } from './language';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads';
+import { OUTPUT_LIMIT_BYTES, outputBytes } from '../../../judge/runner/shared/output.js';
 
 export interface PublishIssue {
   level: 'error' | 'warn';
@@ -63,6 +64,13 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         level: 'warn',
         taskId: t.id,
         message: `${label}: ${LANGUAGE_NAME[t.language]} の解答例が登録されていません。`,
+      });
+    }
+    if (t.testCases.some((tc) => outputBytes(tc.expectedOutput) > OUTPUT_LIMIT_BYTES)) {
+      issues.push({
+        level: 'error',
+        taskId: t.id,
+        message: `${label}: 期待される出力が ${OUTPUT_LIMIT_BYTES / 1024}KB を超えるテストケースがあります（出力の上限を超えるため、誰も正解できません）。`,
       });
     }
     if (t.testCases.some((tc) => tc.expectedOutput.trim() === '')) {

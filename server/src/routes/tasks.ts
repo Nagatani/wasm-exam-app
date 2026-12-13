@@ -1,28 +1,29 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { languageSchema, parseLanguageParam } from '../lib/language';
-import { isServerExec, judgeInputFromContainer } from '../lib/attempts';
+import { isServerExec } from '../lib/attempts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient';
 import {
-  withJudgeCapacity,
   withJudgeSlot,
   QueueAbortedError,
   QueueRejectedError,
 } from '../lib/executionQueue';
 import { attachRequestAbort } from '../lib/execution';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
-import { judgeSubmission } from '../lib/judge';
+import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
+import { testCaseText } from '../lib/testCaseText';
 import { createRouter } from '../lib/http';
+import { orderField, pointsField } from '../lib/fields';
+import { regradeTask } from '../lib/regrade';
 
 export const tasksRouter = createRouter();
 
 tasksRouter.use(requireAuth, requireRole('TEACHER'));
 
 const taskUpdateSchema = z.object({
-  order: z.number().int().optional(),
+  order: orderField.optional(),
   title: z.string().min(1).optional(),
   statementMarkdown: z.string().optional(),
   // The single language this task must be answered in, and its editor
@@ -30,7 +31,7 @@ const taskUpdateSchema = z.object({
   // solution, which has its own route).
   language: languageSchema.optional(),
   starterCode: z.string().nullable().optional(),
-  points: z.number().int().nonnegative().optional(),
+  points: pointsField.optional(),
   comparisonMode: z
     .enum(['EXACT', 'TRIM_TRAILING_WS', 'IGNORE_BLANK_LINES', 'FLOAT', 'IGNORE_CASE'])
     .optional(),
@@ -48,12 +49,12 @@ const taskUpdateSchema = z.object({
 });
 
 const testCaseInputSchema = z.object({
-  input: z.string(),
-  expectedOutput: z.string(),
+  input: testCaseText,
+  expectedOutput: testCaseText,
   isSample: z.boolean().default(false),
-  order: z.number().int(),
-  timeLimitMs: z.number().int().positive().default(JAVA_TIME_LIMIT_MS.default),
-  memoryLimitMb: z.number().int().positive().default(JAVA_MEMORY_LIMIT_MB.default),
+  order: orderField,
+  timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
+  memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
 });
 
 const solutionInputSchema = z.object({
@@ -139,6 +140,22 @@ tasksRouter.patch('/:taskId', async (req, res) => {
   if (!existing) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
+  }
+  // Students' code is written in the task's language: once there is any
+  // (drafts, exam or practice submissions), changing it would compile all of
+  // it as another language.
+  if (parsed.data.language !== undefined && parsed.data.language !== existing.language) {
+    const [drafts, submissions, practice] = await Promise.all([
+      prisma.taskDraft.count({ where: { taskId: existing.id } }),
+      prisma.submission.count({ where: { taskId: existing.id } }),
+      prisma.practiceSubmission.count({ where: { taskId: existing.id } }),
+    ]);
+    if (drafts + submissions + practice > 0) {
+      res.status(409).json({
+        error: '生徒の解答がある問題は、言語を変更できません。問題を複製してから変更してください。',
+      });
+      return;
+    }
   }
 
   const task = await prisma.task.update({
@@ -290,8 +307,8 @@ const bulkTestCaseSchema = z.object({
   cases: z
     .array(
       z.object({
-        input: z.string(),
-        expectedOutput: z.string(),
+        input: testCaseText,
+        expectedOutput: testCaseText,
         isSample: z.boolean().default(false),
       }),
     )
@@ -332,80 +349,14 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   res.status(201).json({ testCases });
 });
 
-// Re-grade every existing submission for this task against its *current* test
-// cases + comparison settings. Java only — client-executed languages can't be
-// re-run server-side. Mutates otherwise-immutable submissions (a
-// teacher-initiated correction, like 差し戻し) and recomputes affected attempt
-// scores. Runs sequentially through the judge queue.
+// Re-grade every exam submission of this task against its current test cases
+// and settings (lib/regrade.ts). Needs a judge.
 tasksRouter.post('/:taskId/regrade', async (req, res) => {
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: { testCases: true },
-  });
-  if (!task) {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
   if (!isJudgeConfigured()) {
     res.status(503).json({ error: 'judge が未設定です。' });
     return;
   }
-
-  const submissions = await prisma.submission.findMany({ where: { taskId: task.id } });
-  const tests = task.testCases.map((tc) => ({
-    id: tc.id,
-    stdin: tc.input,
-    timeLimitMs: tc.timeLimitMs,
-    memoryLimitMb: tc.memoryLimitMb,
-  }));
-  const language = task.language;
-
-  let changed = 0;
-  let failed = 0;
-  const affectedAttemptIds = new Set<string>();
-
-  for (const sub of submissions) {
-    let jr;
-    try {
-      // Background priority so teacher regrades never block student Java previews.
-      jr = await withJudgeCapacity(() => runOnJudge({ language, code: sub.code, tests }));
-    } catch {
-      failed += 1;
-      continue;
-    }
-    const verdict = judgeSubmission(
-      task.testCases,
-      task.points,
-      judgeInputFromContainer(jr),
-      { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-      task.allowPartialCredit,
-    );
-    if (verdict.overallStatus !== sub.overallStatus || verdict.score !== sub.score) {
-      changed += 1;
-    }
-    await prisma.submission.update({
-      where: { id: sub.id },
-      data: {
-        overallStatus: verdict.overallStatus,
-        score: verdict.score,
-        results: verdict.results as unknown as Prisma.InputJsonValue,
-      },
-    });
-    if (sub.attemptId) affectedAttemptIds.add(sub.attemptId);
-  }
-
-  for (const attemptId of affectedAttemptIds) {
-    const subs = await prisma.submission.findMany({
-      where: { attemptId },
-      select: { score: true },
-    });
-    await prisma.examAttempt.update({
-      where: { id: attemptId },
-      data: { score: subs.reduce((s, x) => s + x.score, 0) },
-    });
-  }
-
-  res.json({ regraded: submissions.length - failed, changed, failed });
+  res.json(await regradeTask(req.params.taskId));
 });
 
 // Duplicate a task (with its test cases + reference solutions) into the same
