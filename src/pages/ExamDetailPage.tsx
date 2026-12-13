@@ -16,6 +16,7 @@ import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../lib/language';
 import type { ExamDetail, ExamMode, ExamStatus, Language } from '../types/exam';
 import type { CourseSummary } from '../types/course';
 import { BackHeader } from '../components/BackHeader';
+import { NumberInput } from '../components/NumberInput';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TaskBankPicker } from '../components/TaskBankPicker';
 import { PageSkeleton } from '../components/Skeleton';
@@ -318,13 +319,14 @@ export function ExamDetailPage() {
                 <label className="mb-1 block text-sm text-mp-muted" htmlFor="time-limit">
                   制限時間（分）
                 </label>
-                <input
+                <NumberInput
                   id="time-limit"
-                  type="number"
+                  integer
                   min={1}
+                  max={10080}
                   className="w-32 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
                   value={exam.timeLimitMinutes ?? 60}
-                  onChange={(e) => setExam({ ...exam, timeLimitMinutes: Number(e.target.value) })}
+                  onValueChange={(timeLimitMinutes) => setExam({ ...exam, timeLimitMinutes })}
                   required
                 />
               </div>
@@ -333,16 +335,15 @@ export function ExamDetailPage() {
                   受験可能回数
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumberInput
                     id="max-attempts"
-                    type="number"
+                    integer
                     min={1}
+                    max={100}
                     disabled={exam.maxAttempts === null}
                     className="w-20 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg disabled:opacity-50"
                     value={exam.maxAttempts ?? 1}
-                    onChange={(e) =>
-                      setExam({ ...exam, maxAttempts: Math.max(1, Number(e.target.value)) })
-                    }
+                    onValueChange={(maxAttempts) => setExam({ ...exam, maxAttempts })}
                   />
                   <label className="flex items-center gap-1 text-sm text-mp-muted">
                     <input

@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useState, type Ref } from 'react';
+import { NumberInput } from './NumberInput';
 import { updateTestCase, deleteTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -232,43 +233,28 @@ export function TestCaseRow({
                 <label htmlFor={`${idPrefix}-time`} className="mb-1 block text-xs text-mp-muted">
                   時間制限（ms、{TIME_LIMIT_MIN_MS}〜{TIME_LIMIT_MAX_MS}）
                 </label>
-                <input
+                <NumberInput
                   id={`${idPrefix}-time`}
-                  type="number"
+                  integer
                   min={TIME_LIMIT_MIN_MS}
                   max={TIME_LIMIT_MAX_MS}
-                  step={100}
                   className={`w-28 ${fieldClass}`}
                   value={timeLimitMs}
-                  onChange={(e) => setTimeLimitMs(Number(e.target.value))}
-                  onBlur={(e) =>
-                    setTimeLimitMs(
-                      Math.min(TIME_LIMIT_MAX_MS, Math.max(TIME_LIMIT_MIN_MS, Number(e.target.value))),
-                    )
-                  }
+                  onValueChange={setTimeLimitMs}
                 />
               </div>
               <div>
                 <label htmlFor={`${idPrefix}-memory`} className="mb-1 block text-xs text-mp-muted">
                   メモリ制限（MB、{MEMORY_LIMIT_MIN_MB}〜{MEMORY_LIMIT_MAX_MB}）
                 </label>
-                <input
+                <NumberInput
                   id={`${idPrefix}-memory`}
-                  type="number"
+                  integer
                   min={MEMORY_LIMIT_MIN_MB}
                   max={MEMORY_LIMIT_MAX_MB}
-                  step={16}
                   className={`w-28 ${fieldClass}`}
                   value={memoryLimitMb}
-                  onChange={(e) => setMemoryLimitMb(Number(e.target.value))}
-                  onBlur={(e) =>
-                    setMemoryLimitMb(
-                      Math.min(
-                        MEMORY_LIMIT_MAX_MB,
-                        Math.max(MEMORY_LIMIT_MIN_MB, Number(e.target.value)),
-                      ),
-                    )
-                  }
+                  onValueChange={setMemoryLimitMb}
                 />
               </div>
               <p className="text-xs text-mp-muted">Java にのみ適用されます。</p>

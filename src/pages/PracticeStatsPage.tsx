@@ -84,14 +84,23 @@ function HistoryPanel({
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
+    // A quick click on another cell: the slower answer for the previous one
+    // must not replace it.
+    let cancelled = false;
     setHistory(null);
     setError(null);
     getPracticeHistory(examId, student.id, taskId)
       .then((h) => {
+        if (cancelled) return;
         setHistory(h);
         setOpenId(h.submissions[0]?.id ?? null);
       })
-      .catch((err) => setError(err instanceof ApiError ? err.message : '提出履歴の取得に失敗しました。'));
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : '提出履歴の取得に失敗しました。');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [examId, student.id, taskId]);
 
   return (

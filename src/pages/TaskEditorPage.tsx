@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { NumberInput } from '../components/NumberInput';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
 import {
@@ -679,25 +680,28 @@ export function TaskEditorPage() {
             <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-order">
               表示順
             </label>
-            <input
+            <NumberInput
               id="task-order"
-              type="number"
+              integer
+              min={0}
+              max={100000}
               className={`w-24 ${inputClass}`}
               value={task.order}
-              onChange={(e) => setTask({ ...task, order: Number(e.target.value) })}
+              onValueChange={(order) => setTask({ ...task, order })}
             />
           </div>
           <div>
             <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-points">
               配点
             </label>
-            <input
+            <NumberInput
               id="task-points"
-              type="number"
+              integer
               min={0}
+              max={10000}
               className={`w-24 ${inputClass}`}
               value={task.points}
-              onChange={(e) => setTask({ ...task, points: Number(e.target.value) })}
+              onValueChange={(points) => setTask({ ...task, points })}
             />
           </div>
           <div>
@@ -756,16 +760,13 @@ export function TaskEditorPage() {
               <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-float-tol">
                 許容誤差
               </label>
-              <input
+              <NumberInput
                 id="task-float-tol"
-                type="number"
-                step="any"
                 min={0}
+                exclusiveMin
                 className={`w-32 ${inputClass}`}
                 value={task.floatTolerance}
-                onChange={(e) =>
-                  setTask({ ...task, floatTolerance: Math.max(0, Number(e.target.value)) })
-                }
+                onValueChange={(floatTolerance) => setTask({ ...task, floatTolerance })}
               />
             </div>
           )}
