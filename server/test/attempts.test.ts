@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OUTPUT_LIMIT_BYTES, capOutput } from '../../judge/runner/shared/output.js';
 import {
   attemptDeadline,
   isServerExec,
@@ -77,6 +78,14 @@ describe('judgeInputFromContainer', () => {
       { testCaseId: 'c', stage: 'mle', stdout: '' },
       { testCaseId: 'd', stage: 'runtime_error', stdout: 'partial' },
     ]);
+  });
+
+  it('a clean exit whose output went past the shared limit is a runtime error', () => {
+    const input = judgeInputFromContainer({
+      compile: { ok: true, stderr: '' },
+      results: [{ ...base, id: 'x', stdout: capOutput('y'.repeat(OUTPUT_LIMIT_BYTES * 2)) }],
+    });
+    expect(input.outcomes[0].stage).toBe('runtime_error');
   });
 
   it('timedOut wins over oom', () => {

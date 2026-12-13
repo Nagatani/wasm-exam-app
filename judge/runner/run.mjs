@@ -11,14 +11,15 @@
 import { Worker } from 'node:worker_threads';
 import { prepareJsSource } from './shared/jsPrepare.js';
 import { RUN_TIME_LIMIT_MS } from './shared/limits.js';
+import { capOutput } from './shared/output.js';
 
 // Same as pyRunner.ts's LOAD_TIMEOUT_MS (first Pyodide load).
 const PY_LOAD_TIMEOUT_MS = 90_000;
 // Judge-only safety net (the browser has no equivalent): cap a JS worker's
 // heap so one runaway program can't take the whole container down.
 const JS_WORKER_HEAP_MB = 256;
-// Per-stream output cap (Judge.java applies the same 64KB cap; trimming here
-// keeps the JSON response small enough to never be truncated in transit).
+// stderr cap (stdout is cut by the shared capOutput, whose marker tells the
+// app server the output went past the limit; Judge.java caps both again).
 const MAX_STREAM_CHARS = 64 * 1024;
 
 const request = JSON.parse(await readStdin());
@@ -138,7 +139,7 @@ async function runPython(code, tests) {
 function toResult(id, outcome, started) {
   return {
     id,
-    stdout: (outcome.stdout ?? '').slice(0, MAX_STREAM_CHARS),
+    stdout: capOutput(outcome.stdout ?? ''),
     stderr: (outcome.stderr ?? '').slice(0, MAX_STREAM_CHARS),
     exitCode: outcome.timedOut ? null : outcome.ok ? 0 : 1,
     timedOut: !!outcome.timedOut,

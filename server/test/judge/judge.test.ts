@@ -346,6 +346,41 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     expect(byOrder.get(3)![0].status).toBe('RE');
   });
 
+  it('output up to the shared limit is compared; past it is RE in every language', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student, userId: studentId } = await signup('s001');
+    const fits = 'x'.repeat(60_000);
+    const programs: Array<['JAVA' | 'JS' | 'PYTHON' | 'C', number]> = [
+      ['JAVA', 60_000],
+      ['JS', 60_000],
+      ['JAVA', 70_000],
+      ['JS', 70_000],
+      ['PYTHON', 70_000],
+      ['C', 70_000],
+    ];
+    const code = (lang: string, n: number) =>
+      lang === 'JAVA'
+        ? `void main() { IO.print("x".repeat(${n})); }`
+        : lang === 'JS'
+          ? `write('x'.repeat(${n}));`
+          : lang === 'PYTHON'
+            ? `print('x' * ${n}, end='')`
+            : `#include <stdio.h>\nint main(void){ for (int i = 0; i < ${n}; i++) putchar('x'); return 0; }`;
+    const { examId, tasks } = await createExam(teacher, {
+      tasks: programs.map(([language]) => ({ language, cases: [['', fits, true]] as [string, string, boolean][] })),
+    });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    for (const [i, [lang, n]] of programs.entries()) {
+      await student.put(`/api/student/tasks/${tasks[i].id}/draft`, draftBody(code(lang, n)));
+    }
+    const result = await submitAndGrade(student, examId);
+    expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'AC', 'WA', 'WA', 'WA', 'WA']);
+    const subs = await prisma.submission.findMany({ where: { studentId }, include: { task: true } });
+    for (const s of subs.filter((x) => x.task.order >= 2)) {
+      expect((s.results as Array<{ status: string }>)[0].status).toBe('RE');
+    }
+  });
+
   it('an attempt left in GRADING (server restart) is picked up again on startup', async () => {
     const { client: teacher } = await signupTeacher();
     const { client: student, userId: studentId } = await signup('s001');

@@ -3,6 +3,7 @@ import { prisma } from './prisma';
 import type { JudgeInput } from './judge';
 import type { runOnJudge } from './judgeClient';
 import { beginGrading } from './grading';
+import { isOutputOverLimit } from '../../../judge/runner/shared/output.js';
 
 // Languages whose "実行" preview runs on the server: only Java — it can't run
 // in the browser. The others preview in the student's browser. Exam *grading*
@@ -68,7 +69,7 @@ export function judgeInputFromContainer(jr: Awaited<ReturnType<typeof runOnJudge
         ? ('tle' as const)
         : r.oom
           ? ('mle' as const)
-          : (r.exitCode ?? 1) !== 0
+          : (r.exitCode ?? 1) !== 0 || isOutputOverLimit(r.stdout)
             ? ('runtime_error' as const)
             : ('success' as const),
       stdout: r.stdout,
