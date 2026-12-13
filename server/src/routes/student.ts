@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import {
+  findStudentExamTask,
   getAttemptReview,
   getStudentExam,
   getStudentResult,
@@ -11,8 +12,7 @@ import {
   submitAttempt,
 } from '../lib/studentExams';
 import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution';
-import { examVisibleTo } from '../lib/visibility';
-import { createRouter, notFound } from '../lib/http';
+import { createRouter } from '../lib/http';
 
 export const studentRouter = createRouter();
 
@@ -46,21 +46,7 @@ studentRouter.get('/exams/:examId', async (req, res) => {
 
 studentRouter.get('/tasks/:taskId', async (req, res) => {
   const userId = req.user!.id;
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: {
-      exam: { select: { id: true, status: true, courseId: true } },
-      testCases: { orderBy: { order: 'asc' } },
-    },
-  });
-  if (
-    !task ||
-    task.exam.status !== 'PUBLISHED' ||
-    !(await examVisibleTo(task.exam.courseId, userId))
-  ) {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
+  const task = await findStudentExamTask(req.params.taskId, userId);
 
   const latest = await latestAttempt(task.examId, userId);
   const draft =
@@ -117,11 +103,7 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
     return;
   }
 
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: { exam: { select: { status: true } } },
-  });
-  if (!task || task.exam.status !== 'PUBLISHED') throw notFound('問題が見つかりません。');
+  const task = await findStudentExamTask(req.params.taskId, userId);
 
   const latest = await latestAttempt(task.examId, userId);
   if (!latest || latest.status !== 'IN_PROGRESS') {
@@ -141,15 +123,7 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
 // language, so the body carries no language field (lib/execution.ts
 // runAndJudge, shared with practice mode's run and submit).
 studentRouter.post('/tasks/:taskId/run', async (req, res) => {
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: {
-      exam: { select: { status: true } },
-      testCases: true,
-    },
-  });
-  if (!task || task.exam.status !== 'PUBLISHED') throw notFound('問題が見つかりません。');
-
+  const task = await findStudentExamTask(req.params.taskId, req.user!.id);
   res.json(await runAndJudge(req, res, task, req.user!.id));
 });
 

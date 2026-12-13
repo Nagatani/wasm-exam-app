@@ -214,7 +214,7 @@ Where runtimes are downloaded from is decided in one place, `src/runner/runtimeS
 
 ### Student exam flow
 
-`server/src/routes/student.ts` (`/api/student`, `requireAuth` only — teachers may preview); the exam-level logic (list, start, view, review, submit, result) is in `lib/studentExams.ts`. Every exam query there filters `status: 'PUBLISHED'` **and `mode: 'EXAM'`** (a practice exam must 404 here — omitting the mode filter once leaked practice sets into the timed list).
+`server/src/routes/student.ts` (`/api/student`, `requireAuth` only — teachers may preview); the exam-level logic (list, start, view, review, submit, result) is in `lib/studentExams.ts`. Every exam query there filters `status: 'PUBLISHED'` **and `mode: 'EXAM'`** (a practice exam must 404 here — omitting the mode filter once leaked practice sets into the timed list); the task routes (view / draft / run) go through `findStudentExamTask()`, which adds course visibility.
 
 - `GET /exams` — per-exam state: `taskCount`, `totalPoints`, `languages`, `maxAttempts` (effective, incl. grants), `opensAt`/`closesAt`, `notYetOpen`/`closed`, `attemptsUsed`, `hasInProgress`, `grading`, `canStart`, `latestScore` (**null while `hasInProgress`** — a retake must not show the previous score).
 - `POST /exams/:examId/attempts` — start (or return the in-progress) attempt; 409 at the attempt cap, before `opensAt`, after `closesAt`, or while grading.
