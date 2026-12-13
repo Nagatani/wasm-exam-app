@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { languageSchema } from './language';
+import { orderField, pointsField } from './fields';
 
 // JSON export/import shape for a task (statement, test cases, reference
 // solutions). Used by both GET /api/tasks/:taskId/export (writes this) and
@@ -21,7 +22,7 @@ const portableTestCaseSchema = z.object({
   input: z.string(),
   expectedOutput: z.string(),
   isSample: z.boolean(),
-  order: z.number().int(),
+  order: orderField,
   timeLimitMs: z.number().int().positive(),
   memoryLimitMb: z.number().int().positive(),
 });
@@ -37,7 +38,7 @@ export const portableTaskSchema = z
     statementMarkdown: z.string(),
     language: languageSchema,
     starterCode: z.string().nullable(),
-    points: z.number().int().nonnegative(),
+    points: pointsField,
     comparisonMode: comparisonModeSchema,
     floatTolerance: z.number().positive(),
     allowPartialCredit: z.boolean(),

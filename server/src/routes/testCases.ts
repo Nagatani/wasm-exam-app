@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { createRouter } from '../lib/http';
+import { orderField } from '../lib/fields';
 
 export const testCasesRouter = createRouter();
 
@@ -11,7 +12,7 @@ const testCaseUpdateSchema = z.object({
   input: z.string().optional(),
   expectedOutput: z.string().optional(),
   isSample: z.boolean().optional(),
-  order: z.number().int().optional(),
+  order: orderField.optional(),
   timeLimitMs: z.number().int().positive().optional(),
   memoryLimitMb: z.number().int().positive().optional(),
 });

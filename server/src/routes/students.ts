@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { generateInitialPassword } from '../lib/provisioning';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session';
+import { assertCourseExists } from '../lib/fields';
 import { createRouter } from '../lib/http';
 
 export const studentsRouter = createRouter();
@@ -60,6 +61,8 @@ studentsRouter.post('/bulk', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
+
+  await assertCourseExists(parsed.data.courseId);
 
   // De-dupe within the request (first occurrence wins).
   const seen = new Set<string>();

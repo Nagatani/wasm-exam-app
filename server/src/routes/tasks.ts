@@ -16,13 +16,14 @@ import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/
 import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
 import { createRouter } from '../lib/http';
+import { orderField, pointsField } from '../lib/fields';
 
 export const tasksRouter = createRouter();
 
 tasksRouter.use(requireAuth, requireRole('TEACHER'));
 
 const taskUpdateSchema = z.object({
-  order: z.number().int().optional(),
+  order: orderField.optional(),
   title: z.string().min(1).optional(),
   statementMarkdown: z.string().optional(),
   // The single language this task must be answered in, and its editor
@@ -30,7 +31,7 @@ const taskUpdateSchema = z.object({
   // solution, which has its own route).
   language: languageSchema.optional(),
   starterCode: z.string().nullable().optional(),
-  points: z.number().int().nonnegative().optional(),
+  points: pointsField.optional(),
   comparisonMode: z
     .enum(['EXACT', 'TRIM_TRAILING_WS', 'IGNORE_BLANK_LINES', 'FLOAT', 'IGNORE_CASE'])
     .optional(),
@@ -51,7 +52,7 @@ const testCaseInputSchema = z.object({
   input: z.string(),
   expectedOutput: z.string(),
   isSample: z.boolean().default(false),
-  order: z.number().int(),
+  order: orderField,
   timeLimitMs: z.number().int().positive().default(JAVA_TIME_LIMIT_MS.default),
   memoryLimitMb: z.number().int().positive().default(JAVA_MEMORY_LIMIT_MB.default),
 });
