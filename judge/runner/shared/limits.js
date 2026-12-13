@@ -14,7 +14,10 @@ export const C_COMPILE_FLAGS = [`-Wl,--max-memory=${C_MEMORY_LIMIT_BYTES}`];
 // the editor (TestCaseRow) keeps input within [min, max]. The DB column
 // defaults (server/prisma/schema.prisma) equal `default` (runtimeParity.test).
 export const JAVA_TIME_LIMIT_MS = { default: 2_000, min: 100, max: 15_000 };
-export const JAVA_MEMORY_LIMIT_MB = { default: 256, min: 16, max: 512 };
+// 128MB keeps several concurrent Java runs (heap + JVM overhead) inside the
+// judge container's memory (JUDGE_MEM_LIMIT, default 1g), so one student's
+// run can't get another's killed by the container's OOM killer.
+export const JAVA_MEMORY_LIMIT_MB = { default: 128, min: 16, max: 128 };
 
 // Pyodide release the browser loads from the CDN and the judge bundles.
 export const PYODIDE_VERSION = '0.28.0';

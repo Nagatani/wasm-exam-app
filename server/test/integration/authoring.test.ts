@@ -11,6 +11,7 @@ import {
   stopServer,
   type Client,
 } from './helpers';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 beforeAll(startServer);
 afterAll(stopServer);
@@ -191,6 +192,46 @@ describe('test case text', () => {
     file.tasks[0].testCases[0].input = 'p\r\nq';
     const imported = await teacher.post(`/api/exams/${exam.examId}/tasks/import`, file);
     expect(imported.body.tasks[0].testCases[0].input).toBe('p\nq');
+  });
+});
+
+describe('Java test-case limits (judge/runner/shared/limits.js)', () => {
+  it('the API accepts limits within [min, max] and rejects others; new cases get the default', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }] });
+    const taskId = exam.tasks[0].id;
+    const add = (extra: object) =>
+      teacher.post(`/api/tasks/${taskId}/test-cases`, { input: '1', expectedOutput: '1', order: 9, ...extra });
+
+    const created = await add({});
+    expect(created.status).toBe(201);
+    expect(created.body.testCase).toMatchObject({
+      timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+    });
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max })).status).toBe(201);
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max + 1 })).status).toBe(400);
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.min - 1 })).status).toBe(400);
+    expect((await add({ timeLimitMs: JAVA_TIME_LIMIT_MS.max + 1 })).status).toBe(400);
+
+    const id = created.body.testCase.id;
+    expect((await teacher.patch(`/api/test-cases/${id}`, { memoryLimitMb: 512 })).status).toBe(400);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { timeLimitMs: 50 })).status).toBe(400);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { memoryLimitMb: 64 })).body.testCase.memoryLimitMb).toBe(64);
+  });
+
+  it('an imported file’s limits are clamped into range instead of rejected', async () => {
+    const { client: teacher } = await signupTeacher();
+    const src = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }] });
+    const file = JSON.parse((await teacher.get(`/api/tasks/${src.tasks[0].id}/export`)).text);
+    file.tasks[0].testCases[0].memoryLimitMb = 512; // e.g. exported before the limit was lowered
+    file.tasks[0].testCases[0].timeLimitMs = 60_000;
+    const imported = await teacher.post(`/api/exams/${src.examId}/tasks/import`, file);
+    expect(imported.status).toBe(201);
+    expect(imported.body.tasks[0].testCases[0]).toMatchObject({
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max,
+      timeLimitMs: JAVA_TIME_LIMIT_MS.max,
+    });
   });
 });
 

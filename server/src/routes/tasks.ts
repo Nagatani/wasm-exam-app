@@ -13,6 +13,7 @@ import {
 } from '../lib/executionQueue';
 import { attachRequestAbort } from '../lib/execution';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
+import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
 import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
 import { testCaseText } from '../lib/testCaseText';
@@ -53,8 +54,8 @@ const testCaseInputSchema = z.object({
   expectedOutput: testCaseText,
   isSample: z.boolean().default(false),
   order: z.number().int(),
-  timeLimitMs: z.number().int().positive().default(JAVA_TIME_LIMIT_MS.default),
-  memoryLimitMb: z.number().int().positive().default(JAVA_MEMORY_LIMIT_MB.default),
+  timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
+  memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
 });
 
 const solutionInputSchema = z.object({
