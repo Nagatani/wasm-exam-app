@@ -5,29 +5,39 @@ export interface BulkTestCase {
 }
 
 // Bulk import format: cases separated by a line that is exactly `===`; within
-// a case, input and expected are separated by a line that is exactly `---`; a
-// first line of exactly `@sample` marks the case as a sample.
+// a case, input and expected are separated by the first line that is exactly
+// `---` (either side may be empty); a first line of exactly `@sample` marks
+// the case as a sample. Line endings are normalized to \n first (a file
+// saved on Windows would otherwise keep \r inside every value).
 export function parseBulkCases(text: string): BulkTestCase[] {
-  return text
-    .split(/\r?\n===\r?\n/)
-    .map((block) => block.replace(/\s+$/, ''))
-    .filter((block) => block.trim() !== '')
-    .map((block) => {
-      let body = block;
+  const blocks: string[][] = [[]];
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (line === '===') blocks.push([]);
+    else blocks[blocks.length - 1].push(line);
+  }
+  return blocks
+    .map((lines) => {
+      // Trailing whitespace (incl. blank lines) of a case is dropped.
+      const end = lines.join('\n').replace(/\s+$/, '');
+      return end === '' ? null : end.split('\n');
+    })
+    .filter((lines): lines is string[] => lines !== null)
+    .map((lines) => {
+      let body = lines;
       let isSample = false;
-      const nl = body.indexOf('\n');
-      const firstLine = (nl === -1 ? body : body.slice(0, nl)).trim();
-      if (firstLine === '@sample') {
+      if (body[0].trim() === '@sample') {
         isSample = true;
-        body = nl === -1 ? '' : body.slice(nl + 1);
+        body = body.slice(1);
       }
-      const parts = body.split(/\r?\n---\r?\n/);
+      const sep = body.indexOf('---');
+      if (sep === -1) return { input: body.join('\n'), expectedOutput: '', isSample };
       return {
-        input: parts[0] ?? '',
-        expectedOutput: parts.slice(1).join('\n---\n'),
+        input: body.slice(0, sep).join('\n'),
+        expectedOutput: body.slice(sep + 1).join('\n'),
         isSample,
       };
-    });
+    })
+    .filter((c) => c.input !== '' || c.expectedOutput !== '' || c.isSample);
 }
 
 function detectDelimiter(text: string): ',' | '\t' {
