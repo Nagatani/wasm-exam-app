@@ -18,6 +18,7 @@ export function SolutionCheckPanel({
   rows,
   error,
   applyingBulk,
+  staleIds = [],
   onApply,
   onApplyBulk,
   onDismiss,
@@ -25,6 +26,8 @@ export function SolutionCheckPanel({
   rows: SolutionCheckRow[] | null;
   error: string | null;
   applyingBulk: boolean;
+  // Rows whose test case input changed after the check ran.
+  staleIds?: string[];
   onApply: (testCaseId: string, actual: string) => void;
   onApplyBulk: (targets: { testCaseId: string; actual: string }[]) => void;
   onDismiss: () => void;
@@ -58,6 +61,12 @@ export function SolutionCheckPanel({
           閉じる
         </button>
       </div>
+
+      {staleIds.length > 0 && (
+        <p className="mb-3 rounded border border-mp-orange bg-mp-orange/10 px-2 py-1 text-xs text-mp-orange">
+          検証後に入力が変わったテストケースが {staleIds.length} 件あります。その結果は古いため、期待値には反映できません。もう一度検証してください。
+        </p>
+      )}
 
       {error && (
         <pre className="mb-3 whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red">
