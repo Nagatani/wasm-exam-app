@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
@@ -16,8 +15,9 @@ import { attachRequestAbort } from '../lib/execution';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
+import { createRouter } from '../lib/http';
 
-export const tasksRouter = Router();
+export const tasksRouter = createRouter();
 
 tasksRouter.use(requireAuth, requireRole('TEACHER'));
 

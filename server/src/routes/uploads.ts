@@ -1,4 +1,5 @@
-import express, { Router } from 'express';
+import express from 'express';
+import { createRouter } from '../lib/http';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -10,7 +11,7 @@ import {
   UPLOADS_URL_PREFIX,
 } from '../lib/uploads';
 
-export const uploadsRouter = Router();
+export const uploadsRouter = createRouter();
 
 // Teacher-only — this exists for problem-statement authoring
 // (TaskEditorPage's "画像を挿入"), not a general-purpose file host.

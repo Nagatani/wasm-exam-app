@@ -1,4 +1,5 @@
 import type { Language } from '@prisma/client';
+import { LANGUAGE_NAME } from './language';
 import { PORTABLE_EXAM_SCHEMA, type PortableExam, type PortableTask } from './taskPortable';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
@@ -616,15 +617,6 @@ const SAMPLE_SETS: Record<SampleMode, SampleSet> = {
     ],
   },
 };
-
-const LANGUAGE_NAME: Record<Language, string> = {
-  C: 'C',
-  JAVA: 'Java',
-  JS: 'JavaScript',
-  TS: 'TypeScript',
-  PYTHON: 'Python',
-};
-
 
 function toTask(entry: SampleSetEntry, language: Language, aiHint: boolean): PortableTask {
   const { problem } = entry;

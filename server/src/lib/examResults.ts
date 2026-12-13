@@ -1,3 +1,4 @@
+import { toCsv, UTF8_BOM } from './csv';
 import { prisma } from './prisma';
 import type { SubmissionStatus } from '@prisma/client';
 import { settleExpiredAttemptsForExam } from './attempts';
@@ -181,5 +182,43 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     exam: { id: exam.id, title: exam.title, maxAttempts: exam.maxAttempts },
     tasks: exam.tasks,
     students: studentRows,
+  };
+}
+
+// The results CSV (GET /api/exams/:examId/results/csv): the summary columns
+// (matching the dashboard's collapsed row) first, then the per-task detail
+// (matching its accordion) appended at the tail. UTF-8 with a BOM for Excel.
+export function examResultsCsv(results: ExamResults): { csv: string; asciiFilename: string; utf8Filename: string } {
+  const header = [
+    '学籍番号',
+    '氏名',
+    '試験名',
+    ...results.tasks.map((t) => t.title),
+    '合計点',
+    '受験回数',
+    '提出日時',
+    '所要時間（秒）',
+    ...results.tasks.map((t) => `${t.title}（解答時間・秒）`),
+    ...results.tasks.map((t) => `${t.title}（打鍵数）`),
+  ];
+
+  const rows = results.students.map((student) => [
+    student.studentNumber,
+    student.displayName,
+    results.exam.title,
+    ...student.results.map((r) => String(r.score)),
+    // Newest attempt still being graded on the judge (normally seconds).
+    student.grading ? '採点中' : String(student.totalScore),
+    String(student.attemptCount),
+    student.lastSubmittedAt ? student.lastSubmittedAt.toISOString() : '',
+    student.elapsedSeconds !== null ? String(student.elapsedSeconds) : '',
+    ...student.results.map((r) => (r.timeSpentSeconds !== null ? String(r.timeSpentSeconds) : '')),
+    ...student.results.map((r) => (r.keystrokeCount !== null ? String(r.keystrokeCount) : '')),
+  ]);
+
+  return {
+    csv: UTF8_BOM + toCsv([header, ...rows]),
+    asciiFilename: `exam-results-${results.exam.id}.csv`,
+    utf8Filename: `${results.exam.title}-成績.csv`,
   };
 }

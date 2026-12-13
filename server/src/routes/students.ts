@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { hashPassword } from '../lib/password';
@@ -6,8 +5,9 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { generateInitialPassword } from '../lib/provisioning';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session';
+import { createRouter } from '../lib/http';
 
-export const studentsRouter = Router();
+export const studentsRouter = createRouter();
 
 studentsRouter.use(requireAuth, requireRole('TEACHER'));
 

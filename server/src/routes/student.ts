@@ -1,336 +1,43 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
-import { beginGrading, getGradingQueuePosition } from '../lib/grading';
-import { judgeSubmission } from '../lib/judge';
 import {
-  attemptDeadline,
-  extraMinutesFor,
-  extraAttemptsFor,
-  effectiveMaxAttempts,
-  maybeSettleAttempt,
-} from '../lib/attempts';
-import {
-  attachRequestAbort,
-  MAX_CODE_LENGTH,
-  resolveOutcomes,
-  RunRequestError,
-  type ResolvedOutcomes,
-} from '../lib/execution';
+  getAttemptReview,
+  getStudentExam,
+  getStudentResult,
+  latestAttempt,
+  listStudentExams,
+  startAttempt,
+  submitAttempt,
+} from '../lib/studentExams';
+import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution';
+import { examVisibleTo } from '../lib/visibility';
+import { createRouter, notFound } from '../lib/http';
 
-export const studentRouter = Router();
+export const studentRouter = createRouter();
 
 studentRouter.use(requireAuth);
-
-// ---------------------------------------------------------------------------
-// Attempt / draft helpers
-// ---------------------------------------------------------------------------
-
-// The student's most recent attempt row for an exam (any status), or null.
-function latestAttempt(examId: string, studentId: string) {
-  return prisma.examAttempt.findFirst({
-    where: { examId, studentId },
-    orderBy: { attemptNumber: 'desc' },
-  });
-}
-
-// `maxAttempts === null` means unlimited retakes.
-function canStartAnother(maxAttempts: number | null, submittedCount: number): boolean {
-  return maxAttempts === null || submittedCount < maxAttempts;
-}
-
-// Course scoping: a course-bound exam is only visible to its enrolled
-// students; an exam with no course is visible to everyone (pre-course).
-async function enrolledCourseIds(userId: string): Promise<Set<string>> {
-  const rows = await prisma.enrollment.findMany({
-    where: { userId },
-    select: { courseId: true },
-  });
-  return new Set(rows.map((r) => r.courseId));
-}
-
-function examVisible(courseId: string | null, enrolled: Set<string>): boolean {
-  return courseId === null || enrolled.has(courseId);
-}
-
-interface AttemptView {
-  id: string;
-  attemptNumber: number;
-  startedAt: Date;
-  deadline: Date;
-  draftedTaskIds: string[];
-}
-
-async function attemptView(attemptId: string): Promise<AttemptView> {
-  const a = await prisma.examAttempt.findUniqueOrThrow({
-    where: { id: attemptId },
-    include: {
-      exam: { select: { timeLimitMinutes: true, closesAt: true } },
-      drafts: { select: { taskId: true } },
-    },
-  });
-  const extra = await extraMinutesFor(a.examId, a.studentId);
-  return {
-    id: a.id,
-    attemptNumber: a.attemptNumber,
-    startedAt: a.startedAt,
-    // Non-null: an ExamAttempt only ever exists for a mode:EXAM exam (see the
-    // guard in POST /exams/:examId/attempts below), and EXAM mode requires
-    // timeLimitMinutes at creation (server/src/routes/exams.ts).
-    deadline: attemptDeadline(a.startedAt, a.exam.timeLimitMinutes!, a.exam.closesAt, extra),
-    draftedTaskIds: a.drafts.map((d) => d.taskId),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Ephemeral "run" (preview) — judges but never persists. The task fixes the
-// language, so the body carries no language field; only the per-mode payload
-// differs (client-exec sends per-test outcomes, server-exec sends source).
-// The actual client-exec/server-exec dispatch (`resolveOutcomes`) lives in
-// ../lib/execution.ts, shared with practice mode's own /run and /submit.
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Exam listing / entry
 // ---------------------------------------------------------------------------
 
 studentRouter.get('/exams', async (req, res) => {
-  const userId = req.user!.id;
-  const enrolled = await enrolledCourseIds(userId);
-  const exams = (
-    await prisma.exam.findMany({
-      where: { status: 'PUBLISHED', mode: 'EXAM' },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: { select: { tasks: true } },
-        tasks: { select: { points: true, language: true } },
-        course: { select: { id: true, name: true } },
-      },
-    })
-  ).filter((e) => examVisible(e.courseId, enrolled));
-
-  const examIds = exams.map((e) => e.id);
-  let attempts = await prisma.examAttempt.findMany({
-    where: { studentId: userId, examId: { in: examIds } },
-  });
-
-  // Auto-finalize any attempt whose time is up but which was never submitted.
-  const expired = attempts.filter((a) => a.status === 'IN_PROGRESS');
-  if (expired.length > 0) {
-    for (const a of expired) {
-      try {
-        await maybeSettleAttempt(a.id);
-      } catch {
-        /* leave it for the next read */
-      }
-    }
-    attempts = await prisma.examAttempt.findMany({
-      where: { studentId: userId, examId: { in: examIds } },
-    });
-  }
-
-  const grants = await prisma.examAttemptGrant.findMany({
-    where: { studentId: userId, examId: { in: examIds } },
-  });
-  const extraAttemptsByExam = new Map(grants.map((g) => [g.examId, g.extraAttempts]));
-
-  const byExam = new Map<string, typeof attempts>();
-  for (const a of attempts) {
-    const list = byExam.get(a.examId) ?? [];
-    list.push(a);
-    byExam.set(a.examId, list);
-  }
-
-  const now = Date.now();
-  res.json({
-    exams: exams.map((exam) => {
-      const list = (byExam.get(exam.id) ?? []).sort((a, b) => b.attemptNumber - a.attemptNumber);
-      const latest = list[0] ?? null;
-      // "Finished" attempts (SUBMITTED, or GRADING = submitted and being
-      // graded on the judge) count toward the cap.
-      const finished = list.filter((a) => a.status === 'SUBMITTED' || a.status === 'GRADING');
-      const hasInProgress = latest?.status === 'IN_PROGRESS';
-      const grading = latest?.status === 'GRADING';
-      const latestSubmitted = list.find((a) => a.status === 'SUBMITTED') ?? null; // desc by attemptNumber
-      const notYetOpen = exam.opensAt !== null && now < exam.opensAt.getTime();
-      const closed = exam.closesAt !== null && now >= exam.closesAt.getTime();
-      const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, extraAttemptsByExam.get(exam.id) ?? 0);
-      return {
-        id: exam.id,
-        title: exam.title,
-        description: exam.description,
-        courseId: exam.courseId,
-        courseName: exam.course?.name ?? null,
-        createdAt: exam.createdAt,
-        timeLimitMinutes: exam.timeLimitMinutes,
-        taskCount: exam._count.tasks,
-        totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
-        languages: [...new Set(exam.tasks.map((t) => t.language))],
-        maxAttempts, // null = unlimited; includes this student's extra attempts
-        opensAt: exam.opensAt,
-        closesAt: exam.closesAt,
-        notYetOpen,
-        closed,
-        attemptsUsed: finished.length,
-        hasInProgress,
-        // The latest attempt is submitted and its grading isn't done yet.
-        grading,
-        canStart:
-          !notYetOpen &&
-          !closed &&
-          !grading &&
-          (hasInProgress || canStartAnother(maxAttempts, finished.length)),
-        // Hidden while a retake is in progress (2026-09-15, user decision):
-        // a student mid-retake shouldn't see the prior attempt's score, so
-        // it isn't influenced by it before finishing the new one. Reappears
-        // once that attempt is submitted (it then becomes the new
-        // `latestSubmitted`) — this only ever hides the *old* score during
-        // the live retake window, not the student's own just-finished result.
-        latestScore: hasInProgress || grading ? null : (latestSubmitted?.score ?? null),
-      };
-    }),
-  });
+  res.json(await listStudentExams(req.user!.id));
 });
 
 // Begin a new attempt (or resume the in-progress one). Explicit action — not a
 // side effect of viewing the exam — so merely opening the dashboard never
 // burns an attempt.
 studentRouter.post('/exams/:examId/attempts', async (req, res) => {
-  const userId = req.user!.id;
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: { _count: { select: { tasks: true } } },
-  });
-  if (!exam || !examVisible(exam.courseId, await enrolledCourseIds(userId))) {
-    // Also 404s for a mode:PRACTICE exam (excluded by the query above) —
-    // practice-mode exams never have an ExamAttempt, see routes/practice.ts.
-    res.status(404).json({ error: '試験が見つかりません。' });
-    return;
-  }
-  if (exam._count.tasks === 0) {
-    res.status(400).json({ error: 'この試験にはまだ問題が登録されていません。' });
-    return;
-  }
-  const now = Date.now();
-  if (exam.opensAt && now < exam.opensAt.getTime()) {
-    res.status(409).json({ error: 'この試験はまだ開始できません。' });
-    return;
-  }
-  if (exam.closesAt && now >= exam.closesAt.getTime()) {
-    res.status(409).json({ error: 'この試験の受付は終了しました。' });
-    return;
-  }
-
-  const latest = await latestAttempt(exam.id, userId);
-  if (latest && latest.status === 'IN_PROGRESS') {
-    const settled = await maybeSettleAttempt(latest.id);
-    if (!settled) {
-      res.status(200).json({ attempt: await attemptView(latest.id) });
-      return;
-    }
-  }
-
-  const all = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, studentId: userId },
-  });
-  if (all.some((a) => a.status === 'GRADING')) {
-    res.status(409).json({ error: '前回の提出を採点中です。採点が終わってからもう一度お試しください。' });
-    return;
-  }
-  const submittedCount = all.filter((a) => a.status === 'SUBMITTED').length;
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
-  if (!canStartAnother(maxAttempts, submittedCount)) {
-    res.status(409).json({ error: 'この試験の受験可能回数を超えています。' });
-    return;
-  }
-
-  const nextNumber = all.reduce((max, a) => Math.max(max, a.attemptNumber), 0) + 1;
-  try {
-    const created = await prisma.examAttempt.create({
-      data: {
-        examId: exam.id,
-        studentId: userId,
-        attemptNumber: nextNumber,
-        status: 'IN_PROGRESS',
-      },
-    });
-    res.status(201).json({ attempt: await attemptView(created.id) });
-  } catch (err) {
-    // Two rapid "受験する" clicks race to create the same attemptNumber; the
-    // unique constraint rejects the loser. Fall back to whatever attempt now
-    // exists.
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      (err as { code?: string }).code === 'P2002'
-    ) {
-      const existing = await latestAttempt(exam.id, userId);
-      if (existing) {
-        res.status(200).json({ attempt: await attemptView(existing.id) });
-        return;
-      }
-    }
-    throw err;
-  }
+  const { created, attempt } = await startAttempt(req.params.examId, req.user!.id);
+  res.status(created ? 201 : 200).json({ attempt });
 });
 
 // Read-only view for a student taking (or about to take) the exam. Never shows
 // a previous attempt's evaluation (decision 2026-09-10).
 studentRouter.get('/exams/:examId', async (req, res) => {
-  const userId = req.user!.id;
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: { id: true, order: true, title: true, points: true },
-      },
-    },
-  });
-  if (!exam || !examVisible(exam.courseId, await enrolledCourseIds(userId))) {
-    res.status(404).json({ error: '試験が見つかりません。' });
-    return;
-  }
-
-  const latest = await latestAttempt(exam.id, userId);
-  if (latest && latest.status === 'IN_PROGRESS') {
-    await maybeSettleAttempt(latest.id);
-  }
-
-  const all = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, studentId: userId },
-    orderBy: { attemptNumber: 'desc' },
-  });
-  const current = all[0]?.status === 'IN_PROGRESS' ? all[0] : null;
-  const grading = all[0]?.status === 'GRADING';
-  const submittedCount = all.filter((a) => a.status === 'SUBMITTED' || a.status === 'GRADING').length;
-  const now = Date.now();
-  const notYetOpen = exam.opensAt !== null && now < exam.opensAt.getTime();
-  const closed = exam.closesAt !== null && now >= exam.closesAt.getTime();
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
-
-  res.json({
-    exam: {
-      id: exam.id,
-      title: exam.title,
-      description: exam.description,
-      timeLimitMinutes: exam.timeLimitMinutes,
-      tasks: exam.tasks,
-      maxAttempts,
-      opensAt: exam.opensAt,
-      closesAt: exam.closesAt,
-      totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
-    },
-    attempt: current ? await attemptView(current.id) : null,
-    attemptsUsed: submittedCount,
-    canStartNew:
-      current === null &&
-      !grading &&
-      !notYetOpen &&
-      !closed &&
-      canStartAnother(maxAttempts, submittedCount),
-  });
+  res.json(await getStudentExam(req.params.examId, req.user!.id));
 });
 
 // ---------------------------------------------------------------------------
@@ -349,7 +56,7 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
   if (
     !task ||
     task.exam.status !== 'PUBLISHED' ||
-    !examVisible(task.exam.courseId, await enrolledCourseIds(userId))
+    !(await examVisibleTo(task.exam.courseId, userId))
   ) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -414,10 +121,7 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
     where: { id: req.params.taskId },
     include: { exam: { select: { status: true } } },
   });
-  if (!task || task.exam.status !== 'PUBLISHED') {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
+  if (!task || task.exam.status !== 'PUBLISHED') throw notFound('問題が見つかりません。');
 
   const latest = await latestAttempt(task.examId, userId);
   if (!latest || latest.status !== 'IN_PROGRESS') {
@@ -433,6 +137,9 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   res.json({ ok: true, updatedAt: draft.updatedAt });
 });
 
+// Ephemeral "run" (preview) — judges but never persists. The task fixes the
+// language, so the body carries no language field (lib/execution.ts
+// runAndJudge, shared with practice mode's run and submit).
 studentRouter.post('/tasks/:taskId/run', async (req, res) => {
   const task = await prisma.task.findUnique({
     where: { id: req.params.taskId },
@@ -441,33 +148,9 @@ studentRouter.post('/tasks/:taskId/run', async (req, res) => {
       testCases: true,
     },
   });
-  if (!task || task.exam.status !== 'PUBLISHED') {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
+  if (!task || task.exam.status !== 'PUBLISHED') throw notFound('問題が見つかりません。');
 
-  const { signal, cleanup } = attachRequestAbort(req, res);
-  let resolved: ResolvedOutcomes;
-  try {
-    resolved = await resolveOutcomes(req.body, task, req.user!.id, signal);
-  } catch (err) {
-    if (err instanceof RunRequestError) {
-      if (!res.writableEnded) res.status(err.status).json({ error: err.message });
-      return;
-    }
-    throw err;
-  } finally {
-    cleanup();
-  }
-
-  const verdict = judgeSubmission(
-    task.testCases,
-    task.points,
-    resolved.judgeInput,
-    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-    task.allowPartialCredit,
-  );
-  res.json({ verdict, compileStderr: resolved.compileStderr });
+  res.json(await runAndJudge(req, res, task, req.user!.id));
 });
 
 // ---------------------------------------------------------------------------
@@ -478,177 +161,17 @@ studentRouter.post('/tasks/:taskId/run', async (req, res) => {
 // draft (and its code, to spot unsaved local edits). 404 if there is no in-progress attempt; 409 if the deadline passed and it
 // was auto-finalized as a result of this call.
 studentRouter.get('/exams/:examId/attempt', async (req, res) => {
-  const userId = req.user!.id;
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: { tasks: { orderBy: { order: 'asc' } } },
-  });
-  if (!exam) {
-    res.status(404).json({ error: '試験が見つかりません。' });
-    return;
-  }
-
-  const latest = await latestAttempt(exam.id, userId);
-  if (!latest || latest.status !== 'IN_PROGRESS') {
-    res.status(404).json({ error: '進行中の受験がありません。' });
-    return;
-  }
-  if (await maybeSettleAttempt(latest.id)) {
-    res.status(409).json({ error: '制限時間が終了したため、受験は自動的に提出されました。' });
-    return;
-  }
-
-  const drafts = await prisma.taskDraft.findMany({ where: { attemptId: latest.id } });
-  const draftByTask = new Map(drafts.map((d) => [d.taskId, d]));
-  const extra = await extraMinutesFor(exam.id, userId);
-
-  res.json({
-    attempt: {
-      id: latest.id,
-      attemptNumber: latest.attemptNumber,
-      startedAt: latest.startedAt,
-      deadline: attemptDeadline(latest.startedAt, exam.timeLimitMinutes!, exam.closesAt, extra),
-    },
-    exam: {
-      id: exam.id,
-      title: exam.title,
-      totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
-    },
-    tasks: exam.tasks.map((t) => {
-      const d = draftByTask.get(t.id);
-      return {
-        id: t.id,
-        order: t.order,
-        title: t.title,
-        points: t.points,
-        language: t.language,
-        hasDraft: !!d,
-        draftCode: d?.code ?? null,
-      };
-    }),
-  });
+  res.json(await getAttemptReview(req.params.examId, req.user!.id));
 });
 
 // Final submit: lock the attempt now (submit time = this click) and grade
 // every drafted task on the judge in the background (lib/grading.ts). The
 // body is ignored — the saved drafts are what gets graded.
 studentRouter.post('/exams/:examId/submit', async (req, res) => {
-  const userId = req.user!.id;
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    select: { id: true },
-  });
-  if (!exam) {
-    res.status(404).json({ error: '試験が見つかりません。' });
-    return;
-  }
-
-  const latest = await latestAttempt(exam.id, userId);
-  if (!latest || latest.status !== 'IN_PROGRESS') {
-    res.status(409).json({ error: 'この試験には進行中の受験がありません。' });
-    return;
-  }
-
-  const submittedAt = new Date();
-  if (!(await beginGrading(latest.id, submittedAt))) {
-    res.status(409).json({ error: 'この受験は既に提出済みです。' });
-    return;
-  }
-  res.status(202).json({
-    attempt: { attemptNumber: latest.attemptNumber, status: 'GRADING', submittedAt, score: null },
-  });
+  res.status(202).json(await submitAttempt(req.params.examId, req.user!.id));
 });
 
 // Latest SUBMITTED attempt's result — the exam's finished/summary page.
 studentRouter.get('/exams/:examId/result', async (req, res) => {
-  const userId = req.user!.id;
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: { id: true, order: true, title: true, points: true },
-      },
-    },
-  });
-  if (!exam) {
-    res.status(404).json({ error: '試験が見つかりません。' });
-    return;
-  }
-
-  let all = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, studentId: userId },
-    orderBy: { attemptNumber: 'desc' },
-  });
-  // Only check deadline settlement when the latest attempt is still IN_PROGRESS
-  // (avoids redundant queries while polling a GRADING or SUBMITTED attempt).
-  if (all[0]?.status === 'IN_PROGRESS') {
-    const settled = await maybeSettleAttempt(all[0].id);
-    if (settled) {
-      all = await prisma.examAttempt.findMany({
-        where: { examId: exam.id, studentId: userId },
-        orderBy: { attemptNumber: 'desc' },
-      });
-    }
-  }
-
-  const finished = all.filter((a) => a.status === 'SUBMITTED' || a.status === 'GRADING');
-  const latestSubmitted = all.find((a) => a.status === 'SUBMITTED') ?? null;
-  const hasInProgress = all.some((a) => a.status === 'IN_PROGRESS');
-  const gradingAttempt = all[0]?.status === 'GRADING' ? all[0] : null;
-  const totalPoints = exam.tasks.reduce((sum, t) => sum + t.points, 0);
-
-  if (gradingAttempt) {
-    const queueInfo = getGradingQueuePosition(gradingAttempt.id);
-    res.json({
-      exam: { id: exam.id, title: exam.title, tasks: exam.tasks, totalPoints },
-      attemptsUsed: finished.length,
-      maxAttempts: exam.maxAttempts,
-      canRetake: false,
-      // The latest attempt is submitted and still being graded on the judge —
-      // the client polls until this turns false.
-      grading: true,
-      queuePosition: queueInfo?.position ?? null,
-      gradingTotal: queueInfo?.total ?? null,
-      attempt: {
-        attemptNumber: gradingAttempt.attemptNumber,
-        score: null,
-        submittedAt: gradingAttempt.submittedAt,
-        startedAt: gradingAttempt.startedAt,
-      },
-      perTask: [],
-    });
-    return;
-  }
-
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
-  const canRetake = !hasInProgress && canStartAnother(maxAttempts, finished.length);
-
-  const base = {
-    exam: { id: exam.id, title: exam.title, tasks: exam.tasks, totalPoints },
-    attemptsUsed: finished.length,
-    maxAttempts,
-    canRetake,
-    grading: false,
-  };
-
-  if (!latestSubmitted) {
-    res.json({ ...base, attempt: null, perTask: [] });
-    return;
-  }
-
-  const subs = await prisma.submission.findMany({ where: { attemptId: latestSubmitted.id } });
-  res.json({
-    ...base,
-    attempt: {
-      attemptNumber: latestSubmitted.attemptNumber,
-      score: latestSubmitted.score ?? 0,
-      submittedAt: latestSubmitted.submittedAt,
-      startedAt: latestSubmitted.startedAt,
-    },
-    perTask: exam.tasks.map((t) => {
-      const s = subs.find((x) => x.taskId === t.id);
-      return { taskId: t.id, status: s?.overallStatus ?? null, score: s?.score ?? 0 };
-    }),
-  });
+  res.json(await getStudentResult(req.params.examId, req.user!.id));
 });

@@ -19,6 +19,7 @@ import { practiceRouter } from './routes/practice';
 import { uploadsRouter } from './routes/uploads';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './lib/uploads';
 import { RUNTIMES_DIR, RUNTIMES_URL_PREFIX } from './lib/runtimes';
+import { errorHandler } from './lib/http';
 
 export function createApp(): Express {
   const app = express();
@@ -78,9 +79,10 @@ export function createApp(): Express {
   });
   // Readiness for exams: DB + judge (lib/health.ts). 503 when either is down,
   // so a Docker healthcheck / uptime monitor can alert on it.
-  app.get('/api/health', async (_req, res) => {
-    const health = await getHealth();
-    res.status(health.ok ? 200 : 503).json(health);
+  app.get('/api/health', (_req, res, next) => {
+    getHealth()
+      .then((health) => res.status(health.ok ? 200 : 503).json(health))
+      .catch(next);
   });
 
   app.use('/api/auth', authRouter);
@@ -144,6 +146,10 @@ export function createApp(): Express {
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(CLIENT_DIST_PATH, 'index.html'), { cacheControl: false });
   });
+
+  // Last: answers errors forwarded by the routers (lib/http.ts) — HttpError
+  // with its status, anything unexpected with a logged 500.
+  app.use(errorHandler);
 
   return app;
 }
