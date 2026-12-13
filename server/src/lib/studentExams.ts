@@ -425,13 +425,16 @@ export async function getStudentResult(examId: string, userId: string) {
   const hasInProgress = all.some((a) => a.status === 'IN_PROGRESS');
   const gradingAttempt = all[0]?.status === 'GRADING' ? all[0] : null;
   const totalPoints = exam.tasks.reduce((sum, t) => sum + t.points, 0);
+  // Effective cap (incl. the teacher's もう1回受けさせる grants), in both the
+  // grading and the graded answer.
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
 
   if (gradingAttempt) {
     const queueInfo = getGradingQueuePosition(gradingAttempt.id);
     return {
       exam: { id: exam.id, title: exam.title, tasks: exam.tasks, totalPoints },
       attemptsUsed: finished.length,
-      maxAttempts: exam.maxAttempts,
+      maxAttempts,
       canRetake: false,
       // The latest attempt is submitted and still being graded on the judge —
       // the client polls until this turns false.
@@ -448,7 +451,6 @@ export async function getStudentResult(examId: string, userId: string) {
     };
   }
 
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
   const canRetake = !hasInProgress && canStartAnother(maxAttempts, finished.length);
 
   const base = {

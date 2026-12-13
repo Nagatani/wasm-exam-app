@@ -463,7 +463,9 @@ describe('results export', () => {
 
 describe('judge outage', () => {
   it('a submit during an outage is kept as GRADING and graded once the judge is back', async () => {
-    const { student, studentId, examId, tasks } = await setup();
+    const { teacher, student, studentId, examId, tasks } = await setup({ maxAttempts: 1 });
+    // A granted extra attempt counts in the cap shown while grading, too.
+    await teacher.put(`/api/exams/${examId}/students/${studentId}/extra-attempts`, { extraAttempts: 1 });
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
 
@@ -471,7 +473,7 @@ describe('judge outage', () => {
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
     await waitForGradingIdle(); // first try failed; a retry is pending
     const during = (await student.get(`/api/student/exams/${examId}/result`)).body;
-    expect(during.grading).toBe(true);
+    expect(during).toMatchObject({ grading: true, maxAttempts: 2, attemptsUsed: 1, canRetake: false });
     expect(await prisma.submission.count()).toBe(0);
 
     fakeJudge.down = false;
