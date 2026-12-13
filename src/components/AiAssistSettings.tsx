@@ -17,7 +17,7 @@ export function AiAssistSettings() {
         `有効にすると、初回利用時（問題編集画面で「生成する」を押したとき）にAIモデル（${sizeLabel}）をこのブラウザにダウンロードして保存します。回線によっては数分かかることがあります。ダウンロードしたデータはこのブラウザにのみ保存され、他の端末やアカウントには引き継がれません。不要になったら下の「削除」でいつでも消せます。`
       }
       notDownloadedMessage="モデルは未取得です。問題編集画面で初めて生成を実行すると自動的にダウンロードされます。"
-      deleteConfirmMessage="ダウンロード済みのAIモデルをこのブラウザから削除し、AI作問サポートをオフにします。次に有効化したときは再度ダウンロードが必要になります。よろしいですか？"
+      deleteConfirmMessage="ダウンロード済みのAIモデルをこのブラウザから削除し、AI作問サポートをオフにします。次に有効化したときは再度ダウンロードが必要になります。このブラウザで生徒が AIヒントに同じモデルを使っている場合は、そちらも再ダウンロードが必要になります。よろしいですか？"
       isFeatureEnabled={isAiAssistEnabled}
       setFeatureEnabled={setAiAssistEnabled}
       modelScope="assist"
