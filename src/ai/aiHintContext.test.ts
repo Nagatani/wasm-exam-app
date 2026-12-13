@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildStageContext, looksLikeCode, type HintContext } from './aiHintContext.ts';
+import { buildHintUserMessage, buildStageContext, looksDegenerate, looksLikeCode, type HintContext } from './aiHintContext.ts';
 
 function ctx(overrides: Partial<HintContext> = {}): HintContext {
   return {
@@ -124,4 +124,47 @@ describe('looksLikeCode (hint leak guard)', () => {
       assert.equal(looksLikeCode(text, 'JAVA'), false);
     });
   }
+});
+
+describe('looksDegenerate (a model stuck repeating itself)', () => {
+  it('catches one short phrase repeated over and over', () => {
+    assert.equal(looksDegenerate('正しく最大値を' + '正しく'.repeat(40)), true);
+    assert.equal(looksDegenerate('ループ ループ ループ ループ ループ ループ ループ'), true);
+  });
+
+  it('catches a sentence or clause repeated three times, numbers ignored', () => {
+    const sentence = '最初の値が最大値の場合の処理を補うようにしてください。';
+    assert.equal(looksDegenerate(`はじめに。${sentence}${sentence}${sentence}`), true);
+    const counting = Array.from({ length: 6 }, (_, i) => `偶数が ${i} 個ある場合に ${i} が出力されるのが正しく`).join('、');
+    assert.equal(looksDegenerate(counting), true);
+    assert.equal(looksDegenerate(`${sentence}${sentence}`), false);
+  });
+
+  it('leaves ordinary hints alone, including a few repeated characters', () => {
+    for (const text of [
+      '問題文の「60点以上」という条件に注目して、60点ちょうどのときに自分のコードがどう動くか確かめてみましょう。',
+      '入力が 3 のとき、1 + 2 + 3 = 6 になるはずです。合計の値を1行ずつ紙に書いてみましょう。',
+      'ええと、もう一度問題文を読んでみましょう。',
+      '……',
+    ]) {
+      assert.equal(looksDegenerate(text), false, text);
+    }
+  });
+});
+
+describe('buildHintUserMessage', () => {
+  it('stage 1 shows the model the statement and verdict only, never the code', () => {
+    const c = ctx({ code: 'SECRET_CODE_MARKER' });
+    const msg = buildHintUserMessage(1, c, 'Python');
+    assert.ok(msg.includes(c.statementMarkdown));
+    assert.ok(!msg.includes('SECRET_CODE_MARKER'));
+    assert.ok(!msg.includes('生徒の現在のコード'));
+  });
+
+  it('stages 2 and 3 include the code', () => {
+    for (const stage of [2, 3] as const) {
+      const msg = buildHintUserMessage(stage, ctx({ code: 'SECRET_CODE_MARKER' }), 'Python');
+      assert.ok(msg.includes('【生徒の現在のコード（Python）】\nSECRET_CODE_MARKER'), `stage ${stage}`);
+    }
+  });
 });
