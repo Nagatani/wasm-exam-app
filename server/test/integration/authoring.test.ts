@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createExam,
   getBaseUrl,
+  outcomes,
   prisma,
   resetDb,
   signup,
@@ -398,6 +399,49 @@ describe('sample exam / practice sets (作問サポート)', () => {
     const { client: student } = await signup('s001');
     expect((await student.post('/api/exams/samples', { mode: 'EXAM', language: 'C' })).status).toBe(403);
     expect(await prisma.exam.count()).toBe(0);
+  });
+});
+
+describe('exam settings update (PATCH)', () => {
+  it('an EXAM can’t be left without a time limit, including when switching from PRACTICE', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false });
+    const practice = await createExam(teacher, { mode: 'PRACTICE', publish: false });
+
+    expect((await teacher.patch(`/api/exams/${exam.examId}`, { timeLimitMinutes: null })).status).toBe(400);
+    expect((await teacher.patch(`/api/exams/${practice.examId}`, { mode: 'EXAM' })).status).toBe(400);
+    const switched = await teacher.patch(`/api/exams/${practice.examId}`, { mode: 'EXAM', timeLimitMinutes: 45 });
+    expect(switched.status).toBe(200);
+    expect(switched.body.exam).toMatchObject({ mode: 'EXAM', timeLimitMinutes: 45 });
+    expect((await teacher.patch(`/api/exams/${exam.examId}`, { title: '改題' })).status).toBe(200);
+  });
+
+  it('refuses switching EXAM ↔ PRACTICE once students have attempts or submissions', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const exam = await createExam(teacher);
+    await student.post(`/api/student/exams/${exam.examId}/attempts`);
+    const res = await teacher.patch(`/api/exams/${exam.examId}`, { mode: 'PRACTICE', timeLimitMinutes: null });
+    expect(res.status).toBe(409);
+    expect((await prisma.exam.findUniqueOrThrow({ where: { id: exam.examId } })).mode).toBe('EXAM');
+
+    const practice = await createExam(teacher, { mode: 'PRACTICE' });
+    await student.post(`/api/student/practice/tasks/${practice.tasks[0].id}/submit`, {
+      code: 'x',
+      compileFailed: false,
+      outcomes: outcomes(practice.tasks[0].testCaseIds, 'x'),
+    });
+    expect(await prisma.practiceSubmission.count()).toBe(1);
+    const res2 = await teacher.patch(`/api/exams/${practice.examId}`, { mode: 'EXAM', timeLimitMinutes: 30 });
+    expect(res2.status).toBe(409);
+  });
+
+  it('publish check flags an EXAM stored without a time limit', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false });
+    await prisma.exam.update({ where: { id: exam.examId }, data: { timeLimitMinutes: null } });
+    const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
+    expect(issues).toContainEqual({ level: 'error', message: '制限時間が設定されていません。' });
   });
 });
 

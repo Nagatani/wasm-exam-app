@@ -119,6 +119,11 @@ describe('judgeSubmission: scoring', () => {
     expect(v.score).toBe(3);
   });
 
+  it('zero test cases is never AC, so all-or-nothing scores 0 too', () => {
+    const v = judgeSubmission([], 10, { compileFailed: false, outcomes: [] }, EXACT, false);
+    expect(v).toMatchObject({ overallStatus: 'WA', score: 0 });
+  });
+
   it('partial credit with zero test cases → 0', () => {
     const v = judgeSubmission([], 10, { compileFailed: false, outcomes: [] }, EXACT, true);
     expect(v.score).toBe(0);

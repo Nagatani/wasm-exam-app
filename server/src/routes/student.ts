@@ -3,10 +3,10 @@ import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import {
   findStudentExamTask,
+  saveDraft,
   getAttemptReview,
   getStudentExam,
   getStudentResult,
-  latestAttempt,
   listStudentExams,
   startAttempt,
   submitAttempt,
@@ -46,15 +46,10 @@ studentRouter.get('/exams/:examId', async (req, res) => {
 
 studentRouter.get('/tasks/:taskId', async (req, res) => {
   const userId = req.user!.id;
-  const task = await findStudentExamTask(req.params.taskId, userId);
-
-  const latest = await latestAttempt(task.examId, userId);
-  const draft =
-    latest && latest.status === 'IN_PROGRESS'
-      ? await prisma.taskDraft.findUnique({
-          where: { attemptId_taskId: { attemptId: latest.id, taskId: task.id } },
-        })
-      : null;
+  const { task, attempt } = await findStudentExamTask(req.params.taskId, userId);
+  const draft = await prisma.taskDraft.findUnique({
+    where: { attemptId_taskId: { attemptId: attempt.id, taskId: task.id } },
+  });
 
   res.json({
     task: {
@@ -87,6 +82,8 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
   });
 });
 
+const DRAFT_GRACE_MS = 10_000;
+
 const draftSchema = z.object({
   code: z.string().max(MAX_CODE_LENGTH),
   keystrokeCount: z.number().int().nonnegative(),
@@ -103,19 +100,9 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
     return;
   }
 
-  const task = await findStudentExamTask(req.params.taskId, userId);
-
-  const latest = await latestAttempt(task.examId, userId);
-  if (!latest || latest.status !== 'IN_PROGRESS') {
-    res.status(409).json({ error: '進行中の受験がありません。試験を開始してください。' });
-    return;
-  }
-
-  const draft = await prisma.taskDraft.upsert({
-    where: { attemptId_taskId: { attemptId: latest.id, taskId: task.id } },
-    create: { attemptId: latest.id, taskId: task.id, ...parsed.data },
-    update: { ...parsed.data },
-  });
+  // The save the client sends at time-up may arrive just after the deadline.
+  const { task, attempt } = await findStudentExamTask(req.params.taskId, userId, DRAFT_GRACE_MS);
+  const draft = await saveDraft(attempt.id, task.id, parsed.data);
   res.json({ ok: true, updatedAt: draft.updatedAt });
 });
 
@@ -123,7 +110,7 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
 // language, so the body carries no language field (lib/execution.ts
 // runAndJudge, shared with practice mode's run and submit).
 studentRouter.post('/tasks/:taskId/run', async (req, res) => {
-  const task = await findStudentExamTask(req.params.taskId, req.user!.id);
+  const { task } = await findStudentExamTask(req.params.taskId, req.user!.id);
   res.json(await runAndJudge(req, res, task, req.user!.id));
 });
 

@@ -29,6 +29,9 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
   if (!exam) throw notFound('試験が見つかりません。');
 
   const issues: PublishIssue[] = [];
+  if (exam.mode === 'EXAM' && exam.timeLimitMinutes == null) {
+    issues.push({ level: 'error', message: '制限時間が設定されていません。' });
+  }
   if (exam.tasks.length === 0) {
     issues.push({ level: 'error', message: '問題が1つも登録されていません。' });
   }

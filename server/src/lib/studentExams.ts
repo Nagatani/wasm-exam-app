@@ -28,9 +28,13 @@ export function latestAttempt(examId: string, studentId: string) {
 }
 
 // A task of a published, visible EXAM for the exam-flow task routes (view,
-// draft, run), with its test cases in order. 404 for anything else — a
-// practice set's task included (those go through routes/practice.ts).
-export async function findStudentExamTask(taskId: string, userId: string) {
+// draft, run), with its test cases in order and the caller's in-progress
+// attempt. 404 for anything else — a practice set's task included (those go
+// through routes/practice.ts); 409 without an in-progress attempt, so the
+// statement and the test inputs aren't readable (or runnable) before the
+// exam opens, before starting, or after the attempt ended. An attempt past
+// its deadline (+ `graceMs`) is settled here and counts as ended.
+export async function findStudentExamTask(taskId: string, userId: string, graceMs = 0) {
   const task = await prisma.task.findUnique({
     where: { id: taskId },
     include: {
@@ -46,7 +50,44 @@ export async function findStudentExamTask(taskId: string, userId: string) {
   ) {
     throw notFound('問題が見つかりません。');
   }
-  return task;
+  const attempt = await latestAttempt(task.examId, userId);
+  if (
+    !attempt ||
+    attempt.status !== 'IN_PROGRESS' ||
+    (await maybeSettleAttempt(attempt.id, graceMs))
+  ) {
+    throw new HttpError(409, '進行中の受験がありません。試験を開始してください。');
+  }
+  return { task, attempt };
+}
+
+// Upsert a draft only while its attempt is still IN_PROGRESS. The attempt row
+// is locked for the write, so a concurrent submit / settle (beginGrading's
+// guarded UPDATE of the same row) waits for it and then grades this draft —
+// or runs first, and the save is refused.
+export async function saveDraft(
+  attemptId: string,
+  taskId: string,
+  data: {
+    code: string;
+    keystrokeCount: number;
+    pasteCount: number;
+    pastedCharCount: number;
+    timeSpentSeconds: number;
+  },
+) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM exam_attempts WHERE id = ${attemptId} FOR UPDATE`;
+    if (rows[0]?.status !== 'IN_PROGRESS') {
+      throw new HttpError(409, '進行中の受験がありません。試験を開始してください。');
+    }
+    return tx.taskDraft.upsert({
+      where: { attemptId_taskId: { attemptId, taskId } },
+      create: { attemptId, taskId, ...data },
+      update: data,
+    });
+  });
 }
 
 // `maxAttempts === null` means unlimited retakes.
@@ -379,6 +420,11 @@ export async function submitAttempt(examId: string, userId: string) {
   if (!latest || latest.status !== 'IN_PROGRESS') {
     throw new HttpError(409, 'この試験には進行中の受験がありません。');
   }
+  // Past the deadline the attempt is finalized at the deadline (submit time =
+  // the deadline, not this late click).
+  if (await maybeSettleAttempt(latest.id)) {
+    throw new HttpError(409, '制限時間を過ぎたため、締切の時点で自動的に提出しました。');
+  }
 
   const submittedAt = new Date();
   if (!(await beginGrading(latest.id, submittedAt))) {
@@ -400,7 +446,7 @@ export async function getStudentResult(examId: string, userId: string) {
       },
     },
   });
-  if (!exam) {
+  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }
 
