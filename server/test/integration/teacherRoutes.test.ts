@@ -257,3 +257,71 @@ describe('admin routes', () => {
     expect((await teacher.post('/api/admin/promote-to-teacher', { targetStudentNumber: 'nobody' })).status).toBe(404);
   });
 });
+
+// The 4xx answers of routes whose happy paths live elsewhere: each must
+// refuse cleanly (no 500, no write).
+describe('error answers', () => {
+  it('time extension / extra attempts: 400 on bad values, 403 for a student, 404 for an unknown exam or student', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student, userId: studentId } = await signup('s001');
+    const { examId } = await createExam(teacher);
+    const ext = (c: Client, exam: string, who: string, extraMinutes: unknown) =>
+      c.put(`/api/exams/${exam}/students/${who}/time-extension`, { extraMinutes });
+
+    for (const bad of [-1, 601, 1.5, '10']) expect((await ext(teacher, examId, studentId, bad)).status).toBe(400);
+    expect((await ext(student, examId, studentId, 10)).status).toBe(403);
+    expect((await ext(teacher, 'no-such-exam', studentId, 10)).status).toBe(404);
+    expect((await ext(teacher, examId, 'no-such-student', 10)).status).toBe(404);
+    // A teacher isn't a student of the exam.
+    const teacherId = (await prisma.user.findUniqueOrThrow({ where: { studentNumber: 'teacher01' } })).id;
+    expect((await ext(teacher, examId, teacherId, 10)).status).toBe(404);
+    expect(await prisma.examTimeExtension.count()).toBe(0);
+
+    const extra = (extraAttempts: unknown) =>
+      teacher.put(`/api/exams/${examId}/students/${studentId}/extra-attempts`, { extraAttempts });
+    for (const bad of [-1, 101, 'x']) expect((await extra(bad)).status).toBe(400);
+    expect((await student.put(`/api/exams/${examId}/students/${studentId}/extra-attempts`, { extraAttempts: 1 })).status).toBe(
+      403,
+    );
+    expect(await prisma.examAttemptGrant.count()).toBe(0);
+  });
+
+  it('an unknown exam is a 404 for duplicate, results, CSV and 差し戻し', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { userId: studentId } = await signup('s001');
+    expect((await teacher.post('/api/exams/no-such-exam/duplicate')).status).toBe(404);
+    expect((await teacher.get('/api/exams/no-such-exam/results')).status).toBe(404);
+    expect((await teacher.get('/api/exams/no-such-exam/results/csv')).status).toBe(404);
+    expect((await teacher.delete(`/api/exams/no-such-exam/students/${studentId}/results`)).status).toBe(404);
+    expect(await prisma.exam.count()).toBe(0);
+  });
+
+  it('bulk test cases: more than 200 at once is a 400 and adds nothing', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { tasks } = await createExam(teacher, { publish: false });
+    const cases = Array.from({ length: 201 }, (_, i) => ({ input: String(i), expectedOutput: String(i), isSample: false }));
+    expect((await teacher.post(`/api/tasks/${tasks[0].id}/test-cases/bulk`, { cases })).status).toBe(400);
+    expect((await teacher.post(`/api/tasks/${tasks[0].id}/test-cases/bulk`, { cases: cases.slice(0, 200) })).status).toBe(201);
+    expect((await teacher.post('/api/tasks/no-such-task/test-cases/bulk', { cases: cases.slice(0, 1) })).status).toBe(404);
+    expect(await prisma.testCase.count({ where: { taskId: tasks[0].id } })).toBe(2 + 200);
+  });
+
+  it('a student can’t start an exam with no tasks, nor submit without an attempt', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const { examId: empty } = await createExam(teacher, { tasks: [] });
+    const start = await student.post(`/api/student/exams/${empty}/attempts`);
+    expect(start.status).toBe(400);
+    expect(start.body.error).toMatch(/問題が登録されていません/);
+    expect(await prisma.examAttempt.count()).toBe(0);
+
+    const { examId } = await createExam(teacher);
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
+    expect((await student.post('/api/student/exams/no-such-exam/submit')).status).toBe(404);
+    // Once submitted, a second submit is refused too.
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
+    const again = await student.post(`/api/student/exams/${examId}/submit`);
+    expect(again.status).toBe(409);
+  });
+});

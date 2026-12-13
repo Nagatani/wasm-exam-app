@@ -107,7 +107,19 @@ export async function runOnJudge(req: JudgeRunRequest): Promise<JudgeRunResponse
     const text = await res.text().catch(() => '');
     throw new JudgeError(`judge_status_${res.status}: ${text.slice(0, 200)}`);
   }
-  return (await res.json()) as JudgeRunResponse;
+  // A reply that isn't the judge's JSON (a proxy's error page, a truncated
+  // body) is a judge failure like any other, not an unexpected 500.
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new JudgeError('judge_bad_response: not JSON');
+  }
+  const reply = body as Partial<JudgeRunResponse> | null;
+  if (!reply || typeof reply.compile !== 'object' || !Array.isArray(reply.results)) {
+    throw new JudgeError('judge_bad_response: missing compile/results');
+  }
+  return reply as JudgeRunResponse;
 }
 
 export type JudgeHealth = 'ok' | 'error' | 'disabled';
