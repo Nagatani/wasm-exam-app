@@ -1,4 +1,6 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+// `import.meta.env` is Vite's; under Node (unit tests) it's undefined and
+// paths stay relative.
+const API_BASE_URL: string = (import.meta.env ? import.meta.env.VITE_API_BASE_URL : undefined) ?? '';
 
 export class ApiError extends Error {
   status: number;
