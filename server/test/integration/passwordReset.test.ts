@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { resetLoginRateLimit } from '../../src/lib/loginRateLimit';
 import { Client, resetDb, startServer, stopServer } from './helpers';
 
 beforeAll(startServer);
@@ -98,67 +99,127 @@ describe('recovery codes (self-service password reset)', () => {
   });
 });
 
-describe('student password-reset request -> teacher approval', () => {
-  it('prevents account enumeration, deduplicates pending requests, and lets teacher approve or reject', async () => {
+describe('recovery code brute force', () => {
+  it('locks the number out after 10 wrong codes, even with a right code', async () => {
     const teacher = new Client();
-    expect((await teacher.request('POST', '/api/auth/signup', { studentNumber: 'T001', password: 'teacherpass1' })).status).toBe(201);
-
-    const s1 = new Client();
-    expect((await s1.request('POST', '/api/auth/signup', { studentNumber: 'S001', password: 'studentpass1' })).status).toBe(201);
-    const s2 = new Client();
-    expect((await s2.request('POST', '/api/auth/signup', { studentNumber: 'S002', password: 'studentpass2' })).status).toBe(201);
-
+    await teacher.post('/api/auth/signup', { studentNumber: 'T001', password: 'teacherpass1' });
+    const regen = await teacher.post<{ codes: string[] }>('/api/auth/recovery-codes/regenerate', {
+      currentPassword: 'teacherpass1',
+    });
     const anon = new Client();
-    // Unknown ID and TEACHER ID still return 200 { ok: true } (no enumeration).
-    expect((await anon.request('POST', '/api/auth/request-password-reset', { studentNumber: 'NO_SUCH_ID' })).status).toBe(200);
-    expect((await anon.request('POST', '/api/auth/request-password-reset', { studentNumber: 'T001' })).status).toBe(200);
-
-    // Duplicate requests from S001 create only one PENDING row.
-    expect((await anon.request('POST', '/api/auth/request-password-reset', { studentNumber: 'S001' })).status).toBe(200);
-    expect((await anon.request('POST', '/api/auth/request-password-reset', { studentNumber: 'S001' })).status).toBe(200);
-    expect((await anon.request('POST', '/api/auth/request-password-reset', { studentNumber: 'S002' })).status).toBe(200);
-
-    // Students cannot list requests.
-    expect((await s1.request('GET', '/api/students/reset-requests')).status).toBe(403);
-
-    // Teacher sees exactly 2 pending requests (S001 and S002).
-    const list = await teacher.request<{ requests: { id: string; user: { studentNumber: string } }[] }>(
-      'GET',
-      '/api/students/reset-requests',
+    const attempt = (recoveryCode: string) =>
+      anon.post('/api/auth/reset-with-recovery-code', { studentNumber: 'T001', recoveryCode, newPassword: 'newpassword1' });
+    for (let i = 0; i < 10; i++) expect((await attempt('AAAA-BBBB-CCCC')).status).toBe(401);
+    const locked = await attempt(regen.body.codes[0]!);
+    expect(locked.status).toBe(429);
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0);
+    // The lockout is shared with /login. Once it is lifted, the password is
+    // unchanged and the code still works.
+    expect((await new Client().post('/api/auth/login', { studentNumber: 'T001', password: 'teacherpass1' })).status).toBe(
+      429,
     );
-    expect(list.status).toBe(200);
-    expect(list.body.requests.map((r) => r.user.studentNumber)).toEqual(['S001', 'S002']);
+    resetLoginRateLimit();
+    expect((await attempt(regen.body.codes[0]!)).status).toBe(200);
+    expect((await new Client().post('/api/auth/login', { studentNumber: 'T001', password: 'newpassword1' })).status).toBe(
+      200,
+    );
+  });
 
-    // Approve S001 -> issues new initialPassword, forces password change, revokes s1 session.
-    const approve = await teacher.request<{ studentNumber: string; initialPassword: string }>(
-      'POST',
-      `/api/students/reset-requests/${list.body.requests[0]!.id}/approve`,
+  it('rejects a malformed body with 400', async () => {
+    const anon = new Client();
+    expect((await anon.post('/api/auth/reset-with-recovery-code', { studentNumber: 'T001' })).status).toBe(400);
+    expect(
+      (await anon.post('/api/auth/reset-with-recovery-code', { studentNumber: 'T001', recoveryCode: 'AAAA-BBBB-CCCC', newPassword: 'short' }))
+        .status,
+    ).toBe(400);
+  });
+});
+
+// Signs up T001 (teacher) and two students, files reset requests for both
+// students and returns the pending list keyed by student number.
+async function twoPendingRequests() {
+  const teacher = new Client();
+  expect((await teacher.post('/api/auth/signup', { studentNumber: 'T001', password: 'teacherpass1' })).status).toBe(201);
+  const s1 = new Client();
+  expect((await s1.post('/api/auth/signup', { studentNumber: 'S001', password: 'studentpass1' })).status).toBe(201);
+  const s2 = new Client();
+  expect((await s2.post('/api/auth/signup', { studentNumber: 'S002', password: 'studentpass2' })).status).toBe(201);
+  const anon = new Client();
+  expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 'S001' })).status).toBe(200);
+  expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 'S002' })).status).toBe(200);
+  const list = await teacher.get<{ requests: { id: string; user: { studentNumber: string } }[] }>(
+    '/api/students/reset-requests',
+  );
+  // Look requests up by number: two filed in the same millisecond can come
+  // back in either order.
+  const idOf = (n: string) => list.body.requests.find((r) => r.user.studentNumber === n)!.id;
+  return { teacher, s1, s2, anon, list, idOf };
+}
+
+describe('student password-reset request -> teacher approval', () => {
+  it('answers 200 for unknown and teacher numbers alike (no enumeration) and files only student requests', async () => {
+    const { anon, teacher, list } = await twoPendingRequests();
+    expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 'NO_SUCH_ID' })).status).toBe(200);
+    expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 'T001' })).status).toBe(200);
+    // A repeated request doesn't file a second one.
+    expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 'S001' })).status).toBe(200);
+    expect(list.body.requests.map((r) => r.user.studentNumber).sort()).toEqual(['S001', 'S002']);
+    const after = await teacher.get<{ requests: unknown[] }>('/api/students/reset-requests');
+    expect(after.body.requests).toHaveLength(2);
+    expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 'a b' })).status).toBe(400);
+  });
+
+  it('only a teacher can list, approve or reject', async () => {
+    const { s1, idOf } = await twoPendingRequests();
+    expect((await s1.get('/api/students/reset-requests')).status).toBe(403);
+    expect((await s1.post(`/api/students/reset-requests/${idOf('S002')}/approve`)).status).toBe(403);
+    expect((await s1.post(`/api/students/reset-requests/${idOf('S002')}/reject`)).status).toBe(403);
+  });
+
+  it('approve issues a new initial password, forces a change and signs the student out', async () => {
+    const { teacher, s1, anon, idOf } = await twoPendingRequests();
+    const approve = await teacher.post<{ studentNumber: string; initialPassword: string }>(
+      `/api/students/reset-requests/${idOf('S001')}/approve`,
     );
     expect(approve.status).toBe(200);
     expect(approve.body.studentNumber).toBe('S001');
     expect(approve.body.initialPassword.length).toBeGreaterThanOrEqual(10);
-    expect((await s1.request('GET', '/api/auth/me')).status).toBe(401);
+    expect((await s1.get('/api/auth/me')).status).toBe(401);
 
-    const relogin = await anon.request<{ user: { mustChangePassword: boolean } }>('POST', '/api/auth/login', {
+    const relogin = await anon.post<{ user: { mustChangePassword: boolean } }>('/api/auth/login', {
       studentNumber: 'S001',
       password: approve.body.initialPassword,
     });
     expect(relogin.status).toBe(200);
     expect(relogin.body.user.mustChangePassword).toBe(true);
 
-    // Reject S002 -> leaves password unchanged and removes from pending list.
-    const reject = await teacher.request('POST', `/api/students/reset-requests/${list.body.requests[1]!.id}/reject`);
-    expect(reject.status).toBe(200);
-    expect((await s2.request('GET', '/api/auth/me')).status).toBe(200);
-    // The old password still works and no change is forced.
-    const s2Login = await new Client().request<{ user: { mustChangePassword: boolean } }>('POST', '/api/auth/login', {
+    // The request is no longer pending: a second approve (or a reject) is a 404.
+    expect((await teacher.post(`/api/students/reset-requests/${idOf('S001')}/approve`)).status).toBe(404);
+    expect((await teacher.post(`/api/students/reset-requests/${idOf('S001')}/reject`)).status).toBe(404);
+    expect((await teacher.post('/api/students/reset-requests/no-such-id/approve')).status).toBe(404);
+  });
+
+  it('reject leaves the password and the session alone', async () => {
+    const { teacher, s2, idOf } = await twoPendingRequests();
+    expect((await teacher.post(`/api/students/reset-requests/${idOf('S002')}/reject`)).status).toBe(200);
+    expect((await s2.get('/api/auth/me')).status).toBe(200);
+    const login = await new Client().post<{ user: { mustChangePassword: boolean } }>('/api/auth/login', {
       studentNumber: 'S002',
       password: 'studentpass2',
     });
-    expect(s2Login.status).toBe(200);
-    expect(s2Login.body.user.mustChangePassword).toBe(false);
+    expect(login.status).toBe(200);
+    expect(login.body.user.mustChangePassword).toBe(false);
+    const after = await teacher.get<{ requests: { user: { studentNumber: string } }[] }>('/api/students/reset-requests');
+    expect(after.body.requests.map((r) => r.user.studentNumber)).toEqual(['S001']);
+  });
 
-    const listAfter = await teacher.request<{ requests: unknown[] }>('GET', '/api/students/reset-requests');
-    expect(listAfter.body.requests).toHaveLength(0);
+  it('refuses to approve a request whose account has since become a teacher', async () => {
+    const { teacher, idOf } = await twoPendingRequests();
+    expect((await teacher.post('/api/admin/promote-to-teacher', { targetStudentNumber: 'S001' })).status).toBe(200);
+    expect((await teacher.post(`/api/students/reset-requests/${idOf('S001')}/approve`)).status).toBe(400);
+    // The (former student's) password is unchanged.
+    expect((await new Client().post('/api/auth/login', { studentNumber: 'S001', password: 'studentpass1' })).status).toBe(
+      200,
+    );
   });
 });

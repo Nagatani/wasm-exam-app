@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client, getBaseUrl, PASSWORD, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers';
 import { purgeStaleSessions } from '../../src/lib/session';
 
@@ -86,6 +86,28 @@ describe('signup / login / logout', () => {
     expect(user.mustChangePassword).toBe(false);
     expect(user.initialPassword).toBeNull();
     expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'newpassword1' })).status).toBe(200);
+  });
+
+  it('a malformed login body is a 400 with the same message as a wrong password', async () => {
+    await signupTeacher();
+    const wrong = await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'wrongpass1' });
+    for (const body of [{}, { studentNumber: 'teacher01' }, { studentNumber: 'a b', password: PASSWORD }, { studentNumber: 1, password: 2 }]) {
+      const res = await new Client().post('/api/auth/login', body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.body.error).toBe(wrong.body.error);
+    }
+  });
+
+  it('change-password refuses the current password as the new one, and a short one', async () => {
+    const { client } = await signupTeacher();
+    const same = await client.post('/api/auth/change-password', { currentPassword: PASSWORD, newPassword: PASSWORD });
+    expect(same.status).toBe(400);
+    expect(same.body.error).toMatch(/異なるパスワード/);
+    expect((await client.post('/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'short' })).status).toBe(
+      400,
+    );
+    // Nothing changed: the old password still logs in.
+    expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD })).status).toBe(200);
   });
 
   it('change-password signs out every other session and keeps this one', async () => {
@@ -350,5 +372,25 @@ describe('security headers', () => {
       }),
     });
     expect(report.status).toBe(204);
+  });
+
+  it('accepts a flood of reports but logs at most 30 a minute, and refuses an oversized one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const send = (body: string) =>
+        fetch(`${getBaseUrl()}/api/csp-report`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/csp-report' },
+          body,
+        });
+      const report = JSON.stringify({ 'csp-report': { 'violated-directive': 'img-src', 'blocked-uri': 'data' } });
+      for (let i = 0; i < 40; i++) expect((await send(report)).status).toBe(204);
+      const logged = warn.mock.calls.filter(([line]) => String(line).startsWith('CSP violation')).length;
+      expect(logged).toBeGreaterThan(0);
+      expect(logged).toBeLessThanOrEqual(30);
+      expect((await send(JSON.stringify({ 'csp-report': { pad: 'x'.repeat(20_000) } }))).status).toBe(413);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

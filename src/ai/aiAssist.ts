@@ -11,6 +11,13 @@ import { stripThinkingBlocks, type ModelPresetId } from './aiModelConfig';
 import type { ComparisonMode, Language } from '../types/exam';
 import { LANGUAGE_LABEL } from '../lib/language';
 import { COMPARISON_MODE_LABEL } from '../lib/compareOutput';
+import {
+  isAiTaskDraft,
+  isEdgeCaseInputsResponse,
+  isSolutionCodeResponse,
+  isStarterCodeResponse,
+  type AiTaskDraft,
+} from './aiResponseShapes';
 
 export interface AiTaskDraftInput {
   language: Language;
@@ -18,12 +25,7 @@ export interface AiTaskDraftInput {
   testCaseCount: number;
 }
 
-export interface AiTaskDraft {
-  statementMarkdown: string;
-  starterCode: string;
-  solutionCode: string;
-  testCaseInputs: string[];
-}
+export type { AiTaskDraft } from './aiResponseShapes';
 
 export interface GenerateTaskDraftOptions {
   onProgress?: (report: InitProgressReport) => void;
@@ -88,36 +90,6 @@ const SOLUTION_CODE_SCHEMA = JSON.stringify({
   },
   required: ['solutionCode'],
 });
-
-function isAiTaskDraft(v: unknown): v is AiTaskDraft {
-  if (typeof v !== 'object' || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return (
-    typeof o.statementMarkdown === 'string' &&
-    typeof o.starterCode === 'string' &&
-    typeof o.solutionCode === 'string' &&
-    Array.isArray(o.testCaseInputs) &&
-    o.testCaseInputs.every((x) => typeof x === 'string')
-  );
-}
-
-function isEdgeCaseInputsResponse(v: unknown): v is { inputs: string[] } {
-  if (typeof v !== 'object' || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return Array.isArray(o.inputs) && o.inputs.every((x) => typeof x === 'string');
-}
-
-function isStarterCodeResponse(v: unknown): v is { starterCode: string } {
-  if (typeof v !== 'object' || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return typeof o.starterCode === 'string' && o.starterCode.trim().length > 0;
-}
-
-function isSolutionCodeResponse(v: unknown): v is { solutionCode: string } {
-  if (typeof v !== 'object' || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return typeof o.solutionCode === 'string' && o.solutionCode.trim().length > 0;
-}
 
 function formatExistingTestCases(testCases: ExistingTaskTestCase[], includeExpected: boolean): string {
   if (testCases.length === 0) return '(まだテストケースがありません)';
