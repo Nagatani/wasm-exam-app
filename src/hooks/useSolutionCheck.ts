@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { checkSolution, updateTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
-import type { TaskDetail, TestCase } from '../types/exam';
+import type { Language, TaskDetail, TestCase } from '../types/exam';
 import { compareOutput } from '../lib/compareOutput';
 import { isServerExec } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
@@ -24,12 +24,29 @@ export function useSolutionCheck(
   const [checkRows, setCheckRows] = useState<SolutionCheckRow[] | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [applyingBulk, setApplyingBulk] = useState(false);
+  // The input each row was produced from: a row whose test case input has
+  // changed since is stale, and its output must not become the expected one.
+  const [ranInputs, setRanInputs] = useState<Map<string, string>>(new Map());
+
+  const currentInput = new Map((task?.testCases ?? []).map((tc) => [tc.id, tc.input]));
+  const isStale = (id: string) => ranInputs.has(id) && currentInput.get(id) !== ranInputs.get(id);
+  const staleIds = checkRows ? checkRows.filter((r) => isStale(r.testCaseId)).map((r) => r.testCaseId) : [];
+
+  // Why `id`'s actual output can't be adopted now, or null.
+  function applyBlockedReason(id: string): string | null {
+    const index = task?.testCases.findIndex((tc) => tc.id === id) ?? -1;
+    const label = index >= 0 ? `テストケース ${index + 1}` : 'このテストケース';
+    if (!currentInput.has(id)) return `${label}は削除されています。`;
+    if (isStale(id)) return `${label}の入力が検証後に変わっています。もう一度検証してください。`;
+    if (dirtyTestCaseIds.has(id)) return `${label}に未保存の編集があります。保存してから反映してください。`;
+    return null;
+  }
 
   // Run `code` (the current reference-solution editor content) against every
   // test case and diff its stdout against the stored expected output. Java
   // goes through the server judge; the other languages run in this browser via
   // the same runner the student flow uses.
-  async function runSolutionCheck(code: string) {
+  async function runSolutionCheck(code: string, language: Language = task?.language ?? 'C') {
     if (!task) return;
     setChecking(true);
     setCheckError(null);
@@ -68,10 +85,10 @@ export function useSolutionCheck(
         }
       }
 
-      const run = isServerExec(task.language)
+      const run = isServerExec(language)
         ? await checkSolution(task.id, code)
         : await runClientSide(
-            task.language,
+            language,
             code,
             testCasesToRun.map((tc) => ({ id: tc.id, input: tc.input })),
             () => {},
@@ -80,6 +97,7 @@ export function useSolutionCheck(
         setCheckError(run.compileStderr || 'コンパイル／構文エラーが発生しました。');
         return;
       }
+      setRanInputs(new Map(testCasesToRun.map((tc) => [tc.id, tc.input])));
       setCheckRows(
         testCasesToRun.map((tc, i) => {
           const outcome = run.outcomes.find((o) => o.testCaseId === tc.id);
@@ -132,6 +150,11 @@ export function useSolutionCheck(
   // "実際の出力を期待値にする" — persist the produced stdout as this test
   // case's expected output.
   async function applyActualAsExpected(testCaseId: string, actual: string) {
+    const blocked = applyBlockedReason(testCaseId);
+    if (blocked) {
+      setCheckError(blocked);
+      return;
+    }
     try {
       const { testCase: updated } = await updateTestCase(testCaseId, { expectedOutput: actual });
       setTask((prev) =>
@@ -152,10 +175,12 @@ export function useSolutionCheck(
   }
 
   // Bulk-apply actual outputs as expectedOutput for multiple mismatched cases.
-  async function applyBulkActualAsExpected(targets: { testCaseId: string; actual: string }[]) {
-    if (targets.length === 0 || applyingBulk) return;
+  async function applyBulkActualAsExpected(allTargets: { testCaseId: string; actual: string }[]) {
+    if (allTargets.length === 0 || applyingBulk) return;
+    const blocked = allTargets.map((t) => applyBlockedReason(t.testCaseId)).filter((r): r is string => r !== null);
+    const targets = allTargets.filter((t) => applyBlockedReason(t.testCaseId) === null);
     setApplyingBulk(true);
-    setCheckError(null);
+    setCheckError(blocked.length > 0 ? `反映しなかったテストケースがあります：${blocked.join(' ')}` : null);
     try {
       const results = await Promise.allSettled(
         targets.map((t) => updateTestCase(t.testCaseId, { expectedOutput: t.actual })),
@@ -190,7 +215,7 @@ export function useSolutionCheck(
         );
       }
       if (failedCount > 0) {
-        setCheckError(`${failedCount} 件の期待値更新に失敗しました。`);
+        setCheckError((prev) => [prev, `${failedCount} 件の期待値更新に失敗しました。`].filter(Boolean).join(' '));
       }
     } finally {
       setApplyingBulk(false);
@@ -207,6 +232,8 @@ export function useSolutionCheck(
     rows: checkRows,
     error: checkError,
     applyingBulk,
+    // Rows whose test case input changed after the check ran.
+    staleIds,
     run: runSolutionCheck,
     applyActual: applyActualAsExpected,
     applyBulk: applyBulkActualAsExpected,

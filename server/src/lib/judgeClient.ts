@@ -11,7 +11,15 @@ import { config } from '../config';
 
 // The per-test limits come from judge/runner/shared/limits.js, the file the
 // judge itself reads (loaded with require(esm), see shared/README.md).
-const COMPILE_AND_STARTUP_MARGIN_MS = 30_000;
+// What the judge itself may spend before and around the tests (judge/Judge.java;
+// runtimeParity.test checks the values): up to 30s waiting for a run slot,
+// then up to 25s compiling (Java / C) or a 95s start-up budget for the
+// JS/TS/Python runner, plus slack. Shorter than that, the server would give up
+// on a request the judge still completes (and retry it, doubling the work).
+export const JUDGE_SLOT_WAIT_MS = 30_000;
+export const JUDGE_COMPILE_TIMEOUT_MS = 25_000;
+export const JUDGE_NODE_RUNNER_BASE_MS = 95_000;
+const SLACK_MS = 5_000;
 const PER_TEST_OVERHEAD_MS = 2_000;
 
 export function isJudgeConfigured(): boolean {
@@ -38,7 +46,8 @@ export function computeJudgeTimeoutMs(
   } else {
     testsBudgetMs = req.tests.length * (RUN_TIME_LIMIT_MS[lang] + PER_TEST_OVERHEAD_MS);
   }
-  return Math.max(minTimeoutMs, COMPILE_AND_STARTUP_MARGIN_MS + testsBudgetMs);
+  const startupMs = lang === 'JAVA' || lang === 'C' ? JUDGE_COMPILE_TIMEOUT_MS : JUDGE_NODE_RUNNER_BASE_MS;
+  return Math.max(minTimeoutMs, JUDGE_SLOT_WAIT_MS + startupMs + SLACK_MS + testsBudgetMs);
 }
 
 export interface JudgeTestSpec {

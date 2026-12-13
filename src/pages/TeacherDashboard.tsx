@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { NumberInput } from '../components/NumberInput';
 import { Link } from '../lib/router';
 import { useNavigate } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
@@ -707,13 +708,14 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
           <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-time-limit">
             制限時間（分）
           </label>
-          <input
+          <NumberInput
             id="exam-time-limit"
-            type="number"
+            integer
             min={1}
+            max={10080}
             className="mb-3 w-32 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
             value={timeLimitMinutes}
-            onChange={(e) => setTimeLimitMinutes(Number(e.target.value))}
+            onValueChange={setTimeLimitMinutes}
             required
           />
 
@@ -721,14 +723,15 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
             受験可能回数
           </label>
           <div className="mb-3 flex items-center gap-3">
-            <input
+            <NumberInput
               id="exam-max-attempts"
-              type="number"
+              integer
               min={1}
+              max={100}
               disabled={unlimitedAttempts}
               className="w-24 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg disabled:opacity-50"
               value={maxAttempts}
-              onChange={(e) => setMaxAttempts(Math.max(1, Number(e.target.value)))}
+              onValueChange={setMaxAttempts}
             />
             <label className="flex items-center gap-1.5 text-sm text-mp-muted">
               <input

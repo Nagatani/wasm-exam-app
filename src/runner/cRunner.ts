@@ -143,7 +143,21 @@ export async function compileC(sourceCode: string): Promise<CompileResult> {
     args: ['/project/main.c', '-o', '/project/main.wasm', ...C_COMPILE_FLAGS],
     mount: { '/project': project },
   });
-  const compileOutput = await compileInstance.wait();
+  let compileTimer: ReturnType<typeof setTimeout> | undefined;
+  const compileOutput = await Promise.race([
+    compileInstance.wait(),
+    new Promise<'timeout'>((resolve) => {
+      compileTimer = setTimeout(() => resolve('timeout'), C_COMPILE_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(compileTimer));
+  if (compileOutput === 'timeout') {
+    return {
+      ok: false,
+      wasmBinary: null,
+      stderr: 'コンパイルが制限時間内に終わりませんでした。',
+      exitCode: null,
+    };
+  }
 
   if (!compileOutput.ok) {
     return {
@@ -179,8 +193,19 @@ function killRunWorker(): void {
   runWorker = null;
 }
 
+// The SDK init + module load before a run starts (first run, or after a
+// timeout replaced the worker) — far more than any run, but bounded.
+const C_RUN_SETUP_TIMEOUT_MS = 60_000;
+
+// A compile that hasn't finished by then is reported as a compile failure
+// (the judge's clang has a limit too). The SDK can't kill it, so it may keep
+// a thread busy until the page is reloaded.
+const C_COMPILE_TIMEOUT_MS = 60_000;
+
 interface RunReply {
   id: number;
+  // Sent by the worker right before the program starts (see cRun.worker.ts).
+  started?: boolean;
   ok?: boolean;
   stdout?: string;
   stderr?: string;
@@ -197,19 +222,29 @@ export async function runCompiledC(
   const id = ++nextRunId;
 
   const reply = await new Promise<RunReply | 'timeout'>((resolve) => {
-    const timer = setTimeout(() => {
+    // Until the worker says the program started, only the setup timeout runs.
+    let timer = setTimeout(() => {
       cleanup();
-      killRunWorker();
-      resolve('timeout');
-    }, timeoutMs);
+      if (runWorker === worker) killRunWorker();
+      resolve({ id, error: 'C の実行環境の準備が時間内に終わりませんでした。再度お試しください。' });
+    }, C_RUN_SETUP_TIMEOUT_MS);
     const onMessage = (e: MessageEvent<RunReply>) => {
       if (e.data.id !== id) return;
+      if (e.data.started) {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          cleanup();
+          if (runWorker === worker) killRunWorker();
+          resolve('timeout');
+        }, timeoutMs);
+        return;
+      }
       cleanup();
       resolve(e.data);
     };
     const onError = (e: ErrorEvent) => {
       cleanup();
-      killRunWorker();
+      if (runWorker === worker) killRunWorker();
       resolve({ id, error: e.message || 'C の実行環境でエラーが発生しました。' });
     };
     function cleanup() {

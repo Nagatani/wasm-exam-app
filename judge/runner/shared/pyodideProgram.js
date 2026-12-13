@@ -7,7 +7,8 @@
 // Redirects stdin/stdout/stderr, runs the student program in a fresh global
 // namespace, and reports (ok, stdout, stderr, oom) — a traceback goes to
 // stderr and flips ok to false, matching how the C/JS runners report a
-// runtime error; MemoryError additionally sets oom (→ MLE).
+// runtime error, and so does sys.exit() with a non-zero / message status;
+// MemoryError additionally sets oom (→ MLE).
 const RUN_TEMPLATE = `
 import sys, io, traceback
 __out__, __err__ = io.StringIO(), io.StringIO()
@@ -17,8 +18,15 @@ __ok__ = True
 __oom__ = False
 try:
     exec(compile(__src__, "<main>", "exec"), {"__name__": "__main__"})
-except SystemExit:
-    pass
+except SystemExit as __e__:
+    # Like CPython's exit status: None / 0 is success; any other int, or a
+    # message (printed to stderr), is a failure — a runtime error, as a
+    # non-zero exit is in the C / Java / JS runners.
+    __code__ = __e__.code
+    if __code__ is not None and __code__ != 0:
+        __ok__ = False
+        if not isinstance(__code__, int):
+            print(__code__, file=__err__)
 except MemoryError:
     __ok__ = False
     __oom__ = True

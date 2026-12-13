@@ -72,9 +72,13 @@ public final class Judge {
   private static final int MAX_CONCURRENT_RUNS =
       Integer.parseInt(System.getenv().getOrDefault("JUDGE_MAX_CONCURRENT", "2"));
   private static final long COMPILE_TIMEOUT_MS = 25_000;
+  private static final long STUCK_COMPILE_EXIT_MS = 120_000;
   private static final int MAX_CODE_BYTES = 200_000;
   private static final int MAX_REQUEST_BYTES = 2_000_000;
+  // = OUTPUT_LIMIT_BYTES / OUTPUT_TRUNCATED_MARKER in runner/shared/output.js
+  // (runtimeParity.test checks both).
   private static final int MAX_STREAM_BYTES = 64 * 1024;
+  private static final String TRUNCATED_MARKER = "\n...[出力が長いため以降を省略しました]";
 
   // Node runner (JS/TS/Python/C-wasm) and the wasm32-wasi C toolchain.
   private static final Path RUNNER_DIR =
@@ -320,13 +324,16 @@ public final class Judge {
       throws InterruptedException {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     if (compiler == null) {
-      return new CompileInfo(false, "no system Java compiler available");
+      // The judge's fault, not the student's: a 500 makes grading retry
+      // instead of storing a CE.
+      throw new IllegalStateException("no system Java compiler available");
     }
 
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
     // Run the in-process compiler on a worker thread so a pathological source
     // can't wedge the request thread forever.
     final CompileInfo[] holder = new CompileInfo[1];
+    final boolean[] outOfMemory = new boolean[1];
     Thread worker = new Thread(() -> {
       try (StandardJavaFileManager fm =
                compiler.getStandardFileManager(diagnostics, Locale.US, StandardCharsets.UTF_8)) {
@@ -353,18 +360,49 @@ public final class Judge {
           sb.append(sink.toString());
         }
         holder[0] = new CompileInfo(ok, sb.toString().trim());
-      } catch (Exception e) {
-        holder[0] = new CompileInfo(false, String.valueOf(e.getMessage()));
+      } catch (OutOfMemoryError e) {
+        // The judge JVM ran out of memory (shared by every request): retry.
+        outOfMemory[0] = true;
+      } catch (Throwable e) {
+        // javac crashing on this source (e.g. StackOverflowError on a deeply
+        // nested expression) is reproducible: a compile error.
+        holder[0] = new CompileInfo(false, String.valueOf(e));
       }
     }, "javac");
     worker.setDaemon(true);
     worker.start();
     worker.join(COMPILE_TIMEOUT_MS);
     if (worker.isAlive()) {
-      worker.interrupt();
+      worker.interrupt(); // javac ignores it
+      watchStuckCompile(worker);
       return new CompileInfo(false, "compilation timed out");
     }
+    if (outOfMemory[0]) throw new IllegalStateException("judge out of memory while compiling");
     return holder[0] != null ? holder[0] : new CompileInfo(false, "compilation failed");
+  }
+
+  // A javac thread past its timeout can't be stopped (Thread.stop is gone)
+  // and keeps burning a CPU. Count it as a running job (a run slot, if one is
+  // free) until it ends; if it still runs after STUCK_COMPILE_EXIT_MS, exit
+  // so the container restarts (restart: unless-stopped) — in-flight gradings
+  // are retried by the app server.
+  private static void watchStuckCompile(Thread worker) {
+    boolean holdsSlot = RUN_SLOTS.tryAcquire();
+    Thread watcher = new Thread(() -> {
+      try {
+        worker.join(STUCK_COMPILE_EXIT_MS);
+        if (worker.isAlive()) {
+          System.err.println("javac still running " + STUCK_COMPILE_EXIT_MS + "ms after its timeout; restarting the judge");
+          System.exit(1);
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } finally {
+        if (holdsSlot) RUN_SLOTS.release();
+      }
+    }, "javac-watch");
+    watcher.setDaemon(true);
+    watcher.start();
   }
 
   // C → wasm32-wasi with clang 16 + wasi-libc: the same target, compiler
@@ -403,6 +441,11 @@ public final class Judge {
     errDrainer.join(1_000);
 
     String stderr = errDrainer.text();
+    // Killed by a signal (e.g. the container's OOM killer: 137): the judge's
+    // fault, not a compile error — a 500 makes grading retry.
+    if (process.exitValue() >= 128) {
+      throw new IllegalStateException("clang was killed (status " + process.exitValue() + ")");
+    }
     if (process.exitValue() != 0) {
       return new CompileInfo(false, stderr.isBlank() ? "clang exited with status " + process.exitValue() : stderr);
     }
@@ -474,7 +517,9 @@ public final class Judge {
   private static String cap(String s) {
     if (s == null) return "";
     byte[] b = s.getBytes(StandardCharsets.UTF_8);
-    return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8);
+    // Cut + marked like StreamDrainer.text(), so an over-limit output stays
+    // over the limit (shared/output.js isOutputOverLimit → RE).
+    return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8) + TRUNCATED_MARKER;
   }
 
   // Java only: a non-empty stdin gets a trailing newline if it lacks one.
@@ -671,7 +716,7 @@ public final class Judge {
 
     String text() {
       String s = buf.toString(StandardCharsets.UTF_8);
-      return truncated ? s + "\n...[出力が長いため以降を省略しました]" : s;
+      return truncated ? s + TRUNCATED_MARKER : s;
     }
   }
 

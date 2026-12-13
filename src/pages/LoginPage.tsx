@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from '../lib/router';
-import { useNavigate } from '../lib/routerContext';
+import { useLocation, useNavigate } from '../lib/routerContext';
+import { safeReturnPath } from '../lib/returnPath';
 import { getSignupStatus, logIn } from '../api/auth';
 import { ApiError } from '../api/client';
 import { useAuth } from '../contexts/useAuth';
@@ -12,6 +13,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { refresh } = useAuth();
   // Hide the signup link when the server has closed self-signup. Assume open
   // until told otherwise, so an unreachable server doesn't hide it.
@@ -30,7 +32,8 @@ export function LoginPage() {
     try {
       await logIn(studentId, password);
       await refresh();
-      navigate('/');
+      // Back to the page that sent the user here (ProtectedRoute's ?next=).
+      navigate(safeReturnPath(new URLSearchParams(location.search).get('next')));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'ログインに失敗しました。');
     } finally {

@@ -67,6 +67,8 @@ export interface StudentExamDetail {
 export interface StudentExamState {
   exam: StudentExamDetail;
   attempt: StudentAttempt | null;
+  // The server's clock when it answered (src/lib/serverClock.ts).
+  serverNow: string;
   attemptsUsed: number;
   canStartNew: boolean;
 }
@@ -143,6 +145,7 @@ export interface SubmitPayloadTask {
 // submit. The judge grades the saved drafts afterwards; nothing runs here.
 export interface SubmitPayload {
   attempt: { id: string; attemptNumber: number; startedAt: string; deadline: string };
+  serverNow: string;
   exam: { id: string; title: string; totalPoints: number };
   tasks: SubmitPayloadTask[];
 }

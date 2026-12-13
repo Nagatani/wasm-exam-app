@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { deviceDeadline } from '../lib/serverClock';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
@@ -149,12 +150,20 @@ export function StudentTaskPage() {
 
   useEffect(() => {
     if (!taskId || !examId) return;
+    // Nothing of the previous task carries over to this one.
+    let cancelled = false;
     setLoading(true);
     setVerdict(null);
     setCompileError(null);
+    setCompileMarkers([]);
+    setProgress(null);
+    setCustomInput('');
+    setError(null);
     setNoAttempt(false);
     Promise.all([getStudentTask(taskId), getStudentExam(examId)])
       .then(([{ task, draft }, state]) => {
+        // A quicker switch to another task already replaced this load.
+        if (cancelled) return;
         if (!state.attempt) {
           setNoAttempt(true);
           return;
@@ -170,17 +179,23 @@ export function StudentTaskPage() {
         taskStartTimeRef.current = Date.now();
         setExamTasks(state.exam.tasks);
         setDraftedTaskIds(state.attempt.draftedTaskIds);
-        setDeadline(new Date(state.attempt.deadline).getTime());
+        setDeadline(deviceDeadline(state.attempt.deadline, state.serverNow));
         setAttemptId(state.attempt.id);
         setLastRuns(readLastRuns(state.attempt.id));
       })
       .catch((err) => {
+        if (cancelled) return;
         // 409: no in-progress attempt (not started, or it ended) — same as
         // `state.attempt` being null.
         if (err instanceof ApiError && err.status === 409) setNoAttempt(true);
         else setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [taskId, examId]);
 
   useEffect(() => {

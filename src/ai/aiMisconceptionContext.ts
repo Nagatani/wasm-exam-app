@@ -43,14 +43,39 @@ export interface MisconceptionContextInput {
   samples: AnonymizedFailureSample[];
 }
 
+// The spellings of an identifier a student might write in code or a comment:
+// the whole value, the name without spaces (山田太郎), and each part of a
+// spaced name (山田 / 太郎) — e.g. a header comment "// 作成者: 山田".
+function identifierVariants(token: string): string[] {
+  const trimmed = token.trim();
+  const parts = trimmed.split(/[\s　]+/).filter(Boolean);
+  const variants = new Set([trimmed, parts.join(''), ...(parts.length > 1 ? parts : [])]);
+  return [...variants];
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// A pattern for one variant, case-insensitive (S001 = s001). ASCII words are
+// matched as whole words and only from 3 characters, so a short part like
+// "Li" can't mangle `list`; other scripts (no word boundaries) from 2.
+function variantPattern(variant: string): RegExp | null {
+  const ascii = /^[ -~]+$/.test(variant);
+  if (variant.length < (ascii ? 3 : 2)) return null;
+  const body = escapeRegExp(variant).replace(/\s+/g, '[\\s\\u3000]+');
+  return new RegExp(ascii ? `(?<![A-Za-z0-9_])${body}(?![A-Za-z0-9_])` : body, 'giu');
+}
+
 function redactIdentifiers(text: string, redactStrings?: readonly string[]): string {
   if (!redactStrings || redactStrings.length === 0) return text;
+  const variants = [...new Set(redactStrings.flatMap(identifierVariants))]
+    // Longest first, so "山田太郎" goes before "山田".
+    .sort((a, b) => b.length - a.length);
   let result = text;
-  for (const token of redactStrings) {
-    const trimmed = token.trim();
-    // Skip very short strings (1 char) to avoid mangling single-letter variable names.
-    if (trimmed.length < 2) continue;
-    result = result.split(trimmed).join('[匿名]');
+  for (const variant of variants) {
+    const pattern = variantPattern(variant);
+    if (pattern) result = result.replace(pattern, '[匿名]');
   }
   return result;
 }

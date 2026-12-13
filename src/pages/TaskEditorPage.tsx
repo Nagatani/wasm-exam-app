@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { NumberInput } from '../components/NumberInput';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
 import {
@@ -94,8 +95,17 @@ export function TaskEditorPage() {
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
   const navigate = useNavigate();
   const [task, setTask] = useState<TaskDetail | null>(null);
+  // The task as last rendered, for code after an await (saveBasicInfo).
+  const taskRef = useRef(task);
+  taskRef.current = task;
+  // The language as saved on the server. The solution editor and its check
+  // follow this one, not the form's (possibly unsaved) language: a solution
+  // saved under an unsaved language would belong to no task language.
+  const [savedLanguage, setSavedLanguage] = useState<Language | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [addingTestCase, setAddingTestCase] = useState(false);
+  const reorderingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [statementView, setStatementView] = useState<'edit' | 'split' | 'preview'>('edit');
@@ -120,7 +130,7 @@ export function TaskEditorPage() {
   const [regradeMsg, setRegradeMsg] = useState<string | null>(null);
   const [regradeConfirmOpen, setRegradeConfirmOpen] = useState(false);
   const [tcDragIndex, setTcDragIndex] = useState<number | null>(null);
-  const [testCaseReorderError, setTestCaseReorderError] = useState<string | null>(null);
+  const [testCaseListError, setTestCaseListError] = useState<string | null>(null);
   // This page has three independently-saved sections (basic info / each test
   // case row / the reference solution) — each aggregated here so one banner
   // can show every unsaved section at once instead of leaving the teacher to
@@ -166,7 +176,7 @@ export function TaskEditorPage() {
   useEffect(() => {
     setAiSolutionOverride(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [task?.language]);
+  }, [savedLanguage]);
 
   useEffect(() => {
     getTaskBankTags()
@@ -192,6 +202,7 @@ export function TaskEditorPage() {
     try {
       const { task } = await getTask(taskId);
       savedSnapshotRef.current = taskFormKey(task);
+      setSavedLanguage(task.language);
       setTagsText(task.tags.join(', '));
       // Pre-fill the starter-code field with the language's skeleton when the
       // task has none yet (leaves the form marked "未保存" so the teacher saves it).
@@ -214,6 +225,8 @@ export function TaskEditorPage() {
 
   async function saveBasicInfo() {
     if (!task) return;
+    const sent = task;
+    const sentKey = taskFormKey(sent);
     setSaving(true);
     setError(null);
     try {
@@ -232,12 +245,16 @@ export function TaskEditorPage() {
         aiHintEnabled: task.aiHintEnabled,
         aiHintMaxStage: task.aiHintMaxStage,
       });
-      setTask((prev) => {
-        const next = prev ? { ...prev, ...updated } : prev;
-        if (next) savedSnapshotRef.current = taskFormKey(next);
-        return next;
-      });
-      setTagsText(updated.tags.join(', '));
+      // What the server now holds is what was sent (as it answered it).
+      savedSnapshotRef.current = taskFormKey({ ...sent, ...updated });
+      setSavedLanguage(updated.language);
+      // Edits typed while the save was in flight stay (and stay 未保存);
+      // only an untouched form takes the server's answer.
+      const current = taskRef.current;
+      if (current && taskFormKey(current) === sentKey) {
+        setTask((prev) => (prev ? { ...prev, ...updated, testCases: prev.testCases } : prev));
+        setTagsText(updated.tags.join(', '));
+      }
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
     } catch (err) {
@@ -309,7 +326,13 @@ export function TaskEditorPage() {
 
   async function handleDelete() {
     if (!task) return;
-    await deleteTask(task.id);
+    setError(null);
+    try {
+      await deleteTask(task.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '問題の削除に失敗しました。');
+      return;
+    }
     navigate(`/teacher/exams/${examId}`);
   }
 
@@ -335,18 +358,25 @@ export function TaskEditorPage() {
   // must still be explicitly saved.
   async function handleApplyAiDraft(draft: AiAssistApplyDraft) {
     if (!task) return;
-    setTask((prev) =>
-      prev
-        ? { ...prev, statementMarkdown: draft.statementMarkdown, starterCode: draft.starterCode }
-        : prev,
-    );
+    // Test cases first: if creating them fails (the error reaches the panel),
+    // nothing of the draft is applied — no half-applied statement.
+    let testCases: TaskDetail['testCases'] | null = null;
     if (draft.testCases.length > 0) {
-      const { testCases } = await bulkCreateTestCases(
+      ({ testCases } = await bulkCreateTestCases(
         task.id,
         draft.testCases.map((tc, i) => ({ ...tc, isSample: i === 0 })),
-      );
-      setTask((prev) => (prev ? { ...prev, testCases } : prev));
+      ));
     }
+    setTask((prev) =>
+      prev
+        ? {
+            ...prev,
+            statementMarkdown: draft.statementMarkdown,
+            starterCode: draft.starterCode,
+            ...(testCases ? { testCases } : {}),
+          }
+        : prev,
+    );
     setAiSolutionOverride(draft.solutionCode);
     setAiApplyCounter((c) => c + 1);
   }
@@ -414,13 +444,21 @@ export function TaskEditorPage() {
   }
 
   async function handleAddTestCase() {
-    if (!task) return;
-    const { testCase } = await createTestCase(task.id, {
-      input: '',
-      expectedOutput: '',
-      order: task.testCases.length,
-    });
-    setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
+    if (!task || addingTestCase) return;
+    setAddingTestCase(true);
+    setTestCaseListError(null);
+    try {
+      const { testCase } = await createTestCase(task.id, {
+        input: '',
+        expectedOutput: '',
+        order: task.testCases.length,
+      });
+      setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
+    } catch (err) {
+      setTestCaseListError(err instanceof ApiError ? err.message : 'テストケースの追加に失敗しました。');
+    } finally {
+      setAddingTestCase(false);
+    }
   }
 
   async function handleQuickAddBoundaryCase(label: string, sampleInput: string) {
@@ -456,20 +494,32 @@ export function TaskEditorPage() {
   // order immediately, persist only the rows that actually moved, and
   // reload from the server if any of those PATCHes fail.
   async function reorderTestCases(from: number, to: number) {
-    if (!task) return;
+    // One reorder at a time: a second one computed from the not-yet-saved
+    // order could interleave its PATCHes with the first's.
+    if (!task || reorderingRef.current) return;
     const reordered = moveItem(task.testCases, from, to);
     if (reordered === task.testCases) return;
-    setTask({ ...task, testCases: reordered.map((tc, i) => ({ ...tc, order: i })) });
-    setTestCaseReorderError(null);
+    reorderingRef.current = true;
+    setTask((prev) => (prev ? { ...prev, testCases: reordered.map((tc, i) => ({ ...tc, order: i })) } : prev));
+    setTestCaseListError(null);
     try {
       await Promise.all(
         changedOrders(reordered).map(({ item, order }) => updateTestCase(item.id, { order })),
       );
     } catch (err) {
-      setTestCaseReorderError(
+      setTestCaseListError(
         err instanceof ApiError ? err.message : '並び替えの保存に失敗しました。',
       );
-      await load();
+      // Re-read only the test case list: a full load() would throw away
+      // unsaved edits in the basic-info form.
+      try {
+        const { task: fresh } = await getTask(task.id);
+        setTask((prev) => (prev ? { ...prev, testCases: fresh.testCases } : prev));
+      } catch {
+        // The error above already tells the teacher to check the order.
+      }
+    } finally {
+      reorderingRef.current = false;
     }
   }
 
@@ -522,6 +572,7 @@ export function TaskEditorPage() {
   }
 
   const basicInfoDirty = task ? taskFormKey(task) !== savedSnapshotRef.current : false;
+  const solutionLanguage: Language = savedLanguage ?? task?.language ?? 'C';
   // Per-test time/memory limits only apply to Java: the other languages run
   // with fixed limits equal to the browser's (judge/runner/shared/limits.js),
   // in the browser preview and on the judge alike.
@@ -629,25 +680,28 @@ export function TaskEditorPage() {
             <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-order">
               表示順
             </label>
-            <input
+            <NumberInput
               id="task-order"
-              type="number"
+              integer
+              min={0}
+              max={100000}
               className={`w-24 ${inputClass}`}
               value={task.order}
-              onChange={(e) => setTask({ ...task, order: Number(e.target.value) })}
+              onValueChange={(order) => setTask({ ...task, order })}
             />
           </div>
           <div>
             <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-points">
               配点
             </label>
-            <input
+            <NumberInput
               id="task-points"
-              type="number"
+              integer
               min={0}
+              max={10000}
               className={`w-24 ${inputClass}`}
               value={task.points}
-              onChange={(e) => setTask({ ...task, points: Number(e.target.value) })}
+              onValueChange={(points) => setTask({ ...task, points })}
             />
           </div>
           <div>
@@ -706,16 +760,13 @@ export function TaskEditorPage() {
               <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-float-tol">
                 許容誤差
               </label>
-              <input
+              <NumberInput
                 id="task-float-tol"
-                type="number"
-                step="any"
                 min={0}
+                exclusiveMin
                 className={`w-32 ${inputClass}`}
                 value={task.floatTolerance}
-                onChange={(e) =>
-                  setTask({ ...task, floatTolerance: Math.max(0, Number(e.target.value)) })
-                }
+                onValueChange={(floatTolerance) => setTask({ ...task, floatTolerance })}
               />
             </div>
           )}
@@ -1129,7 +1180,8 @@ export function TaskEditorPage() {
             </button>
             <button
               onClick={handleAddTestCase}
-              className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+              disabled={addingTestCase}
+              className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
             >
               + テストケースを追加
             </button>
@@ -1141,8 +1193,8 @@ export function TaskEditorPage() {
           </p>
         )}
         {regradeMsg && <p className="mb-2 text-sm text-mp-cyan">{regradeMsg}</p>}
-        {testCaseReorderError && (
-          <p className="mb-2 text-sm text-mp-red">{testCaseReorderError}</p>
+        {testCaseListError && (
+          <p className="mb-2 text-sm text-mp-red">{testCaseListError}</p>
         )}
 
         {showBulk && (
@@ -1233,16 +1285,32 @@ export function TaskEditorPage() {
 
       <SolutionEditor
         ref={solutionEditorRef}
-        key={`${task.id}-${task.language}-${aiApplyCounter}`}
+        key={`${task.id}-${solutionLanguage}-${aiApplyCounter}`}
         taskId={task.id}
-        language={task.language}
+        language={solutionLanguage}
+        languageChangePending={task.language !== solutionLanguage}
         starterCode={task.starterCode ?? ''}
-        initialCode={aiSolutionOverride ?? findSolution(task, task.language)}
-        initialSavedCode={findSolution(task, task.language)}
+        initialCode={aiSolutionOverride ?? findSolution(task, solutionLanguage)}
+        initialSavedCode={findSolution(task, solutionLanguage)}
         canCheck={task.testCases.length > 0}
         checking={solutionCheck.checking}
         dirtyTestCaseCount={dirtyTestCaseIds.size}
-        onRunCheck={solutionCheck.run}
+        onRunCheck={(code) => solutionCheck.run(code, solutionLanguage)}
+        onSaved={(language, code) =>
+          // Keep task.solutions current, so a remount (AI apply, language
+          // change) starts from what was just saved, not the page-load copy.
+          setTask((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  solutions: [
+                    ...prev.solutions.filter((s) => s.language !== language),
+                    { id: '', taskId: prev.id, language, code },
+                  ],
+                }
+              : prev,
+          )
+        }
         onDirtyChange={setSolutionDirty}
         onCmdS={() => saveAllRef.current()}
       />
@@ -1252,6 +1320,7 @@ export function TaskEditorPage() {
           rows={solutionCheck.rows}
           error={solutionCheck.error}
           applyingBulk={solutionCheck.applyingBulk}
+          staleIds={solutionCheck.staleIds}
           onApply={solutionCheck.applyActual}
           onApplyBulk={solutionCheck.applyBulk}
           onDismiss={solutionCheck.close}

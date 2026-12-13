@@ -225,7 +225,19 @@ test('exam: the task navigation marks the last run, and unsaved code is saved at
   await expect(page.getByText('● 未保存')).toBeVisible();
 
   // Time runs out: the unsaved code is saved, then auto-submitted and graded.
-  await page.clock.fastForward('31:00');
+  // The pages count the deadline on the server's clock (serverNow in the
+  // responses, src/lib/serverClock.ts), so the server's clock has to move
+  // with the page's fake one: shift serverNow by the same 31 minutes.
+  const SKIP_MS = 31 * 60_000;
+  await page.route(/\/api\/student\/exams\/[^/]+(\/attempt)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json().catch(() => null);
+    if (body && typeof body.serverNow === 'string') {
+      body.serverNow = new Date(Date.parse(body.serverNow) + SKIP_MS).toISOString();
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.clock.fastForward(SKIP_MS);
   await expect(page.getByText('提出完了')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('合計: 20 / 20 点')).toBeVisible();
 });
@@ -369,6 +381,15 @@ test('the teacher edits a task: basic info, test cases, bulk add and solution ch
   await page.getByRole('button', { name: '解答例でテストケースを検証' }).click();
   await expect(page.getByText('すべてのテストケースで期待される出力と一致しました。')).toBeVisible();
 
+  // An unsaved language change doesn't move the solution editor: it stays on
+  // the saved language (a solution saved under an unsaved language would
+  // belong to no task language).
+  await page.getByLabel('解答言語').selectOption('PYTHON');
+  await expect(page.getByText('解答例コード（JavaScript）', { exact: false })).toBeVisible();
+  await expect(page.getByText('言語の変更はまだ保存されていません。', { exact: false })).toBeVisible();
+  await page.getByLabel('解答言語').selectOption('JS');
+  await expect(page.getByText('言語の変更はまだ保存されていません。', { exact: false })).toHaveCount(0);
+
   // The exam page verifies every task's solution at once.
   await page.goto(`/teacher/exams/${exam.id}`);
   await expect(page.getByText('公開前チェック')).toBeVisible();
@@ -376,6 +397,12 @@ test('the teacher edits a task: basic info, test cases, bulk add and solution ch
   await page.getByRole('button', { name: '全問題の解答例を一括検証' }).click();
   await expect(page.getByText('全問題の解答例検証結果')).toBeVisible();
   await expect(page.getByText(/AC: 1 問/)).toBeVisible();
+
+  // Duplicating a task refreshes only the task list: an unsaved title stays.
+  await page.getByLabel('タイトル', { exact: true }).fill('E2E 作問（未保存の変更）');
+  await page.getByRole('button', { name: '複製', exact: true }).click();
+  await expect(page.getByRole('link', { name: /和（作問・編集後）/ })).toHaveCount(2);
+  await expect(page.getByLabel('タイトル', { exact: true })).toHaveValue('E2E 作問（未保存の変更）');
 });
 
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {

@@ -23,13 +23,17 @@ import type {
 } from '../types/course';
 import { parseAccountRoster, parseRoster } from '../lib/roster';
 
-// Open a print-friendly window listing credential slips.
+const POPUP_BLOCKED_MESSAGE =
+  '印刷用のウィンドウを開けませんでした（ポップアップがブロックされています）。「初期パスワード一覧を印刷」から開くか、このサイトのポップアップを許可してください。';
+
+// Open a print-friendly window listing credential slips. False when the
+// browser blocked the window (the caller says so).
 function printCredentials(
   courseName: string,
   rows: { studentNumber: string; displayName: string; initialPassword: string }[],
-) {
+): boolean {
   const w = window.open('', '_blank');
-  if (!w) return;
+  if (!w) return false;
   const esc = (s: string) =>
     s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   const body = rows
@@ -51,6 +55,7 @@ p{font-size:12px;color:#555}</style></head><body>
   w.document.close();
   w.focus();
   w.print();
+  return true;
 }
 
 export function CoursesPage() {
@@ -228,6 +233,7 @@ function CourseRosterPanel({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<CourseStudent | null>(null);
   const [logoutTarget, setLogoutTarget] = useState<CourseStudent | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<CourseStudent | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   async function load() {
@@ -279,8 +285,8 @@ function CourseRosterPanel({
       setAcctText('');
       await load();
       onChanged();
-      if (result.created.length > 0) {
-        printCredentials(detail?.name ?? 'クラス', result.created);
+      if (result.created.length > 0 && !printCredentials(detail?.name ?? 'クラス', result.created)) {
+        setError(POPUP_BLOCKED_MESSAGE);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'アカウント作成に失敗しました。');
@@ -298,11 +304,12 @@ function CourseRosterPanel({
         initialPassword: s.initialPassword,
       }));
     if (rows.length === 0) return;
-    printCredentials(detail?.name ?? 'クラス', rows);
+    setError(null);
+    if (!printCredentials(detail?.name ?? 'クラス', rows)) setError(POPUP_BLOCKED_MESSAGE);
   }
 
-  async function handleRemove(userId: string, label: string) {
-    if (!confirm(`${label} をこのクラスから外しますか？`)) return;
+  async function handleRemove(userId: string) {
+    setError(null);
     try {
       await unenrollStudent(courseId, userId);
       await load();
@@ -412,7 +419,7 @@ function CourseRosterPanel({
                         パスワード再発行
                       </button>
                       <button
-                        onClick={() => handleRemove(s.userId, `${s.studentNumber} ${s.displayName}`)}
+                        onClick={() => setRemoveTarget(s)}
                         className="rounded border border-mp-red/50 px-2 py-0.5 text-xs text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
                       >
                         削除
@@ -583,6 +590,19 @@ function CourseRosterPanel({
           if (target) void handleForceLogout(target);
         }}
         onCancel={() => setLogoutTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        title="クラスから外す"
+        message={`${removeTarget?.studentNumber ?? ''} ${removeTarget?.displayName ?? ''} をこのクラスから外します。アカウントと提出は残ります。よろしいですか？`}
+        confirmLabel="外す"
+        onConfirm={() => {
+          const target = removeTarget;
+          setRemoveTarget(null);
+          if (target) void handleRemove(target.userId);
+        }}
+        onCancel={() => setRemoveTarget(null)}
       />
     </div>
   );
