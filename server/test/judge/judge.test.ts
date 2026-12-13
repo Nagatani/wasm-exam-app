@@ -377,6 +377,44 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
   });
 });
 
+// A student program can start a process that outlives it (every program runs
+// as the same user in the one judge container). The judge kills such
+// leftovers once the job process ends, so they can't run on into another
+// student's grading.
+describe('processes a program leaves behind', () => {
+  const JAVA_LEAVES_SLEEP = `void main() throws Exception {
+  new ProcessBuilder("sleep", "300").start();
+  System.out.println("started");
+}`;
+  // Counts `sleep` processes anywhere in the container.
+  const JAVA_COUNTS_SLEEP = `void main() {
+  System.out.println(ProcessHandle.allProcesses()
+      .filter(h -> h.info().command().map(c -> c.endsWith("/sleep")).orElse(false))
+      .count());
+}`;
+
+  // (Java is the language that can do this: C runs as wasm, and JS/TS/Python
+  // end with their synchronous code, before an import() could resolve.)
+  it('a background process started from Java is gone before the next grading', async () => {
+    const { client: teacher } = await signupTeacher();
+    await createExam(teacher, {
+      publish: false,
+      tasks: [
+        { language: 'JAVA', cases: [['', 'started', true]] },
+        { language: 'JAVA', cases: [['', '0', true]] },
+      ],
+    });
+    const tasks = await prisma.task.findMany({
+      orderBy: { order: 'asc' },
+      include: { testCases: { orderBy: { order: 'asc' } } },
+    });
+    const left = await gradeCodeOnJudge(tasks[0], tasks[0].testCases, JAVA_LEAVES_SLEEP);
+    expect(left.results[0].actualOutput.trim()).toBe('started');
+    const next = await gradeCodeOnJudge(tasks[1], tasks[1].testCases, JAVA_COUNTS_SLEEP);
+    expect(next.results[0].actualOutput.trim()).toBe('0');
+  });
+});
+
 describe('stdin is passed through unchanged for C (browser parity)', () => {
   it('a C program sees exactly the bytes of the input (no newline appended)', async () => {
     const { client: teacher } = await signupTeacher();
