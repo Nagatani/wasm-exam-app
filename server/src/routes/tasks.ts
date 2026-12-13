@@ -12,7 +12,6 @@ import {
 import { attachRequestAbort } from '../lib/execution';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
-import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
 import { testCaseText } from '../lib/testCaseText';
 import { createRouter } from '../lib/http';
