@@ -226,10 +226,11 @@ describe('getGradingQueuePosition', () => {
 
     // Finish all in-flight attempts (resolving a1..a4 lets a5..a6 start).
     for (const id of ['a1', 'a2', 'a3', 'a4']) resolvers.get(id)?.();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(getGradingQueuePosition('a1')).toBeNull();
-    expect(getGradingQueuePosition('a5')).toEqual({ position: 0, total: 2 });
-    expect(getGradingQueuePosition('a6')).toEqual({ position: 0, total: 2 });
+    await vi.waitFor(() => {
+      expect(getGradingQueuePosition('a1')).toBeNull();
+      expect(getGradingQueuePosition('a5')).toEqual({ position: 0, total: 2 });
+      expect(getGradingQueuePosition('a6')).toEqual({ position: 0, total: 2 });
+    });
 
     for (const id of ['a5', 'a6']) resolvers.get(id)?.();
     await waitForGradingIdle();
@@ -263,13 +264,14 @@ describe('getGradingQueuePosition', () => {
     });
 
     for (const id of ['s1', 's2', 's3', 's4']) resolvers.get(id)?.();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(getGradingQueueStats()).toEqual({
-      running: 1,
-      queued: 0,
-      retrying: 0,
-      concurrency: 4,
-    });
+    await vi.waitFor(() =>
+      expect(getGradingQueueStats()).toEqual({
+        running: 1,
+        queued: 0,
+        retrying: 0,
+        concurrency: 4,
+      }),
+    );
 
     resolvers.get('s5')?.();
     await waitForGradingIdle();
@@ -280,6 +282,27 @@ describe('getGradingQueuePosition', () => {
       retrying: 0,
       concurrency: 4,
     });
+  });
+
+  it('a reset forgets running jobs, and one finishing afterwards changes nothing', async () => {
+    let finish: () => void = () => {};
+    mockFindUnique.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(null);
+        }),
+    );
+    enqueueGrading('late-1');
+    await vi.waitFor(() => expect(getGradingQueueStats().running).toBe(1));
+
+    resetGradingQueue();
+    expect(getGradingQueueStats()).toMatchObject({ running: 0, queued: 0 });
+    await waitForGradingIdle(); // resolves right away after a reset
+
+    finish();
+    await new Promise((r) => setImmediate(r));
+    expect(getGradingQueueStats()).toMatchObject({ running: 0, queued: 0 });
+    expect(getGradingQueuePosition('late-1')).toBeNull();
   });
 
   it('counts attempts waiting on retry backoff in retrying', async () => {

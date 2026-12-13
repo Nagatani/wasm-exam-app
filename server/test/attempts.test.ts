@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { LANGUAGES } from '../src/lib/language';
+import { ALL_LANGUAGES, isServerExec as clientIsServerExec } from '../../src/lib/language';
 import {
   attemptDeadline,
   isServerExec,
@@ -44,11 +46,13 @@ describe('attemptDeadline', () => {
 });
 
 describe('language routing', () => {
-  it('only Java runs server-side in the exam flow', () => {
-    expect(isServerExec('JAVA')).toBe(true);
-    for (const lang of ['C', 'JS', 'TS', 'PYTHON'] as const) expect(isServerExec(lang)).toBe(false);
+  // The server and the frontend each decide which languages run on the judge
+  // for a preview; they must agree (the frontend sends no outcomes for those).
+  it('the server and the frontend agree: only Java previews on the judge', () => {
+    const server = LANGUAGES.filter(isServerExec);
+    expect(server).toEqual(['JAVA']);
+    expect(ALL_LANGUAGES.filter(clientIsServerExec)).toEqual(server);
   });
-
 });
 
 describe('judgeInputFromContainer', () => {

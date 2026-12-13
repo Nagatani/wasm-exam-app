@@ -150,6 +150,13 @@ describe('student password-reset request -> teacher approval', () => {
     const reject = await teacher.request('POST', `/api/students/reset-requests/${list.body.requests[1]!.id}/reject`);
     expect(reject.status).toBe(200);
     expect((await s2.request('GET', '/api/auth/me')).status).toBe(200);
+    // The old password still works and no change is forced.
+    const s2Login = await new Client().request<{ user: { mustChangePassword: boolean } }>('POST', '/api/auth/login', {
+      studentNumber: 'S002',
+      password: 'studentpass2',
+    });
+    expect(s2Login.status).toBe(200);
+    expect(s2Login.body.user.mustChangePassword).toBe(false);
 
     const listAfter = await teacher.request<{ requests: unknown[] }>('GET', '/api/students/reset-requests');
     expect(listAfter.body.requests).toHaveLength(0);

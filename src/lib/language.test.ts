@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_LANGUAGES, isServerExec, isUntouchedTemplate, LANGUAGE_TEMPLATE } from './language.ts';
+import { ALL_LANGUAGES, isUntouchedTemplate, LANGUAGE_TEMPLATE } from './language.ts';
 
 describe('language metadata', () => {
-  it('only Java executes server-side (mirrors server/src/lib/attempts.ts)', () => {
-    assert.deepEqual(ALL_LANGUAGES.filter(isServerExec), ['JAVA']);
-  });
-
   it('every language has a starter template', () => {
     for (const lang of ALL_LANGUAGES) assert.ok(LANGUAGE_TEMPLATE[lang].length > 0);
   });

@@ -83,9 +83,13 @@ describe('judgeSubmission: overall status', () => {
   });
 
   it('uses the task comparison mode', () => {
-    const outs = [outcome('t1', 'ok  \n'), outcome('t2', 'ok'), outcome('t3', 'ok')];
-    expect(judge([outcome('t1', 'ok \nx'), outs[1], outs[2]]).overallStatus).toBe('WA');
-    expect(judge(outs, { cmp: { mode: 'TRIM_TRAILING_WS', floatTolerance: 1e-6 } }).overallStatus).toBe('AC');
+    // A trailing space inside the output: WA under EXACT (which only trims
+    // the ends), AC under TRIM_TRAILING_WS — so the mode must reach the
+    // comparison for the second verdict to differ.
+    const cases = [{ id: 'm', expectedOutput: 'a\nb', isSample: false }];
+    const run = { compileFailed: false, outcomes: [outcome('m', 'a \nb')] };
+    expect(judgeSubmission(cases, 1, run, EXACT).overallStatus).toBe('WA');
+    expect(judgeSubmission(cases, 1, run, { mode: 'TRIM_TRAILING_WS', floatTolerance: 1e-6 }).overallStatus).toBe('AC');
   });
 
   it('carries isSample through to results', () => {
@@ -168,8 +172,18 @@ describe('judgeSubmission: non-revealing WA hints', () => {
   });
 
   it('no hint on RE/TLE/MLE or a missing outcome', () => {
-    const v = judge([outcome('t1', 'OK', 'runtime_error'), outcome('t2', 'OK', 'tle')]);
-    expect(v.results.map((r) => r.hint)).toEqual([undefined, undefined, undefined]);
+    // t1 RE, t2 TLE, t3 MLE; a fourth case with no outcome at all.
+    const v = judgeSubmission(
+      [...TEST_CASES, { id: 't4', expectedOutput: 'ok', isSample: false }],
+      10,
+      {
+        compileFailed: false,
+        outcomes: [outcome('t1', 'OK', 'runtime_error'), outcome('t2', 'OK', 'tle'), outcome('t3', 'OK', 'mle')],
+      },
+      EXACT,
+    );
+    expect(v.results.map((r) => r.status)).toEqual(['RE', 'TLE', 'MLE', 'WA']);
+    expect(v.results.map((r) => r.hint)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('skips the mode the task already uses and tries the next looser one', () => {

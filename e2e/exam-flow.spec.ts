@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
 
 // End-to-end: a teacher-authored JavaScript exam taken by a student in a real
 // browser — login, runtime gate, Monaco, in-browser Web Worker execution,
@@ -7,7 +8,6 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 test.describe.configure({ mode: 'serial' });
 
-const PASSWORD = 'password123';
 const EXAM_TITLE = 'E2E 確認テスト';
 const PRACTICE_TITLE = 'E2E 演習セット';
 const TIMEUP_EXAM_TITLE = 'E2E 時間切れテスト';
@@ -21,8 +21,7 @@ async function seed(request: APIRequestContext) {
     expect(res.ok(), `${url} → ${res.status()} ${await res.text()}`).toBeTruthy();
     return res.json();
   };
-  // Fresh database: the first signup becomes the teacher.
-  await post('/api/auth/signup', { studentNumber: 'teacher01', password: PASSWORD });
+  await apiLoginTeacher(request);
   const { exam } = await post('/api/exams', {
     title: EXAM_TITLE,
     mode: 'EXAM',
@@ -94,22 +93,6 @@ async function login(page: Page, studentNumber: string) {
   await page.getByRole('button', { name: 'ログイン' }).click();
 }
 
-// Put code into Monaco (typing into it is unreliable — auto-indent /
-// auto-close, see CLAUDE.md). Re-applies until it sticks: the page may still
-// be loading the task and overwrite the editor with the starter code.
-async function setEditorCode(page: Page, code: string) {
-  await page.waitForFunction(() => (window as any).monaco?.editor.getModels().length > 0);
-  await expect
-    .poll(async () => {
-      await page.evaluate((c) => {
-        const model = (window as any).monaco.editor.getModels()[0];
-        if (model.getValue() !== c) model.setValue(c);
-      }, code);
-      await page.waitForTimeout(300);
-      return page.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue());
-    })
-    .toBe(code);
-}
 
 // Record CSP violations in every page (the server runs with CSP_MODE=enforce)
 // and fail the test if any occurred.
@@ -240,10 +223,19 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
   await row.getByRole('button', { name: '設問別の詳細を開く' }).click();
   await page.getByRole('button', { name: '提出コードと結果を表示' }).click();
   await expect(page.getByText('readline().split')).toBeVisible();
-  // Hidden test case is judged too (and visible to the teacher).
   await expect(page.getByText('1 回目の受験の提出')).toBeVisible();
-  // Run time measured in the student's browser is shown per test case.
-  await expect(page.getByRole('cell', { name: /^\d+ms$/ }).first()).toBeVisible();
+  // The hidden test case (marked *) was judged on the judge too, and its
+  // input, expected and actual output are visible to the teacher.
+  const hidden = page
+    .getByRole('table', { name: '2つの整数の和のテストケース別判定結果' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: '2*', exact: true }) });
+  await expect(hidden.getByRole('cell').nth(0)).toHaveText('10 20');
+  await expect(hidden.getByRole('cell').nth(1)).toHaveText('30');
+  await expect(hidden.getByRole('cell').nth(2)).toHaveText('30');
+  await expect(hidden).toContainText('AC');
+  // The run time measured on the judge is shown per test case.
+  await expect(hidden.getByRole('cell', { name: /^\d+ms$/ })).toBeVisible();
 
   // 印刷用: every task's statement and samples, never hidden test cases.
   await page.goto(`/teacher/exams/${examId}`);
@@ -553,7 +545,8 @@ test('the dashboard prepares only the runtimes the student’s exams and practic
   const card = page.getByRole('heading', { name: '実行環境の準備状況' }).locator('..');
   await expect(card).toContainText('Python（~10MB）');
   await expect(card).not.toContainText('C（コンパイラ');
-  await page.waitForTimeout(2000);
+  // Once the prewarm has finished, nothing asked for clang either.
+  await expect(card.getByRole('status')).toContainText('準備完了', { timeout: 60_000 });
   expect(webcRequests).toEqual([]);
 });
 

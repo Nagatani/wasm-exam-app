@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, TEACHER } from './helpers';
 
 // Browser ↔ judge grading parity: the same programs are run by the browser ("実行" preview) and by the judge
 // (final submit), and must get the same verdicts and byte-identical output.
@@ -8,7 +9,6 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 test.describe.configure({ mode: 'serial' });
 
-const PASSWORD = 'password123';
 const TITLE = 'E2E 判定一致テスト';
 
 const CASES = [
@@ -33,30 +33,14 @@ const CASES = [
   },
 ] as const;
 
-async function apiLogin(request: APIRequestContext, studentNumber: string) {
-  const login = await request.post('/api/auth/login', { data: { studentNumber, password: PASSWORD } });
-  if (!login.ok()) await request.post('/api/auth/signup', { data: { studentNumber, password: PASSWORD } });
-}
-
-async function setEditorCode(page: Page, code: string) {
-  await page.waitForFunction(() => (window as any).monaco?.editor.getModels().length > 0);
-  await expect
-    .poll(async () => {
-      await page.evaluate((c) => {
-        const model = (window as any).monaco.editor.getModels()[0];
-        if (model.getValue() !== c) model.setValue(c);
-      }, code);
-      await page.waitForTimeout(300);
-      return page.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue());
-    })
-    .toBe(code);
-}
-
 let examId = '';
+// What the browser's run actually printed for each case (the preview's
+// request body), compared byte for byte with the judge's stored output.
+const browserStdout: string[] = [];
 
 test.beforeAll(async ({ playwright, baseURL }) => {
   const request = await playwright.request.newContext({ baseURL });
-  await apiLogin(request, 'teacher01'); // the first account on a fresh DB → teacher
+  await apiLoginTeacher(request);
   const post = async (url: string, data: unknown) => {
     const res = await request.post(url, { data });
     expect(res.ok(), `${url} → ${res.status()} ${await res.text()}`).toBeTruthy();
@@ -99,7 +83,12 @@ test('the browser preview and the judge agree on C / JS / Python', async ({ page
     await page.goto(`/student/exams/${examId}/tasks/${exam.exam.tasks[i].id}`);
     await setEditorCode(page, c.code);
     // Browser preview: must be AC with exactly the expected output.
+    const runRequest = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/run'), {
+      timeout: 540_000,
+    });
     await page.getByRole('button', { name: /コンパイル＆テスト実行/ }).click();
+    const sent = (await runRequest).postDataJSON() as { outcomes: Array<{ stdout: string }> };
+    browserStdout[i] = sent.outcomes[0].stdout;
     await expect(page.getByText('AC（全テストケース正解）')).toBeVisible({ timeout: 540_000 });
     await page.getByRole('button', { name: '下書き保存', exact: true }).click();
     await expect(page.getByText('● 保存しました')).toBeVisible();
@@ -113,16 +102,19 @@ test('the browser preview and the judge agree on C / JS / Python', async ({ page
   await expect(page.getByText('合計: 30 / 30 点')).toBeVisible();
 });
 
-test('the judge’s stored output is byte-identical to the browser’s expected output', async ({ playwright, baseURL }) => {
+test('the judge’s stored output is byte-identical to what the browser printed', async ({ playwright, baseURL }) => {
+  expect(browserStdout).toHaveLength(CASES.length); // the previous test captured them
   const request = await playwright.request.newContext({ baseURL });
-  await request.post('/api/auth/login', { data: { studentNumber: 'teacher01', password: PASSWORD } });
+  await apiLogin(request, TEACHER);
   const results = await (await request.get(`/api/exams/${examId}/results`)).json();
   const student = results.students.find((s: { studentNumber: string }) => s.studentNumber === 'parity01');
   const detail = await (await request.get(`/api/exams/${examId}/students/${student.id}/submission-detail`)).json();
   for (const [i, c] of CASES.entries()) {
     const t = detail.tasks[i];
     expect(t.overallStatus, c.title).toBe('AC');
-    expect(t.results[0].actualOutput.trimEnd(), c.title).toBe(c.expected);
+    // Raw strings: a trailing newline or any other byte of difference fails.
+    expect(t.results[0].actualOutput, c.title).toBe(browserStdout[i]);
+    expect(browserStdout[i].trimEnd(), c.title).toBe(c.expected);
   }
   await request.dispose();
 });

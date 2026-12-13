@@ -108,6 +108,12 @@ export class Client {
     return { status: res.status, body: parsed as T, text, headers: res.headers };
   }
 
+  // A cookie's value as the server set it (e.g. the session token).
+  cookieValue(name: string): string | null {
+    const [key, ...rest] = this.cookie.split('=');
+    return key === name ? decodeURIComponent(rest.join('=')) : null;
+  }
+
   get<T = any>(path: string) {
     return this.request<T>('GET', path);
   }

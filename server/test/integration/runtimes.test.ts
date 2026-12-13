@@ -29,6 +29,11 @@ describe('GET /runtimes/*', () => {
   });
 
   it('answers a missing runtime file with a 404, never the SPA index.html', async () => {
+    // The stub build is there: a client route does get index.html…
+    const page = await fetch(`${getBaseUrl()}/student`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<div id="root">');
+    // …but a missing runtime file doesn't.
     const res = await fetch(`${getBaseUrl()}/runtimes/pyodide/9.9.9/missing.js`);
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain('<div id="root">');
