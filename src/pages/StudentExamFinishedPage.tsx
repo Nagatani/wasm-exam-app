@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { deviceDeadline } from '../lib/serverClock';
 import { useNavigate, useParams } from '../lib/routerContext';
 import {
   getStudentExamResult,
@@ -70,6 +71,11 @@ export function StudentExamFinishedPage() {
   const [submitStage, setSubmitStage] = useState<'none' | 'undrafted' | 'final'>('none');
   const autoSubmittedRef = useRef(false);
   const pollStepRef = useRef(0);
+  // The attempt's deadline on this device's clock (lib/serverClock), set
+  // with the payload; `deadlineReached` flips when it passes while the
+  // student is still on this page.
+  const [localDeadline, setLocalDeadline] = useState<number | null>(null);
+  const [deadlineReached, setDeadlineReached] = useState(false);
 
   const loadResult = useCallback(async () => {
     if (!examId) return;
@@ -150,6 +156,17 @@ export function StudentExamFinishedPage() {
         if (profile) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
         await loadResult();
       } catch (err) {
+        // 409: the deadline passed first and the server finalized the
+        // attempt at the deadline itself — show that result.
+        if (err instanceof ApiError && err.status === 409) {
+          if (profile) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
+          try {
+            await loadResult();
+            return;
+          } catch {
+            // fall through to the error below
+          }
+        }
         setError(
           err instanceof ApiError
             ? err.message
@@ -171,6 +188,9 @@ export function StudentExamFinishedPage() {
       .then((p) => {
         if (cancelled) return;
         setPayload(p);
+        const deadline = deviceDeadline(p.attempt.deadline, p.serverNow);
+        setLocalDeadline(deadline);
+        setDeadlineReached(Date.now() >= deadline);
         setMode('review');
       })
       .catch(async (err) => {
@@ -192,14 +212,23 @@ export function StudentExamFinishedPage() {
     };
   }, [examId, loadResult]);
 
-  // Auto-submit once when the review page loads past the deadline.
+  // Flip deadlineReached when the deadline passes while the page is open.
   useEffect(() => {
-    if (mode !== 'review' || !payload || autoSubmittedRef.current) return;
-    if (Date.now() >= new Date(payload.attempt.deadline).getTime()) {
-      autoSubmittedRef.current = true;
-      void handleSubmit();
-    }
-  }, [mode, payload, handleSubmit]);
+    if (mode !== 'review' || localDeadline === null || deadlineReached) return;
+    // Checked every second rather than one long setTimeout (whose delay
+    // overflows past ~24 days and fires at once).
+    const id = setInterval(() => {
+      if (Date.now() >= localDeadline) setDeadlineReached(true);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [mode, localDeadline, deadlineReached]);
+
+  // Auto-submit once the deadline has passed (on load, or while waiting here).
+  useEffect(() => {
+    if (mode !== 'review' || !payload || autoSubmittedRef.current || !deadlineReached) return;
+    autoSubmittedRef.current = true;
+    void handleSubmit();
+  }, [mode, payload, handleSubmit, deadlineReached]);
 
   async function handleRetake(firstTaskId: string | undefined) {
     if (!examId) return;
@@ -224,7 +253,7 @@ export function StudentExamFinishedPage() {
 
   // ---- review (confirm + final submit) ----
   if (mode === 'review' && payload) {
-    const pastDeadline = Date.now() >= new Date(payload.attempt.deadline).getTime();
+    const pastDeadline = deadlineReached;
     // Tasks with edits left in this browser that were never 下書き保存'd
     // (e.g. after a crash) — only the saved draft gets submitted.
     const unsavedTaskIds = new Set(

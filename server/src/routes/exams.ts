@@ -7,6 +7,7 @@ import { getTeacherDashboard } from '../lib/teacherDashboard';
 import { languageSchema } from '../lib/language';
 import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../lib/taskPortable';
 import { buildSampleExam } from '../lib/sampleExams';
+import { assertCourseExists, orderField, pointsField } from '../lib/fields';
 import { createRouter, notFound } from '../lib/http';
 import { createExamFromPortable, duplicateExam, examSummary } from '../lib/examCopy';
 import { getPublishIssues } from '../lib/publishCheck';
@@ -37,6 +38,7 @@ const examInputBaseSchema = z.object({
     .number()
     .int()
     .positive('制限時間は1分以上で入力してください。')
+    .max(10_080, '制限時間は10080分（7日）以下で入力してください。')
     .nullable()
     .optional(),
   // How many times a student may take this exam. `null` = unlimited; omit to
@@ -45,6 +47,7 @@ const examInputBaseSchema = z.object({
     .number()
     .int()
     .positive('受験可能回数は1以上で入力してください。')
+    .max(100, '受験可能回数は100以下で入力してください。')
     .nullable()
     .optional(),
   // Optional scheduling window. `null` clears; omit to keep.
@@ -78,14 +81,14 @@ const comparisonModeSchema = z.enum([
 ]);
 
 const taskInputSchema = z.object({
-  order: z.number().int(),
+  order: orderField,
   title: z.string().min(1, 'タイトルは必須です。'),
   statementMarkdown: z.string().default(''),
   // Omit to fall back to the exam's defaultLanguage (see the /:examId/tasks
   // handler below) rather than a hardcoded language.
   language: languageSchema.optional(),
   starterCode: z.string().nullable().optional(),
-  points: z.number().int().nonnegative().default(0),
+  points: pointsField.default(0),
   comparisonMode: comparisonModeSchema.optional(),
   floatTolerance: z.number().positive().optional(),
   allowPartialCredit: z.boolean().optional(),
@@ -115,6 +118,7 @@ examsRouter.post('/', async (req, res) => {
     return;
   }
 
+  await assertCourseExists(parsed.data.courseId);
   const exam = await prisma.exam.create({
     data: {
       title: parsed.data.title,
@@ -291,6 +295,7 @@ examsRouter.patch('/:examId', async (req, res) => {
 
   const existing = await prisma.exam.findUnique({ where: { id: req.params.examId } });
   if (!existing) throw notFound('試験が見つかりません。');
+  await assertCourseExists(parsed.data.courseId);
 
   // The partial schema can't see the other fields: check the exam as it
   // would be after the update (an EXAM without a time limit would end every
@@ -446,6 +451,11 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
       language: parsed.data.language ?? exam.defaultLanguage,
       starterCode: parsed.data.starterCode ?? null,
       points: parsed.data.points,
+      ...(parsed.data.comparisonMode !== undefined ? { comparisonMode: parsed.data.comparisonMode } : {}),
+      ...(parsed.data.floatTolerance !== undefined ? { floatTolerance: parsed.data.floatTolerance } : {}),
+      ...(parsed.data.allowPartialCredit !== undefined
+        ? { allowPartialCredit: parsed.data.allowPartialCredit }
+        : {}),
     },
   });
 
@@ -469,31 +479,35 @@ examsRouter.post('/:examId/tasks/import', async (req, res) => {
     return;
   }
 
+  // All or nothing: a task failing mid-way must not leave the earlier ones.
   const base = exam._count.tasks;
-  const created = [];
-  for (const [i, t] of parsed.data.tasks.entries()) {
-    const task = await prisma.task.create({
-      data: {
-        examId: exam.id,
-        order: base + i,
-        title: t.title,
-        statementMarkdown: t.statementMarkdown,
-        language: t.language,
-        starterCode: t.starterCode,
-        points: t.points,
-        comparisonMode: t.comparisonMode,
-        floatTolerance: t.floatTolerance,
-        allowPartialCredit: t.allowPartialCredit,
-        tags: t.tags,
-        aiHintEnabled: t.aiHintEnabled,
-        aiHintMaxStage: t.aiHintMaxStage,
-        testCases: { create: t.testCases },
-        solutions: { create: t.solutions },
-      },
-      include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-    });
-    created.push(task);
-  }
+  const created = await prisma.$transaction(async (tx) => {
+    const out = [];
+    for (const [i, t] of parsed.data.tasks.entries()) {
+      const task = await tx.task.create({
+        data: {
+          examId: exam.id,
+          order: base + i,
+          title: t.title,
+          statementMarkdown: t.statementMarkdown,
+          language: t.language,
+          starterCode: t.starterCode,
+          points: t.points,
+          comparisonMode: t.comparisonMode,
+          floatTolerance: t.floatTolerance,
+          allowPartialCredit: t.allowPartialCredit,
+          tags: t.tags,
+          aiHintEnabled: t.aiHintEnabled,
+          aiHintMaxStage: t.aiHintMaxStage,
+          testCases: { create: t.testCases },
+          solutions: { create: t.solutions },
+        },
+        include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
+      });
+      out.push(task);
+    }
+    return out;
+  });
 
   res.status(201).json({ tasks: created });
 });

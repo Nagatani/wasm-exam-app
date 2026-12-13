@@ -3,6 +3,7 @@ import { Navigate } from '../lib/router';
 import { useLocation } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
 import type { UserRole } from '../types/user';
+import { loginPathFor } from '../lib/returnPath';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -13,7 +14,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, role, allowPasswordChangePending }: ProtectedRouteProps) {
-  const { profile, loading } = useAuth();
+  const { profile, loading, unreachable, retry } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -24,8 +25,23 @@ export function ProtectedRoute({ children, role, allowPasswordChangePending }: P
     );
   }
 
+  if (!profile && unreachable) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-mp-bg p-6 text-center text-mp-fg">
+        <p>サーバーに接続できませんでした。自動で再接続を試みています。</p>
+        <button
+          type="button"
+          onClick={retry}
+          className="rounded bg-mp-cyan px-4 py-2 text-sm font-bold text-mp-btn-fg"
+        >
+          今すぐ再接続する
+        </button>
+      </div>
+    );
+  }
+
   if (!profile) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={loginPathFor(location.pathname + location.search)} replace />;
   }
 
   if (

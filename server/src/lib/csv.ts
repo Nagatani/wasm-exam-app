@@ -1,4 +1,10 @@
-function escapeCsvField(value: string): string {
+// A cell a spreadsheet would read as a formula (=, +, -, @, tab, CR first)
+// gets a leading ' so it stays text: names and titles come from users
+// (e.g. a roster displayName of =HYPERLINK(...)).
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+function escapeCsvField(raw: string): string {
+  const value = FORMULA_START.test(raw) ? `'${raw}` : raw;
   if (/[",\r\n]/.test(value)) {
     return '"' + value.replace(/"/g, '""') + '"';
   }
