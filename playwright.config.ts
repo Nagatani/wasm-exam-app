@@ -56,7 +56,8 @@ export default defineConfig({
     command: [
       'npm --prefix server run build',
       '(cd server && npx tsx scripts/e2e-prepare-db.ts)',
-      `npx vite build --outDir ${DIST} --emptyOutDir`,
+      // Quoted: the checkout path may contain spaces.
+      `npx vite build --outDir ${JSON.stringify(DIST)} --emptyOutDir`,
       'node server/dist/index.js',
     ].join(' && '),
     url: `http://localhost:${PORT}/api/auth/signup-status`,

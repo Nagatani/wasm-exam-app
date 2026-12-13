@@ -73,7 +73,7 @@ cp server/.env.example server/.env
 #    DATABASE_URL=postgresql://USER:PASS@HOST:5432/DBNAME
 #    PORT=4000
 #    CORS_ORIGIN=https://exam.example.ac.jp      # 画面を配信するオリジン
-#    NODE_ENV=production
+#    NODE_ENV=production                         # セッション Cookie に Secure が付く（HTTPS 必須）
 #    JUDGE_URL=http://localhost:4001             # 本採点・Java 実行用
 #    JUDGE_CONCURRENCY=2                         # judge の JUDGE_MAX_CONCURRENT と同じ値に
 #    ALLOW_SIGNUP=false                          # 名簿から一括作成で運用する場合
@@ -296,7 +296,7 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
 - **パスワードを忘れた場合**：
   - **セルフサービス（リカバリーコード）**：設定画面（`/settings`）で事前に発行した使い捨てリカバリーコード（5個、SHA-256 ハッシュ保存）を使い、ログイン画面の「パスワードを忘れた場合」（`/forgot-password`）から自分で再設定できます（生徒・教員とも利用可）。
   - **生徒からの申請 → 講師承認**：リカバリーコードがない生徒は `/forgot-password` から再発行申請を送信でき、講師が ☰ →「管理者メニュー」の「パスワード再発行申請」からワンクリック承認できます（または受講者一覧／管理者メニューの「パスワードの再発行」で直接再発行）。いずれも新しい初期パスワードが発行され、既存セッションはすべて失効し、ログイン制限も解除されます。
-  - **教員アカウントの管理者救済（CLI）**：リカバリーコードも紛失した教員アカウントは、サーバー側で `npm --prefix server run reset-password -- <学籍番号> [新パスワード]` を実行して復旧できます（パスワード省略時はランダム生成。既存セッションはすべて失効）。
+  - **教員アカウントの管理者救済（CLI）**：リカバリーコードも紛失した教員アカウントは、サーバー側で `npm --prefix server run reset-password -- <学籍番号> [新パスワード]` を実行して復旧できます（パスワード省略時はランダム生成。既存セッションはすべて失効）。コンテナ構成（構成B）では `docker compose -f docker-compose.prod.yml exec server node server/dist/cli/resetPassword.js <学籍番号> [新パスワード]` です。
 - **ログアウトだけさせたい**とき（共用 PC でのログアウト忘れなど）は、受講者一覧の「ログアウトさせる」または ☰ →「管理者メニュー」の「強制ログアウト」を使います。パスワードは変わりません。
 - どちらも教員アカウントは対象外です。
 
@@ -323,7 +323,7 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
   BACKUP_RETENTION_DAYS=14 server/scripts/backup-db.sh /path/to/backup/dir
   server/scripts/restore-db.sh server/backups/wasm-exam-20260914-120000.dump
   ```
-- **`backup-db-docker.sh` / `restore-db-docker.sh`**：`docker-compose.yml` の `db` コンテナ内の `pg_dump` / `pg_restore` を使うので、バージョンの不一致が起きません。**リポジトリのルートで実行してください**（別のディレクトリからだと `service "db" is not running` になります。その場合は `COMPOSE_PROJECT_NAME` を指定）。
+- **`backup-db-docker.sh` / `restore-db-docker.sh`**：`docker-compose.yml` の `db` コンテナ内の `pg_dump` / `pg_restore` を使うので、バージョンの不一致が起きません。スクリプト自身がリポジトリのルートに移動して実行するので、どのディレクトリから実行してもかまいません（リポジトリのディレクトリ名と異なる Compose プロジェクト名で `db` を起動している場合は `COMPOSE_PROJECT_NAME` を指定）。
   ```bash
   server/scripts/backup-db-docker.sh
   server/scripts/restore-db-docker.sh server/backups/wasm-exam-20260914-120000.dump

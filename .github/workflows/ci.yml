@@ -97,7 +97,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: server/package-lock.json
-      # Same service definition (cap_drop / read_only / tmpfs exec / limits)
+      # Same service definition (cap_drop / read_only / noexec tmpfs / limits)
       # as local development, so the sandbox config itself is exercised.
       - name: Build and start the judge container
         run: docker compose up -d --build judge
@@ -119,6 +119,27 @@ jobs:
         if: failure()
         run: docker compose logs judge
 
+  docker:
+    name: Production image and compose file
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      # The topology B compose file must parse with the example config (the
+      # real server/.env.prod.docker is per-server and never committed).
+      - name: Check docker-compose.prod.yml
+        run: |
+          cp server/.env.prod.docker.example server/.env.prod.docker
+          docker compose -f docker-compose.prod.yml config --quiet
+      # The server image: frontend build, prisma generate before tsc, the
+      # shared files copied at their repo-relative paths.
+      - name: Build the server image
+        run: docker build -f server/Dockerfile -t wasm-exam-server:ci .
+      - name: The image's CLI and entry point load
+        run: |
+          docker run --rm --entrypoint node wasm-exam-server:ci -e "require('/app/server/dist/app.js')"
+          docker run --rm --entrypoint node wasm-exam-server:ci /app/server/dist/cli/resetPassword.js 2>&1 | grep -q Usage
+
   e2e:
     name: Browser E2E (Playwright)
     runs-on: ubuntu-latest
@@ -139,8 +160,8 @@ jobs:
           --health-retries 10
     env:
       E2E_DATABASE_URL: postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_e2e_test
-      # Also run the C spec (downloads the ~106MB clang toolchain from the
-      # Wasmer registry; fast on GitHub's runners).
+      # Also run the C spec (downloads the ~106MB clang .webc from the Wasmer
+      # CDN; fast on GitHub's runners).
       E2E_WITH_C: '1'
       # A judge is started below, so the final submit is graded server-side
       # and the browser↔judge parity spec (e2e/server-grading.spec.ts) runs.
