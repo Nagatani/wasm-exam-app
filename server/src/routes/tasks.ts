@@ -1,12 +1,10 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { languageSchema, parseLanguageParam } from '../lib/language';
-import { isServerExec, judgeInputFromContainer } from '../lib/attempts';
+import { isServerExec } from '../lib/attempts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient';
 import {
-  withJudgeCapacity,
   withJudgeSlot,
   QueueAbortedError,
   QueueRejectedError,
@@ -14,10 +12,10 @@ import {
 import { attachRequestAbort } from '../lib/execution';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
-import { judgeSubmission } from '../lib/judge';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
 import { testCaseText } from '../lib/testCaseText';
 import { createRouter } from '../lib/http';
+import { orderField, pointsField } from '../lib/fields';
 import { regradeTask } from '../lib/regrade';
 
 export const tasksRouter = createRouter();
@@ -25,7 +23,7 @@ export const tasksRouter = createRouter();
 tasksRouter.use(requireAuth, requireRole('TEACHER'));
 
 const taskUpdateSchema = z.object({
-  order: z.number().int().optional(),
+  order: orderField.optional(),
   title: z.string().min(1).optional(),
   statementMarkdown: z.string().optional(),
   // The single language this task must be answered in, and its editor
@@ -33,7 +31,7 @@ const taskUpdateSchema = z.object({
   // solution, which has its own route).
   language: languageSchema.optional(),
   starterCode: z.string().nullable().optional(),
-  points: z.number().int().nonnegative().optional(),
+  points: pointsField.optional(),
   comparisonMode: z
     .enum(['EXACT', 'TRIM_TRAILING_WS', 'IGNORE_BLANK_LINES', 'FLOAT', 'IGNORE_CASE'])
     .optional(),
@@ -54,7 +52,7 @@ const testCaseInputSchema = z.object({
   input: testCaseText,
   expectedOutput: testCaseText,
   isSample: z.boolean().default(false),
-  order: z.number().int(),
+  order: orderField,
   timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
   memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { languageSchema } from './language';
+import { orderField, pointsField } from './fields';
 import { testCaseText } from './testCaseText';
 import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits';
 
@@ -23,7 +24,7 @@ const portableTestCaseSchema = z.object({
   input: testCaseText,
   expectedOutput: testCaseText,
   isSample: z.boolean(),
-  order: z.number().int(),
+  order: orderField,
   timeLimitMs: importedJavaTimeLimitMs,
   memoryLimitMb: importedJavaMemoryLimitMb,
 });
@@ -39,7 +40,7 @@ export const portableTaskSchema = z
     statementMarkdown: z.string(),
     language: languageSchema,
     starterCode: z.string().nullable(),
-    points: z.number().int().nonnegative(),
+    points: pointsField,
     comparisonMode: comparisonModeSchema,
     floatTolerance: z.number().positive(),
     allowPartialCredit: z.boolean(),

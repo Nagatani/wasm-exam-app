@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { createRouter } from '../lib/http';
+import { orderField } from '../lib/fields';
 import { testCaseText } from '../lib/testCaseText';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
 
@@ -13,7 +14,7 @@ const testCaseUpdateSchema = z.object({
   input: testCaseText.optional(),
   expectedOutput: testCaseText.optional(),
   isSample: z.boolean().optional(),
-  order: z.number().int().optional(),
+  order: orderField.optional(),
   timeLimitMs: javaTimeLimitMs.optional(),
   memoryLimitMb: javaMemoryLimitMb.optional(),
 });
