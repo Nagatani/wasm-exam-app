@@ -125,7 +125,7 @@ tasks          examId, order, title, statementMarkdown, language C|JAVA|JS|TS|PY
                points, comparisonMode EXACT|TRIM_TRAILING_WS|IGNORE_BLANK_LINES|FLOAT|IGNORE_CASE,
                floatTolerance (FLOAT only), tags String[], isPublic (task bank),
                allowPartialCredit, aiHintEnabled + aiHintMaxStage (1-3, Zod-validated; PRACTICE only)
-test_cases     taskId, input, expectedOutput, isSample, order, timeLimitMs (2000), memoryLimitMb (256)
+test_cases     taskId, input, expectedOutput, isSample, order, timeLimitMs (2000), memoryLimitMb (128)
                — the two limits apply to Java only
 solutions      taskId, language, code — teacher-only, @@unique([taskId, language])
 submissions    examId, taskId, studentId, attemptId?, language, code, results (Json), overallStatus,
@@ -163,7 +163,7 @@ Student-facing routes send every test case's `input` but `expectedOutput` only w
 **Frontend authoring notes**
 - `TaskEditorPage` has three independently saved sections (基本情報 / each `TestCaseRow` / `SolutionEditor`), each with its own labeled button, `disabled` unless dirty, and a "● 未保存" badge; a sticky banner lists all dirty sections and `useUnsavedGuard` guards on the combined state. `SolutionEditor` compares against a local `savedCode` (`initialSavedCode` prop), not `initialCode`, or dirty would stay stuck after save. Each `TestCaseRow`'s `key` includes its `expectedOutput` so it remounts after "実際の出力を期待値にする".
 - Starter code is pre-filled from `LANGUAGE_TEMPLATE[language]`; changing the language swaps the skeleton only while `isUntouchedTemplate()` holds.
-- Time/memory inputs on `TestCaseRow` show only for Java and clamp to `JAVA_TIME_LIMIT_MS` / `JAVA_MEMORY_LIMIT_MB` (`{ default, min, max }` in `judge/runner/shared/limits.js`, the same values the judge applies).
+- Time/memory inputs on `TestCaseRow` show only for Java and clamp to `JAVA_TIME_LIMIT_MS` / `JAVA_MEMORY_LIMIT_MB` (`{ default, min, max }` in `judge/runner/shared/limits.js`, the same values the judge applies; the API rejects values outside them and an import clamps them — `server/src/lib/javaLimits.ts`). Java memory is capped at 128MB (default = max) so concurrent runs fit the judge container's `mem_limit`; don't raise it without raising `JUDGE_MEM_LIMIT` guidance.
 - `TaskBankPicker`'s `onAdded` must use `ExamDetailPage`'s `reloadTasksQuietly()`, not `load()` — `load()` flips `loading` and unmounts the open modal.
 - Setting explanations go in a `HelpPopover` ("?" button), not permanent caption text; don't say the same thing in both (`src/lib/examModeHelp.ts`, `TaskEditorPage`'s AI-hint help texts).
 

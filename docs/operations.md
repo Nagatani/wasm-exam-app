@@ -213,7 +213,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - 問題1問（テストケース5件）あたりの judge の CPU 消費の目安：C 約0.1秒、JS/TS 約0.12秒、Java 約0.2秒、Python 約0.45秒。
 - **数十人〜100人規模なら既定（2コア）でも1分前後で全員の採点が終わります**。早く結果を返したい場合は、サーバーのコア数に余裕があれば judge に多く割り当ててください（例：8コアのサーバーなら4〜6コア）。
 - 変更方法（構成A）：`JUDGE_CPUS=4 JUDGE_MAX_CONCURRENT=4 JUDGE_MEM_LIMIT=2g docker compose up -d judge` とし、`server/.env` の `JUDGE_CONCURRENCY=4` に揃えてサーバーを再起動。構成B：同じ変数を `docker compose -f docker-compose.prod.yml` の実行時（シェルまたは `.env`）に指定すれば、server 側も自動で揃います。
-- メモリの目安は同時実行1つあたり最大 300MB 程度（Python）。`JUDGE_MEM_LIMIT` は「同時実行数 × 0.4GB」程度にしてください。
+- メモリの目安は同時実行1つあたり最大 300MB 程度（Python。Java はヒープ上限 128MB と JVM 自体のぶんで 250MB 程度）。judge 自身も 300MB ほど使うため、`JUDGE_MEM_LIMIT` は「同時実行数 × 0.4GB」程度にしてください（既定の同時2・1GB はこの範囲です）。足りないと、コンテナのメモリ不足で別の生徒の実行が強制終了され、RE になることがあります。
 - 採点が混んでいる間も、Java の「実行」は優先処理されて約0.5秒で返ります。
 - 自分の環境で測る場合は `server/scripts/loadtest-grading.ts`（使い方はファイル冒頭）を使ってください。
 
