@@ -27,6 +27,9 @@ export interface ExamSummary {
   taskCount: number;
   courseId: string | null;
   courseName: string | null;
+  // Whether the caller may edit it (creator, co-editor or administrator —
+  // server/src/lib/examAccess.ts); other teachers only view.
+  canEdit: boolean;
 }
 
 export interface CourseExamAnalytics {
@@ -108,6 +111,19 @@ export interface ExamDetail {
   createdAt: string;
   updatedAt: string;
   tasks: TaskSummary[];
+  createdBy: ExamTeacher;
+  // Co-editors: teachers besides the creator who may edit this exam.
+  editors: ExamTeacher[];
+  // The caller's access (server/src/lib/examAccess.ts).
+  canEdit: boolean;
+  // Adding / removing co-editors: the creator and administrators.
+  canManageEditors: boolean;
+}
+
+export interface ExamTeacher {
+  id: string;
+  studentNumber: string;
+  displayName: string;
 }
 
 export interface TestCase {
@@ -158,6 +174,8 @@ export interface TaskDetail {
   createdAt: string;
   testCases: TestCase[];
   solutions: Solution[];
+  // Whether the caller may edit its exam (see ExamDetail.canEdit).
+  canEdit: boolean;
 }
 
 // One row in a GET /api/task-bank search result.
@@ -230,7 +248,8 @@ export interface StudentResultRow {
 }
 
 export interface ExamResults {
-  exam: { id: string; title: string; maxAttempts: number | null };
+  // canEdit: whether the caller may change accommodations or 差し戻し (see ExamDetail.canEdit).
+  exam: { id: string; title: string; maxAttempts: number | null; canEdit: boolean };
   tasks: TaskResultColumn[];
   students: StudentResultRow[];
 }

@@ -353,6 +353,7 @@ export function ExamResultsPage() {
                       student={student}
                       tasks={results.tasks}
                       maxAttempts={results.exam.maxAttempts}
+                      readOnly={!results.exam.canEdit}
                       expanded={expandedIds.has(student.id)}
                       onToggle={() => toggleExpanded(student.id)}
                       onRevert={() =>

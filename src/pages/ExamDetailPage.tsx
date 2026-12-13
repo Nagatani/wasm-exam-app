@@ -28,6 +28,8 @@ import { datetimeLocalToIso, toDatetimeLocalValue } from '../lib/datetime';
 import { changedOrders, moveItem } from '../lib/reorder';
 import { useBatchVerify } from '../hooks/useBatchVerify';
 import { BatchVerifyPanel } from '../components/examDetail/BatchVerifyPanel';
+import { ExamEditorsPanel } from '../components/examDetail/ExamEditorsPanel';
+import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
 
 // The exam fields the metadata form persists — used to detect unsaved edits.
 function examFormKey(e: ExamDetail): string {
@@ -238,6 +240,7 @@ export function ExamDetailPage() {
   const dirty = exam ? examFormKey(exam) !== savedSnapshotRef.current : false;
   useUnsavedGuard(dirty);
   const leaveGuard = guardLeaveClick(dirty);
+  const readOnly = exam ? !exam.canEdit : false;
 
   if (loading) {
     return <PageSkeleton />;
@@ -261,11 +264,13 @@ export function ExamDetailPage() {
 
       <main id="main-content" tabIndex={-1} className="outline-none">
         <h1 className="mb-4 text-xl font-bold text-mp-cyan">{exam.title || '試験詳細'}</h1>
+        {readOnly && <ReadOnlyNotice createdBy={exam.createdBy} />}
 
         <form
           onSubmit={handleSave}
           className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
         >
+        <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
         <label className="mb-1 block text-sm text-mp-muted" htmlFor="title">
           タイトル
         </label>
@@ -455,22 +460,26 @@ export function ExamDetailPage() {
           </>
         )}
 
+        </fieldset>
+
         {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            {dirty ? (
+            {readOnly ? null : dirty ? (
               <span className="text-xs font-bold text-mp-orange">● 未保存の変更があります</span>
             ) : savedFlash ? (
               <span className="text-xs font-bold text-mp-green">保存しました</span>
             ) : null}
-            <button
-              type="submit"
-              disabled={saving || !dirty}
-              className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-            >
-              {saving ? '保存中...' : '保存'}
-            </button>
+            {!readOnly && (
+              <button
+                type="submit"
+                disabled={saving || !dirty}
+                className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              >
+                {saving ? '保存中...' : '保存'}
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -481,16 +490,26 @@ export function ExamDetailPage() {
             >
               {exporting ? 'エクスポート中...' : '試験をJSONエクスポート'}
             </button>
-            <button
-              type="button"
-              onClick={() => setDeleteConfirmOpen(true)}
-              className="rounded border border-mp-red/50 px-3 py-1.5 text-sm text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
-            >
-              試験を削除
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="rounded border border-mp-red/50 px-3 py-1.5 text-sm text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+              >
+                試験を削除
+              </button>
+            )}
           </div>
         </div>
       </form>
+
+      <ExamEditorsPanel
+        examId={exam.id}
+        createdBy={exam.createdBy}
+        editors={exam.editors}
+        canManage={exam.canManageEditors}
+        onChange={(editors) => setExam((prev) => (prev ? { ...prev, editors } : prev))}
+      />
 
       <ConfirmDialog
         open={deleteConfirmOpen}
@@ -584,19 +603,23 @@ export function ExamDetailPage() {
               印刷用
             </Link>
           )}
-          <button
-            onClick={() => setBankPickerOpen(true)}
-            className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
-          >
-            問題バンクから追加
-          </button>
-          <button
-            onClick={handleAddTask}
-            disabled={addingTask}
-            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-          >
-            + 問題を追加
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                onClick={() => setBankPickerOpen(true)}
+                className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+              >
+                問題バンクから追加
+              </button>
+              <button
+                onClick={handleAddTask}
+                disabled={addingTask}
+                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              >
+                + 問題を追加
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -615,7 +638,7 @@ export function ExamDetailPage() {
         <EmptyState
           message="まだ問題が登録されていません。"
           action={
-            <div className="flex flex-wrap justify-center gap-2">
+            readOnly ? undefined : <div className="flex flex-wrap justify-center gap-2">
               <button
                 onClick={() => setBankPickerOpen(true)}
                 className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
@@ -639,7 +662,7 @@ export function ExamDetailPage() {
             {exam.tasks.map((task, i) => (
               <li
                 key={task.id}
-                draggable
+                draggable={!readOnly}
                 onDragStart={() => setDragIndex(i)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
@@ -652,6 +675,8 @@ export function ExamDetailPage() {
                   dragIndex === i ? 'opacity-50' : ''
                 }`}
               >
+                {!readOnly && (
+                <>
                 <span
                   aria-hidden="true"
                   className="shrink-0 cursor-grab select-none text-mp-muted active:cursor-grabbing"
@@ -679,6 +704,8 @@ export function ExamDetailPage() {
                     ▼
                   </button>
                 </div>
+                </>
+                )}
                 <Link
                   to={`/teacher/exams/${exam.id}/tasks/${task.id}`}
                   onClick={leaveGuard}
@@ -706,13 +733,15 @@ export function ExamDetailPage() {
                   </div>
                   <span className="text-sm text-mp-muted">{task.points}点</span>
                 </Link>
-                <button
-                  onClick={() => handleDuplicateTask(task.id)}
-                  disabled={duplicatingId === task.id}
-                  className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
-                >
-                  {duplicatingId === task.id ? '複製中...' : '複製'}
-                </button>
+                {!readOnly && (
+                  <button
+                    onClick={() => handleDuplicateTask(task.id)}
+                    disabled={duplicatingId === task.id}
+                    className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                  >
+                    {duplicatingId === task.id ? '複製中...' : '複製'}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

@@ -483,6 +483,14 @@ export function TeacherDashboard() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                  {!exam.canEdit && (
+                    <span
+                      className="rounded border border-mp-orange/60 px-2 py-1 text-xs font-bold text-mp-orange"
+                      title="ほかの教員の試験です。編集できるのは作成者・共同担当者・管理者です。"
+                    >
+                      閲覧のみ
+                    </span>
+                  )}
                   {exam.mode === 'PRACTICE' && (
                     <span className="rounded border border-mp-cyan/50 px-2 py-1 text-xs font-bold text-mp-cyan">
                       演習

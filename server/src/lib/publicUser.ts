@@ -8,5 +8,6 @@ export function toPublicUser(user: User) {
     role: user.role,
     createdAt: user.createdAt,
     mustChangePassword: user.mustChangePassword,
+    isAdmin: user.isAdmin,
   };
 }

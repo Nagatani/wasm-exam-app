@@ -80,6 +80,10 @@ model User {
   // (re)print the credential slip until the student changes it. Nulled on the
   // first password change. Only ever returned by teacher-only course routes.
   initialPassword    String?
+  // Administrator: may edit every exam, not only the ones they create or
+  // co-edit (lib/examAccess.ts), and grants/revokes this flag. The first
+  // account (the bootstrap teacher) gets it; TEACHER only.
+  isAdmin            Boolean @default(false)
 
   sessions               Session[]
   recoveryCodes          RecoveryCode[]
@@ -92,6 +96,7 @@ model User {
   enrollments            Enrollment[]
   timeExtensions         ExamTimeExtension[]
   attemptGrants          ExamAttemptGrant[]
+  examsEditing           ExamEditor[]
   practiceSubmissions    PracticeSubmission[]
 
   @@map("users")
@@ -180,6 +185,21 @@ model ExamTimeExtension {
 // Per-student extra attempts ("もう1回受けさせる"): added on top of the exam's
 // maxAttempts for this one student. Irrelevant (ignored) when maxAttempts is
 // null (unlimited). Distinct from 差し戻し, which wipes the student's history.
+// Co-editors of an exam: teachers other than its creator who may edit it
+// (lib/examAccess.ts). Every other teacher can only view it.
+model ExamEditor {
+  id        String   @id @default(uuid())
+  examId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, userId])
+  @@map("exam_editors")
+}
+
 model ExamAttemptGrant {
   id            String   @id @default(uuid())
   examId        String
@@ -257,6 +277,7 @@ model Exam {
   attempts       ExamAttempt[]
   timeExtensions ExamTimeExtension[]
   attemptGrants  ExamAttemptGrant[]
+  editors        ExamEditor[]
 
   @@index([courseId])
   @@map("exams")

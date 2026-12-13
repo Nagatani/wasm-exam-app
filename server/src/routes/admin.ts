@@ -67,6 +67,54 @@ adminRouter.post(
   },
 );
 
+// Administrators (users.isAdmin) may edit every exam (lib/examAccess.ts).
+// Every teacher sees who they are; only an administrator changes the flag,
+// and the last one can't step down (someone must be able to reach every
+// exam).
+adminRouter.get('/teachers', requireAuth, requireRole('TEACHER'), async (_req, res) => {
+  const teachers = await prisma.user.findMany({
+    where: { role: 'TEACHER' },
+    orderBy: { studentNumber: 'asc' },
+    select: { id: true, studentNumber: true, displayName: true, isAdmin: true },
+  });
+  res.json({ teachers });
+});
+
+const setAdminSchema = z.object({
+  targetStudentNumber: z.string().trim().min(1),
+  isAdmin: z.boolean(),
+});
+
+adminRouter.post('/set-admin', requireAuth, requireRole('TEACHER'), async (req, res) => {
+  if (!req.user!.isAdmin) {
+    res.status(403).json({ error: '管理者を変更できるのは管理者だけです。' });
+    return;
+  }
+  const parsed = setAdminSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'targetStudentNumber と isAdmin は必須です。' });
+    return;
+  }
+  const target = await prisma.user.findUnique({ where: { studentNumber: parsed.data.targetStudentNumber } });
+  if (!target || target.role !== 'TEACHER') {
+    res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
+    return;
+  }
+  const updated = await prisma.$transaction(async (tx) => {
+    if (!parsed.data.isAdmin && target.isAdmin) {
+      const admins = await tx.user.count({ where: { role: 'TEACHER', isAdmin: true } });
+      if (admins <= 1) return null;
+    }
+    return tx.user.update({ where: { id: target.id }, data: { isAdmin: parsed.data.isAdmin } });
+  });
+  if (!updated) {
+    res.status(409).json({ error: '管理者が誰もいなくなるため、最後の管理者は外せません。' });
+    return;
+  }
+  invalidateSessionCacheForUser(target.id);
+  res.json({ user: toPublicUser(updated) });
+});
+
 const clearIpLockoutSchema = z.object({
   ip: z.string().trim().min(1).optional(),
 });

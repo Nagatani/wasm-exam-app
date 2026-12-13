@@ -93,15 +93,17 @@ Login/signup use **学籍番号 (student/staff ID) + password** only; there's no
 
 ### Role assignment is server-side only
 
-- Signup creates `STUDENT` — except when `prisma.user.count()` is 0, then `TEACHER` (the first account on a fresh deploy is the administrator). There's no role field in the request. The check-then-create isn't serialized; two simultaneous first signups could both become teachers — an accepted race.
-- The only other path to `TEACHER` is `POST /api/admin/promote-to-teacher` (`{ targetStudentNumber }`), caller must be a teacher. `routes/admin.ts` also serves `GET /api/admin/service-health` → `{ db, judge, metrics }` and `POST /api/admin/self-test` (採点環境の自己診断, `lib/selfTest.ts`: the SUM sample's reference solution in all five languages through `withJudgeSlot` → judge → `judgeSubmission`; `AdminPage` has a button).
+- Signup creates `STUDENT` — except when `prisma.user.count()` is 0, then `TEACHER` with `isAdmin` (the first account on a fresh deploy is the administrator). There's no role field in the request. The check-then-create isn't serialized; two simultaneous first signups could both become teachers — an accepted race.
+- The only other path to `TEACHER` is `POST /api/admin/promote-to-teacher` (`{ targetStudentNumber }`), caller must be a teacher. `GET /api/admin/teachers` lists teachers with `isAdmin`; `POST /api/admin/set-admin` (`{ targetStudentNumber, isAdmin }`, caller must be an administrator, TEACHER targets only, 409 when it would remove the last administrator) changes it. `routes/admin.ts` also serves `GET /api/admin/service-health` → `{ db, judge, metrics }` and `POST /api/admin/self-test` (採点環境の自己診断, `lib/selfTest.ts`: the SUM sample's reference solution in all five languages through `withJudgeSlot` → judge → `judgeSubmission`; `AdminPage` has a button).
 - Never add a route that lets a user change their own `role`. Fallback if the bootstrap was missed: update `users.role` in SQL (column names are camelCase and need quoting, e.g. `"studentNumber"`).
 
 ### Database schema (`server/prisma/schema.prisma`)
 
 ```
 users          studentNumber (unique), passwordHash, displayName, role, mustChangePassword,
-               initialPassword (plaintext until the first password change; teacher routes only)
+               initialPassword (plaintext until the first password change; teacher routes only),
+               isAdmin (edits every exam; the bootstrap teacher gets it)
+exam_editors   examId, userId — @@unique; co-editors of an exam besides its creator
 sessions       tokenHash (unique, sha256), userId, expiresAt, revoked
 courses        name, term?, createdById
 enrollments    courseId, userId — @@unique([courseId, userId])
@@ -146,7 +148,7 @@ Student-facing routes send every test case's `input` but `expectedOutput` only w
 
 ### Teacher authoring API
 
-`routes/exams.ts`, `tasks.ts`, `testCases.ts` (`/api/exams`, `/api/tasks`, `/api/test-cases`) are gated by `requireAuth, requireRole('TEACHER')` at the router level. There's no per-exam ownership check — any teacher can edit any exam, intentionally.
+`routes/exams.ts`, `tasks.ts`, `testCases.ts` (`/api/exams`, `/api/tasks`, `/api/test-cases`) are gated by `requireAuth, requireRole('TEACHER')` at the router level. **Edit rights are per exam** (`lib/examAccess.ts`): the creator (`exam.createdById`), its co-editors (`exam_editors`, added/removed by the creator or an administrator via `POST /:examId/editors` `{ studentNumber }` / `DELETE /:examId/editors/:userId`) and administrators (`users.isAdmin`) may change an exam, its tasks, test cases, solutions, students' accommodations and 差し戻し, and regrade; every write route calls `assertCanEditExam` / `assertCanEditTask` / `assertCanEditTestCase` (404 for a missing row, 403 for a viewer). Every other teacher can still read everything (exam, tasks, results, CSV, check-solution, export) and may duplicate an exam or copy a task into an exam they can edit. `GET /api/exams` rows carry `canEdit`; `GET /:examId` adds `createdBy`, `editors`, `canEdit`, `canManageEditors`; `GET /api/tasks/:taskId` and results' `exam` carry `canEdit`. Add the guard to any new write route.
 
 - Exams: CRUD (`GET /:examId` returns lightweight task rows; full task content only via `GET /api/tasks/:taskId`). `examInputSchema` (a `.superRefine` over `examInputBaseSchema`, split so PATCH can use `.partial()`) requires `timeLimitMinutes` unless `mode === 'PRACTICE'`; PATCH checks the same on the merged (stored + patch) values and refuses an EXAM↔PRACTICE switch once attempts or practice submissions exist (409). `POST /:examId/duplicate` copies metadata + every task (with test cases, solutions, tags) and always resets to `DRAFT` with no `opensAt`/`closesAt`. With `{ as: 'PRACTICE' }` (EXAM sources only) the copy becomes an untimed practice set (`timeLimitMinutes`/`maxAttempts` null, title suffix （演習）).
 - `POST /api/exams/samples` (`{ mode, language }`, 作問サポート): creates a fixed 3-task sample exam or practice set (`server/src/lib/sampleExams.ts`, every language's starter + solution; expected outputs computed by each problem's `solve()`, never hand-typed) through the same `createExamFromPortable()` (`lib/examCopy.ts`, with `duplicateExam()`) as `POST /import` (DRAFT, private tasks, no schedule/course). Test inputs end with `\n` (see the judge's Java stdin note). The judge suite runs every sample solution in every language (must be AC); keep that passing when editing the content.
@@ -167,6 +169,7 @@ Student-facing routes send every test case's `input` but `expectedOutput` only w
 - `TaskBankPicker`'s `onAdded` must use `ExamDetailPage`'s `reloadTasksQuietly()`, not `load()` — `load()` flips `loading` and unmounts the open modal. `reloadTasksQuietly()` takes only the task list from the response (duplicate, reorder failure, bank add), so unsaved metadata survives; a basic-info / metadata save adopts the server's answer only if the form wasn't edited while the save was in flight. Reorders run one at a time; in-app `<Link>`s use `guardLeaveClick(dirty)`.
 - `SolutionEditor` and the solution check follow the task's **saved** language (`savedLanguage`), not the form's; `onSaved` keeps `task.solutions` current. `useSolutionCheck` refuses to adopt an actual output for a row whose input changed since the check (`staleIds`) or that has unsaved edits.
 - Numeric form fields use `NumberInput` (`src/components/NumberInput.tsx` + `src/lib/numberInput.ts`): the typed text stays editable (it can be cleared), only valid values (integer / range / > 0) reach the form, and an invalid text snaps back on blur.
+- **Read-only view** (an exam the teacher may not edit, `canEdit: false`): `ExamDetailPage` / `TaskEditorPage` show `ReadOnlyNotice`, put the editable sections in a `<fieldset disabled>` and hide add/delete/reorder/duplicate controls; `CodeEditor` becomes read-only through `ReadOnlyContext` (`src/components/readOnlyContext.ts`); results rows take `readOnly`. A viewer's task load doesn't pre-fill the starter template (it would show as unsaved). The server is the authority (403); this is UX only.
 - Setting explanations go in a `HelpPopover` ("?" button), not permanent caption text; don't say the same thing in both (`src/lib/examModeHelp.ts`, `TaskEditorPage`'s AI-hint help texts).
 
 ### Browser runners

@@ -79,6 +79,9 @@ interface StudentResultRowGroupProps {
   onToggle: () => void;
   onRevert: () => void;
   reverting: boolean;
+  // The caller may only view this exam: accommodations and 差し戻し are shown,
+  // not changeable.
+  readOnly: boolean;
 }
 
 export function StudentResultRowGroup({
@@ -90,6 +93,7 @@ export function StudentResultRowGroup({
   onToggle,
   onRevert,
   reverting,
+  readOnly,
 }: StudentResultRowGroupProps) {
   const [extraAttempts, setExtraAttemptsState] = useState(student.extraAttempts);
   const [detail, setDetail] = useState<SubmissionDetail | null>(null);
@@ -151,6 +155,9 @@ export function StudentResultRowGroup({
           )}
         </td>
         <td className="whitespace-nowrap px-3 py-2" onClick={(e) => e.stopPropagation()}>
+          {readOnly ? (
+            <span className="text-mp-muted">{student.extraMinutes > 0 ? `${student.extraMinutes}分` : '—'}</span>
+          ) : (
           <NumberSettingCell
             value={student.extraMinutes}
             max={600}
@@ -158,12 +165,15 @@ export function StudentResultRowGroup({
             title="時間延長（分）— 0で解除"
             onCommit={(n) => setTimeExtension(examId, student.id, n)}
           />
+          )}
         </td>
         <td className="whitespace-nowrap px-3 py-2" onClick={(e) => e.stopPropagation()}>
           {maxAttempts === null ? (
             <span className="text-xs text-mp-muted" title="この試験は受験回数が無制限です">
               無制限
             </span>
+          ) : readOnly ? (
+            <span className="text-mp-muted">{student.extraAttempts > 0 ? `${student.extraAttempts}回` : '—'}</span>
           ) : (
             <NumberSettingCell
               value={student.extraAttempts}
@@ -187,6 +197,9 @@ export function StudentResultRowGroup({
           {formatDateTime(student.lastSubmittedAt)}
         </td>
         <td className="whitespace-nowrap px-3 py-2">
+          {readOnly ? (
+            <span className="text-xs text-mp-muted">閲覧のみ</span>
+          ) : (
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -198,6 +211,7 @@ export function StudentResultRowGroup({
           >
             {reverting ? '削除中...' : '差し戻し'}
           </button>
+          )}
         </td>
       </tr>
       {expanded && (

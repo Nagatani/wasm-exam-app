@@ -15,6 +15,7 @@ import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
 import { testCaseText } from '../lib/testCaseText';
 import { createRouter } from '../lib/http';
+import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess';
 import { orderField, pointsField } from '../lib/fields';
 import { regradeTask } from '../lib/regrade';
 
@@ -75,7 +76,8 @@ tasksRouter.get('/:taskId', async (req, res) => {
     return;
   }
 
-  res.json({ task });
+  const access = await examAccess(req.user!, task.examId);
+  res.json({ task: { ...task, canEdit: access?.canEdit ?? false } });
 });
 
 // Portable JSON download — statement, test cases, reference solutions, same
@@ -130,6 +132,7 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
 });
 
 tasksRouter.patch('/:taskId', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   const parsed = taskUpdateSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
@@ -271,6 +274,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
 });
 
 tasksRouter.delete('/:taskId', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   const existing = await prisma.task.findUnique({ where: { id: req.params.taskId } });
   if (!existing) {
     res.status(404).json({ error: '問題が見つかりません。' });
@@ -282,6 +286,7 @@ tasksRouter.delete('/:taskId', async (req, res) => {
 });
 
 tasksRouter.post('/:taskId/test-cases', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   const task = await prisma.task.findUnique({ where: { id: req.params.taskId } });
   if (!task) {
     res.status(404).json({ error: '問題が見つかりません。' });
@@ -317,6 +322,7 @@ const bulkTestCaseSchema = z.object({
 });
 
 tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   const task = await prisma.task.findUnique({
     where: { id: req.params.taskId },
     include: { _count: { select: { testCases: true } } },
@@ -352,6 +358,7 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
 // Re-grade every exam submission of this task against its current test cases
 // and settings (lib/regrade.ts). Needs a judge.
 tasksRouter.post('/:taskId/regrade', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   if (!isJudgeConfigured()) {
     res.status(503).json({ error: 'judge が未設定です。' });
     return;
@@ -381,6 +388,7 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
     res.status(400).json({ error: '複製先の試験が見つかりません。' });
     return;
   }
+  await assertCanEditExam(req.user!, targetExamId);
 
   const created = await prisma.task.create({
     data: {
@@ -418,6 +426,7 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
 });
 
 tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   const language = parseLanguageParam(req.params.language);
   if (!language) {
     res.status(400).json({ error: 'language の指定が不正です。' });
@@ -446,6 +455,7 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
 });
 
 tasksRouter.delete('/:taskId/solutions/:language', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
   const language = parseLanguageParam(req.params.language);
   if (!language) {
     res.status(400).json({ error: 'language の指定が不正です。' });
