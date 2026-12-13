@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { ReadOnlyContext } from './readOnlyContext';
 import { useTheme } from '../contexts/useTheme';
 import {
   loadMonaco,
@@ -109,7 +110,7 @@ export function CodeEditor({
   onChange,
   language = 'c',
   height = 300,
-  readOnly = false,
+  readOnly: readOnlyProp = false,
   onKeystroke,
   onPasteText,
   onCmdEnter,
@@ -117,6 +118,8 @@ export function CodeEditor({
   markers,
   ariaLabel,
 }: CodeEditorProps) {
+  const readOnlySection = useContext(ReadOnlyContext);
+  const readOnly = readOnlyProp || readOnlySection;
   const { theme } = useTheme();
   const themeName = theme === 'dark' ? MONACO_DARK_THEME_NAME : MONACO_LIGHT_THEME_NAME;
   const hintId = useId();

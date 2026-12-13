@@ -105,6 +105,8 @@ authRouter.post('/signup', async (req, res) => {
         passwordHash,
         displayName: studentNumber,
         role: userCount === 0 ? 'TEACHER' : 'STUDENT',
+        // The bootstrap teacher is also the first administrator.
+        isAdmin: userCount === 0,
       },
     });
   } catch (err) {

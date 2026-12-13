@@ -9,6 +9,13 @@ import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../li
 import { buildSampleExam } from '../lib/sampleExams';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields';
 import { createRouter, notFound } from '../lib/http';
+import {
+  accessFor,
+  assertCanEditExam,
+  assertCanManageEditors,
+  editableExamIds,
+  examAccess,
+} from '../lib/examAccess';
 import { createExamFromPortable, duplicateExam, examSummary } from '../lib/examCopy';
 import { getPublishIssues } from '../lib/publishCheck';
 import { getSubmissionDetail } from '../lib/submissionDetail';
@@ -99,16 +106,21 @@ examsRouter.get('/dashboard', async (_req, res) => {
   res.json(dashboard);
 });
 
-examsRouter.get('/', async (_req, res) => {
-  const exams = await prisma.exam.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      _count: { select: { tasks: true } },
-      course: { select: { id: true, name: true } },
-    },
-  });
+examsRouter.get('/', async (req, res) => {
+  const [exams, editable] = await Promise.all([
+    prisma.exam.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: { select: { tasks: true } },
+        course: { select: { id: true, name: true } },
+      },
+    }),
+    editableExamIds(req.user!),
+  ]);
 
-  res.json({ exams: exams.map(examSummary) });
+  res.json({
+    exams: exams.map((exam) => ({ ...examSummary(exam), canEdit: editable === null || editable.has(exam.id) })),
+  });
 });
 
 examsRouter.post('/', async (req, res) => {
@@ -278,15 +290,63 @@ examsRouter.get('/:examId', async (req, res) => {
           _count: { select: { testCases: true, solutions: true } },
         },
       },
+      createdBy: { select: { id: true, studentNumber: true, displayName: true } },
+      editors: {
+        orderBy: { createdAt: 'asc' },
+        select: { userId: true, user: { select: { studentNumber: true, displayName: true } } },
+      },
     },
   });
 
   if (!exam) throw notFound('試験が見つかりません。');
 
-  res.json({ exam });
+  const { editors, ...rest } = exam;
+  res.json({
+    exam: {
+      ...rest,
+      editors: editors.map((e) => ({ id: e.userId, ...e.user })),
+      ...accessFor(req.user!, exam),
+    },
+  });
+});
+
+// Co-editors (lib/examAccess.ts): the creator or an administrator adds
+// another teacher by 学籍番号 / removes one.
+const addEditorSchema = z.object({ studentNumber: z.string().trim().min(1, '学籍番号を入力してください。') });
+
+examsRouter.post('/:examId/editors', async (req, res) => {
+  await assertCanManageEditors(req.user!, req.params.examId);
+  const parsed = addEditorSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
+    return;
+  }
+  const target = await prisma.user.findUnique({ where: { studentNumber: parsed.data.studentNumber } });
+  if (!target || target.role !== 'TEACHER') {
+    res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
+    return;
+  }
+  const exam = await prisma.exam.findUniqueOrThrow({ where: { id: req.params.examId }, select: { createdById: true } });
+  if (target.id === exam.createdById) {
+    res.status(400).json({ error: '作成者はすでにこの試験を編集できます。' });
+    return;
+  }
+  await prisma.examEditor.upsert({
+    where: { examId_userId: { examId: req.params.examId, userId: target.id } },
+    create: { examId: req.params.examId, userId: target.id },
+    update: {},
+  });
+  res.status(201).json({ editor: { id: target.id, studentNumber: target.studentNumber, displayName: target.displayName } });
+});
+
+examsRouter.delete('/:examId/editors/:userId', async (req, res) => {
+  await assertCanManageEditors(req.user!, req.params.examId);
+  await prisma.examEditor.deleteMany({ where: { examId: req.params.examId, userId: req.params.userId } });
+  res.status(204).end();
 });
 
 examsRouter.patch('/:examId', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   const parsed = examInputBaseSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
@@ -331,6 +391,7 @@ examsRouter.patch('/:examId', async (req, res) => {
 });
 
 examsRouter.delete('/:examId', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   const existing = await prisma.exam.findUnique({ where: { id: req.params.examId } });
   if (!existing) throw notFound('試験が見つかりません。');
 
@@ -341,7 +402,8 @@ examsRouter.delete('/:examId', async (req, res) => {
 examsRouter.get('/:examId/results', async (req, res) => {
   const results = await getExamResults(req.params.examId);
   if (!results) throw notFound('試験が見つかりません。');
-  res.json(results);
+  const access = await examAccess(req.user!, req.params.examId);
+  res.json({ ...results, exam: { ...results.exam, canEdit: access?.canEdit ?? false } });
 });
 
 examsRouter.get('/:examId/results/csv', async (req, res) => {
@@ -392,6 +454,7 @@ examsRouter.get('/:examId/practice-stats/students/:studentId/tasks/:taskId', asy
 const extraAttemptsSchema = z.object({ extraAttempts: z.number().int().min(0).max(100) });
 
 examsRouter.put('/:examId/students/:studentId/extra-attempts', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   const parsed = extraAttemptsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
@@ -407,6 +470,7 @@ examsRouter.put('/:examId/students/:studentId/extra-attempts', async (req, res) 
 const timeExtensionSchema = z.object({ extraMinutes: z.number().int().min(0).max(600) });
 
 examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   const parsed = timeExtensionSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
@@ -426,11 +490,13 @@ examsRouter.get('/:examId/students/:studentId/submission-detail', async (req, re
 
 // "差し戻し" (lib/studentAccommodations.ts resetStudentResults): irreversible.
 examsRouter.delete('/:examId/students/:studentId/results', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   await resetStudentResults(req.params.examId, req.params.studentId);
   res.status(204).end();
 });
 
 examsRouter.post('/:examId/tasks', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   const exam = await prisma.exam.findUnique({ where: { id: req.params.examId } });
   if (!exam) throw notFound('試験が見つかりません。');
 
@@ -467,6 +533,7 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
 // Always private on arrival (isPublic defaults false) regardless of the
 // source's flag; a teacher opts back into the bank explicitly after review.
 examsRouter.post('/:examId/tasks/import', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
   const exam = await prisma.exam.findUnique({
     where: { id: req.params.examId },
     include: { _count: { select: { tasks: true } } },

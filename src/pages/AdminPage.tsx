@@ -5,11 +5,15 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   clearIpLockout,
   getServiceHealth,
+  listTeachers,
   promoteToTeacher,
   runSelfTest,
+  setAdmin,
   type SelfTestReport,
   type ServiceHealth,
+  type TeacherAccount,
 } from '../api/admin';
+import { useAuth } from '../contexts/useAuth';
 import { LANGUAGE_LABEL } from '../lib/language';
 import {
   approvePasswordResetRequest,
@@ -288,8 +292,97 @@ function PromoteTeacher() {
       <ConfirmDialog
         open={pending !== null}
         title="教員に昇格"
-        message={`${pending ?? ''} を教員にします。教員はすべての試験の編集・成績の閲覧ができるようになります。よろしいですか？`}
+        message={`${pending ?? ''} を教員にします。教員は試験を作成でき、すべての試験と成績を閲覧できるようになります（ほかの教員の試験を編集するには、その試験の共同担当者に追加されるか、管理者である必要があります）。よろしいですか？`}
         confirmLabel="昇格する"
+        onConfirm={confirm}
+        onCancel={() => setPending(null)}
+      />
+    </>
+  );
+}
+
+// Administrators edit every exam, not only their own or co-edited ones.
+// Everyone sees the list; only an administrator changes it.
+function Administrators() {
+  const { profile, refresh } = useAuth();
+  const [teachers, setTeachers] = useState<TeacherAccount[] | null>(null);
+  const [pending, setPending] = useState<{ teacher: TeacherAccount; isAdmin: boolean } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<Message>(null);
+
+  async function load() {
+    try {
+      setTeachers((await listTeachers()).teachers);
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : '教員の一覧を取得できませんでした。' });
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function confirm() {
+    if (!pending) return;
+    const { teacher, isAdmin } = pending;
+    setPending(null);
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      await setAdmin(teacher.studentNumber, isAdmin);
+      setMessage({
+        ok: true,
+        text: `${teacher.displayName}（${teacher.studentNumber}）を${isAdmin ? '管理者にしました' : '管理者から外しました'}。`,
+      });
+      await load();
+      if (teacher.id === profile?.id) await refresh();
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : '変更に失敗しました。' });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const canChange = Boolean(profile?.isAdmin);
+  return (
+    <>
+      {teachers && (
+        <ul className="space-y-1 text-sm">
+          {teachers.map((teacher) => (
+            <li key={teacher.id} className="flex flex-wrap items-center gap-2">
+              <span>
+                {teacher.displayName}（{teacher.studentNumber}）
+              </span>
+              {teacher.isAdmin && (
+                <span className="rounded bg-mp-cyan/15 px-1.5 py-0.5 text-xs font-semibold text-mp-cyan">管理者</span>
+              )}
+              {canChange && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setPending({ teacher, isAdmin: !teacher.isAdmin })}
+                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                >
+                  {teacher.isAdmin ? '管理者から外す' : '管理者にする'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!canChange && <p className="mt-2 text-xs text-mp-muted">変更できるのは管理者だけです。</p>}
+      <MessageLine message={message} />
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.isAdmin ? '管理者にする' : '管理者から外す'}
+        message={
+          pending
+            ? pending.isAdmin
+              ? `${pending.teacher.displayName}（${pending.teacher.studentNumber}）を管理者にします。管理者はすべての試験を編集でき、管理者を変更できます。よろしいですか？`
+              : `${pending.teacher.displayName}（${pending.teacher.studentNumber}）を管理者から外します。自分が作成・共同担当していない試験は編集できなくなります。よろしいですか？`
+            : ''
+        }
+        confirmLabel={pending?.isAdmin ? '管理者にする' : '外す'}
         onConfirm={confirm}
         onCancel={() => setPending(null)}
       />
@@ -729,6 +822,13 @@ export function AdminPage() {
           description="既存のアカウントを学籍番号で指定して教員にします。"
         >
           <PromoteTeacher />
+        </Section>
+
+        <Section
+          title="管理者"
+          description="管理者は、作成者・共同担当者でない試験も含め、すべての試験を編集できます。"
+        >
+          <Administrators />
         </Section>
 
         <Section

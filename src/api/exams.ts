@@ -6,6 +6,7 @@ import type {
   ExamResults,
   ExamStatus,
   ExamSummary,
+  ExamTeacher,
   Language,
   SubmissionDetail,
   PracticeStats,
@@ -247,4 +248,17 @@ export function getPracticeHistory(examId: string, studentId: string, taskId: st
   return apiFetch<PracticeHistory>(
     `/api/exams/${examId}/practice-stats/students/${studentId}/tasks/${taskId}`,
   );
+}
+
+// Co-editors of an exam (server/src/lib/examAccess.ts): the creator or an
+// administrator adds a teacher by 学籍番号, or removes one.
+export function addExamEditor(examId: string, studentNumber: string) {
+  return apiFetch<{ editor: ExamTeacher }>(`/api/exams/${examId}/editors`, {
+    method: 'POST',
+    body: JSON.stringify({ studentNumber }),
+  });
+}
+
+export function removeExamEditor(examId: string, userId: string) {
+  return apiFetch<void>(`/api/exams/${examId}/editors/${userId}`, { method: 'DELETE' });
 }

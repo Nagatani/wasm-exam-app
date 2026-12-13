@@ -64,3 +64,23 @@ export function clearIpLockout(ip?: string) {
     body: JSON.stringify(ip ? { ip } : {}),
   });
 }
+
+export interface TeacherAccount {
+  id: string;
+  studentNumber: string;
+  displayName: string;
+  // Administrator: may edit every exam (server/src/lib/examAccess.ts).
+  isAdmin: boolean;
+}
+
+export function listTeachers() {
+  return apiFetch<{ teachers: TeacherAccount[] }>('/api/admin/teachers');
+}
+
+// Administrators only; the last administrator can't be removed (409).
+export function setAdmin(targetStudentNumber: string, isAdmin: boolean) {
+  return apiFetch<{ user: UserProfile }>('/api/admin/set-admin', {
+    method: 'POST',
+    body: JSON.stringify({ targetStudentNumber, isAdmin }),
+  });
+}

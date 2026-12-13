@@ -9,4 +9,6 @@ export interface UserProfile {
   // Bulk-provisioned account that must set its own password before doing
   // anything else.
   mustChangePassword: boolean;
+  // Administrator: may edit every exam and appoint other administrators.
+  isAdmin: boolean;
 }

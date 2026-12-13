@@ -35,6 +35,7 @@ function makeUser(id: string): User {
     createdAt: new Date('2026-01-01T00:00:00Z'),
     mustChangePassword: false,
     initialPassword: null,
+    isAdmin: false,
   };
 }
 

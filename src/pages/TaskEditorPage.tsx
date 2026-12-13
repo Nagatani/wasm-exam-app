@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ReadOnlyContext } from '../components/readOnlyContext';
+import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
 import { NumberInput } from '../components/NumberInput';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
@@ -206,7 +208,8 @@ export function TaskEditorPage() {
       setTagsText(task.tags.join(', '));
       // Pre-fill the starter-code field with the language's skeleton when the
       // task has none yet (leaves the form marked "未保存" so the teacher saves it).
-      if (!task.starterCode || task.starterCode.trim() === '') {
+      // Not for a teacher who can only view it: they couldn't save it anyway.
+      if (task.canEdit && (!task.starterCode || task.starterCode.trim() === '')) {
         setTask({ ...task, starterCode: LANGUAGE_TEMPLATE[task.language] });
       } else {
         setTask(task);
@@ -578,6 +581,7 @@ export function TaskEditorPage() {
   // in the browser preview and on the judge alike.
   const showTestCaseLimits = task ? task.language === 'JAVA' : false;
   const anyDirty = basicInfoDirty || dirtyTestCaseIds.size > 0 || solutionDirty;
+  const readOnly = task ? !task.canEdit : false;
   useUnsavedGuard(anyDirty);
 
   useEffect(() => {
@@ -656,6 +660,11 @@ export function TaskEditorPage() {
         </div>
       )}
 
+      {readOnly && <ReadOnlyNotice />}
+      {/* Viewing an exam the teacher may not edit: every control below is
+          disabled, and the code editors are read-only (ReadOnlyContext). */}
+      <ReadOnlyContext.Provider value={readOnly}>
+      <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
       <form
         onSubmit={handleSave}
         className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
@@ -1326,6 +1335,8 @@ export function TaskEditorPage() {
           onDismiss={solutionCheck.close}
         />
       )}
+      </fieldset>
+      </ReadOnlyContext.Provider>
       </main>
     </div>
   );
