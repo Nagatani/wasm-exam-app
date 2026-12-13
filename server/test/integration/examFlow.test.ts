@@ -81,6 +81,16 @@ describe('exam listing and visibility', () => {
 });
 
 describe('attempt lifecycle', () => {
+  it('the exam view and the review page carry the server clock with the deadline', async () => {
+    const { student, examId } = await setup();
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    for (const path of [`/api/student/exams/${examId}`, `/api/student/exams/${examId}/attempt`]) {
+      const body = (await student.get(path)).body;
+      expect(body.attempt.deadline, path).toBeTruthy();
+      expect(Math.abs(Date.parse(body.serverNow) - Date.now()), path).toBeLessThan(5_000);
+    }
+  });
+
   it('starting is explicit and idempotent while in progress', async () => {
     const { student, studentId, examId } = await setup();
     expect(await prisma.examAttempt.count()).toBe(0);

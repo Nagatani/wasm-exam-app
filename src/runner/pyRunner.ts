@@ -40,9 +40,22 @@ function getWorker(): Worker {
   return worker;
 }
 
+// The worker whose Pyodide has loaded (it answered a `prepare`). A `run` on
+// any other worker loads Pyodide first under the load timeout, so the 15s
+// run limit never includes the download (e.g. the test after a TLE, which
+// gets a fresh worker).
+let loadedWorker: Worker | null = null;
+
 function resetWorker(): void {
   worker?.terminate();
   worker = null;
+  loadedWorker = null;
+}
+
+// Resets only if `w` is still the current worker: a timer or error from a
+// call on an earlier worker must not kill the one that replaced it.
+function resetWorkerIfCurrent(w: Worker): void {
+  if (worker === w) resetWorker();
 }
 
 // Kick off the Pyodide download early (e.g. when a Python task page opens) so
@@ -96,7 +109,9 @@ function call(message: Record<string, unknown>, timeoutMs: number): Promise<Work
   const id = ++nextRequestId;
   return new Promise<WorkerReply>((resolve) => {
     const timer = setTimeout(() => {
-      resetWorker();
+      w.removeEventListener('message', onMessage);
+      w.removeEventListener('error', onError);
+      resetWorkerIfCurrent(w);
       resolve({ op: String(message.op), timedOut: true });
     }, timeoutMs);
 
@@ -113,14 +128,15 @@ function call(message: Record<string, unknown>, timeoutMs: number): Promise<Work
       // without ever retrying the load. Reset it so the next call gets a
       // fresh worker (and therefore an actual retry), matching the message's
       // "しばらくしてから再度お試しください".
-      if (reply.fatal) resetWorker();
+      if (reply.fatal) resetWorkerIfCurrent(w);
+      else if (reply.op === 'prepare' && worker === w) loadedWorker = w;
       resolve(reply);
     };
     const onError = (e: ErrorEvent) => {
       w.removeEventListener('message', onMessage);
       w.removeEventListener('error', onError);
       clearTimeout(timer);
-      resetWorker();
+      resetWorkerIfCurrent(w);
       // A worker-level 'error' event (as opposed to a normal reply message)
       // means the worker crashed outright — treat it the same as py.worker.ts's
       // own `fatal` replies so `preparePy`/`runPyOnce` show the friendly
@@ -148,6 +164,12 @@ export async function preparePy(source: string): Promise<PyPrepareResult> {
 }
 
 export async function runPyOnce(source: string, stdin: string): Promise<PyRunResult> {
+  if (!worker || loadedWorker !== worker) {
+    const loaded = await call({ op: 'prepare', source: 'pass' }, LOAD_TIMEOUT_MS);
+    if (loaded.timedOut || loaded.fatal) {
+      return { ok: false, stdout: '', stderr: RUNTIME_LOAD_FAILURE_MESSAGE, timedOut: false };
+    }
+  }
   const reply = await call({ op: 'run', source, stdin }, RUN_TIMEOUT_MS);
   if (reply.timedOut) {
     return { ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true };
