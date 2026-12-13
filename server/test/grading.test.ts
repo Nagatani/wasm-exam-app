@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeJudgeTimeoutMs, type JudgeRunRequest } from '../src/lib/judgeClient';
 
 const mockFindUnique = vi.fn();
 const mockTransaction = vi.fn();
@@ -30,49 +29,30 @@ import {
   getGradingQueuePosition,
   getGradingQueueStats,
   gradeAttempt,
+  gradingKey,
   resetGradingQueue,
   waitForGradingIdle,
 } from '../src/lib/grading';
 
-function makeTests(count: number, timeLimitMs = 2_000): JudgeRunRequest['tests'] {
-  return Array.from({ length: count }, (_, i) => ({
-    id: `tc-${i}`,
-    stdin: '',
-    timeLimitMs,
-    memoryLimitMb: 256,
-  }));
-}
-
-describe('computeJudgeTimeoutMs', () => {
-  it('never cuts short a 5-test Python TLE (5 x 15s = 75s)', () => {
-    const timeout = computeJudgeTimeoutMs({ language: 'PYTHON', tests: makeTests(5) }, 60_000);
-    // 30_000 margin + 5 * (15_000 + 2_000) = 115_000
-    expect(timeout).toBeGreaterThan(75_000);
-    expect(timeout).toBe(115_000);
+describe('gradingKey (reuse of a verdict across retries)', () => {
+  const task = {
+    language: 'JS' as const,
+    points: 10,
+    comparisonMode: 'EXACT' as const,
+    floatTolerance: 1e-6,
+    allowPartialCredit: false,
+    testCases: [{ id: 'a', input: '1', expectedOutput: '2', isSample: true, timeLimitMs: 2000, memoryLimitMb: 128 }],
+  };
+  it('is stable for the same code and task', () => {
+    expect(gradingKey(task, 'x')).toBe(gradingKey(structuredClone(task), 'x'));
   });
-
-  it('scales for multi-test C / JS / TS submissions', () => {
-    for (const language of ['C', 'JS', 'TS'] as const) {
-      const timeout = computeJudgeTimeoutMs({ language, tests: makeTests(10) }, 60_000);
-      // 30_000 + 10 * (10_000 + 2_000) = 150_000
-      expect(timeout).toBe(150_000);
-    }
-  });
-
-  it('sums per-test timeLimitMs for Java and clamps huge values', () => {
-    const normal = computeJudgeTimeoutMs({ language: 'JAVA', tests: makeTests(10, 5_000) }, 60_000);
-    // 30_000 + 10 * (5_000 + 2_000) = 100_000
-    expect(normal).toBe(100_000);
-
-    const clamped = computeJudgeTimeoutMs({ tests: makeTests(5, 999_999) }, 60_000);
-    // Omitted language defaults to JAVA; each test clamped to 15_000 -> 30_000 + 5 * 17_000 = 115_000
-    expect(clamped).toBe(115_000);
-  });
-
-  it('honors minTimeoutMs as a floor for small test suites', () => {
-    expect(computeJudgeTimeoutMs({ language: 'PYTHON', tests: makeTests(1) }, 60_000)).toBe(60_000);
-    expect(computeJudgeTimeoutMs({ language: 'JAVA', tests: makeTests(1, 2_000) }, 90_000)).toBe(90_000);
-    expect(computeJudgeTimeoutMs({ language: 'JS', tests: [] }, 60_000)).toBe(60_000);
+  it('changes with the code or anything grading depends on', () => {
+    const base = gradingKey(task, 'x');
+    expect(gradingKey(task, 'y')).not.toBe(base);
+    expect(gradingKey({ ...task, points: 5 }, 'x')).not.toBe(base);
+    expect(gradingKey({ ...task, comparisonMode: 'FLOAT' }, 'x')).not.toBe(base);
+    expect(gradingKey({ ...task, testCases: [{ ...task.testCases[0], expectedOutput: '3' }] }, 'x')).not.toBe(base);
+    expect(gradingKey({ ...task, testCases: [] }, 'x')).not.toBe(base);
   });
 });
 

@@ -74,6 +74,18 @@ export function HintPanel({
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  // Leaving the task (unmount, or a key change to another task) stops a
+  // generation still running: its result would land nowhere, and it would
+  // keep the GPU busy for the next request.
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        interruptGenerate();
+      }
+    };
+  }, []);
+
   useEffect(() => {
     return onModelPresetChanged(() => {
       setSelectedModelPresetId(getSelectedModelPresetId('hint'));

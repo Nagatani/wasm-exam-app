@@ -35,6 +35,32 @@ describe('sanitizeSubmissionForMisconception', () => {
     assert.ok(sample.code?.includes('[匿名]'));
   });
 
+  it('redacts name parts, the unspaced name and any letter case of the number', () => {
+    const sample = sanitizeSubmissionForMisconception(
+      {
+        status: 'WA',
+        language: 'C',
+        code: '// S2026A01 山田太郎\n// author: Yamada Taro\n// 山田\nint list = 0; // taro\n',
+      },
+      ['s2026a01', '山田 太郎', 'Yamada Taro'],
+    );
+    assert.ok(sample !== null);
+    const code = sample.code ?? '';
+    for (const leaked of ['S2026A01', '山田', '太郎', 'Yamada', 'Taro', 'taro']) {
+      assert.ok(!code.includes(leaked), `${leaked} leaked: ${code}`);
+    }
+    // Ordinary identifiers survive.
+    assert.ok(code.includes('int list = 0;'));
+  });
+
+  it('does not mangle code with short ASCII name parts', () => {
+    const sample = sanitizeSubmissionForMisconception(
+      { status: 'WA', language: 'PYTHON', code: 'li = list(range(3))\nprint(li)\n' },
+      ['Li Na'],
+    );
+    assert.equal(sample?.code, 'li = list(range(3))\nprint(li)');
+  });
+
   it('rejects AC and unknown statuses', () => {
     assert.equal(sanitizeSubmissionForMisconception({ status: 'AC', code: 'x' }), null);
     assert.equal(sanitizeSubmissionForMisconception({ status: 'UNKNOWN', code: 'x' }), null);

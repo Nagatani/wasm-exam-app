@@ -60,6 +60,7 @@ export function UserDrawer({
   const { profile, refresh } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -74,12 +75,28 @@ export function UserDrawer({
   }
 
   async function handleLogout() {
-    setOpen(false);
-    if (beforeNavigate && !(await beforeNavigate())) return;
-    await logOut();
-    // Don't leave unsaved answers behind for the next person on a shared PC.
+    setLogoutError(null);
+    if (beforeNavigate && !(await beforeNavigate())) {
+      setOpen(false);
+      return;
+    }
+    // Don't leave unsaved answers behind for the next person on a shared PC
+    // — even if the server can't be reached.
     clearBackups();
-    await refresh();
+    try {
+      await logOut();
+    } catch {
+      // The session is still valid on the server: say so instead of looking
+      // logged out (on a shared PC the next person would inherit it).
+      setOpen(true);
+      setLogoutError('ログアウトできませんでした。通信状況を確認して、もう一度お試しください。');
+      return;
+    }
+    setOpen(false);
+    // Straight to the login page (not ?next= this page: on a shared PC the
+    // next person shouldn't land on it).
+    navigate('/login');
+    await refresh().catch(() => {});
   }
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -201,6 +218,11 @@ export function UserDrawer({
             >
               ログアウト
             </button>
+            {logoutError && (
+              <p role="alert" className="mt-2 text-xs text-mp-red">
+                {logoutError}
+              </p>
+            )}
           </div>
         </div>
       </div>

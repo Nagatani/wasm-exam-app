@@ -91,6 +91,16 @@ describe('exam listing and visibility', () => {
 });
 
 describe('attempt lifecycle', () => {
+  it('the exam view and the review page carry the server clock with the deadline', async () => {
+    const { student, examId } = await setup();
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    for (const path of [`/api/student/exams/${examId}`, `/api/student/exams/${examId}/attempt`]) {
+      const body = (await student.get(path)).body;
+      expect(body.attempt.deadline, path).toBeTruthy();
+      expect(Math.abs(Date.parse(body.serverNow) - Date.now()), path).toBeLessThan(5_000);
+    }
+  });
+
   it('starting is explicit and idempotent while in progress', async () => {
     const { student, studentId, examId } = await setup();
     expect(await prisma.examAttempt.count()).toBe(0);
@@ -359,6 +369,15 @@ describe('retakes', () => {
     expect((await teacher.get(`${base}?attempt=3`)).status).toBe(404); // in progress
     expect((await teacher.get(`${base}?attempt=9`)).status).toBe(404);
     expect((await student.get(base)).status).toBe(403);
+  });
+
+  it('the result offers no retake once the exam has closed, even with attempts left', async () => {
+    const { student, examId, tasks } = await setup({ maxAttempts: 2 });
+    await takeAndSubmit(student, examId, tasks, ['3', '30']);
+    expect((await student.get(`/api/student/exams/${examId}/result`)).body.canRetake).toBe(true);
+    await prisma.exam.update({ where: { id: examId }, data: { closesAt: new Date(Date.now() - 1000) } });
+    expect((await student.get(`/api/student/exams/${examId}/result`)).body.canRetake).toBe(false);
+    expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
   });
 
   it('a per-student extra attempt lets one student retake past maxAttempts, keeping history', async () => {

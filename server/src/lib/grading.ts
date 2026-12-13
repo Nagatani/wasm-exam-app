@@ -81,7 +81,25 @@ type GradeOutcome = 'done' | 'gone';
 // Memoize per-task verdicts within an attempt's retry cycle so a transient
 // failure on task N does not re-run tasks 1..N-1 on retry. Cleared once the
 // attempt finishes (or exhausts retries / resets).
-const taskVerdictCache = new Map<string, Map<string, { code: string; verdict: JudgeVerdict }>>();
+const taskVerdictCache = new Map<string, Map<string, { key: string; verdict: JudgeVerdict }>>();
+
+// Everything a task's verdict depends on besides the judge itself.
+export function gradingKey(
+  task: Pick<Task, 'language' | 'points' | 'comparisonMode' | 'floatTolerance' | 'allowPartialCredit'> & {
+    testCases: Pick<TestCase, 'id' | 'input' | 'expectedOutput' | 'isSample' | 'timeLimitMs' | 'memoryLimitMb'>[];
+  },
+  code: string,
+): string {
+  return JSON.stringify([
+    code,
+    task.language,
+    task.points,
+    task.comparisonMode,
+    task.floatTolerance,
+    task.allowPartialCredit,
+    task.testCases.map((tc) => [tc.id, tc.input, tc.expectedOutput, tc.isSample, tc.timeLimitMs, tc.memoryLimitMb]),
+  ]);
+}
 
 // Grade one GRADING attempt. Throws on a judge/infrastructure failure (the
 // queue retries later); a compile error or wrong answer is a normal verdict.
@@ -114,13 +132,16 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
   for (const task of attempt.exam.tasks) {
     const draft = draftByTask.get(task.id);
     if (!draft) continue; // never drafted → no submission → "未提出"
+    // A verdict from an earlier (failed) try is reused only if neither the
+    // code nor the task's grading inputs changed since.
+    const key = gradingKey(task, draft.code);
     const cached = attemptCache.get(task.id);
     let verdict: JudgeVerdict;
-    if (cached && cached.code === draft.code) {
+    if (cached && cached.key === key) {
       verdict = cached.verdict;
     } else {
       verdict = await gradeCodeOnJudge(task, task.testCases, draft.code);
-      attemptCache.set(task.id, { code: draft.code, verdict });
+      attemptCache.set(task.id, { key, verdict });
     }
     submissionData.push({
       examId: attempt.examId,

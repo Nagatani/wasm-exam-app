@@ -11,6 +11,8 @@ import {
   stopServer,
   type Client,
 } from './helpers';
+import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 beforeAll(startServer);
 afterAll(stopServer);
@@ -167,6 +169,70 @@ describe('task bank', () => {
     await setup();
     const { client: student } = await signup('s001');
     expect((await student.get('/api/task-bank')).status).toBe(403);
+  });
+});
+
+describe('test case text', () => {
+  it('is stored with \\n line endings, whichever route saves it', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false });
+    const taskId = exam.tasks[0].id;
+    const one = await teacher.post(`/api/tasks/${taskId}/test-cases`, {
+      input: '1\r\n2\r\n',
+      expectedOutput: '3\r\n',
+      order: 0,
+    });
+    expect(one.body.testCase).toMatchObject({ input: '1\n2\n', expectedOutput: '3\n' });
+    const bulk = await teacher.post(`/api/tasks/${taskId}/test-cases/bulk`, {
+      cases: [{ input: 'a\rb', expectedOutput: 'c\r\n' }],
+    });
+    expect(bulk.body.testCases.at(-1)).toMatchObject({ input: 'a\nb', expectedOutput: 'c\n' });
+    const patched = await teacher.patch(`/api/test-cases/${one.body.testCase.id}`, { expectedOutput: 'x\r\ny' });
+    expect(patched.body.testCase.expectedOutput).toBe('x\ny');
+    const file = JSON.parse((await teacher.get(`/api/tasks/${taskId}/export`)).text);
+    file.tasks[0].testCases[0].input = 'p\r\nq';
+    const imported = await teacher.post(`/api/exams/${exam.examId}/tasks/import`, file);
+    expect(imported.body.tasks[0].testCases[0].input).toBe('p\nq');
+  });
+});
+
+describe('Java test-case limits (judge/runner/shared/limits.js)', () => {
+  it('the API accepts limits within [min, max] and rejects others; new cases get the default', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }] });
+    const taskId = exam.tasks[0].id;
+    const add = (extra: object) =>
+      teacher.post(`/api/tasks/${taskId}/test-cases`, { input: '1', expectedOutput: '1', order: 9, ...extra });
+
+    const created = await add({});
+    expect(created.status).toBe(201);
+    expect(created.body.testCase).toMatchObject({
+      timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+    });
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max })).status).toBe(201);
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max + 1 })).status).toBe(400);
+    expect((await add({ memoryLimitMb: JAVA_MEMORY_LIMIT_MB.min - 1 })).status).toBe(400);
+    expect((await add({ timeLimitMs: JAVA_TIME_LIMIT_MS.max + 1 })).status).toBe(400);
+
+    const id = created.body.testCase.id;
+    expect((await teacher.patch(`/api/test-cases/${id}`, { memoryLimitMb: 512 })).status).toBe(400);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { timeLimitMs: 50 })).status).toBe(400);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { memoryLimitMb: 64 })).body.testCase.memoryLimitMb).toBe(64);
+  });
+
+  it('an imported file’s limits are clamped into range instead of rejected', async () => {
+    const { client: teacher } = await signupTeacher();
+    const src = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }] });
+    const file = JSON.parse((await teacher.get(`/api/tasks/${src.tasks[0].id}/export`)).text);
+    file.tasks[0].testCases[0].memoryLimitMb = 512; // e.g. exported before the limit was lowered
+    file.tasks[0].testCases[0].timeLimitMs = 60_000;
+    const imported = await teacher.post(`/api/exams/${src.examId}/tasks/import`, file);
+    expect(imported.status).toBe(201);
+    expect(imported.body.tasks[0].testCases[0]).toMatchObject({
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.max,
+      timeLimitMs: JAVA_TIME_LIMIT_MS.max,
+    });
   });
 });
 
@@ -442,6 +508,18 @@ describe('exam settings update (PATCH)', () => {
     await prisma.exam.update({ where: { id: exam.examId }, data: { timeLimitMinutes: null } });
     const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
     expect(issues).toContainEqual({ level: 'error', message: '制限時間が設定されていません。' });
+  });
+});
+
+describe('publish check: output limit', () => {
+  it('errors on an expected output past the shared output limit', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, {
+      publish: false,
+      tasks: [{ cases: [['', 'x'.repeat(OUTPUT_LIMIT_BYTES + 1), true]] }],
+    });
+    const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
+    expect(issues.some((i: { level: string; message: string }) => i.level === 'error' && i.message.includes('KB を超える'))).toBe(true);
   });
 });
 

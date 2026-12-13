@@ -54,6 +54,24 @@ describe('parseBulkCases', () => {
     assert.deepEqual(parseBulkCases(''), []);
   });
 
+  it('an empty input (a program that reads nothing) or an empty expected output', () => {
+    assert.deepEqual(parseBulkCases('---\nHello'), [{ input: '', expectedOutput: 'Hello', isSample: false }]);
+    assert.deepEqual(parseBulkCases('1\n---\n'), [{ input: '1', expectedOutput: '', isSample: false }]);
+    assert.deepEqual(parseBulkCases('@sample\n---\nHi'), [{ input: '', expectedOutput: 'Hi', isSample: true }]);
+  });
+
+  it('leading and trailing === lines don’t leak into a case', () => {
+    assert.deepEqual(parseBulkCases('===\n1\n---\n2\n==='), [
+      { input: '1', expectedOutput: '2', isSample: false },
+    ]);
+  });
+
+  it('a Windows (CRLF) file keeps no \\r inside multi-line values', () => {
+    assert.deepEqual(parseBulkCases('1\r\n2\r\n---\r\n3\r\n4\r\n'), [
+      { input: '1\n2', expectedOutput: '3\n4', isSample: false },
+    ]);
+  });
+
   it('@sample must be the whole first line', () => {
     assert.equal(parseBulkCases('@samples\n1\n---\n2')[0].isSample, false);
   });

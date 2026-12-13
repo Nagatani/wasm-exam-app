@@ -21,6 +21,13 @@ import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './lib/uploads';
 import { RUNTIMES_DIR, RUNTIMES_URL_PREFIX } from './lib/runtimes';
 import { errorHandler } from './lib/http';
 
+const JSON_BODY_LIMIT = '10mb';
+
+// A missing static file: a plain 404 (no index.html, no logged error).
+function plainNotFound(_req: express.Request, res: express.Response) {
+  res.status(404).end();
+}
+
 export function createApp(): Express {
   const app = express();
   const CORS_ORIGIN = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
@@ -48,7 +55,10 @@ export function createApp(): Express {
     express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '16kb' }),
     cspReportHandler,
   );
-  app.use(express.json());
+  // Large enough for what the API itself accepts (an exam import of up to 200
+  // tasks, check-solution's 50 inputs, a run reporting every test's output up
+  // to the 64KB limit); express.json()'s 100kb default refused those with 413.
+  app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
   // @wasmer/sdk (the in-browser C sandbox, Phase 3) needs SharedArrayBuffer,
   // which browsers only expose on a cross-origin-isolated page. Vite's dev
@@ -96,13 +106,17 @@ export function createApp(): Express {
   app.use('/api/student/practice', practiceRouter);
   app.use('/api/student', studentRouter);
   app.use('/api/uploads', uploadsRouter);
+  // An unknown API path is a JSON 404, not the SPA's index.html.
+  app.use('/api', (_req: express.Request, res: express.Response) => {
+    res.status(404).json({ error: '見つかりません。' });
+  });
 
   // Task-statement images (POST /api/uploads above writes here) — served
   // publicly, no auth: see lib/uploads.ts for why. Registered before the
   // frontend's own static/catch-all block below just for clarity of intent;
   // order doesn't matter between the two since their path prefixes don't
   // overlap (/uploads/* vs. everything else).
-  app.use(UPLOADS_URL_PREFIX, express.static(UPLOADS_DIR));
+  app.use(UPLOADS_URL_PREFIX, express.static(UPLOADS_DIR), plainNotFound);
 
   // Self-hosted browser runtimes (lib/runtimes.ts). Every path under it
   // carries a version or content hash, so they're cached immutably. A missing
@@ -112,9 +126,7 @@ export function createApp(): Express {
   app.use(
     RUNTIMES_URL_PREFIX,
     express.static(RUNTIMES_DIR, { maxAge: '1y', immutable: true }),
-    (_req: express.Request, res: express.Response) => {
-      res.status(404).end();
-    },
+    plainNotFound,
   );
 
   // Serves the frontend's production build (`npm run build` at the repo root)
@@ -132,6 +144,10 @@ export function createApp(): Express {
       maxAge: '1y',
       immutable: true,
     }),
+    // A chunk from an older build (removed by a redeploy) must fail as a 404 —
+    // index.html in its place breaks the page with a parse error; the
+    // frontend reloads on the failed import (src/main.tsx).
+    plainNotFound,
   );
   app.use(
     express.static(CLIENT_DIST_PATH, {

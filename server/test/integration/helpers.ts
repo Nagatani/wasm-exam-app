@@ -114,6 +114,11 @@ export class Client {
     return key === name ? decodeURIComponent(rest.join('=')) : null;
   }
 
+  // The session cookie, for a hand-made fetch (e.g. a raw, non-JSON body).
+  cookieHeader(): string {
+    return this.cookie;
+  }
+
   get<T = any>(path: string) {
     return this.request<T>('GET', path);
   }

@@ -21,7 +21,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "backup": "bash scripts/backup-db.sh",
     "restore": "bash scripts/restore-db.sh",
-    "reset-password": "tsx scripts/reset-password.ts"
+    "reset-password": "tsx src/cli/resetPassword.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",

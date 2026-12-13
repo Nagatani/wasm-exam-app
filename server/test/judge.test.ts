@@ -4,6 +4,7 @@ import {
   type ClientTestCaseOutcome,
   type Comparison,
 } from '../src/lib/judge';
+import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
 
 const EXACT: Comparison = { mode: 'EXACT', floatTolerance: 1e-6 };
 
@@ -95,6 +96,15 @@ describe('judgeSubmission: overall status', () => {
   it('carries isSample through to results', () => {
     const v = judge([outcome('t1'), outcome('t2'), outcome('t3')]);
     expect(v.results.map((r) => r.isSample)).toEqual([true, false, false]);
+  });
+});
+
+describe('judgeSubmission: output limit', () => {
+  it('an output past the shared limit is RE, never compared', () => {
+    const long = 'ok' + ' '.repeat(OUTPUT_LIMIT_BYTES); // would match "ok" after trimming
+    const v = judge([outcome('t1', long), outcome('t2'), outcome('t3')]);
+    expect(v.results[0]).toMatchObject({ status: 'RE', actualOutput: '' });
+    expect(v.overallStatus).toBe('WA');
   });
 });
 

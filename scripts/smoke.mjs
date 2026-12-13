@@ -75,13 +75,30 @@ await section('フロントエンド', async () => {
   }
 });
 
+// The runtime base URL is bundled into a lazy chunk (the runners), not the
+// entry: walk the chunks the entry imports, transitively (bounded).
+async function bundleMentionsRuntimes() {
+  const queue = [...indexHtml.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((m) => m[1]);
+  const seen = new Set(queue);
+  for (let i = 0; i < queue.length && i < 400; i++) {
+    const res = await get(`/assets/${queue[i]}`);
+    if (!res.ok) continue;
+    const text = await res.text();
+    if (text.includes('/runtimes')) return true;
+    for (const m of text.matchAll(/[\w$-]+-[\w-]{8}\.js/g)) {
+      if (!seen.has(m[0])) {
+        seen.add(m[0]);
+        queue.push(m[0]);
+      }
+    }
+  }
+  return false;
+}
+
 await section('実行環境の学内配信（/runtimes）', async () => {
   // Built with VITE_RUNTIMES_BASE_URL=/runtimes? The path then appears in the bundle.
   let selfHosted = forceRuntimes;
-  if (!selfHosted) {
-    const asset = indexHtml.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
-    selfHosted = asset ? (await (await get(asset)).text()).includes('/runtimes') : false;
-  }
+  if (!selfHosted) selfHosted = await bundleMentionsRuntimes();
   if (!selfHosted) {
     ok('使っていない（CDN から取得する設定）');
     return;

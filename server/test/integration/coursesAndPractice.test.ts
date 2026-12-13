@@ -62,6 +62,25 @@ describe('course (roster) scoping', () => {
     expect(openRows.map((s: { studentNumber: string }) => s.studentNumber).sort()).toEqual(['s001', 's002']);
   });
 
+  it('a student promoted to teacher stays enrolled but drops out of the results and practice stats', async () => {
+    const { teacher, enrolledId, courseId, scoped } = await setup();
+    expect((await teacher.post('/api/admin/promote-to-teacher', { targetStudentNumber: 's001' })).status).toBe(200);
+    expect(await prisma.enrollment.count({ where: { courseId, userId: enrolledId } })).toBe(1);
+    expect((await teacher.get(`/api/exams/${scoped.examId}/results`)).body.students).toEqual([]);
+    const practice = await createExam(teacher, { mode: 'PRACTICE', courseId });
+    expect((await teacher.get(`/api/exams/${practice.examId}/practice-stats`)).body.students).toEqual([]);
+  });
+
+  it('enrolling the same students twice at once never fails', async () => {
+    const { teacher, courseId } = await setup();
+    await signup('s003');
+    const results = await Promise.all(
+      [0, 1].map(() => teacher.post(`/api/courses/${courseId}/enrollments`, { studentNumbers: ['s003'] })),
+    );
+    expect(results.map((r) => r.status)).toEqual([201, 201]);
+    expect(await prisma.enrollment.count({ where: { courseId, user: { studentNumber: 's003' } } })).toBe(1);
+  });
+
   it('unenrolling removes access', async () => {
     const { teacher, enrolled, enrolledId, courseId, scoped } = await setup();
     expect((await teacher.delete(`/api/courses/${courseId}/enrollments/${enrolledId}`)).status).toBe(204);
@@ -70,6 +89,32 @@ describe('course (roster) scoping', () => {
 });
 
 describe('bulk student provisioning', () => {
+  it('with a courseId enrolls new and existing students, never an existing teacher', async () => {
+    const { client: teacher } = await signupTeacher();
+    await signup('s001');
+    const courseId = (await teacher.post('/api/courses', { name: 'A' })).body.course.id;
+    const res = await teacher.post('/api/students/bulk', {
+      courseId,
+      students: [
+        { studentNumber: 's001', displayName: '既存' },
+        { studentNumber: 's100', displayName: '新規' },
+        { studentNumber: 'teacher01', displayName: '先生' },
+      ],
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.enrolled).toBe(2);
+    const enrolled = await prisma.enrollment.findMany({ where: { courseId }, include: { user: true } });
+    expect(enrolled.map((e) => e.user.studentNumber).sort()).toEqual(['s001', 's100']);
+  });
+
+  it('two simultaneous bulk requests with the same new numbers: no 500, no duplicate accounts', async () => {
+    const { client: teacher } = await signupTeacher();
+    const body = { students: [{ studentNumber: 's200', displayName: '同時' }] };
+    const statuses = (await Promise.all([0, 1].map(() => teacher.post('/api/students/bulk', body)))).map((r) => r.status);
+    for (const s of statuses) expect([201, 409]).toContain(s);
+    expect(await prisma.user.count({ where: { studentNumber: 's200' } })).toBe(1);
+  });
+
   it('creates accounts with a one-time initial password and forces a change', async () => {
     const { client: teacher } = await signupTeacher();
     await signup('s001'); // already exists → skipped

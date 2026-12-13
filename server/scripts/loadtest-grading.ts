@@ -13,6 +13,7 @@
 //        PORT=4300 JUDGE_URL=http://localhost:4001 DATABASE_URL=... node dist/index.js
 //   2. BASE_URL=http://localhost:4300 STUDENTS=100 LOADTEST_FAULT_RATIO=0.1 \
 //      npx tsx scripts/loadtest-grading.ts
+//   Fails after LOADTEST_TIMEOUT_MINUTES (default 30) if grading never finishes.
 const BASE = process.env.BASE_URL ?? 'http://localhost:4300';
 const STUDENTS = Math.max(1, Number(process.env.STUDENTS ?? 100));
 const TESTS_PER_TASK = Math.max(1, Number(process.env.TESTS_PER_TASK ?? 5));
@@ -28,6 +29,9 @@ const LOGIN_CONCURRENCY = Math.max(1, Number(process.env.LOGIN_CONCURRENCY ?? ST
 const PREVIEW_CONCURRENCY = Math.max(0, Number(process.env.PREVIEW_CONCURRENCY ?? 10));
 const TEACHER_POLL_INTERVAL_MS = Math.max(0, Number(process.env.TEACHER_POLL_INTERVAL_MS ?? 2000));
 const PASSWORD = 'loadtest-pass-1';
+// The whole run fails (instead of polling forever) if grading hasn't finished
+// by then — e.g. a judge outage leaves attempts GRADING.
+const LOADTEST_TIMEOUT_MS = Math.max(1, Number(process.env.LOADTEST_TIMEOUT_MINUTES ?? 30)) * 60_000;
 
 type FaultKind = 'AC' | 'WA' | 'CE' | 'TLE';
 
@@ -354,6 +358,12 @@ async function main() {
   }
   console.log(`all scores verified (AC=${STUDENTS - faultCount}, faults=${faultCount})`);
 }
+
+const overallTimer = setTimeout(() => {
+  console.error(`loadtest did not finish within ${LOADTEST_TIMEOUT_MS / 60_000} minutes (LOADTEST_TIMEOUT_MINUTES)`);
+  process.exit(1);
+}, LOADTEST_TIMEOUT_MS);
+overallTimer.unref();
 
 main().catch((err) => {
   console.error(err);
