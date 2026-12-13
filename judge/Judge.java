@@ -75,7 +75,10 @@ public final class Judge {
   private static final long STUCK_COMPILE_EXIT_MS = 120_000;
   private static final int MAX_CODE_BYTES = 200_000;
   private static final int MAX_REQUEST_BYTES = 2_000_000;
+  // = OUTPUT_LIMIT_BYTES / OUTPUT_TRUNCATED_MARKER in runner/shared/output.js
+  // (runtimeParity.test checks both).
   private static final int MAX_STREAM_BYTES = 64 * 1024;
+  private static final String TRUNCATED_MARKER = "\n...[出力が長いため以降を省略しました]";
 
   // Node runner (JS/TS/Python/C-wasm) and the wasm32-wasi C toolchain.
   private static final Path RUNNER_DIR =
@@ -514,7 +517,9 @@ public final class Judge {
   private static String cap(String s) {
     if (s == null) return "";
     byte[] b = s.getBytes(StandardCharsets.UTF_8);
-    return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8);
+    // Cut + marked like StreamDrainer.text(), so an over-limit output stays
+    // over the limit (shared/output.js isOutputOverLimit → RE).
+    return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8) + TRUNCATED_MARKER;
   }
 
   // Java only: a non-empty stdin gets a trailing newline if it lacks one.
@@ -711,7 +716,7 @@ public final class Judge {
 
     String text() {
       String s = buf.toString(StandardCharsets.UTF_8);
-      return truncated ? s + "\n...[出力が長いため以降を省略しました]" : s;
+      return truncated ? s + TRUNCATED_MARKER : s;
     }
   }
 

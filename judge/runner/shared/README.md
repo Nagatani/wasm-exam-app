@@ -8,6 +8,12 @@ treats a program exactly like the in-browser "実行" preview did — same stdin
 helpers, same output formatting, same TS transform options, same Python
 execution template, same limits.
 
+`output.js` holds the per-test output limit (64KB of UTF-8): the browser
+runners, `run.mjs`, `Judge.java` (`MAX_STREAM_BYTES`, checked by
+`runtimeParity.test`) and the app server (`judgeSubmission`,
+`judgeInputFromContainer`, publish-check) all treat an output past it as a
+runtime error.
+
 `limits.js` is also read by the app server (`server/src`, CommonJS, via
 Node's `require(esm)`, hence `package.json`'s `"type": "module"` here) and by
 `judge/Judge.java` at startup (through Node), so every limit has one

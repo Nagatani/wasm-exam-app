@@ -2,18 +2,20 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { createRouter } from '../lib/http';
+import { testCaseText } from '../lib/testCaseText';
+import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
 
 export const testCasesRouter = createRouter();
 
 testCasesRouter.use(requireAuth, requireRole('TEACHER'));
 
 const testCaseUpdateSchema = z.object({
-  input: z.string().optional(),
-  expectedOutput: z.string().optional(),
+  input: testCaseText.optional(),
+  expectedOutput: testCaseText.optional(),
   isSample: z.boolean().optional(),
   order: z.number().int().optional(),
-  timeLimitMs: z.number().int().positive().optional(),
-  memoryLimitMb: z.number().int().positive().optional(),
+  timeLimitMs: javaTimeLimitMs.optional(),
+  memoryLimitMb: javaMemoryLimitMb.optional(),
 });
 
 testCasesRouter.patch('/:testCaseId', async (req, res) => {

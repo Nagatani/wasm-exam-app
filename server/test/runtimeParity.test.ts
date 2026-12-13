@@ -4,6 +4,7 @@ import {
   JUDGE_NODE_RUNNER_BASE_MS,
   JUDGE_SLOT_WAIT_MS,
 } from '../src/lib/judgeClient';
+import { OUTPUT_LIMIT_BYTES, OUTPUT_TRUNCATED_MARKER } from '../../judge/runner/shared/output.js';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -64,6 +65,14 @@ describe('browser ↔ judge runtime parity', () => {
     expect(java).toContain(`COMPILE_TIMEOUT_MS = ${ms(JUDGE_COMPILE_TIMEOUT_MS)};`);
     expect(java).toContain(`NODE_RUNNER_BASE_TIMEOUT_MS = ${ms(JUDGE_NODE_RUNNER_BASE_MS)};`);
     expect(java).toContain(`RUN_SLOTS.tryAcquire(${JUDGE_SLOT_WAIT_MS / 1000}, TimeUnit.SECONDS)`);
+  });
+
+  it('the judge cuts output at the shared limit with the shared marker', () => {
+    const java = read('judge/Judge.java');
+    expect(java).toContain(`MAX_STREAM_BYTES = ${OUTPUT_LIMIT_BYTES / 1024} * 1024;`);
+    expect(java).toContain(`TRUNCATED_MARKER = ${JSON.stringify(OUTPUT_TRUNCATED_MARKER)};`);
+    expect(read('judge/runner/run.mjs')).toContain("from './shared/output.js'");
+    expect(read('src/runner/clientRunner.ts')).toContain("from '../../judge/runner/shared/output.js'");
   });
 
   it('the app server and the editor read limits from judge/runner/shared, not a copy', () => {
