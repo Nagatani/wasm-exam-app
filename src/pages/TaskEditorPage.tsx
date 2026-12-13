@@ -1,16 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type DragEvent,
-  type FormEvent,
-  type Ref,
-} from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
 import {
@@ -20,25 +8,20 @@ import {
   createTestCase,
   bulkCreateTestCases,
   updateTestCase,
-  upsertSolution,
-  checkSolution,
   regradeTask,
   exportTask,
 } from '../api/tasks';
 import { getTaskBankTags } from '../api/taskBank';
 import { ApiError } from '../api/client';
-import { uploadTaskImage } from '../api/uploads';
-import type { ComparisonMode, Language, TaskDetail, TestCase } from '../types/exam';
-import { COMPARISON_MODE_LABEL, compareOutput } from '../lib/compareOutput';
+import type { ComparisonMode, Language, TaskDetail } from '../types/exam';
+import { COMPARISON_MODE_LABEL } from '../lib/compareOutput';
 import {
   ALL_LANGUAGES,
-  isServerExec,
   LANGUAGE_LABEL,
   LANGUAGE_TEMPLATE,
   MONACO_LANGUAGE,
   isUntouchedTemplate,
 } from '../lib/language';
-import { runClientSide } from '../runner/clientRunner';
 import type { AiAssistApplyDraft } from '../components/AiAssistPanel';
 import { isAiAssistEnabled, onAiAssistSettingsChanged } from '../ai/aiAssistSettings';
 import {
@@ -46,24 +29,23 @@ import {
   type TestCaseDuplicatePayload,
   type TestCaseRowHandle,
 } from '../components/TestCaseRow';
-import { SampleDiff } from '../components/SampleDiff';
 import { CodeEditor } from '../components/CodeEditor';
 import { BackHeader } from '../components/BackHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { FileLoadButton } from '../components/FileLoadButton';
 import { HelpPopover } from '../components/HelpPopover';
 import { PageSkeleton } from '../components/Skeleton';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { changedOrders, moveItem } from '../lib/reorder';
-import {
-  exportCasesToCsv,
-  exportCasesToJson,
-  parseBulkCases,
-  parseCsvTsvCases,
-  parseJsonCases,
-  type BulkTestCase,
-} from '../lib/bulkTestCases';
+import { type BulkTestCase } from '../lib/bulkTestCases';
 import { TASK_TEMPLATES, type TaskTemplate } from '../lib/taskTemplates';
+import { BoundaryChecklistPopover } from '../components/taskEditor/BoundaryChecklistPopover';
+import { BulkTestCasePanel } from '../components/taskEditor/BulkTestCasePanel';
+import { SolutionCheckPanel } from '../components/taskEditor/SolutionCheckPanel';
+import { findSolution } from '../components/taskEditor/findSolution';
+import { SolutionEditor, type SolutionEditorHandle } from '../components/taskEditor/SolutionEditor';
+import { codeClass, inputClass } from '../components/taskEditor/styles';
+import { useStatementImages } from '../hooks/useStatementImages';
+import { useSolutionCheck } from '../hooks/useSolutionCheck';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -72,29 +54,6 @@ import { TASK_TEMPLATES, type TaskTemplate } from '../lib/taskTemplates';
 // this page.
 const AiAssistPanel = lazy(() => import('../components/AiAssistPanel'));
 
-type SolutionCheckStatus = 'match' | 'mismatch' | 'error' | 'timeout' | 'missing';
-
-interface SolutionCheckRow {
-  testCaseId: string;
-  label: string;
-  isSample: boolean;
-  expected: string;
-  actual: string | null;
-  status: SolutionCheckStatus;
-  timeMs?: number;
-}
-
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-]);
-
-const inputClass =
-  'w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg';
-const codeClass =
-  'w-full rounded border border-mp-border bg-mp-bg px-3 py-2 font-mono text-sm text-mp-fg';
 
 const AI_HINT_ENABLED_HELP_TEXT =
   'この問題を演習モードで解いている生徒に、段階的なAIヒント機能を提供します（試験モードのタスクとして使われている場合は、このチェックの有無にかかわらず影響しません）。ヒントは生徒のブラウザ内で完結するAIモデル（生徒自身がブラウザでオプトインした場合のみ動作）が生成し、問題文・現在のコード・直近の実行結果をもとに作られます。生徒のコードや解答はこのサーバーやAIモデルの外部には送信されません。' +
@@ -143,16 +102,8 @@ export function TaskEditorPage() {
   // The one currently-mounted statement <textarea> (edit or split mode are
   // mutually exclusive with each other and with preview) — used to insert an
   // uploaded image's Markdown at the cursor rather than always at the end.
-  const statementTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const [imageUploading, setImageUploading] = useState(false);
-  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
-  const [statementDragOver, setStatementDragOver] = useState(false);
   // "解答例でテストケースを検証" results — one row per test case, or an error /
   // compile-failure message.
-  const [checking, setChecking] = useState(false);
-  const [checkRows, setCheckRows] = useState<SolutionCheckRow[] | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
-  const [applyingBulk, setApplyingBulk] = useState(false);
   // Snapshot (taskFormKey) of the last server-persisted state of the main
   // form, so an "unsaved changes" hint can be shown while the current fields
   // differ from it.
@@ -181,6 +132,8 @@ export function TaskEditorPage() {
   const [saveAllFlash, setSaveAllFlash] = useState(false);
   const testCaseRefs = useRef<Map<string, TestCaseRowHandle>>(new Map());
   const solutionEditorRef = useRef<SolutionEditorHandle | null>(null);
+  const images = useStatementImages(task, setTask, statementView);
+  const solutionCheck = useSolutionCheck(task, setTask, dirtyTestCaseIds, testCaseRefs);
   const saveAllRef = useRef<() => void>(() => {});
   // Task-bank fields. `tagsText` is the raw comma-separated input the teacher
   // is typing — kept separate from `task.tags` (the parsed array actually
@@ -565,287 +518,6 @@ export function TaskEditorPage() {
       setBulkError(err instanceof ApiError ? err.message : '一括追加に失敗しました。');
     } finally {
       setBulkBusy(false);
-    }
-  }
-
-  // Uploads one or more image files and inserts their Markdown image syntax
-  // into statementMarkdown at the textarea's current cursor/selection position
-  // (or at the end if the preview-only view is active). Uses a functional
-  // setTask update so any edits typed while uploading are never lost.
-  async function handleInsertImages(files: File[]) {
-    if (!task || files.length === 0 || imageUploading) return;
-    setImageUploadError(null);
-    setImageUploading(true);
-    const textarea = statementTextareaRef.current;
-    const captureCursor = textarea !== null && statementView !== 'preview';
-    const initialStart = captureCursor ? textarea.selectionStart : null;
-    const initialEnd = captureCursor ? textarea.selectionEnd : null;
-    try {
-      const snippets: string[] = [];
-      for (const file of files) {
-        const { url } = await uploadTaskImage(file);
-        snippets.push(`![画像](${url})`);
-      }
-      const snippet = snippets.join('\n');
-      if (captureCursor && initialStart !== null && initialEnd !== null) {
-        let nextCursorPos = initialStart + snippet.length;
-        setTask((prev) => {
-          if (!prev) return prev;
-          const start = Math.min(initialStart, prev.statementMarkdown.length);
-          const end = Math.min(Math.max(initialEnd, start), prev.statementMarkdown.length);
-          nextCursorPos = start + snippet.length;
-          return {
-            ...prev,
-            statementMarkdown:
-              prev.statementMarkdown.slice(0, start) + snippet + prev.statementMarkdown.slice(end),
-          };
-        });
-        // Wait for React to re-render the textarea with the updated value
-        // before moving the cursor — setSelectionRange on the old value is a no-op.
-        requestAnimationFrame(() => {
-          const el = statementTextareaRef.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(nextCursorPos, nextCursorPos);
-        });
-      } else {
-        setTask((prev) => {
-          if (!prev) return prev;
-          const sep = prev.statementMarkdown && !prev.statementMarkdown.endsWith('\n') ? '\n' : '';
-          return { ...prev, statementMarkdown: `${prev.statementMarkdown}${sep}${snippet}\n` };
-        });
-      }
-    } catch (err) {
-      setImageUploadError(
-        err instanceof ApiError ? err.message : '画像のアップロードに失敗しました。',
-      );
-    } finally {
-      setImageUploading(false);
-    }
-  }
-
-  function handleInsertImage(file: File) {
-    void handleInsertImages([file]);
-  }
-
-  function handleStatementPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    const items = e.clipboardData?.items;
-    if (!items || items.length === 0) return;
-    const imageFiles: File[] = [];
-    let hasUnsupportedImage = false;
-    for (const item of Array.from(items)) {
-      if (item.kind !== 'file') continue;
-      if (ALLOWED_IMAGE_MIME_TYPES.has(item.type)) {
-        const file = item.getAsFile();
-        if (file) imageFiles.push(file);
-      } else if (item.type.startsWith('image/')) {
-        hasUnsupportedImage = true;
-      }
-    }
-    if (imageFiles.length > 0) {
-      e.preventDefault();
-      void handleInsertImages(imageFiles);
-    } else if (hasUnsupportedImage) {
-      e.preventDefault();
-      setImageUploadError('PNG / JPEG / GIF / WebP 画像のみアップロードできます。');
-    }
-  }
-
-  function handleStatementDragOver(e: DragEvent<HTMLTextAreaElement>) {
-    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    if (!statementDragOver) setStatementDragOver(true);
-  }
-
-  function handleStatementDragLeave() {
-    setStatementDragOver(false);
-  }
-
-  function handleStatementDrop(e: DragEvent<HTMLTextAreaElement>) {
-    setStatementDragOver(false);
-    const droppedFiles = e.dataTransfer?.files;
-    if (!droppedFiles || droppedFiles.length === 0) return;
-    e.preventDefault();
-    const imageFiles = Array.from(droppedFiles).filter((f) =>
-      ALLOWED_IMAGE_MIME_TYPES.has(f.type),
-    );
-    if (imageFiles.length === 0) {
-      setImageUploadError('PNG / JPEG / GIF / WebP 画像のみアップロードできます。');
-      return;
-    }
-    void handleInsertImages(imageFiles);
-  }
-
-  // Run `code` (the current reference-solution editor content) against every
-  // test case and diff its stdout against the stored expected output. Java
-  // goes through the server judge; the other languages run in this browser via
-  // the same runner the student flow uses.
-  async function runSolutionCheck(code: string) {
-    if (!task) return;
-    setChecking(true);
-    setCheckError(null);
-    setCheckRows(null);
-    try {
-      // Auto-save any dirty test cases before verifying so stale DB test cases
-      // are never silently checked (Java reads from DB; client-side uses the
-      // freshly saved rows below).
-      let testCasesToRun = task.testCases;
-      if (dirtyTestCaseIds.size > 0) {
-        const dirtyEntries = task.testCases
-          .map((tc, i) => ({
-            tc,
-            label: `テストケース ${i + 1}`,
-            handle: testCaseRefs.current.get(tc.id),
-          }))
-          .filter((entry) => dirtyTestCaseIds.has(entry.tc.id) && entry.handle);
-        const results = await Promise.allSettled(dirtyEntries.map((e) => e.handle!.save()));
-        const failedLabels: string[] = [];
-        const updatedById = new Map<string, TestCase>();
-        results.forEach((res, idx) => {
-          if (res.status === 'rejected') {
-            failedLabels.push(dirtyEntries[idx].label);
-          } else if (res.value) {
-            updatedById.set(res.value.id, res.value);
-          }
-        });
-        if (failedLabels.length > 0) {
-          setCheckError(
-            `未保存のテストケースの保存に失敗したため検証を中止しました：${failedLabels.join('、')}`,
-          );
-          return;
-        }
-        if (updatedById.size > 0) {
-          testCasesToRun = task.testCases.map((tc) => updatedById.get(tc.id) ?? tc);
-        }
-      }
-
-      const run = isServerExec(task.language)
-        ? await checkSolution(task.id, code)
-        : await runClientSide(
-            task.language,
-            code,
-            testCasesToRun.map((tc) => ({ id: tc.id, input: tc.input })),
-            () => {},
-          );
-      if (run.compileFailed) {
-        setCheckError(run.compileStderr || 'コンパイル／構文エラーが発生しました。');
-        return;
-      }
-      setCheckRows(
-        testCasesToRun.map((tc, i) => {
-          const outcome = run.outcomes.find((o) => o.testCaseId === tc.id);
-          if (!outcome) {
-            return {
-              testCaseId: tc.id,
-              label: `テストケース ${i + 1}`,
-              isSample: tc.isSample,
-              expected: tc.expectedOutput,
-              actual: null,
-              status: 'missing',
-            };
-          }
-          if (outcome.stage !== 'success') {
-            return {
-              testCaseId: tc.id,
-              label: `テストケース ${i + 1}`,
-              isSample: tc.isSample,
-              expected: tc.expectedOutput,
-              actual: outcome.stdout,
-              status: outcome.stage === 'tle' || outcome.stage === 'mle' ? 'timeout' : 'error',
-              timeMs: outcome.timeMs,
-            };
-          }
-          const status: SolutionCheckStatus = compareOutput(
-            tc.expectedOutput,
-            outcome.stdout,
-            { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-          )
-            ? 'match'
-            : 'mismatch';
-          return {
-            testCaseId: tc.id,
-            label: `テストケース ${i + 1}`,
-            isSample: tc.isSample,
-            expected: tc.expectedOutput,
-            actual: outcome.stdout,
-            status,
-            timeMs: outcome.timeMs,
-          };
-        }),
-      );
-    } catch (err) {
-      setCheckError(err instanceof ApiError ? err.message : '検証の実行に失敗しました。');
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  // "実際の出力を期待値にする" — persist the produced stdout as this test
-  // case's expected output.
-  async function applyActualAsExpected(testCaseId: string, actual: string) {
-    try {
-      const { testCase: updated } = await updateTestCase(testCaseId, { expectedOutput: actual });
-      setTask((prev) =>
-        prev
-          ? { ...prev, testCases: prev.testCases.map((t) => (t.id === updated.id ? updated : t)) }
-          : prev,
-      );
-      setCheckRows((prev) =>
-        prev
-          ? prev.map((r) =>
-              r.testCaseId === testCaseId ? { ...r, expected: actual, status: 'match' } : r,
-            )
-          : prev,
-      );
-    } catch (err) {
-      setCheckError(err instanceof ApiError ? err.message : '期待値の更新に失敗しました。');
-    }
-  }
-
-  // Bulk-apply actual outputs as expectedOutput for multiple mismatched cases.
-  async function applyBulkActualAsExpected(targets: { testCaseId: string; actual: string }[]) {
-    if (targets.length === 0 || applyingBulk) return;
-    setApplyingBulk(true);
-    setCheckError(null);
-    try {
-      const results = await Promise.allSettled(
-        targets.map((t) => updateTestCase(t.testCaseId, { expectedOutput: t.actual })),
-      );
-      const updatedById = new Map<string, TestCase>();
-      let failedCount = 0;
-      for (const res of results) {
-        if (res.status === 'fulfilled') {
-          updatedById.set(res.value.testCase.id, res.value.testCase);
-        } else {
-          failedCount += 1;
-        }
-      }
-      if (updatedById.size > 0) {
-        setTask((prev) =>
-          prev
-            ? {
-                ...prev,
-                testCases: prev.testCases.map((t) => updatedById.get(t.id) ?? t),
-              }
-            : prev,
-        );
-        setCheckRows((prev) =>
-          prev
-            ? prev.map((r) => {
-                const updated = updatedById.get(r.testCaseId);
-                return updated
-                  ? { ...r, expected: updated.expectedOutput, status: 'match' }
-                  : r;
-              })
-            : prev,
-        );
-      }
-      if (failedCount > 0) {
-        setCheckError(`${failedCount} 件の期待値更新に失敗しました。`);
-      }
-    } finally {
-      setApplyingBulk(false);
     }
   }
 
@@ -1244,16 +916,16 @@ export function TaskEditorPage() {
           </label>
           <div className="flex items-center gap-2">
             <label className="cursor-pointer rounded border border-mp-border bg-mp-surface px-2 py-0.5 text-xs font-semibold hover:bg-mp-surface-hover focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
-              {imageUploading ? 'アップロード中...' : '画像を挿入'}
+              {images.uploading ? 'アップロード中...' : '画像を挿入'}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/gif,image/webp"
                 className="sr-only"
-                disabled={imageUploading}
+                disabled={images.uploading}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
-                  if (file) handleInsertImage(file);
+                  if (file) images.insertImage(file);
                 }}
               />
             </label>
@@ -1286,14 +958,14 @@ export function TaskEditorPage() {
             </div>
           </div>
         </div>
-        {imageUploading && (
+        {images.uploading && (
           <p className="mb-1 text-xs font-semibold text-mp-cyan" role="status" aria-live="polite">
             画像をアップロード中...
           </p>
         )}
-        {imageUploadError && (
+        {images.error && (
           <p className="mb-1 text-xs text-mp-red" role="alert">
-            {imageUploadError}
+            {images.error}
           </p>
         )}
         {statementView === 'preview' ? (
@@ -1304,15 +976,15 @@ export function TaskEditorPage() {
           <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-2">
             <textarea
               id="task-statement"
-              ref={statementTextareaRef}
+              ref={images.textareaRef}
               rows={16}
-              className={`${codeClass}${statementDragOver ? ' border-mp-cyan ring-2 ring-mp-cyan/40' : ''}`}
+              className={`${codeClass}${images.dragOver ? ' border-mp-cyan ring-2 ring-mp-cyan/40' : ''}`}
               value={task.statementMarkdown}
               onChange={(e) => setTask({ ...task, statementMarkdown: e.target.value })}
-              onPaste={handleStatementPaste}
-              onDragOver={handleStatementDragOver}
-              onDragLeave={handleStatementDragLeave}
-              onDrop={handleStatementDrop}
+              onPaste={images.onPaste}
+              onDragOver={images.onDragOver}
+              onDragLeave={images.onDragLeave}
+              onDrop={images.onDrop}
             />
             <div className="markdown-body max-h-[26rem] overflow-y-auto rounded border border-mp-border bg-mp-bg p-3">
               <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
@@ -1320,16 +992,16 @@ export function TaskEditorPage() {
           </div>
         ) : (
           <textarea
-            ref={statementTextareaRef}
+            ref={images.textareaRef}
             id="task-statement"
             rows={14}
-            className={`mb-3 ${codeClass}${statementDragOver ? ' border-mp-cyan ring-2 ring-mp-cyan/40' : ''}`}
+            className={`mb-3 ${codeClass}${images.dragOver ? ' border-mp-cyan ring-2 ring-mp-cyan/40' : ''}`}
             value={task.statementMarkdown}
             onChange={(e) => setTask({ ...task, statementMarkdown: e.target.value })}
-            onPaste={handleStatementPaste}
-            onDragOver={handleStatementDragOver}
-            onDragLeave={handleStatementDragLeave}
-            onDrop={handleStatementDrop}
+            onPaste={images.onPaste}
+            onDragOver={images.onDragOver}
+            onDragLeave={images.onDragLeave}
+            onDrop={images.onDrop}
           />
         )}
         <p className="mb-3 -mt-2 text-xs text-mp-muted">
@@ -1568,24 +1240,21 @@ export function TaskEditorPage() {
         initialCode={aiSolutionOverride ?? findSolution(task, task.language)}
         initialSavedCode={findSolution(task, task.language)}
         canCheck={task.testCases.length > 0}
-        checking={checking}
+        checking={solutionCheck.checking}
         dirtyTestCaseCount={dirtyTestCaseIds.size}
-        onRunCheck={runSolutionCheck}
+        onRunCheck={solutionCheck.run}
         onDirtyChange={setSolutionDirty}
         onCmdS={() => saveAllRef.current()}
       />
 
-      {(checkRows || checkError) && (
+      {(solutionCheck.rows || solutionCheck.error) && (
         <SolutionCheckPanel
-          rows={checkRows}
-          error={checkError}
-          applyingBulk={applyingBulk}
-          onApply={applyActualAsExpected}
-          onApplyBulk={applyBulkActualAsExpected}
-          onDismiss={() => {
-            setCheckRows(null);
-            setCheckError(null);
-          }}
+          rows={solutionCheck.rows}
+          error={solutionCheck.error}
+          applyingBulk={solutionCheck.applyingBulk}
+          onApply={solutionCheck.applyActual}
+          onApplyBulk={solutionCheck.applyBulk}
+          onDismiss={solutionCheck.close}
         />
       )}
       </main>
@@ -1593,722 +1262,3 @@ export function TaskEditorPage() {
   );
 }
 
-interface BoundaryChecklistItem {
-  id: string;
-  label: string;
-  hint: string;
-  sampleInput: string;
-}
-
-const BOUNDARY_CHECKLIST_ITEMS: readonly BoundaryChecklistItem[] = [
-  {
-    id: 'zero',
-    label: '0（ゼロ）',
-    hint: 'ゼロ除算・符号判定・初期値 0 の抜け漏れ確認',
-    sampleInput: '0',
-  },
-  {
-    id: 'negative',
-    label: '負数',
-    hint: '負の入力・負の剰余・絶対値処理の確認',
-    sampleInput: '-1',
-  },
-  {
-    id: 'minmax',
-    label: '最小・最大値',
-    hint: '制約の下限・上限、オーバーフローやループ端の確認',
-    sampleInput: '10000',
-  },
-  {
-    id: 'single',
-    label: '単一要素',
-    hint: 'N = 1 の配列や1文字文字列でループが正しく動くか確認',
-    sampleInput: '1\n0',
-  },
-  {
-    id: 'whitespace',
-    label: '空行・末尾空白',
-    hint: '行末スペースや余分な改行による読み取り・比較ズレの確認',
-    sampleInput: 'hello   ',
-  },
-  {
-    id: 'float',
-    label: '浮動小数点誤差',
-    hint: '割り切れない小数（1/3 など）と誤差許容（FLOAT）の確認',
-    sampleInput: '1 3',
-  },
-];
-
-function BoundaryChecklistPopover({
-  busy,
-  onAddCase,
-  onInsertBulk,
-}: {
-  busy: boolean;
-  onAddCase: (label: string, sampleInput: string) => void;
-  onInsertBulk: (label: string, sampleInput: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const popoverId = useId();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={containerRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={popoverId}
-        className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
-      >
-        境界値チェックリスト
-      </button>
-      {open && (
-        <div
-          id={popoverId}
-          role="region"
-          aria-label="境界値チェックリスト"
-          className="absolute right-0 top-full z-30 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-mp-border bg-mp-surface p-3 text-xs text-mp-fg shadow-xl sm:w-96"
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="font-bold text-mp-fg">境界値チェックリスト</span>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                triggerRef.current?.focus();
-              }}
-              className="text-xs text-mp-cyan hover:underline"
-            >
-              閉じる
-            </button>
-          </div>
-          <p className="mb-2 text-mp-muted">
-            抜け漏れやすい代表的な境界条件です。1クリックで入力ひな形をテストケースや一括追加欄へ挿入できます。
-          </p>
-          <ul className="space-y-2">
-            {BOUNDARY_CHECKLIST_ITEMS.map((item) => (
-              <li
-                key={item.id}
-                className="rounded border border-mp-border bg-mp-bg p-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="font-bold text-mp-fg">{item.label}</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onAddCase(item.label, item.sampleInput)}
-                      className="rounded border border-mp-border bg-mp-surface px-1.5 py-0.5 text-[11px] font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
-                    >
-                      + ケース追加
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onInsertBulk(item.label, item.sampleInput);
-                        setOpen(false);
-                      }}
-                      className="rounded border border-mp-border bg-mp-surface px-1.5 py-0.5 text-[11px] font-semibold text-mp-cyan hover:bg-mp-surface-hover"
-                    >
-                      一括欄へ挿入
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-0.5 text-[11px] text-mp-muted">{item.hint}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-type BulkFormat = 'standard' | 'csv' | 'json';
-
-function downloadTextFile(filename: string, content: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
-function BulkTestCasePanel({
-  busy,
-  error,
-  existingCases,
-  taskTitle,
-  insertSnippet,
-  onImport,
-}: {
-  busy: boolean;
-  error: string | null;
-  existingCases: TestCase[];
-  taskTitle: string;
-  insertSnippet?: { seq: number; text: string } | null;
-  onImport: (cases: BulkTestCase[]) => void;
-}) {
-  const [format, setFormat] = useState<BulkFormat>('standard');
-  const [text, setText] = useState('');
-  const lastSnippetSeqRef = useRef(0);
-
-  useEffect(() => {
-    if (!insertSnippet || insertSnippet.seq === lastSnippetSeqRef.current) return;
-    lastSnippetSeqRef.current = insertSnippet.seq;
-    setFormat('standard');
-    setText((prev) =>
-      prev.trim() === '' ? insertSnippet.text : `${prev.trimEnd()}\n===\n${insertSnippet.text}`,
-    );
-  }, [insertSnippet]);
-
-  const placeholderByFormat: Record<BulkFormat, string> = {
-    standard: `3\n---\n6\n===\n@sample\n10\n---\n20`,
-    csv: `input,expectedOutput,isSample\n1 2,3,true\n10 20,30,false`,
-    json: `[\n  { "input": "1 2", "expectedOutput": "3", "isSample": true },\n  { "input": "10 20", "expectedOutput": "30", "isSample": false }\n]`,
-  };
-  const inputOnlyExample = `@sample\n3\n===\n10\n===\n0`;
-
-  let parsedCases: BulkTestCase[] = [];
-  let parseError: string | null = null;
-  if (text.trim() !== '') {
-    try {
-      if (format === 'standard') parsedCases = parseBulkCases(text);
-      else if (format === 'csv') parsedCases = parseCsvTsvCases(text);
-      else parsedCases = parseJsonCases(text);
-    } catch (err) {
-      parseError = err instanceof Error ? err.message : '書式を解析できませんでした。';
-    }
-  }
-  const sampleCount = parsedCases.filter((c) => c.isSample).length;
-  const previewRows = parsedCases.slice(0, 5);
-  const safeBaseName = (taskTitle.trim() || 'test-cases').replace(/[\\/:*?"<>|]/g, '_');
-
-  function handleExportJson() {
-    const content = exportCasesToJson(existingCases);
-    downloadTextFile(`${safeBaseName}-testcases.json`, content, 'application/json;charset=utf-8');
-  }
-
-  function handleExportCsv() {
-    // Prepend UTF-8 BOM so Excel opens Japanese text without mojibake.
-    const content = `\uFEFF${exportCasesToCsv(existingCases)}`;
-    downloadTextFile(`${safeBaseName}-testcases.csv`, content, 'text/csv;charset=utf-8');
-  }
-
-  return (
-    <div className="mb-3 rounded-lg border border-mp-border bg-mp-surface p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="group"
-          aria-label="一括追加の入力形式"
-          className="flex overflow-hidden rounded border border-mp-border text-xs"
-        >
-          {(
-            [
-              ['standard', '標準書式'],
-              ['csv', 'CSV・TSV'],
-              ['json', 'JSON'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={format === value}
-              onClick={() => setFormat(value)}
-              className={`px-2.5 py-1 font-semibold ${
-                format === value
-                  ? 'bg-mp-cyan text-mp-btn-fg'
-                  : 'bg-mp-bg text-mp-muted hover:bg-mp-surface-hover'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportJson}
-            disabled={existingCases.length === 0}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
-          >
-            テストケースをエクスポート（JSON）
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={existingCases.length === 0}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
-          >
-            テストケースをエクスポート（CSV）
-          </button>
-        </div>
-      </div>
-
-      {format === 'standard' ? (
-        <>
-          <p className="mb-1 text-xs text-mp-muted">
-            複数のテストケースをまとめて追加します。ケースの区切りは <code>===</code> だけの行、
-            入力と期待される出力の区切りは <code>---</code> だけの行。ケースの1行目を{' '}
-            <code>@sample</code> にするとサンプル扱いになります。既存のテストケースの後ろに追加されます。
-          </p>
-          <p className="mb-2 text-xs text-mp-muted">
-            ヒント：<code>---</code> と期待される出力を省略して<strong>入力のみ</strong>を追加し、下の「解答例でテストケースを検証」→「期待値が空のケースのみ反映」で期待値を自動生成できます。
-          </p>
-        </>
-      ) : format === 'csv' ? (
-        <p className="mb-2 text-xs text-mp-muted">
-          スプレッドシートからの貼り付け（TSV）または CSV を読み込めます。列順は{' '}
-          <code>input, expectedOutput, isSample</code>（ヘッダー行は任意）。複数行の値はダブルクォートで囲めます。
-        </p>
-      ) : (
-        <p className="mb-2 text-xs text-mp-muted">
-          <code>{`[{ "input": "...", "expectedOutput": "...", "isSample": true }]`}</code> 形式の JSON
-          配列（または <code>testCases</code> 配列を含むオブジェクト）を読み込めます。
-        </p>
-      )}
-
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <FileLoadButton
-          accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json"
-          onLoaded={(loaded) => setText(loaded)}
-        />
-        {format === 'standard' && (
-          <button
-            type="button"
-            onClick={() => setText(inputOnlyExample)}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
-          >
-            入力のみの書式例を挿入
-          </button>
-        )}
-      </div>
-      <textarea
-        rows={8}
-        aria-label="一括追加するテストケースの内容"
-        className={codeClass}
-        placeholder={placeholderByFormat[format]}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-
-      {parseError && (
-        <p role="alert" className="mt-1 text-xs text-mp-red">
-          {parseError}
-        </p>
-      )}
-
-      {!parseError && text.trim() !== '' && (
-        <div className="mt-2 rounded border border-mp-border bg-mp-bg p-2.5 text-xs">
-          <p className="mb-1.5 font-semibold text-mp-fg" role="status" aria-live="polite">
-            {parsedCases.length}件を認識（うちサンプル {sampleCount}件）
-          </p>
-          {previewRows.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left font-mono text-xs">
-                <caption className="sr-only">一括追加のプレビュー（先頭5件）</caption>
-                <thead>
-                  <tr className="border-b border-mp-border text-mp-muted">
-                    <th scope="col" className="py-1 pr-2">#</th>
-                    <th scope="col" className="py-1 pr-2">種別</th>
-                    <th scope="col" className="py-1 pr-2">入力</th>
-                    <th scope="col" className="py-1">期待される出力</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {previewRows.map((c, idx) => (
-                    <tr key={idx} className="border-b border-mp-border/50 align-top">
-                      <td className="py-1 pr-2 text-mp-muted">{idx + 1}</td>
-                      <td className="py-1 pr-2 font-sans">
-                        {c.isSample ? (
-                          <span className="rounded bg-mp-cyan/15 px-1.5 py-0.5 text-mp-cyan">
-                            サンプル
-                          </span>
-                        ) : (
-                          <span className="rounded bg-mp-surface px-1.5 py-0.5 text-mp-muted">
-                            非公開
-                          </span>
-                        )}
-                      </td>
-                      <td className="max-w-xs py-1 pr-2">
-                        <pre className="whitespace-pre-wrap break-words">{c.input || '(空)'}</pre>
-                      </td>
-                      <td className="max-w-xs py-1">
-                        <pre className="whitespace-pre-wrap break-words">
-                          {c.expectedOutput || '(空)'}
-                        </pre>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {parsedCases.length > previewRows.length && (
-                <p className="mt-1 text-mp-muted">
-                  …他 {parsedCases.length - previewRows.length}件
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {error && (
-        <p role="alert" className="mt-1 text-sm text-mp-red">
-          {error}
-        </p>
-      )}
-      <button
-        type="button"
-        onClick={() => onImport(parsedCases)}
-        disabled={busy || Boolean(parseError) || parsedCases.length === 0}
-        className="mt-2 rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-      >
-        {busy ? '追加中...' : `この内容で追加（${parsedCases.length}件）`}
-      </button>
-    </div>
-  );
-}
-
-function SolutionCheckPanel({
-  rows,
-  error,
-  applyingBulk,
-  onApply,
-  onApplyBulk,
-  onDismiss,
-}: {
-  rows: SolutionCheckRow[] | null;
-  error: string | null;
-  applyingBulk: boolean;
-  onApply: (testCaseId: string, actual: string) => void;
-  onApplyBulk: (targets: { testCaseId: string; actual: string }[]) => void;
-  onDismiss: () => void;
-}) {
-  const STATUS_META: Record<SolutionCheckStatus, { label: string; cls: string }> = {
-    match: { label: '一致', cls: 'text-mp-green' },
-    mismatch: { label: '不一致', cls: 'text-mp-red' },
-    error: { label: '実行時エラー', cls: 'text-mp-yellow' },
-    timeout: { label: '時間／メモリ超過', cls: 'text-mp-orange' },
-    missing: { label: '出力なし', cls: 'text-mp-muted' },
-  };
-  const mismatchCount = rows?.filter((r) => r.status !== 'match').length ?? 0;
-  const mismatchTargets = (rows ?? [])
-    .filter((r): r is SolutionCheckRow & { actual: string } => r.status === 'mismatch' && r.actual !== null)
-    .map((r) => ({ testCaseId: r.testCaseId, actual: r.actual }));
-  const emptyExpectedTargets = (rows ?? [])
-    .filter(
-      (r): r is SolutionCheckRow & { actual: string } =>
-        r.status === 'mismatch' && r.actual !== null && r.expected.trim() === '',
-    )
-    .map((r) => ({ testCaseId: r.testCaseId, actual: r.actual }));
-
-  return (
-    <div className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-sm font-bold text-mp-muted">解答例の検証結果</h3>
-        <button
-          onClick={onDismiss}
-          className="text-xs font-semibold text-mp-cyan hover:underline"
-        >
-          閉じる
-        </button>
-      </div>
-
-      {error && (
-        <pre className="mb-3 whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red">
-          {error}
-        </pre>
-      )}
-      {rows && rows.length > 0 ? (
-        <>
-          <p className="mb-2 text-xs text-mp-muted">
-            {mismatchCount === 0
-              ? 'すべてのテストケースで期待される出力と一致しました。'
-              : `${mismatchCount} 件が期待される出力と一致していません。解答例が正しいことを確認できたら、「実際の出力を期待値にする」で期待される出力を上書きできます。`}
-          </p>
-          {(mismatchTargets.length > 0 || emptyExpectedTargets.length > 0) && (
-            <div className="mb-3 flex flex-wrap gap-2">
-              {emptyExpectedTargets.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onApplyBulk(emptyExpectedTargets)}
-                  disabled={applyingBulk}
-                  className="rounded bg-mp-cyan px-3 py-1.5 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-                >
-                  {applyingBulk
-                    ? '反映中...'
-                    : `期待値が空のケースのみ反映（${emptyExpectedTargets.length}件）`}
-                </button>
-              )}
-              {mismatchTargets.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onApplyBulk(mismatchTargets)}
-                  disabled={applyingBulk}
-                  className="rounded border border-mp-border bg-mp-surface-hover px-3 py-1.5 text-xs font-bold hover:opacity-90 disabled:opacity-50"
-                >
-                  {applyingBulk
-                    ? '上書き中...'
-                    : `不一致の期待値をすべて上書き（${mismatchTargets.length}件）`}
-                </button>
-              )}
-            </div>
-          )}
-          <div className="space-y-2">
-            {rows.map((r) => {
-              const meta = STATUS_META[r.status];
-              return (
-                <div key={r.testCaseId} className="rounded border border-mp-border bg-mp-bg p-2.5 text-xs">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="font-semibold">
-                      {r.label}
-                      {r.isSample ? '（サンプル）' : ''}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {r.timeMs !== undefined && (
-                        <span className="font-mono text-mp-muted">{r.timeMs} ms</span>
-                      )}
-                      <span className={`font-bold ${meta.cls}`}>{meta.label}</span>
-                    </div>
-                  </div>
-                  {r.status === 'mismatch' && r.actual !== null ? (
-                    <SampleDiff expected={r.expected} actual={r.actual} actualLabel="解答例の出力" />
-                  ) : r.status !== 'match' ? (
-                    <div className="grid grid-cols-1 gap-2 font-mono md:grid-cols-2">
-                      <div>
-                        <p className="text-mp-muted">期待される出力</p>
-                        <pre className="whitespace-pre-wrap break-words">{r.expected || '(空)'}</pre>
-                      </div>
-                      <div>
-                        <p className="text-mp-muted">解答例の出力</p>
-                        <pre className="whitespace-pre-wrap break-words">
-                          {r.actual === null ? '(なし)' : r.actual || '(空)'}
-                        </pre>
-                      </div>
-                    </div>
-                  ) : null}
-                  {(r.status === 'mismatch' || r.status === 'error') && r.actual !== null && (
-                    <button
-                      onClick={() => onApply(r.testCaseId, r.actual as string)}
-                      disabled={applyingBulk}
-                      className="mt-2 rounded border border-mp-border bg-mp-surface-hover px-2 py-1 text-xs hover:opacity-90 disabled:opacity-50"
-                    >
-                      実際の出力を期待値にする
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
-      ) : !error ? (
-        <p className="text-xs text-mp-muted">テストケースがありません。</p>
-      ) : null}
-    </div>
-  );
-}
-
-function findSolution(task: TaskDetail, language: Language): string {
-  return task.solutions.find((s) => s.language === language)?.code ?? '';
-}
-
-interface SolutionEditorHandle {
-  save: () => Promise<void>;
-  getCode: () => string;
-}
-
-// The teacher-only reference solution for this task's language, with its own
-// "解答例を保存" button — saved separately from the task metadata form. Also
-// drives "解答例でテストケースを検証" (results are rendered by the parent).
-function SolutionEditor({
-  ref,
-  taskId,
-  language,
-  starterCode,
-  initialCode,
-  initialSavedCode,
-  canCheck,
-  checking,
-  dirtyTestCaseCount,
-  onRunCheck,
-  onDirtyChange,
-  onCmdS,
-}: {
-  ref?: Ref<SolutionEditorHandle>;
-  taskId: string;
-  language: Language;
-  starterCode: string;
-  initialCode: string;
-  // The actual last-persisted solution, when it differs from `initialCode`
-  // (e.g. an AiAssistPanel apply seeds `initialCode` with a not-yet-saved
-  // draft) — used only to seed `savedCode` below, so `dirty` starts `true`
-  // instead of comparing the draft against itself. Defaults to `initialCode`
-  // for the normal case (nothing to apply, both are the same saved value).
-  initialSavedCode?: string;
-  canCheck: boolean;
-  checking: boolean;
-  dirtyTestCaseCount: number;
-  onRunCheck: (code: string) => void;
-  onDirtyChange?: (dirty: boolean) => void;
-  onCmdS?: () => void;
-}) {
-  const [code, setCode] = useState(initialCode);
-  // Tracked separately from `initialCode` (a prop that only changes on a full
-  // task reload) so dirty correctly clears right after a successful save,
-  // not just after the page is reloaded.
-  const [savedCode, setSavedCode] = useState(initialSavedCode ?? initialCode);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [copyConfirmOpen, setCopyConfirmOpen] = useState(false);
-
-  const dirty = code !== savedCode;
-
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty]);
-  useEffect(() => {
-    return () => onDirtyChange?.(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  async function saveSolution() {
-    if (!dirty) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await upsertSolution(taskId, language, code);
-      setSavedCode(code);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err) {
-      setSaveError(err instanceof ApiError ? err.message : '解答例の保存に失敗しました。');
-      throw err;
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  useImperativeHandle(ref, () => ({
-    save: saveSolution,
-    getCode: () => code,
-  }));
-
-  function handleSave() {
-    void saveSolution().catch(() => {});
-  }
-
-  function handleRequestCopyStarter() {
-    if (starterCode.trim() === '') return;
-    if (code.trim() !== '') {
-      setCopyConfirmOpen(true);
-    } else {
-      setCode(starterCode);
-    }
-  }
-
-  const trimmed = code.trim();
-
-  return (
-    <div className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-mp-muted">
-          解答例コード（{LANGUAGE_LABEL[language]}） — 生徒には非公開
-        </h3>
-        <button
-          type="button"
-          onClick={handleRequestCopyStarter}
-          disabled={starterCode.trim() === ''}
-          title={
-            starterCode.trim() === ''
-              ? '初期テンプレートコードが空です'
-              : '基本情報の初期テンプレートコードを解答例エディタへコピーします'
-          }
-          className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
-        >
-          初期テンプレートをコピー
-        </button>
-      </div>
-      <ConfirmDialog
-        open={copyConfirmOpen}
-        title="初期テンプレートをコピー"
-        message="現在の解答例コードを上書きして、初期テンプレートコードをコピーします。よろしいですか？"
-        confirmLabel="上書きしてコピー"
-        onConfirm={() => {
-          setCopyConfirmOpen(false);
-          setCode(starterCode);
-        }}
-        onCancel={() => setCopyConfirmOpen(false)}
-      />
-      <div className="mb-2">
-        <CodeEditor
-          value={code}
-          onChange={setCode}
-          language={MONACO_LANGUAGE[language]}
-          height={220}
-          onCmdS={onCmdS}
-        />
-      </div>
-      {saveError && <p className="mb-2 text-xs text-mp-red">{saveError}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {dirty && <span className="text-xs font-bold text-mp-orange">● 未保存</span>}
-        <button
-          onClick={handleSave}
-          disabled={saving || !dirty}
-          className="rounded border border-mp-border bg-mp-surface-hover px-3 py-1.5 text-sm hover:opacity-90 disabled:opacity-50"
-        >
-          {saving ? '保存中...' : saved ? '保存しました' : '解答例を保存'}
-        </button>
-        <button
-          onClick={() => onRunCheck(code)}
-          disabled={checking || !canCheck || trimmed === ''}
-          title={
-            !canCheck
-              ? 'テストケースを追加してください'
-              : trimmed === ''
-                ? '解答例コードを入力してください'
-                : undefined
-          }
-          className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-        >
-          {checking ? '検証中...' : '解答例でテストケースを検証'}
-        </button>
-        {dirtyTestCaseCount > 0 && (
-          <span className="text-xs text-mp-orange">
-            ※ 未保存のテストケース（{dirtyTestCaseCount}件）は検証時に自動保存されます
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}

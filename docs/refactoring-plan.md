@@ -55,10 +55,10 @@ judge は1台で、コア数を増やすことで処理能力を上げます（�
   - ルートの処理を `lib/` に移しました。`routes/exams.ts` は 991行 → 474行、`routes/student.ts` は 654行 → 177行です。移した先は `examCopy.ts`・`publishCheck.ts`・`submissionDetail.ts`・`studentAccommodations.ts`・`studentExams.ts`、`examResults.ts` の `examResultsCsv()` です。
   - 試験と演習で重なっていた「実行して判定する」処理を `lib/execution.ts` の `runAndJudge()` に、コースによる公開範囲の判定を `lib/visibility.ts` にまとめました。
   - **あわせて直した不具合**：Express 4 は async のルートで起きた例外を処理しないため、想定外のエラー（DB の一時的な接続断など）が1つ起きるとサーバーのプロセスが終了していました。すべてのルーターを `lib/http.ts` の `createRouter()` にして、エラーを最後のエラーハンドラーに渡すようにしました。`lib/` は `HttpError` を投げ、エラーハンドラーがステータスとメッセージを返します（想定外のエラーはログに出して 500）。
-- [ ] **R6. 大きな画面ファイルの分割**：`TaskEditorPage.tsx`（約2300行）、`AiAssistPanel.tsx`（約1200行）、`ExamResultsPage.tsx`、`ExamDetailPage.tsx`。まず中身を変えずにファイルを分け、その後でセクションごとのフックに整理する。
+- [x] **R6. 大きな画面ファイルの分割**：中身を変えずに部品を別ファイルへ移し、まとまった処理はフックにしました。`TaskEditorPage.tsx` 2314行 → 1264行（`components/taskEditor/`、`useStatementImages`、`useSolutionCheck`）、`ExamResultsPage.tsx` 914行 → 396行（`components/examResults/`）、`ExamDetailPage.tsx` 909行 → 687行（`useBatchVerify`、`components/examDetail/BatchVerifyPanel`）、`AiAssistPanel.tsx` 1170行 → 898行（`ai/aiAssistVerify.ts`、`components/aiAssist/`）。分割の前に、作問画面と一括検証の E2E を追加しました。
 
 ### 進め方
 
 - 1項目を1つの PR にし、既存のテスト（unit / integration / judge / E2E）がすべて通ることを確認する。
-- 順番は S・R3・R4・R1・R2・R5（完了）→ R6。R5・R6 は動作を変えない移動から始める。
+- 順番は S・R3・R4・R1・R2・R5・R6（すべて完了）。R5・R6 は動作を変えない移動から始める。
 - 採点経路に触れる変更では、judge テスト（`npm run test:judge`）と負荷テスト（`loadtest-grading.ts`）の両方を実行する。

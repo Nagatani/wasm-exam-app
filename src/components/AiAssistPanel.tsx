@@ -26,11 +26,20 @@ import {
   resolveActiveModelId,
 } from '../ai/webllmEngine';
 import { WebLlmDownloadBanner } from './WebLlmDownloadBanner';
-import { isServerExec, LANGUAGE_LABEL } from '../lib/language';
-import { runClientSide } from '../runner/clientRunner';
-import { checkSolution } from '../api/tasks';
+import { LANGUAGE_LABEL } from '../lib/language';
 import { ApiError } from '../api/client';
 import type { ComparisonMode, Language } from '../types/exam';
+import {
+  SolutionCompileError,
+  verifyInputsWithSolution,
+  type GeneratedDraft,
+  type GeneratedEdgeCases,
+  type VerifiedCase,
+} from '../ai/aiAssistVerify';
+import { DraftPreview } from './aiAssist/DraftPreview';
+import { EdgeCasesPreview } from './aiAssist/EdgeCasesPreview';
+import { StarterPreview } from './aiAssist/StarterPreview';
+import { StatementReview } from './aiAssist/StatementReview';
 
 export interface AiAssistApplyDraft {
   statementMarkdown: string;
@@ -46,48 +55,6 @@ export interface AiAssistExistingTask {
   comparisonMode: ComparisonMode;
   testCases: { input: string; expectedOutput: string; isSample: boolean }[];
   solutionCode: string;
-}
-
-interface VerifiedCase {
-  input: string;
-  expectedOutput: string;
-}
-
-class SolutionCompileError extends Error {
-  readonly stderr: string;
-  constructor(stderr: string) {
-    super(
-      `解答例のコンパイル/検証に失敗しました。解答例を確認してから再度お試しください。（${stderr.slice(0, 200)}）`,
-    );
-    this.name = 'SolutionCompileError';
-    this.stderr = stderr;
-  }
-}
-
-interface GeneratedDraft {
-  statementMarkdown: string;
-  starterCode: string;
-  solutionCode: string;
-  verified: VerifiedCase[];
-  // Inputs the solution couldn't be verified against (compile failure /
-  // runtime error / timeout on that specific input) — never applied with a
-  // guessed expected output, just reported so the teacher knows fewer test
-  // cases were produced than requested.
-  excludedCount: number;
-  // Java runs on the server-side judge (check-solution with ad-hoc inputs,
-  // 2026-09-26). Only when the judge is unavailable do its test cases arrive
-  // with an empty expectedOutput the teacher must fill in themselves — never
-  // a value invented by the LLM. `unverifiedReason` says why.
-  unverifiedJava: boolean;
-  unverifiedReason?: string;
-  autoRepaired?: boolean;
-}
-
-interface GeneratedEdgeCases {
-  verified: VerifiedCase[];
-  excludedCount: number;
-  unverifiedJava: boolean;
-  unverifiedReason?: string;
 }
 
 type AssistMode = 'draft' | 'variation' | 'edge-cases' | 'review' | 'starter';
@@ -199,7 +166,6 @@ export function AiAssistPanel({
     setSelectedModelPresetIdState(nextPresetId);
   }
 
-  const serverExec = isServerExec(language);
   const busy = phase === 'loading-model' || phase === 'generating' || phase === 'verifying';
   const canAbort = phase === 'loading-model' || phase === 'generating';
 
@@ -233,51 +199,6 @@ export function AiAssistPanel({
     setConfirmStarterOverwrite(false);
   }
 
-  async function verifyInputsWithSolution(
-    solutionCode: string,
-    inputs: string[],
-  ): Promise<{
-    verified: VerifiedCase[];
-    excludedCount: number;
-    unverifiedJava: boolean;
-    unverifiedReason?: string;
-  }> {
-    if (inputs.length === 0) {
-      return { verified: [], excludedCount: 0, unverifiedJava: false };
-    }
-    let result;
-    if (serverExec) {
-      try {
-        result = await checkSolution(taskId, solutionCode, inputs);
-      } catch (err) {
-        return {
-          verified: inputs.map((input) => ({ input, expectedOutput: '' })),
-          excludedCount: 0,
-          unverifiedJava: true,
-          unverifiedReason: err instanceof ApiError ? err.message : undefined,
-        };
-      }
-    } else {
-      const testCases = inputs.map((input, i) => ({ id: String(i), input }));
-      result = await runClientSide(language, solutionCode, testCases, () => {});
-    }
-    if (result.compileFailed) {
-      throw new SolutionCompileError(result.compileStderr);
-    }
-    const verified: VerifiedCase[] = [];
-    for (const [i, input] of inputs.entries()) {
-      const outcome = result.outcomes.find((o) => o.testCaseId === String(i));
-      if (outcome?.stage === 'success') {
-        verified.push({ input, expectedOutput: outcome.stdout });
-      }
-    }
-    return {
-      verified,
-      excludedCount: inputs.length - verified.length,
-      unverifiedJava: false,
-    };
-  }
-
   async function verifyGeneratedSolutionWithAutoRepair(
     solutionCode: string,
     statementMarkdown: string,
@@ -292,7 +213,7 @@ export function AiAssistPanel({
     autoRepaired: boolean;
   }> {
     try {
-      const verification = await verifyInputsWithSolution(solutionCode, inputs);
+      const verification = await verifyInputsWithSolution({ taskId, language }, solutionCode, inputs);
       return { solutionCode, ...verification, autoRepaired: false };
     } catch (err) {
       if (!(err instanceof SolutionCompileError) || signal.aborted) {
@@ -311,7 +232,7 @@ export function AiAssistPanel({
       );
       setPhase('verifying');
       setProgressText('修正後の解答例を再検証しています...');
-      const verification = await verifyInputsWithSolution(repairedCode, inputs);
+      const verification = await verifyInputsWithSolution({ taskId, language }, repairedCode, inputs);
       return { solutionCode: repairedCode, ...verification, autoRepaired: true };
     }
   }
@@ -464,7 +385,7 @@ export function AiAssistPanel({
 
       setPhase('verifying');
       setProgressText('解答例を実行して期待値を検証しています...');
-      const verification = await verifyInputsWithSolution(solutionCode, inputs);
+      const verification = await verifyInputsWithSolution({ taskId, language }, solutionCode, inputs);
       setEdgeCases(verification);
       setEdgeSelected(verification.verified.map(() => true));
       setPhase('ready');
@@ -910,252 +831,59 @@ export function AiAssistPanel({
           {error && <p className="mb-2 text-sm text-mp-red">{error}</p>}
 
           {(mode === 'draft' || mode === 'variation') && draft && (
-            <div className="rounded border border-mp-border bg-mp-bg p-3">
-              <p className="mb-2 text-xs font-bold text-mp-muted">
-                {mode === 'variation' ? '類題プレビュー' : '下書きプレビュー'}
-                {draft.autoRepaired && (
-                  <span className="ml-2 font-normal text-mp-cyan">
-                    （コンパイルエラーを自動修正して検証済み）
-                  </span>
-                )}
-              </p>
-              <div className="mb-2 max-h-40 overflow-y-auto rounded border border-mp-border bg-mp-surface p-2 text-xs whitespace-pre-wrap">
-                {draft.statementMarkdown}
-              </div>
-              <p className="mb-1 text-xs text-mp-muted">
-                テストケース: {selectedDraftCount}/{draft.verified.length}件を選択
-                {draft.excludedCount > 0 &&
-                  `（解答例の実行で検証できなかった${draft.excludedCount}件は除外しました）`}
-              </p>
-              {draft.verified.length > 0 && (
-                <div className="mb-2 max-h-44 space-y-1.5 overflow-y-auto">
-                  {draft.verified.map((tc, i) => (
-                    <label
-                      key={i}
-                      className="flex items-start gap-2 rounded border border-mp-border bg-mp-surface p-2 text-xs"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={draftSelected[i] !== false}
-                        onChange={(e) =>
-                          setDraftSelected((prev) =>
-                            prev.map((v, idx) => (idx === i ? e.target.checked : v)),
-                          )
-                        }
-                        className="mt-0.5"
-                      />
-                      <div className="min-w-0 flex-1 font-mono">
-                        <p className="truncate text-mp-fg">
-                          <span className="text-mp-muted">入力: </span>
-                          {tc.input || '(空)'}
-                        </p>
-                        <p className="truncate text-mp-fg">
-                          <span className="text-mp-muted">期待出力: </span>
-                          {tc.expectedOutput || '(空)'}
-                        </p>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              )}
-              {draft.unverifiedJava && (
-                <p className="mb-2 text-xs text-mp-orange">
-                  ⚠️ Java の実行環境（judge）で解答例を実行できなかったため、期待される出力は空欄で追加されます。保存後に「解答例でテストケースを検証」などで必ず確認してください。
-                  {draft.unverifiedReason && `（${draft.unverifiedReason}）`}
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={requestApplyDraft}
-                  disabled={applying}
-                  className="rounded bg-mp-green px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-                >
-                  {applying ? '反映中...' : 'この内容を反映する'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraft(null);
-                    setDraftSelected([]);
-                  }}
-                  disabled={applying}
-                  className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm hover:bg-mp-surface-hover disabled:opacity-50"
-                >
-                  破棄
-                </button>
-              </div>
-
-              {confirmOverwrite && (
-                <div className="mt-2 rounded border border-mp-orange bg-mp-orange/10 px-3 py-2 text-xs text-mp-orange">
-                  <p className="mb-2">
-                    問題文・初期テンプレートコードには既に内容があります。反映すると上書きされます（テストケース・解答例は既存のものに追加されます）。よろしいですか？
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void doApplyDraft()}
-                      className="rounded bg-mp-orange px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90"
-                    >
-                      上書きして反映
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmOverwrite(false)}
-                      className="rounded border border-mp-border bg-mp-bg px-3 py-1 text-xs hover:bg-mp-surface-hover"
-                    >
-                      キャンセル
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <DraftPreview
+              draft={draft}
+              variation={mode === 'variation'}
+              selected={draftSelected}
+              selectedCount={selectedDraftCount}
+              applying={applying}
+              confirmOverwrite={confirmOverwrite}
+              onToggle={(i, checked) =>
+                setDraftSelected((prev) => prev.map((v, idx) => (idx === i ? checked : v)))
+              }
+              onApply={requestApplyDraft}
+              onDiscard={() => {
+                setDraft(null);
+                setDraftSelected([]);
+              }}
+              onConfirmOverwrite={() => void doApplyDraft()}
+              onCancelOverwrite={() => setConfirmOverwrite(false)}
+            />
           )}
 
           {mode === 'edge-cases' && edgeCases && (
-            <div className="rounded border border-mp-border bg-mp-bg p-3">
-              <p className="mb-1 text-xs font-bold text-mp-muted">
-                検証済みエッジケース候補（{selectedEdgeCount}/{edgeCases.verified.length}件を選択）
-              </p>
-              {edgeCases.excludedCount > 0 && (
-                <p className="mb-2 text-xs text-mp-muted">
-                  解答例の実行で検証できなかった{edgeCases.excludedCount}件は除外しました。
-                </p>
-              )}
-              {edgeCases.unverifiedJava && (
-                <p className="mb-2 text-xs text-mp-orange">
-                  ⚠️ Java の実行環境（judge）で検証できなかったため、期待される出力は空欄で追加されます。
-                  {edgeCases.unverifiedReason && `（${edgeCases.unverifiedReason}）`}
-                </p>
-              )}
-              {edgeCases.verified.length === 0 ? (
-                <p className="mb-2 text-xs text-mp-muted">
-                  追加できる検証済みエッジケースがありませんでした。もう一度お試しください。
-                </p>
-              ) : (
-                <div className="mb-2 max-h-52 space-y-1.5 overflow-y-auto">
-                  {edgeCases.verified.map((tc, i) => (
-                    <label
-                      key={i}
-                      className="flex items-start gap-2 rounded border border-mp-border bg-mp-surface p-2 text-xs"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={edgeSelected[i] !== false}
-                        onChange={(e) =>
-                          setEdgeSelected((prev) =>
-                            prev.map((v, idx) => (idx === i ? e.target.checked : v)),
-                          )
-                        }
-                        className="mt-0.5"
-                      />
-                      <div className="min-w-0 flex-1 font-mono">
-                        <p className="whitespace-pre-wrap break-words text-mp-fg">
-                          <span className="text-mp-muted">入力: </span>
-                          {tc.input || '(空)'}
-                        </p>
-                        <p className="whitespace-pre-wrap break-words text-mp-fg">
-                          <span className="text-mp-muted">期待出力: </span>
-                          {tc.expectedOutput || '(空)'}
-                        </p>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleApplyEdgeCases()}
-                  disabled={applying || selectedEdgeCount === 0}
-                  className="rounded bg-mp-green px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
-                >
-                  {applying ? '追加中...' : `選択した ${selectedEdgeCount} 件をテストケースに追加`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEdgeCases(null);
-                    setEdgeSelected([]);
-                  }}
-                  disabled={applying}
-                  className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm hover:bg-mp-surface-hover disabled:opacity-50"
-                >
-                  破棄
-                </button>
-              </div>
-            </div>
+            <EdgeCasesPreview
+              edgeCases={edgeCases}
+              selected={edgeSelected}
+              selectedCount={selectedEdgeCount}
+              applying={applying}
+              onToggle={(i, checked) =>
+                setEdgeSelected((prev) => prev.map((v, idx) => (idx === i ? checked : v)))
+              }
+              onApply={() => void handleApplyEdgeCases()}
+              onDiscard={() => {
+                setEdgeCases(null);
+                setEdgeSelected([]);
+              }}
+            />
           )}
 
           {mode === 'review' && (reviewText || reviewStreaming) && (
-            <div className="rounded border border-mp-border bg-mp-bg p-3">
-              <div className="mb-1 flex items-center justify-between">
-                <p className="text-xs font-bold text-mp-cyan">
-                  問題文チェック結果{reviewStreaming ? '（生成中）' : ''}
-                </p>
-                {!reviewStreaming && (
-                  <button
-                    type="button"
-                    onClick={() => setReviewText('')}
-                    className="text-xs text-mp-muted hover:underline"
-                  >
-                    クリア
-                  </button>
-                )}
-              </div>
-              <p className="whitespace-pre-wrap text-xs text-mp-fg">{reviewText}</p>
-            </div>
+            <StatementReview text={reviewText} streaming={reviewStreaming} onClear={() => setReviewText('')} />
           )}
 
           {mode === 'starter' && generatedStarter !== null && (
-            <div className="rounded border border-mp-border bg-mp-bg p-3">
-              <p className="mb-2 text-xs font-bold text-mp-muted">生成されたスターターコード</p>
-              <pre className="mb-2 max-h-52 overflow-auto rounded border border-mp-border bg-mp-surface p-2 font-mono text-xs text-mp-fg">
-                {generatedStarter}
-              </pre>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={requestApplyStarter}
-                  className="rounded bg-mp-green px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
-                >
-                  初期テンプレートに反映
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGeneratedStarter(null);
-                    setConfirmStarterOverwrite(false);
-                  }}
-                  className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
-                >
-                  破棄
-                </button>
-              </div>
-              {confirmStarterOverwrite && (
-                <div className="mt-2 rounded border border-mp-orange bg-mp-orange/10 px-3 py-2 text-xs text-mp-orange">
-                  <p className="mb-2">
-                    現在の初期テンプレートコードを上書きします（まだ保存はされません）。よろしいですか？
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={doApplyStarter}
-                      className="rounded bg-mp-orange px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90"
-                    >
-                      上書きして反映
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmStarterOverwrite(false)}
-                      className="rounded border border-mp-border bg-mp-bg px-3 py-1 text-xs hover:bg-mp-surface-hover"
-                    >
-                      キャンセル
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <StarterPreview
+              code={generatedStarter}
+              confirmOverwrite={confirmStarterOverwrite}
+              onApply={requestApplyStarter}
+              onDiscard={() => {
+                setGeneratedStarter(null);
+                setConfirmStarterOverwrite(false);
+              }}
+              onConfirmOverwrite={doApplyStarter}
+              onCancelOverwrite={() => setConfirmStarterOverwrite(false)}
+            />
           )}
         </div>
       )}
