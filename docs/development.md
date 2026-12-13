@@ -1,6 +1,6 @@
 # 開発ガイド
 
-開発環境の作り方は [README の「初回セットアップ」](../README.md#1-初回セットアップ開発環境) を参照してください。ここではディレクトリ構成・コマンド・自動テストをまとめます。設計判断の背景は [`CLAUDE.md`](../CLAUDE.md) にあります。
+開発環境の作り方は [README の「開発環境」](../README.md#開発環境) を参照してください。ここではディレクトリ構成・コマンド・自動テストをまとめます。設計判断の背景は [`CLAUDE.md`](../CLAUDE.md) にあります。
 
 ## ディレクトリ構成
 
@@ -35,7 +35,7 @@
 | コマンド | 内容 |
 |---|---|
 | `npm run dev` | 開発サーバー（http://localhost:5173、HMR あり） |
-| `npm run dev:all` | `docker compose up -d db judge`（起動済みならそのまま）→ DB・judge の応答待ち → バックエンド（`server/` の `npm run dev`）とフロントエンドの開発サーバーを1つのターミナルで同時起動。Ctrl+C で両サーバーを停止（コンテナは残る）。`-- --no-docker` で Docker の手順を省略 |
+| `npm run dev:all` | `docker compose up -d db judge`（起動済みならそのまま）→ DB・judge の応答待ち → バックエンド（`server/` の `npm run dev`）とフロントエンドの開発サーバーを1つのターミナルで同時起動。Ctrl+C で両サーバーを停止（コンテナは残る）。`-- --no-docker` で Docker の手順を省略。コンテナを止めるときは `docker compose stop db judge` |
 | `npm run build` | 型チェック + 本番ビルド |
 | `npm run build:full` | フロントエンドとサーバーの両方をビルド |
 | `npm start` | ビルド済みサーバーを起動（画面と API を1プロセスで配信） |

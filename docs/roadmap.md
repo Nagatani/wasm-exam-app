@@ -4,7 +4,7 @@
 
 優先度の目安 — **中**：運用を続けるうちに効いてくる／**低**：必要が具体的になったら。
 
-軽量化・リファクタリングの作業計画は [`refactoring-plan.md`](./refactoring-plan.md) にあります。
+設計の方針は [`design-principles.md`](./design-principles.md) にあります。
 
 ## 未対応の課題
 

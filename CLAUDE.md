@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code (claude.ai/code) in this repository. This is the architecture / design-decision reference. User-facing docs live in [`README.md`](./README.md) (setup) and [`docs/`](./docs/): `teacher-guide.md` (authoring & grading), `languages.md` (per-language I/O, limits, judging rules), `operations.md` (deployment, env vars, headers, judge, accounts, backup), `development.md` (layout, commands, tests, CI), `roadmap.md` (open items and deliberate non-goals). Keep them in sync when behavior changes. Docs describe the current state only — no dated changelogs.
+Guidance for Claude Code (claude.ai/code) in this repository. This is the architecture / design-decision reference. User-facing docs live in [`README.md`](./README.md) (setup) and [`docs/`](./docs/): `lecture-preparation.md` (a term's steps for teachers, in order), `teacher-guide.md` (authoring & grading), `languages.md` (per-language I/O, limits, judging rules), `operations.md` (deployment, env vars, headers, judge, accounts, backup), `development.md` (layout, commands, tests, CI), `design-principles.md` (lightweight grading, load assumptions, criteria for student-side features), `roadmap.md` (open items and deliberate non-goals). Keep them in sync when behavior changes. Docs describe the current state only — no dated changelogs.
 
 ## What this is
 
@@ -8,7 +8,7 @@ A browser-based coding exam / practice system for a programming course. Each tas
 
 - **Preview ("実行")**: C/JS/TS/Python run in the student's browser (C via WASI/`@wasmer/sdk` clang, JS/TS in a Web Worker with sucrase type-stripping, Python via Pyodide). Java runs on the server-side `judge` container.
 - **Grading** (final submit, deadline auto-finalize, regrade): always runs on the single `judge` for all five languages, using the *same runtimes and limits as the browser* so preview and grading can't disagree. Exams require a judge (without `JUDGE_URL` final submits stay GRADING); practice submits of C/JS/TS/Python are judged from the browser's outcomes and work without one.
-- **Design axis — lightweight grading** (`docs/refactoring-plan.md`): the verdict is only `judgeSubmission()`'s output comparison; heavy execution stays out of the server process (browser, or a per-request judge process); browser and judge share runtimes and limits; a submit only flips the attempt to GRADING and the queue paces the judge. Re-run `server/scripts/loadtest-grading.ts` after performance-relevant changes.
+- **Design axis — lightweight grading** (`docs/design-principles.md`): the verdict is only `judgeSubmission()`'s output comparison; heavy execution stays out of the server process (browser, or a per-request judge process); browser and judge share runtimes and limits; a submit only flips the attempt to GRADING and the queue paces the judge. Re-run `server/scripts/loadtest-grading.ts` after performance-relevant changes.
 - Two flows: timed **exams** (`Exam.mode = EXAM`, attempts + drafts + one final submit) and untimed **practice** (`mode = PRACTICE`, unlimited submissions, optional staged AI hints).
 
 **Constraints (don't change without raising them with the user first):**
