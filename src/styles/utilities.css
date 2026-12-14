@@ -208,9 +208,6 @@
   .mb-6 {
     margin-bottom: var(--space-6);
   }
-  .mb-8 {
-    margin-bottom: var(--space-8);
-  }
   .ml-1 {
     margin-left: var(--space-1);
   }
@@ -456,7 +453,7 @@
     max-width: 12rem;
   }
   .max-w-\[calc\(100vw-2rem\)\] {
-    max-width: calc(100vw-2rem);
+    max-width: calc(100vw - 2rem);
   }
   .max-w-lg {
     max-width: 32rem;
@@ -587,10 +584,6 @@
   }
   .tabular-nums {
     font-variant-numeric: tabular-nums;
-  }
-  .text-2xl {
-    font-size: var(--text-2xl);
-    line-height: var(--text-2xl--line);
   }
   .text-2xs {
     font-size: var(--text-2xs);
@@ -732,17 +725,8 @@
   .border-l-accent {
     border-left-color: var(--color-accent);
   }
-  .border-l-caution {
-    border-left-color: var(--color-caution);
-  }
-  .border-l-highlight {
-    border-left-color: var(--color-highlight);
-  }
   .border-l-success {
     border-left-color: var(--color-success);
-  }
-  .border-l-warning {
-    border-left-color: var(--color-warning);
   }
   .border-success {
     border-color: var(--color-success);
@@ -767,9 +751,6 @@
   }
   .text-default {
     color: var(--color-text);
-  }
-  .text-highlight {
-    color: var(--color-highlight);
   }
   .text-muted {
     color: var(--color-text-muted);
@@ -1032,9 +1013,6 @@
     }
   }
   @media (width >= 64rem) {
-    .lg\:grid-cols-4 {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
   }
   @media (width >= 48rem) {
     .md\:flex {
@@ -1062,9 +1040,6 @@
     }
   }
   @media (width >= 48rem) {
-    .md\:grid-cols-5 {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
   }
   @media (width >= 48rem) {
     .md\:shrink-0 {
@@ -1097,9 +1072,6 @@
     }
   }
   @media (width >= 40rem) {
-    .sm\:grid-cols-4 {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
   }
   @media (width >= 40rem) {
     .sm\:w-96 {
