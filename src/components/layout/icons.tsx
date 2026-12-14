@@ -67,11 +67,13 @@ export function ShieldIcon() {
   );
 }
 
-export function GearIcon() {
+export function SettingsIcon() {
+  // Drawn as sliders: reads as "settings" at 16px better than a cog.
   return (
     <Svg>
-      <circle cx="8" cy="8" r="2" />
-      <path d="M8 1.75v1.5M8 12.75v1.5M14.25 8h-1.5M3.25 8h-1.5M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4M12.4 12.4l-1.05-1.05M4.65 4.65L3.6 3.6" />
+      <path d="M2.5 4.5h5M10.5 4.5h3M2.5 11.5h2M7.5 11.5h6" />
+      <circle cx="9" cy="4.5" r="1.5" />
+      <circle cx="6" cy="11.5" r="1.5" />
     </Svg>
   );
 }

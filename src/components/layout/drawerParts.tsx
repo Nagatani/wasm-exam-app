@@ -4,7 +4,7 @@ import { isNavLinkActive } from '../../lib/routerMatch';
 import type { UserProfile } from '../../types/user';
 import { ThemeToggle } from '../ThemeToggle';
 import { GuardedLink } from './GuardedLink';
-import { GearIcon, HomeIcon, KeyIcon, PeopleIcon, ShieldIcon, SignOutIcon } from './icons';
+import { SettingsIcon, HomeIcon, KeyIcon, PeopleIcon, ShieldIcon, SignOutIcon } from './icons';
 import { initialOf, roleLabel, type NavIconName, type NavItem } from './navigation';
 
 /** Pieces shared by NavDrawer, AccountDrawer and the combined UserDrawer. */
@@ -13,7 +13,7 @@ const ICONS: Record<NavIconName, ComponentType> = {
   home: HomeIcon,
   people: PeopleIcon,
   shield: ShieldIcon,
-  gear: GearIcon,
+  settings: SettingsIcon,
   key: KeyIcon,
 };
 

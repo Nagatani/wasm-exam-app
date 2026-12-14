@@ -732,7 +732,7 @@ export function ExamDetailPage() {
       )}
 
       {!readOnly && (
-        <section aria-labelledby="danger-zone-heading" className="mt-10">
+        <section aria-labelledby="danger-zone-heading" className="mt-8">
           <div className="subhead subhead--danger">
             <h2 id="danger-zone-heading" className="subhead__title">
               危険な操作
