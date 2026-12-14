@@ -15,6 +15,7 @@ import {
 } from '../api/admin';
 import { useAuth } from '../contexts/useAuth';
 import { LANGUAGE_LABEL } from '../lib/language';
+import { formatDateTime } from '../lib/datetime';
 import {
   approvePasswordResetRequest,
   forceLogoutStudent,
@@ -723,7 +724,7 @@ function PendingResetRequests() {
                   <span className="font-mono text-xs text-muted">({r.user.studentNumber})</span>
                 </p>
                 <p className="text-xs text-muted">
-                  申請日時: {new Date(r.createdAt).toLocaleString('ja-JP')}
+                  申請日時: {formatDateTime(r.createdAt)}
                 </p>
               </div>
               <div className="flex items-center gap-2">

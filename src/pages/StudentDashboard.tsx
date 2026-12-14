@@ -17,6 +17,7 @@ import {
 import { neededHeavyRuntimes, type HeavyRuntime } from '../lib/runtimeNeeds';
 import { ApiError } from '../api/client';
 import { LANGUAGE_LABEL } from '../lib/language';
+import { formatDateTime } from '../lib/datetime';
 import type { Language } from '../types/exam';
 import type { StudentExamSummary } from '../types/student';
 import type { PracticeExamSummary } from '../types/practice';
@@ -111,10 +112,6 @@ function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: Hea
 function attemptLimitLabel(exam: StudentExamSummary): string {
   if (exam.maxAttempts === null) return '受験回数: 無制限';
   return `受験回数: ${exam.attemptsUsed}/${exam.maxAttempts}`;
-}
-
-function fmt(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString('ja-JP') : '';
 }
 
 const UNSCOPED_COURSE_KEY = '__unscoped__';
@@ -454,7 +451,7 @@ export function StudentDashboard() {
                               着手 {p.attemptedTaskCount}/{p.taskCount}問 ・ 提出 {p.submissionCount}回
                             </span>
                             <span>
-                              {p.lastSubmittedAt ? `最終提出: ${fmt(p.lastSubmittedAt)}` : '未提出'}
+                              {p.lastSubmittedAt ? `最終提出: ${formatDateTime(p.lastSubmittedAt, '')}` : '未提出'}
                             </span>
                           </div>
                         </li>
@@ -523,16 +520,16 @@ export function StudentDashboard() {
                       </p>
                       {exam.notYetOpen && (
                         <p className="text-sm font-bold text-warning">
-                          公開開始: {fmt(exam.opensAt)}
+                          公開開始: {formatDateTime(exam.opensAt, '')}
                         </p>
                       )}
                       {!exam.notYetOpen && exam.closed && (
                         <p className="text-sm font-bold text-danger">
-                          受付終了（{fmt(exam.closesAt)}）
+                          受付終了（{formatDateTime(exam.closesAt, '')}）
                         </p>
                       )}
                       {!exam.notYetOpen && !exam.closed && exam.closesAt && (
-                        <p className="text-sm text-muted">受付終了: {fmt(exam.closesAt)}</p>
+                        <p className="text-sm text-muted">受付終了: {formatDateTime(exam.closesAt, '')}</p>
                       )}
                     </div>
                     <div className="flex gap-2">

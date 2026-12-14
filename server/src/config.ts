@@ -35,6 +35,7 @@ function int(name: string, fallback: number, rule: IntRule): number {
 
 const INT_RULES: Record<string, IntRule> = {
   PORT: { min: 1, max: 65535 },
+  DATABASE_POOL_SIZE: { min: 1, max: 100 },
   JUDGE_CONCURRENCY: { min: 1, max: 64 },
   GRADING_CONCURRENCY: { min: 1, max: 256 },
   JUDGE_REQUEST_TIMEOUT_MS: { min: 1000 },
@@ -54,6 +55,8 @@ const i = (name: keyof typeof INT_RULES & string, fallback: number) =>
 
 export const config = {
   port: () => i('PORT', 4000),
+  // Connections the server's pool (lib/db.ts) keeps open at most.
+  databasePoolSize: () => i('DATABASE_POOL_SIZE', 10),
 
   // ---- judge ---------------------------------------------------------------
   // Base URL of the judge container ('' = none: exams can't be graded, and

@@ -51,7 +51,7 @@ export async function truncateAppTables(db: Db, url = process.env.DATABASE_URL ?
   testDatabaseName(url);
   const tables = await db<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', '_prisma_migrations')`;
+    WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`;
   if (tables.length === 0) return;
   await db`TRUNCATE TABLE ${db(tables.map((t) => t.tablename))} RESTART IDENTITY CASCADE`;
 }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Automated documentation screenshot generator (`npm run docs:screenshots`).
-// Runs the real production bundle + Express server against the throwaway
+// Runs the real production bundle + the consolidated server against the throwaway
 // `wasm_exam_e2e_test` database, seeds realistic Japanese demo data, and
 // captures up-to-date UI screenshots into `docs/images/`.
 //

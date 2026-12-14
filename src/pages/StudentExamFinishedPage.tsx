@@ -11,7 +11,7 @@ import { ApiError } from '../api/client';
 import type {
   ExamResultPerTask,
   StudentExamResult,
-  SubmitPayload,
+  AttemptReview,
 } from '../types/student';
 import { UserDrawer } from '../components/UserDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -63,7 +63,7 @@ export function StudentExamFinishedPage() {
   const { profile } = useAuth();
 
   const [mode, setMode] = useState<Mode>('loading');
-  const [payload, setPayload] = useState<SubmitPayload | null>(null);
+  const [payload, setPayload] = useState<AttemptReview | null>(null);
   const [result, setResult] = useState<StudentExamResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

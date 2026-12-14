@@ -16,28 +16,16 @@
 // - count(*) is an int8, which comes back as a string: write count(*)::int.
 // - Ids and "updatedAt" are set by the database (gen_random_uuid(), a trigger).
 import postgres, { type ISql } from 'postgres';
+import { config } from '../config.ts';
 
 export type Db = ISql;
 
-// DATABASE_URL may carry Prisma-era query parameters: `schema` becomes the
-// search_path and `connection_limit` the pool size; the rest are dropped.
-function connection(url: string): { url: string; searchPath?: string; poolSize?: number } {
-  const parsed = new URL(url);
-  const schema = parsed.searchParams.get('schema') ?? undefined;
-  const limit = Number(parsed.searchParams.get('connection_limit'));
-  for (const key of ['schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size']) {
-    parsed.searchParams.delete(key);
-  }
-  return { url: parsed.toString(), searchPath: schema, poolSize: Number.isInteger(limit) && limit > 0 ? limit : undefined };
-}
-
 export function createSql(url: string, options: { max?: number } = {}) {
-  const { url: cleanUrl, searchPath, poolSize } = connection(url);
-  return postgres(cleanUrl, {
-    max: options.max ?? poolSize ?? 10,
+  return postgres(url, {
+    max: options.max ?? config.databasePoolSize(),
     // "timestamp" columns hold UTC: the database's CURRENT_TIMESTAMP must be
     // UTC too (Postgres.js reads and writes them as UTC already).
-    connection: { TimeZone: 'UTC', ...(searchPath ? { search_path: searchPath } : {}) },
+    connection: { TimeZone: 'UTC' },
     // NOTICEs (e.g. from migrations) aren't errors.
     onnotice: () => {},
   });

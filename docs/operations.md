@@ -326,8 +326,8 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 ## データベース
 
 - `docker-compose.yml` の `db` は開発用です（named volume `pgdata` に保存、ホストの 5433 番に公開）。本番は管理された PostgreSQL を推奨します。
-- サーバーは DB への接続を最大10本まで保持します。変えるときは `DATABASE_URL` に `?connection_limit=20` のように付けます（以前の Prisma 用の指定もそのまま効きます。`?schema=名前` は search_path になり、ほかの Prisma 用の指定は無視されます）。
-- スキーマは `server/db/migrations/` の SQL で、適用済みのものは DB の `schema_migrations` 表に記録されます。Prisma で作った既存の DB は、初回の適用時に `_prisma_migrations` の記録を引き継ぐので、そのまま移行できます（`_prisma_migrations` 表は残りますが、使われません）。
+- サーバーは DB への接続を最大10本まで保持します。変えるときは `DATABASE_POOL_SIZE`（1〜100）を設定します。
+- スキーマは `server/db/migrations/` の SQL で、適用済みのものは DB の `schema_migrations` 表に記録されます。
 
 ### バックアップ・リストア
 

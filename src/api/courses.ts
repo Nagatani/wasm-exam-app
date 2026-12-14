@@ -16,13 +16,6 @@ export function getCourse(courseId: string) {
   return apiFetch<{ course: CourseDetail }>(`/api/courses/${courseId}`);
 }
 
-export function updateCourse(courseId: string, input: { name?: string; term?: string | null }) {
-  return apiFetch<{ course: { id: string } }>(`/api/courses/${courseId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
-}
-
 export function deleteCourse(courseId: string) {
   return apiFetch<void>(`/api/courses/${courseId}`, { method: 'DELETE' });
 }

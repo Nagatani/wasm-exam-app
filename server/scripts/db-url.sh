@@ -3,9 +3,7 @@
 # Sets DATABASE_URL from the environment, or else from server/.env — read as
 # data, not `source`d: a password with & ; $ or spaces, or any other line of
 # the file, must not be run as shell. Then derives:
-#   PG_URL          DATABASE_URL without the Prisma-era query parameters libpq rejects
-#                   (schema, connection_limit, …), which libpq refuses.
-#   PG_SCHEMA_ARGS  --schema=<name> when the URL names a non-public schema.
+#   PG_URL          the URL to hand to pg_dump / pg_restore (= DATABASE_URL).
 #   MASKED_DB_URL   for messages: the password replaced with ***.
 
 load_database_url() {
@@ -29,20 +27,6 @@ load_database_url() {
     return 1
   fi
 
-  local base="${DATABASE_URL%%\?*}" query="" kept="" schema="" param key
-  if [ "$base" != "$DATABASE_URL" ]; then query="${DATABASE_URL#*\?}"; fi
-  local IFS='&'
-  for param in $query; do
-    key="${param%%=*}"
-    case "$key" in
-      schema) schema="${param#*=}" ;;
-      connection_limit | pool_timeout | pgbouncer | socket_timeout | statement_cache_size | sslaccept | sslidentity | sslpassword) ;;
-      "") ;;
-      *) kept="${kept:+$kept&}$param" ;;
-    esac
-  done
-  PG_URL="$base${kept:+?$kept}"
-  PG_SCHEMA_ARGS=()
-  if [ -n "$schema" ] && [ "$schema" != "public" ]; then PG_SCHEMA_ARGS=("--schema=$schema"); fi
+  PG_URL="$DATABASE_URL"
   MASKED_DB_URL="$(printf '%s' "$PG_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')"
 }

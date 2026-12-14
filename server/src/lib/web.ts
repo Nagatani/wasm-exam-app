@@ -329,7 +329,7 @@ export function createServer(router: Router, onError: ErrorHandler): http.Server
     };
     try {
       prepare(req);
-    } catch (err) {
+    } catch {
       fail(new HttpError(400, 'リクエストの形式が正しくありません。'));
       return;
     }

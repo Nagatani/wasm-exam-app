@@ -12,6 +12,8 @@ import type {
 import { BackHeader } from '../components/BackHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusGlyph } from '../lib/status';
+import { formatDateTime } from '../lib/datetime';
+import { StatTile } from '../components/examResults/ResultsTableParts';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
 
 const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
@@ -23,19 +25,6 @@ const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
 };
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
-
-function formatDateTime(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString('ja-JP') : '-';
-}
-
-function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card card--compact">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="text-lg font-bold">{value}</p>
-    </div>
-  );
-}
 
 // One student × task cell: solved ✓ / tried-but-not-solved ✗ (with count) / untouched.
 function CellButton({

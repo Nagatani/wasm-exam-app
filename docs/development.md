@@ -82,6 +82,7 @@
 | `npm run test:e2e` | ブラウザ E2E テスト（Playwright + Chromium） | `db` と `judge` コンテナ（初回は `npx playwright install chromium`） |
 | `npm run smoke -- <URL>` | 稼働中のサーバーの動作確認（[運用ガイド](./operations.md#動作確認授業試験の前に)） | 確認したいサーバー |
 | `npm --prefix server run test:all` | サーバーの単体・結合・judge 経由をすべて | `db` と `judge` コンテナ |
+| `npm --prefix server run test:watch` | サーバーの単体テストを監視モードで実行（変更のたびに再実行） | なし |
 | `npm --prefix server run typecheck:test` | テストコードの型チェック | なし |
 
 - サーバーのテストは `node:test` で、`server/test/run.ts`（`node test/run.ts unit|integration|judge`）がスイートごとの環境変数・オプションを設定して実行します。ファイルを指定すると、そのファイルだけを実行します（例：`npm --prefix server test -- test/csv.test.ts`。`node --test` のオプションは `--test-name-pattern=…` のように `=` でつなぐ）。アサーションは `server/test/expect.ts`（`node:assert` 上の `expect(x).toBe(y)` 形式の小さなヘルパーとモック関数）を使います。

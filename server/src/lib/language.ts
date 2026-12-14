@@ -18,6 +18,16 @@ export function parseLanguageParam(raw: string): Language | null {
   return (LANGUAGES as readonly string[]).includes(upper) ? (upper as Language) : null;
 }
 
+// Languages whose "実行" preview runs on the server: only Java — it can't run
+// in the browser. The others preview in the student's browser. Exam *grading*
+// (final submit, auto-finalize, regrade) runs on the judge for every language
+// — see lib/grading.ts.
+const SERVER_EXEC_LANGUAGES: ReadonlySet<Language> = new Set<Language>(['JAVA']);
+
+export function isServerExec(language: Language): boolean {
+  return SERVER_EXEC_LANGUAGES.has(language);
+}
+
 // Display names, for messages shown to teachers.
 export const LANGUAGE_NAME: Record<Language, string> = {
   C: 'C',
