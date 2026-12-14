@@ -3,7 +3,9 @@ import { useParams } from '../lib/routerContext';
 import { getExam } from '../api/exams';
 import { getTask } from '../api/tasks';
 import { ApiError } from '../api/client';
-import { BackHeader } from '../components/BackHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageError } from '../components/layout/PageError';
+import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { PageSkeleton } from '../components/Skeleton';
 import { TaskLimits } from '../components/TaskLimits';
@@ -35,12 +37,14 @@ export function ExamPrintPage() {
 
   if (error) {
     return (
-      <div className="page">
-        <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      </div>
+      <PageError
+        message={error}
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験', to: `/teacher/exams/${examId}` },
+          { label: '印刷' },
+        ]}
+      />
     );
   }
   if (!exam || !tasks) return <PageSkeleton />;
@@ -49,8 +53,16 @@ export function ExamPrintPage() {
 
   return (
     <div className="page print-sheet print:p-0">
+      <TopBar
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: exam.title, to: `/teacher/exams/${exam.id}` },
+          { label: '印刷' },
+        ]}
+      />
+      <main id="main-content" tabIndex={-1} className="outline-none">
       <div className="print:hidden">
-        <BackHeader to={`/teacher/exams/${exam.id}`} label="試験詳細に戻る" />
+        <ExamPageHeader examId={exam.id} title={exam.title} mode={exam.mode} />
         <div className="card card--compact mx-auto mb-6 flex max-w-3xl flex-wrap items-center gap-4">
           <p className="text-sm text-muted">
             全問題の問題文とサンプルを、1問1ページで印刷します（非公開のテストケースは含みません）。
@@ -69,9 +81,10 @@ export function ExamPrintPage() {
         </div>
       </div>
 
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl outline-none">
+      <div className="mx-auto max-w-3xl">
         <header className="mb-6 border-b border-default pb-3">
-          <h1 className="text-xl font-bold">{exam.title}</h1>
+          {/* The sheet's own title (the screen's <h1> is the page header above, hidden in print). */}
+          <p className="text-xl font-bold">{exam.title}</p>
           <p className="text-sm text-muted">
             {exam.mode === 'EXAM' && exam.timeLimitMinutes !== null ? `制限時間 ${exam.timeLimitMinutes}分 ・ ` : ''}
             全{tasks.length}問 ・ 合計 {totalPoints}点
@@ -118,6 +131,7 @@ export function ExamPrintPage() {
             </article>
           );
         })}
+      </div>
       </main>
     </div>
   );

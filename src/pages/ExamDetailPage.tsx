@@ -15,7 +15,9 @@ import { ApiError } from '../api/client';
 import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../lib/language';
 import type { ExamDetail, ExamMode, ExamStatus, Language } from '../types/exam';
 import type { CourseSummary } from '../types/course';
-import { BackHeader } from '../components/BackHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageError } from '../components/layout/PageError';
+import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { NumberInput } from '../components/NumberInput';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TaskBankPicker } from '../components/TaskBankPicker';
@@ -241,6 +243,11 @@ export function ExamDetailPage() {
   useUnsavedGuard(dirty);
   const leaveGuard = guardLeaveClick(dirty);
   const readOnly = exam ? !exam.canEdit : false;
+  // The header, breadcrumbs and tabs follow the saved exam, not the form's
+  // unsaved edits (a mode switch changes the tabs only once saved).
+  const saved: Pick<ExamDetail, 'title' | 'mode' | 'status'> | null = savedSnapshotRef.current
+    ? JSON.parse(savedSnapshotRef.current)
+    : null;
 
   if (loading) {
     return <PageSkeleton />;
@@ -248,22 +255,34 @@ export function ExamDetailPage() {
 
   if (!exam) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
-        <p role="alert">{error ?? '試験が見つかりません。'}</p>
-      </main>
+      <PageError
+        message={error ?? '試験が見つかりません。'}
+        breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: '試験詳細' }]}
+      />
     );
   }
 
   return (
     <div className="page">
-      <BackHeader
-        to="/teacher"
-        label="試験一覧に戻る"
+      <TopBar
+        breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: saved?.title || '試験詳細' }]}
         beforeNavigate={confirmLeaveIfDirty(dirty)}
       />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <h1 className="page-title mb-4">{exam.title || '試験詳細'}</h1>
+        <ExamPageHeader
+          examId={exam.id}
+          title={saved?.title ?? exam.title}
+          mode={saved?.mode ?? exam.mode}
+          badges={
+            (saved?.status ?? exam.status) === 'PUBLISHED' ? (
+              <span className="badge badge--success badge--solid">公開中</span>
+            ) : (
+              <span className="badge badge--neutral">下書き</span>
+            )
+          }
+          beforeNavigate={confirmLeaveIfDirty(dirty)}
+        />
         {readOnly && <ReadOnlyNotice createdBy={exam.createdBy} />}
 
         <form
@@ -575,33 +594,6 @@ export function ExamDetailPage() {
             >
               {batchVerify.running ? '一括検証中...' : '全問題の解答例を一括検証'}
             </button>
-          )}
-          {exam.mode === 'EXAM' && (
-            <Link
-              to={`/teacher/exams/${exam.id}/results`}
-              onClick={leaveGuard}
-              className="btn"
-            >
-              成績を見る
-            </Link>
-          )}
-          {exam.mode === 'PRACTICE' && (
-            <Link
-              to={`/teacher/exams/${exam.id}/practice-stats`}
-              onClick={leaveGuard}
-              className="btn"
-            >
-              演習の状況を見る
-            </Link>
-          )}
-          {exam.tasks.length > 0 && (
-            <Link
-              to={`/teacher/exams/${exam.id}/print`}
-              onClick={leaveGuard}
-              className="btn"
-            >
-              印刷用
-            </Link>
           )}
           {!readOnly && (
             <>

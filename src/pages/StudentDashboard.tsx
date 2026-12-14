@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from '../lib/router';
 import { useNavigate } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
-import { AppHeader } from '../components/AppHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { KpiCard, ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
@@ -283,10 +284,10 @@ export function StudentDashboard() {
 
   return (
     <div className="page">
-      <AppHeader title="生徒ダッシュボード" />
+      <TopBar breadcrumbs={[{ label: 'ダッシュボード' }]} />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <p className="mb-4 text-muted">ようこそ、{profile?.displayName} さん。</p>
+        <PageHeader title="生徒ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
         {!loading && (exams.length > 0 || practiceExams.length > 0) && (
           <section aria-label="学習サマリー" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

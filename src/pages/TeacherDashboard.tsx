@@ -3,7 +3,8 @@ import { NumberInput } from '../components/NumberInput';
 import { Link } from '../lib/router';
 import { useNavigate } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
-import { AppHeader } from '../components/AppHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { HelpPopover } from '../components/HelpPopover';
@@ -161,10 +162,10 @@ export function TeacherDashboard() {
 
   return (
     <div className="page">
-      <AppHeader title="教師ダッシュボード" />
+      <TopBar breadcrumbs={[{ label: 'ダッシュボード' }]} />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <p className="mb-4 text-muted">ようこそ、{profile?.displayName} さん。</p>
+        <PageHeader title="教師ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
         {dashboard && (
           <section aria-label="概要統計" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -366,11 +367,7 @@ export function TeacherDashboard() {
               aria-label="試験一覧の絞り込み"
               className="mb-3 flex flex-wrap items-center gap-2"
             >
-              <div
-                role="group"
-                aria-label="種別で絞り込み"
-                className="flex overflow-hidden rounded border border-default text-xs"
-              >
+              <div role="group" aria-label="種別で絞り込み" className="segmented">
                 {(
                   [
                     ['ALL', 'すべて'],
@@ -383,11 +380,7 @@ export function TeacherDashboard() {
                     type="button"
                     aria-pressed={listModeFilter === val}
                     onClick={() => setListModeFilter(val)}
-                    className={`px-3 py-1.5 font-bold ${
-                      listModeFilter === val
-                        ? 'bg-accent text-on-accent'
-                        : 'bg-surface text-muted hover:bg-raised'
-                    }`}
+                    className="segmented__button"
                   >
                     {label}
                   </button>
@@ -485,23 +478,19 @@ export function TeacherDashboard() {
                 <div className="flex shrink-0 items-center gap-2">
                   {!exam.canEdit && (
                     <span
-                      className="rounded border border-warning-soft px-2 py-1 text-xs font-bold text-warning"
+                      className="badge badge--warning"
                       title="ほかの教員の試験です。編集できるのは作成者・共同担当者・管理者です。"
                     >
                       閲覧のみ
                     </span>
                   )}
                   {exam.mode === 'PRACTICE' && (
-                    <span className="rounded border border-accent-soft px-2 py-1 text-xs font-bold text-accent">
+                    <span className="badge badge--highlight">
                       演習
                     </span>
                   )}
                   <span
-                    className={
-                      exam.status === 'PUBLISHED'
-                        ? 'rounded bg-success px-2 py-1 text-xs font-bold text-on-accent'
-                        : 'rounded border border-default bg-raised px-2 py-1 text-xs text-muted'
-                    }
+                    className={exam.status === 'PUBLISHED' ? 'badge badge--success badge--solid' : 'badge badge--neutral'}
                   >
                     {STATUS_LABEL[exam.status]}
                   </span>

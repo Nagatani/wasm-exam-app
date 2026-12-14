@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
-import { BackHeader } from '../components/BackHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageHeader } from '../components/layout/PageHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FileLoadButton } from '../components/FileLoadButton';
 import { ApiError } from '../api/client';
@@ -79,20 +80,23 @@ export function CoursesPage() {
 
   return (
     <div className="page">
-      <BackHeader to="/teacher" label="教師ダッシュボードに戻る" />
+      <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: 'クラス管理' }]} />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <h1 className="page-title mb-4">クラス管理</h1>
-
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">クラス一覧</h2>
-          <button
-            type="button"
-            onClick={() => setShowCreate((v) => !v)}
-            className="btn btn--primary"
-          >
-            {showCreate ? 'キャンセル' : '+ 新規クラス'}
-          </button>
-        </div>
+        <PageHeader
+          title="クラス管理"
+          description="クラス（講義）を作成して生徒を登録すると、試験・演習の対象をクラスごとに絞れます。"
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowCreate((v) => !v)}
+              aria-expanded={showCreate}
+              className="btn btn--primary"
+            >
+              {showCreate ? 'キャンセル' : '+ 新規クラス'}
+            </button>
+          }
+        />
+        <h2 className="mb-3 text-lg font-bold">クラス一覧</h2>
 
       {showCreate && (
         <CreateCourseForm
