@@ -392,10 +392,10 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await settle(page);
   await snap(page, 'teacher-practice-stats.png');
 
-  // Admin menu: アカウント対応 (password reset request queue)
-  await page.goto('/teacher/admin/accounts');
+  // Admin menu: 概要 (service health), the page /teacher/admin opens on
+  await page.goto('/teacher/admin');
   await expect(page.getByRole('heading', { name: '管理者メニュー' })).toBeVisible();
-  await expect(page.getByText('佐藤 健太').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'サービス状態' })).toBeVisible();
   await settle(page);
   await snap(page, 'teacher-admin.png', { fullPage: true });
 });
