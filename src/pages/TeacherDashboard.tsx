@@ -9,7 +9,8 @@ import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { HelpPopover } from '../components/HelpPopover';
-import { KpiCard, ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
+import { ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
+import { StatStrip } from '../components/layout/StatStrip';
 import { EXAM_MODE_HELP_TEXT } from '../lib/examModeHelp';
 import {
   createExam,
@@ -169,42 +170,30 @@ export function TeacherDashboard() {
         <PageHeader title="教師ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
         {dashboard && (
-          <section aria-label="概要統計" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard
-              label="講義（クラス）"
-              value={`${dashboard.overview.totalCourses}件`}
-              sub="クラス管理から編集可能"
-              accent="cyan"
-            />
-            <KpiCard
-              label="登録生徒数"
-              value={`${dashboard.overview.totalStudents}人`}
-              sub="全クラス合計"
-              accent="purple"
-            />
-            <KpiCard
-              label="公開中の試験"
-              value={`${dashboard.overview.publishedExams}件`}
-              sub={
-                dashboard.overview.draftCount > 0
-                  ? `非公開（下書き） ${dashboard.overview.draftCount}件`
-                  : '下書きなし'
-              }
-              accent="green"
-            />
-            <KpiCard
-              label="公開中の演習"
-              value={`${dashboard.overview.publishedPractices}件`}
-              sub="演習セット"
-              accent="yellow"
+          <section aria-label="概要統計" className="page-section">
+            <StatStrip
+              label="概要"
+              items={[
+                { label: '講義（クラス）', value: `${dashboard.overview.totalCourses}件` },
+                { label: '登録生徒数', value: `${dashboard.overview.totalStudents}人`, sub: '全クラス合計' },
+                {
+                  label: '公開中の試験',
+                  value: `${dashboard.overview.publishedExams}件`,
+                  sub:
+                    dashboard.overview.draftCount > 0
+                      ? `非公開（下書き） ${dashboard.overview.draftCount}件`
+                      : undefined,
+                },
+                { label: '公開中の演習', value: `${dashboard.overview.publishedPractices}件` },
+              ]}
             />
           </section>
         )}
 
         {dashboard && dashboard.courses.length > 0 && selectedCourse && (
-          <section className="mb-8">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">講義ごとの成績・演習状況</h2>
+          <section className="page-section" aria-labelledby="course-overview-heading">
+            <div className="section-header">
+              <h2 id="course-overview-heading" className="section-header__title">講義ごとの成績・演習状況</h2>
               <div
                 role="group"
                 aria-label="講義を選択"
@@ -237,13 +226,9 @@ export function TeacherDashboard() {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* 左: 講義ごとの試験成績グラフ */}
               <div className="card">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-default">
-                    試験の成績・提出率（{selectedCourse.name}）
-                  </h3>
-                  <span className="text-xs text-muted">
-                    対象生徒 {selectedCourse.studentCount}人
-                  </span>
+                <div className="card__header">
+                  <h3 className="card__title">試験の成績・提出率</h3>
+                  <span className="card__meta">対象生徒 {selectedCourse.studentCount}人</span>
                 </div>
                 <ScoreBarChart
                   caption={`${selectedCourse.name} の公開試験ごとの平均得点率と提出率`}
@@ -268,13 +253,9 @@ export function TeacherDashboard() {
 
               {/* 右: 講義ごとの演習の進行状況 */}
               <div className="card">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-default">
-                    演習の進行状況（{selectedCourse.name}）
-                  </h3>
-                  <span className="text-xs text-muted">
-                    {selectedCourse.practices.length}セット
-                  </span>
+                <div className="card__header">
+                  <h3 className="card__title">演習の進行状況</h3>
+                  <span className="card__meta">{selectedCourse.practices.length}セット</span>
                 </div>
                 {selectedCourse.practices.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted">
@@ -321,10 +302,10 @@ export function TeacherDashboard() {
           </section>
         )}
 
-        <section>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">試験一覧</h2>
-            <div className="flex flex-wrap items-center gap-2">
+        <section className="page-section" aria-labelledby="exam-list-heading">
+          <div className="section-header">
+            <h2 id="exam-list-heading" className="section-header__title">試験一覧</h2>
+            <div className="section-header__actions">
               <label className="btn cursor-pointer focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2">
                 {importing ? 'インポート中...' : 'JSONから試験をインポート'}
                 <input
