@@ -315,15 +315,8 @@ export function ExamResultsPage() {
                     <SortHeader label="氏名" sortKey="displayName" sort={sort} onSort={handleSort} />
                     <SortHeader label="合計点" sortKey="totalScore" sort={sort} onSort={handleSort} />
                     <th scope="col" className="whitespace-nowrap px-3 py-2 text-left font-bold">受験</th>
-                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-left font-bold" title="時間延長（分）">
-                      延長
-                    </th>
-                    <th
-                      scope="col"
-                      className="whitespace-nowrap px-3 py-2 text-left font-bold"
-                      title="この生徒だけに追加で認める受験回数（受験可能回数への上乗せ）"
-                    >
-                      追加受験
+                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-left font-bold">
+                      個別対応
                     </th>
                     <SortHeader label="所要時間" sortKey="elapsedSeconds" sort={sort} onSort={handleSort} />
                     <SortHeader
@@ -332,7 +325,6 @@ export function ExamResultsPage() {
                       sort={sort}
                       onSort={handleSort}
                     />
-                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">操作</th>
                   </tr>
                 </thead>
                 <tbody>

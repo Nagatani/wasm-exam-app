@@ -362,3 +362,39 @@
     white-space: nowrap;
   }
 }
+
+/*
+ * List + detail (クラス管理): the items on the left, the selected one's
+ * detail on the right from lg; stacked below lg.
+ */
+@layer components {
+  .list-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  @media (width >= 64rem) {
+    .list-detail {
+      grid-template-columns: 18rem minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+  .list-detail__item {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: var(--space-0-5);
+    padding: var(--space-3) var(--space-4);
+    box-shadow: inset 3px 0 0 transparent;
+    text-align: left;
+  }
+  @media (hover: hover) {
+    .list-detail__item:hover {
+      background-color: var(--color-surface-hover);
+    }
+  }
+  .list-detail__item[aria-current='true'] {
+    background-color: var(--color-surface-hover);
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+}

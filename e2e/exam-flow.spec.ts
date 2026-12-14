@@ -232,7 +232,7 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
 
   const row = page.locator('tr', { hasText: 's001' }).first();
   await expect(row).toContainText('10');
-  await row.getByRole('button', { name: '設問別の詳細を開く' }).click();
+  await row.getByRole('button', { name: /の詳細を開く$/ }).click();
   await page.getByRole('button', { name: '提出コードと結果を表示' }).click();
   await expect(page.getByText('readline().split')).toBeVisible();
   await expect(page.getByText('1 回目の受験の提出')).toBeVisible();

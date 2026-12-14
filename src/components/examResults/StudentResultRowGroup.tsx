@@ -7,18 +7,27 @@ import { formatDateTime, formatDuration } from './format';
 import { statusTextColor } from '../../lib/status';
 import { SubmissionDetailView } from './SubmissionDetailView';
 
-// One student's row in ExamResultsPage, with the accordion (per-task
-// results, time extension, extra attempts, 差し戻し, submitted code).
+// One student's row in ExamResultsPage: the row shows the scores and a
+// summary of any accommodation; the accordion holds the accommodations
+// (time extension, extra attempts, 差し戻し), per-task results and code.
+function accommodationSummary(extraMinutes: number, extraAttempts: number): string {
+  return [extraMinutes > 0 && `延長 ${extraMinutes}分`, extraAttempts > 0 && `追加 ${extraAttempts}回`]
+    .filter(Boolean)
+    .join('・');
+}
+
 function NumberSettingCell({
   value,
   max,
   unit,
+  label,
   title,
   onCommit,
 }: {
   value: number;
   max: number;
   unit: string;
+  label: string;
   title: string;
   onCommit: (n: number) => Promise<unknown>;
 }) {
@@ -61,6 +70,7 @@ function NumberSettingCell({
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         }}
         className="input input--xs w-14"
+        aria-label={label}
         title={title}
       />
       <span className={`text-xs ${failed ? 'text-danger' : 'text-muted'}`}>
@@ -97,6 +107,7 @@ export function StudentResultRowGroup({
   readOnly,
 }: StudentResultRowGroupProps) {
   const [extraAttempts, setExtraAttemptsState] = useState(student.extraAttempts);
+  const [extraMinutes, setExtraMinutes] = useState(student.extraMinutes);
   const [detail, setDetail] = useState<SubmissionDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -128,7 +139,7 @@ export function StudentResultRowGroup({
               onToggle();
             }}
             aria-expanded={expanded}
-            aria-label={`${student.displayName}の設問別の詳細を${expanded ? '閉じる' : '開く'}`}
+            aria-label={`${student.displayName}の詳細を${expanded ? '閉じる' : '開く'}`}
             className="px-2 text-muted hover:text-default"
           >
             {expanded ? '▼' : '▶'}
@@ -155,38 +166,8 @@ export function StudentResultRowGroup({
             <span title="この生徒の受験可能回数（追加分を含む）"> / {maxAttempts + extraAttempts}</span>
           )}
         </td>
-        <td className="whitespace-nowrap px-3 py-2" onClick={(e) => e.stopPropagation()}>
-          {readOnly ? (
-            <span className="text-muted">{student.extraMinutes > 0 ? `${student.extraMinutes}分` : '—'}</span>
-          ) : (
-          <NumberSettingCell
-            value={student.extraMinutes}
-            max={600}
-            unit="分"
-            title="時間延長（分）— 0で解除"
-            onCommit={(n) => setTimeExtension(examId, student.id, n)}
-          />
-          )}
-        </td>
-        <td className="whitespace-nowrap px-3 py-2" onClick={(e) => e.stopPropagation()}>
-          {maxAttempts === null ? (
-            <span className="text-xs text-muted" title="この試験は受験回数が無制限です">
-              無制限
-            </span>
-          ) : readOnly ? (
-            <span className="text-muted">{student.extraAttempts > 0 ? `${student.extraAttempts}回` : '—'}</span>
-          ) : (
-            <NumberSettingCell
-              value={student.extraAttempts}
-              max={100}
-              unit="回"
-              title="この生徒だけに追加で認める受験回数 — 0で解除。差し戻しと違い、これまでの提出は残ります。"
-              onCommit={async (n) => {
-                await setExtraAttempts(examId, student.id, n);
-                setExtraAttemptsState(n);
-              }}
-            />
-          )}
+        <td className="whitespace-nowrap px-3 py-2 text-muted">
+          {accommodationSummary(extraMinutes, maxAttempts === null ? 0 : extraAttempts) || '—'}
         </td>
         <td
           className="whitespace-nowrap px-3 py-2 text-muted"
@@ -197,27 +178,63 @@ export function StudentResultRowGroup({
         <td className="whitespace-nowrap px-3 py-2 text-muted">
           {formatDateTime(student.lastSubmittedAt)}
         </td>
-        <td className="whitespace-nowrap px-3 py-2">
-          {readOnly ? (
-            <span className="text-xs text-muted">閲覧のみ</span>
-          ) : (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onRevert();
-            }}
-            disabled={!student.lastSubmittedAt || reverting}
-            title="この生徒の受験結果をすべて削除し、受験をなかったことにします。"
-            className="btn btn--danger btn--outline btn--sm text-sm font-normal"
-          >
-            {reverting ? '削除中...' : '差し戻し'}
-          </button>
-          )}
-        </td>
       </tr>
       {expanded && (
         <tr className="border-t border-default bg-base">
-          <td colSpan={10} className="px-3 py-3">
+          <td colSpan={8} className="px-3 py-3">
+            <section aria-label={`${student.displayName}の個別対応`} className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
+              <div>
+                <p className="field-label field-label--sm">時間延長</p>
+                {readOnly ? (
+                  <span className="text-sm">{extraMinutes > 0 ? `${extraMinutes}分` : 'なし'}</span>
+                ) : (
+                  <NumberSettingCell
+                    value={student.extraMinutes}
+                    max={600}
+                    unit="分"
+                    label={`${student.displayName}の時間延長（分）`}
+                    title="時間延長（分）— 0で解除"
+                    onCommit={async (n) => {
+                      await setTimeExtension(examId, student.id, n);
+                      setExtraMinutes(n);
+                    }}
+                  />
+                )}
+              </div>
+              <div>
+                <p className="field-label field-label--sm">追加受験</p>
+                {maxAttempts === null ? (
+                  <span className="text-sm text-muted">無制限の試験</span>
+                ) : readOnly ? (
+                  <span className="text-sm">{extraAttempts > 0 ? `${extraAttempts}回` : 'なし'}</span>
+                ) : (
+                  <NumberSettingCell
+                    value={student.extraAttempts}
+                    max={100}
+                    unit="回"
+                    label={`${student.displayName}の追加受験回数`}
+                    title="この生徒だけに追加で認める受験回数 — 0で解除。差し戻しと違い、これまでの提出は残ります。"
+                    onCommit={async (n) => {
+                      await setExtraAttempts(examId, student.id, n);
+                      setExtraAttemptsState(n);
+                    }}
+                  />
+                )}
+              </div>
+              {!readOnly && (
+                <div className="ml-auto">
+                  <button
+                    type="button"
+                    onClick={onRevert}
+                    disabled={!student.lastSubmittedAt || reverting}
+                    title="この生徒の受験結果をすべて削除し、受験をなかったことにします。"
+                    className="btn btn--danger btn--outline btn--sm"
+                  >
+                    {reverting ? '削除中...' : '差し戻し'}
+                  </button>
+                </div>
+              )}
+            </section>
             <table className="w-full min-w-max text-xs">
               <caption className="sr-only">{student.displayName}の設問別結果</caption>
               <thead className="text-muted">
