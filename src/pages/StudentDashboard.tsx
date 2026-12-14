@@ -6,7 +6,8 @@ import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
-import { KpiCard, ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
+import { ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
+import { StatStrip } from '../components/layout/StatStrip';
 import { getStudentExam, listStudentExams, startAttempt } from '../api/student';
 import { StartExamDialog } from '../components/StartExamDialog';
 import { listPracticeExams } from '../api/practice';
@@ -290,50 +291,44 @@ export function StudentDashboard() {
         <PageHeader title="生徒ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
         {!loading && (exams.length > 0 || practiceExams.length > 0) && (
-          <section aria-label="学習サマリー" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard
-              label="受験済み試験"
-              value={`${kpi.submittedExamCount} / ${exams.length}`}
-              sub={
-                kpi.inProgressCount > 0
-                  ? `受験中 ${kpi.inProgressCount}件`
-                  : kpi.gradingCount > 0
-                    ? `採点中 ${kpi.gradingCount}件`
-                    : '公開中の試験'
-              }
-              accent="cyan"
-            />
-            <KpiCard
-              label="試験の平均得点率"
-              value={kpi.avgExamRate !== null ? `${kpi.avgExamRate}%` : '—'}
-              sub={
-                kpi.scoredExamCount > 0
-                  ? `採点済み ${kpi.scoredExamCount}件の平均`
-                  : '採点済みの試験なし'
-              }
-              accent="purple"
-            />
-            <KpiCard
-              label="演習の正解問題数"
-              value={`${kpi.solvedPracticeTasks} / ${kpi.totalPracticeTasks}`}
-              sub={
-                kpi.totalPracticeTasks > 0 ? `達成率 ${kpi.practiceRate}%` : '演習問題なし'
-              }
-              accent="green"
-            />
-            <KpiCard
-              label="演習の提出回数"
-              value={`${kpi.totalPracticeSubmissions}回`}
-              sub={`${kpi.activePracticeSets} / ${practiceExams.length} セットに取り組み中`}
-              accent="yellow"
+          <section aria-label="学習サマリー" className="page-section">
+            <StatStrip
+              label="学習サマリー"
+              items={[
+                {
+                  label: '受験済み試験',
+                  value: `${kpi.submittedExamCount} / ${exams.length}`,
+                  sub:
+                    kpi.inProgressCount > 0
+                      ? `受験中 ${kpi.inProgressCount}件`
+                      : kpi.gradingCount > 0
+                        ? `採点中 ${kpi.gradingCount}件`
+                        : undefined,
+                },
+                {
+                  label: '試験の平均得点率',
+                  value: kpi.avgExamRate !== null ? `${kpi.avgExamRate}%` : '—',
+                  sub: kpi.scoredExamCount > 0 ? `採点済み ${kpi.scoredExamCount}件の平均` : undefined,
+                },
+                {
+                  label: '演習の正解問題数',
+                  value: `${kpi.solvedPracticeTasks} / ${kpi.totalPracticeTasks}`,
+                  sub: kpi.totalPracticeTasks > 0 ? `達成率 ${kpi.practiceRate}%` : undefined,
+                },
+                {
+                  label: '演習の提出回数',
+                  value: `${kpi.totalPracticeSubmissions}回`,
+                  sub: `${kpi.activePracticeSets} / ${practiceExams.length} セットに取り組み中`,
+                },
+              ]}
             />
           </section>
         )}
 
         {!loading && courseGroups.length > 0 && selectedCourse && (
-          <section className="mb-6">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">講義ごとの成績・演習の進捗</h2>
+          <section className="page-section" aria-labelledby="course-progress-heading">
+            <div className="section-header">
+              <h2 id="course-progress-heading" className="section-header__title">講義ごとの成績・演習の進捗</h2>
               {courseGroups.length > 1 && (
                 <div role="group" aria-label="講義を選択" className="flex flex-wrap gap-1.5">
                   {courseGroups.map((g) => {
@@ -362,11 +357,9 @@ export function StudentDashboard() {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* 左: 講義ごとの試験成績グラフ */}
               <div className="card">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-default">
-                    試験の成績（{selectedCourse.name}）
-                  </h3>
-                  <span className="text-xs text-muted">{selectedCourse.exams.length}件</span>
+                <div className="card__header">
+                  <h3 className="card__title">試験の成績</h3>
+                  <span className="card__meta">{selectedCourse.exams.length}件</span>
                 </div>
                 <ScoreBarChart
                   caption={`${selectedCourse.name} の試験ごとの得点率`}
@@ -407,13 +400,9 @@ export function StudentDashboard() {
 
               {/* 右: 講義ごとの演習進捗 */}
               <div className="card">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-default">
-                    演習の進行状況（{selectedCourse.name}）
-                  </h3>
-                  <span className="text-xs text-muted">
-                    {selectedCourse.practices.length}セット
-                  </span>
+                <div className="card__header">
+                  <h3 className="card__title">演習の進行状況</h3>
+                  <span className="card__meta">{selectedCourse.practices.length}セット</span>
                 </div>
                 {selectedCourse.practices.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted">
@@ -473,8 +462,10 @@ export function StudentDashboard() {
           </p>
         )}
 
-        <section>
-          <h2 className="mb-4 text-lg font-bold">試験一覧</h2>
+        <section className="page-section" aria-labelledby="exam-list-heading">
+          <div className="section-header">
+            <h2 id="exam-list-heading" className="section-header__title">試験一覧</h2>
+          </div>
           {loading ? (
             <SkeletonRows />
           ) : exams.length === 0 ? (
@@ -592,8 +583,10 @@ export function StudentDashboard() {
           )}
         </section>
 
-        <section>
-          <h2 className="mb-4 mt-8 text-lg font-bold">演習</h2>
+        <section className="page-section" aria-labelledby="practice-list-heading">
+          <div className="section-header">
+            <h2 id="practice-list-heading" className="section-header__title">演習</h2>
+          </div>
           {practiceExams.length === 0 ? (
             <p className="text-sm text-muted">現在利用できる演習セットはありません。</p>
           ) : (

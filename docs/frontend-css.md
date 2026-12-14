@@ -20,6 +20,7 @@ src/styles/
 │   ├── form.css              # .input、.field-label
 │   ├── surface.css           # .card、.well、.callout、.badge
 │   ├── navigation.css        # 上部のバー、ドロワー、パンくず、ページ見出し、タブ、サイドメニュー、絞り込みボタン
+│   ├── layout.css            # ページ本文の幅、区画（.page-section・.section-header）、カードの見出し行、集計の帯（.stat-strip）
 │   ├── markdown.css          # 問題文（MarkdownBody）の組版
 │   └── auth.css              # ログイン・新規登録などの背景とカード
 └── utilities.css             # 補助クラス（mt-2、text-sm、md:flex-row など）
@@ -102,6 +103,15 @@ src/styles/
 | `GuardedLink` | `beforeNavigate` で確認してから移動するリンク |
 | `PageError` | データを読めなかったときの画面（上部のバーは残る） |
 | `SegmentedControl`（`components/`） | 絞り込みなどのつながったトグルボタン |
+| `Section` | ページの中の見出し付きの区画（見出し・件数などの補足・右端の操作）。区画どうしの間隔は CSS が決める（`layout.css` の `.page-section`） |
+| `StatStrip` | 集計値を1つの枠に横並びで表示（狭い画面では折り返す）。数値に色を付けるのは意味があるとき（`tone`：問題・成功など）だけ |
+
+### 幅と余白
+
+- `<main>` の幅は `--content-wide`（80rem）までで中央に寄せます（`layout.css`）。設定・管理者メニューのように狭くしたい画面は、`<main>` に `max-w-5xl` などを足します。
+- 余白は3段階に統一します。区画（`Section`）の間は 2rem、区画の見出しと中身の間は 1rem、関連する項目の間は 0.5rem（`gap-2` / `space-y-2`）。区画の間に `mt-*` / `mb-*` を足さないでください。
+- カードの中の見出し行は `.card__header`（`.card__title` と `.card__meta`）でそろえます。
+- 枠（`.card`）を重ねて入れ子にしないでください。一覧・表・目立たせたいもの以外は、見出しと区切り線でまとめます。
 
 全画面で作業する画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`・`SandboxPage`・`StudentExamFinishedPage`・`ChangePasswordPage`）は上部のバーを使わず、自前のヘッダーに `UserDrawer`（右に開く1つのメニューに、ページ・アカウント・テーマ・ログアウトをまとめたもの）を置きます。
 

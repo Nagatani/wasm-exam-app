@@ -1,45 +1,5 @@
 import { Link } from '../lib/router';
 
-export type KpiAccent = 'cyan' | 'green' | 'yellow' | 'purple' | 'orange';
-
-const ACCENT_BORDER: Record<KpiAccent, string> = {
-  cyan: 'border-l-accent',
-  green: 'border-l-success',
-  yellow: 'border-l-caution',
-  purple: 'border-l-highlight',
-  orange: 'border-l-warning',
-};
-
-const ACCENT_TEXT: Record<KpiAccent, string> = {
-  cyan: 'text-accent',
-  green: 'text-success',
-  yellow: 'text-caution',
-  purple: 'text-highlight',
-  orange: 'text-warning',
-};
-
-export function KpiCard({
-  label,
-  value,
-  sub,
-  accent = 'cyan',
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  accent?: KpiAccent;
-}) {
-  return (
-    <div
-      className={`card border-l-4 ${ACCENT_BORDER[accent]}`}
-    >
-      <p className="text-xs font-bold text-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${ACCENT_TEXT[accent]}`}>{value}</p>
-      {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
-    </div>
-  );
-}
-
 export function ProgressBar({
   value,
   label,
