@@ -61,7 +61,7 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   await expect(tabs.getByRole('link', { name: '問題と設定' })).toHaveAttribute('aria-current', 'page');
   await tabs.getByRole('link', { name: '成績' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/results$`));
-  await expect(page.getByRole('heading', { name: '成績', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '生徒別の成績', exact: true })).toBeVisible();
   await crumbs.getByRole('link', { name: 'E2E ナビゲーション' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}$`));
 

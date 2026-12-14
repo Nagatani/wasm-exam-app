@@ -15,7 +15,9 @@ import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusGlyph, statusTextColor } from '../lib/status';
 import { formatDateTime } from '../lib/datetime';
-import { StatTile } from '../components/examResults/ResultsTableParts';
+import { Section } from '../components/layout/Section';
+import { HelpPopover } from '../components/HelpPopover';
+import { StatStrip } from '../components/layout/StatStrip';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
@@ -89,10 +91,10 @@ function HistoryPanel({
   return (
     <section className="mt-4 rounded-lg border border-accent-soft bg-surface p-4" aria-label="提出履歴">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold">
+        <h3 className="text-sm font-bold">
           {student.studentNumber} {student.displayName} の提出履歴
           {history && `：${history.task.title}`}
-        </h2>
+        </h3>
         <button
           type="button"
           onClick={onClose}
@@ -200,23 +202,32 @@ export function PracticeStatsPage() {
       />
       <main id="main-content" tabIndex={-1} className="outline-none">
         <ExamPageHeader examId={examId} title={stats.exam.title} mode="PRACTICE" />
-        <h2 className="mb-4 text-lg font-bold">演習の状況</h2>
+      <Section title="概要">
+      <StatStrip
+        label="演習の概要"
+        items={[
+          { label: '取り組んだ生徒', value: `${activeCount} / ${stats.students.length}` },
+          { label: '提出の総数', value: String(totalSubmissions) },
+          { label: '問題数', value: String(stats.tasks.length) },
+          {
+            label: '全問正解した生徒',
+            value: String(
+              stats.tasks.length === 0 ? 0 : stats.students.filter((s) => s.solvedCount === stats.tasks.length).length,
+            ),
+          },
+          {
+            label: 'つまずいている生徒（⚑）',
+            value: String(strugglingCount),
+            tone: strugglingCount > 0 ? 'warning' : undefined,
+          },
+        ]}
+      />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
-        <StatTile label="取り組んだ生徒" value={`${activeCount} / ${stats.students.length}`} />
-        <StatTile label="提出の総数" value={String(totalSubmissions)} />
-        <StatTile label="問題数" value={String(stats.tasks.length)} />
-        <StatTile
-          label="全問正解した生徒"
-          value={String(
-            stats.tasks.length === 0 ? 0 : stats.students.filter((s) => s.solvedCount === stats.tasks.length).length,
-          )}
-        />
-        <StatTile label={`つまずいている生徒（⚑）`} value={String(strugglingCount)} />
-      </div>
-
-      <section className="card card--compact mb-4" aria-label="問題別の状況">
-        <p className="mb-2 text-xs font-bold text-muted">問題別（正解した生徒 / 取り組んだ生徒）</p>
+      <section className="card card--compact mt-3" aria-label="問題別の状況">
+        <div className="card__header">
+          <h3 className="card__title">問題別の状況</h3>
+          <span className="card__meta">正解した生徒 / 取り組んだ生徒</span>
+        </div>
         <ul className="space-y-1.5">
           {stats.tasks.map((t) => {
             const rate = t.submitterCount === 0 ? 0 : t.solvedCount / t.submitterCount;
@@ -236,7 +247,9 @@ export function PracticeStatsPage() {
           })}
         </ul>
       </section>
+      </Section>
 
+      <Section title="生徒別の状況">
       <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
         <input
           type="search"
@@ -257,9 +270,12 @@ export function PracticeStatsPage() {
           value={filter}
           onChange={setFilter}
         />
-        <span className="text-xs text-muted">
-          表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示 ・ ⚑ ={' '}
-          {STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題
+        <span className="flex items-center text-xs text-muted">
+          表示 {rows.length} / {stats.students.length} 人
+          <HelpPopover
+            label="表の見かた"
+            text={`問題の列のセルを押すと、その生徒の提出履歴（コード）を表示します。⚑ は ${STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題です。`}
+          />
         </span>
       </search>
 
@@ -315,6 +331,7 @@ export function PracticeStatsPage() {
           onClose={() => setSelected(null)}
         />
       )}
+      </Section>
       </main>
     </div>
   );

@@ -11,7 +11,9 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PageSkeleton } from '../components/Skeleton';
 import { isAiAssistEnabled, onAiAssistSettingsChanged } from '../ai/aiAssistSettings';
 import { defaultDir, sortValue, type SortKey, type SortState } from '../components/examResults/sorting';
-import { SortHeader, StatTile } from '../components/examResults/ResultsTableParts';
+import { SortHeader } from '../components/examResults/ResultsTableParts';
+import { Section } from '../components/layout/Section';
+import { StatStrip } from '../components/layout/StatStrip';
 import { StudentResultRowGroup } from '../components/examResults/StudentResultRowGroup';
 
 const AiMisconceptionPanel = lazy(() => import('../components/AiMisconceptionPanel'));
@@ -199,24 +201,16 @@ export function ExamResultsPage() {
       />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <ExamPageHeader examId={results.exam.id} title={results.exam.title} mode="EXAM" />
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">成績</h2>
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={downloading}
-            className="btn btn--primary shrink-0"
-          >
-            {downloading ? (
-              'ダウンロード中...'
-            ) : (
-              <>
-                <span aria-hidden="true">📄</span> CSVダウンロード
-              </>
-            )}
-          </button>
-        </div>
+        <ExamPageHeader
+          examId={results.exam.id}
+          title={results.exam.title}
+          mode="EXAM"
+          actions={
+            <button type="button" onClick={handleDownload} disabled={downloading} className="btn">
+              {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
+            </button>
+          }
+        />
 
         {error && (
           <p role="alert" className="mb-4 text-sm text-danger">
@@ -229,25 +223,23 @@ export function ExamResultsPage() {
       ) : (
         <>
           {stats && (
-            <div className="mb-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <StatTile
-                  label="提出人数"
-                  value={`${stats.submitterCount} / ${stats.totalStudents}`}
-                />
-                <StatTile
-                  label="平均点（全体）"
-                  value={`${stats.avgAll.toFixed(1)} / ${stats.totalPoints}`}
-                />
-                <StatTile
-                  label="平均点（提出者）"
-                  value={`${stats.avgSubmitters.toFixed(1)} / ${stats.totalPoints}`}
-                />
-                <StatTile label="最高点" value={`${stats.maxScore} / ${stats.totalPoints}`} />
-              </div>
+            <Section title="概要">
+              <div className="space-y-3">
+              <StatStrip
+                label="成績の概要"
+                items={[
+                  { label: '提出人数', value: `${stats.submitterCount} / ${stats.totalStudents}` },
+                  { label: '平均点（全体）', value: `${stats.avgAll.toFixed(1)} / ${stats.totalPoints}` },
+                  { label: '平均点（提出者）', value: `${stats.avgSubmitters.toFixed(1)} / ${stats.totalPoints}` },
+                  { label: '最高点', value: `${stats.maxScore} / ${stats.totalPoints}` },
+                ]}
+              />
 
               <div className="card card--compact">
-                <p className="mb-2 text-xs font-bold text-muted">問題別 正答率（AC / 提出）</p>
+                <div className="card__header">
+                  <h3 className="card__title">問題別の正答率</h3>
+                  <span className="card__meta">AC / 提出</span>
+                </div>
                 <div className="space-y-2">
                   {stats.perTask.map(({ task, submittedCount, acCount }) => {
                     const rate = submittedCount ? (acCount / submittedCount) * 100 : 0;
@@ -267,7 +259,8 @@ export function ExamResultsPage() {
                   })}
                 </div>
               </div>
-            </div>
+              </div>
+            </Section>
           )}
 
           {aiAssistEnabled && results.tasks.length > 0 && (
@@ -280,6 +273,7 @@ export function ExamResultsPage() {
             </Suspense>
           )}
 
+          <Section title="生徒別の成績">
           <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
             <input
               type="search"
@@ -366,6 +360,7 @@ export function ExamResultsPage() {
               </table>
             </div>
           )}
+          </Section>
         </>
       )}
 

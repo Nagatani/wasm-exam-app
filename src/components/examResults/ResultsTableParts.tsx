@@ -1,15 +1,6 @@
 import type { SortKey, SortState } from './sorting';
 
-// Small building blocks of ExamResultsPage's summary and table header.
-export function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card card--compact">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 text-lg font-bold">{value}</p>
-    </div>
-  );
-}
-
+// The sortable column header of ExamResultsPage's table.
 export function SortHeader({
   label,
   sortKey,
