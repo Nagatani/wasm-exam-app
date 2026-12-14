@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect, fn } from './expect.ts';
 import type { Request, Response } from 'express';
-import { corsMiddleware } from '../src/lib/cors';
+import { corsMiddleware } from '../src/lib/cors.ts';
 
 function createMockRes(initialHeaders: Record<string, string> = {}) {
   const headers: Record<string, string> = { ...initialHeaders };
@@ -28,7 +29,7 @@ describe('corsMiddleware', () => {
 
   it('sets CORS headers and Vary: Origin on normal requests and calls next()', () => {
     const { res, headers, isEnded } = createMockRes();
-    const next = vi.fn();
+    const next = fn();
     mw({ method: 'GET', headers: {} } as Request, res, next);
 
     expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
@@ -40,7 +41,7 @@ describe('corsMiddleware', () => {
 
   it('handles OPTIONS preflight with 204 and echoes Access-Control-Request-Headers', () => {
     const { res, headers, getStatus, isEnded } = createMockRes();
-    const next = vi.fn();
+    const next = fn();
     mw(
       { method: 'OPTIONS', headers: { 'access-control-request-headers': 'Content-Type, X-Custom' } } as unknown as Request,
       res,
@@ -59,7 +60,7 @@ describe('corsMiddleware', () => {
 
   it('falls back to standard Access-Control-Allow-Headers when request headers are absent', () => {
     const { res, headers, getStatus, isEnded } = createMockRes();
-    const next = vi.fn();
+    const next = fn();
     mw({ method: 'OPTIONS', headers: {} } as Request, res, next);
 
     expect(getStatus()).toBe(204);
@@ -70,7 +71,7 @@ describe('corsMiddleware', () => {
 
   it('appends to an existing Vary header without duplicating Origin', () => {
     const { res, headers } = createMockRes({ vary: 'Accept-Encoding' });
-    const next = vi.fn();
+    const next = fn();
     mw({ method: 'GET', headers: {} } as Request, res, next);
     expect(headers['Vary']).toBe('Accept-Encoding, Origin');
   });
@@ -78,7 +79,7 @@ describe('corsMiddleware', () => {
   it('omits Access-Control-Allow-Credentials when credentials is false', () => {
     const noCreds = corsMiddleware({ origin: 'https://example.com', credentials: false });
     const { res, headers } = createMockRes();
-    const next = vi.fn();
+    const next = fn();
     noCreds({ method: 'GET', headers: {} } as Request, res, next);
     expect(headers['Access-Control-Allow-Origin']).toBe('https://example.com');
     expect(headers['Access-Control-Allow-Credentials']).toBeUndefined();

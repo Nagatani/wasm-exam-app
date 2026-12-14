@@ -10,11 +10,10 @@ import { Router, type ErrorRequestHandler, type NextFunction, type Request, type
 // An expected failure with a status and a user-facing message, thrown from
 // lib/ or a route: errorHandler answers `{ error: message }` with `status`.
 export class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
+  status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 

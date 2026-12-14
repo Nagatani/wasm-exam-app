@@ -1,4 +1,5 @@
-import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, after, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
 import {
   Client,
   PASSWORD,
@@ -12,13 +13,13 @@ import {
   startServer,
   stopServer,
   submitAndGrade,
-} from './helpers';
+} from './helpers.ts';
 
 // Teacher routes that the other files don't reach: the destructive DELETEs,
 // course CRUD and its visibility consequences, the dashboard aggregate and the
 // admin escape hatches.
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 describe('exams: list, read, delete', () => {

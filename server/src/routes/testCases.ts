@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { createRouter } from '../lib/http';
-import { assertCanEditTestCase } from '../lib/examAccess';
-import { orderField } from '../lib/fields';
-import { testCaseText } from '../lib/testCaseText';
-import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { createRouter } from '../lib/http.ts';
+import { assertCanEditTestCase } from '../lib/examAccess.ts';
+import { orderField } from '../lib/fields.ts';
+import { testCaseText } from '../lib/testCaseText.ts';
+import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 
 export const testCasesRouter = createRouter();
 

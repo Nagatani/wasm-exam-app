@@ -37,7 +37,7 @@ export default defineConfig({
   webServer: {
     command: [
       'npm --prefix server run build',
-      '(cd server && npx tsx scripts/e2e-prepare-db.ts)',
+      '(cd server && node scripts/e2e-prepare-db.ts)',
       `npx vite build --outDir ${DIST} --emptyOutDir`,
       'node server/dist/index.js',
     ].join(' && '),

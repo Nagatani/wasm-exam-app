@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { createRouter } from '../lib/http';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { createRouter } from '../lib/http.ts';
 
 export const coursesRouter = createRouter();
 

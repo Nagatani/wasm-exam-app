@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { requireAuth } from '../middleware/auth';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth } from '../middleware/auth.ts';
 import {
   findStudentExamTask,
   saveDraft,
@@ -10,9 +10,9 @@ import {
   listStudentExams,
   startAttempt,
   submitAttempt,
-} from '../lib/studentExams';
-import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution';
-import { createRouter } from '../lib/http';
+} from '../lib/studentExams.ts';
+import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution.ts';
+import { createRouter } from '../lib/http.ts';
 
 export const studentRouter = createRouter();
 

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { toCsv } from '../src/lib/csv';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
+import { toCsv } from '../src/lib/csv.ts';
 
 describe('toCsv', () => {
   it('quotes fields with commas, quotes or line breaks', () => {

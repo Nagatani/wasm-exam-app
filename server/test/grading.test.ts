@@ -1,29 +1,33 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, it, mock } from 'node:test';
+import { expect, fn, spyOn, waitFor } from './expect.ts';
 
-const mockFindUnique = vi.fn();
-const mockTransaction = vi.fn();
-const mockRunOnJudge = vi.fn();
+const mockFindUnique = fn();
+const mockTransaction = fn();
+const mockRunOnJudge = fn();
 
-vi.mock('../src/lib/prisma', () => ({
-  prisma: {
-    examAttempt: {
-      findUnique: (...args: unknown[]) => mockFindUnique(...args),
+// Module mocks must be in place before grading.ts is imported (below).
+mock.module(import.meta.resolve('../src/lib/prisma.ts'), {
+  namedExports: {
+    prisma: {
+      examAttempt: {
+        findUnique: (...args: unknown[]) => mockFindUnique(...args),
+      },
+      $transaction: (...args: unknown[]) => mockTransaction(...args),
     },
-    $transaction: (...args: unknown[]) => mockTransaction(...args),
   },
-}));
+});
 
-vi.mock('../src/lib/judgeClient', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/lib/judgeClient')>();
-  return {
-    ...actual,
+const actualJudgeClient = await import('../src/lib/judgeClient.ts');
+mock.module(import.meta.resolve('../src/lib/judgeClient.ts'), {
+  namedExports: {
+    ...actualJudgeClient,
     // The queue only runs with a judge configured.
     isJudgeConfigured: () => true,
     runOnJudge: (...args: unknown[]) => mockRunOnJudge(...args),
-  };
+  },
 });
 
-import {
+const {
   computeRetryDelayMs,
   enqueueGrading,
   getGradingQueuePosition,
@@ -32,7 +36,11 @@ import {
   gradingKey,
   resetGradingQueue,
   waitForGradingIdle,
-} from '../src/lib/grading';
+} = await import('../src/lib/grading.ts');
+
+function clearMocks(): void {
+  for (const m of [mockFindUnique, mockTransaction, mockRunOnJudge]) m.mockClear();
+}
 
 describe('gradingKey (reuse of a verdict across retries)', () => {
   const task = {
@@ -84,7 +92,7 @@ describe('computeRetryDelayMs', () => {
 describe('gradeAttempt task memoization', () => {
   afterEach(() => {
     resetGradingQueue();
-    vi.clearAllMocks();
+    clearMocks();
   });
 
   it('does not re-run already completed tasks when a later task fails and retries', async () => {
@@ -141,11 +149,11 @@ describe('gradeAttempt task memoization', () => {
 
     mockFindUnique.mockResolvedValue(attemptFixture);
     const createdSubmissions: unknown[] = [];
-    mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({
-        examAttempt: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    mockTransaction.mockImplementation(async (work: (tx: unknown) => Promise<unknown>) =>
+      work({
+        examAttempt: { updateMany: fn().mockResolvedValue({ count: 1 }) },
         submission: {
-          createMany: vi.fn().mockImplementation(async ({ data }: { data: unknown[] }) => {
+          createMany: fn().mockImplementation(async ({ data }: { data: unknown[] }) => {
             createdSubmissions.push(...data);
           }),
         },
@@ -179,7 +187,7 @@ describe('gradeAttempt task memoization', () => {
 describe('getGradingQueuePosition', () => {
   afterEach(() => {
     resetGradingQueue();
-    vi.clearAllMocks();
+    clearMocks();
   });
 
   it('returns null for unknown attempts, 0 for running, and 1-based index for queued', async () => {
@@ -206,7 +214,7 @@ describe('getGradingQueuePosition', () => {
 
     // Finish all in-flight attempts (resolving a1..a4 lets a5..a6 start).
     for (const id of ['a1', 'a2', 'a3', 'a4']) resolvers.get(id)?.();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(getGradingQueuePosition('a1')).toBeNull();
       expect(getGradingQueuePosition('a5')).toEqual({ position: 0, total: 2 });
       expect(getGradingQueuePosition('a6')).toEqual({ position: 0, total: 2 });
@@ -244,7 +252,7 @@ describe('getGradingQueuePosition', () => {
     });
 
     for (const id of ['s1', 's2', 's3', 's4']) resolvers.get(id)?.();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(getGradingQueueStats()).toEqual({
         running: 1,
         queued: 0,
@@ -273,7 +281,7 @@ describe('getGradingQueuePosition', () => {
         }),
     );
     enqueueGrading('late-1');
-    await vi.waitFor(() => expect(getGradingQueueStats().running).toBe(1));
+    await waitFor(() => expect(getGradingQueueStats().running).toBe(1));
 
     resetGradingQueue();
     expect(getGradingQueueStats()).toMatchObject({ running: 0, queued: 0 });
@@ -286,7 +294,7 @@ describe('getGradingQueuePosition', () => {
   });
 
   it('counts attempts waiting on retry backoff in retrying', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
     try {
       mockFindUnique.mockRejectedValueOnce(new Error('transient db error'));
       enqueueGrading('retry-1');

@@ -1,30 +1,30 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { config } from '../config';
-import { getCookie } from '../lib/cookies';
-import { hashPassword, verifyPassword } from '../lib/password';
+import { prisma } from '../lib/prisma.ts';
+import { config } from '../config.ts';
+import { getCookie } from '../lib/cookies.ts';
+import { hashPassword, verifyPassword } from '../lib/password.ts';
 import {
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_MAX_AGE_MS,
   createSession,
   revokeAllUserSessions,
   revokeSessionByToken,
-} from '../lib/session';
-import { toPublicUser } from '../lib/publicUser';
-import { requireAuth } from '../middleware/auth';
+} from '../lib/session.ts';
+import { toPublicUser } from '../lib/publicUser.ts';
+import { requireAuth } from '../middleware/auth.ts';
 import {
   clearLoginFailuresFor,
   loginBlockedForMs,
   recordLoginFailure,
   recordLoginSuccess,
-} from '../lib/loginRateLimit';
+} from '../lib/loginRateLimit.ts';
 import {
   consumeRecoveryCode,
   getRecoveryCodeStatus,
   issueRecoveryCodesForUser,
-} from '../lib/recoveryCodes';
-import { createRouter } from '../lib/http';
-import { isUniqueViolation } from '../lib/prismaErrors';
+} from '../lib/recoveryCodes.ts';
+import { createRouter } from '../lib/http.ts';
+import { isUniqueViolation } from '../lib/prismaErrors.ts';
 
 export const authRouter = createRouter();
 

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
 import {
   createExam,
   getBaseUrl,
@@ -10,12 +11,12 @@ import {
   startServer,
   stopServer,
   type Client,
-} from './helpers';
+} from './helpers.ts';
 import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 // Two teachers: the first signup is TEACHER automatically, the second is

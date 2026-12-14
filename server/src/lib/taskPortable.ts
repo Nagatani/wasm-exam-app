@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { languageSchema } from './language';
-import { orderField, pointsField } from './fields';
-import { testCaseText } from './testCaseText';
-import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits';
+import { languageSchema } from './language.ts';
+import { orderField, pointsField } from './fields.ts';
+import { testCaseText } from './testCaseText.ts';
+import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits.ts';
 
 // JSON export/import shape for a task (statement, test cases, reference
 // solutions). Used by both GET /api/tasks/:taskId/export (writes this) and

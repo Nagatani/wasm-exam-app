@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   judgeSubmission,
   type ClientTestCaseOutcome,
   type Comparison,
-} from '../src/lib/judge';
+} from '../src/lib/judge.ts';
 import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
 
 const EXACT: Comparison = { mode: 'EXACT', floatTolerance: 1e-6 };

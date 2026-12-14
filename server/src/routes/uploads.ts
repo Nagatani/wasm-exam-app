@@ -1,15 +1,15 @@
 import express from 'express';
-import { createRouter } from '../lib/http';
+import { createRouter } from '../lib/http.ts';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_UPLOAD_BYTES,
   UPLOADS_DIR,
   UPLOADS_URL_PREFIX,
-} from '../lib/uploads';
+} from '../lib/uploads.ts';
 
 export const uploadsRouter = createRouter();
 

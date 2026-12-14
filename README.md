@@ -8,7 +8,7 @@
 
 ## 開発環境
 
-必要なもの：Node.js **22.12 以降**、Docker。
+必要なもの：Node.js **26 以降**（LTS）、Docker。
 
 ```bash
 npm install

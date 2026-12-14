@@ -16,9 +16,8 @@ because the judge image only receives `judge/`.
 Rules (the same as `judge/runner/shared`):
 - Plain ES modules with a `.d.ts` beside each `.js`, no dependencies, no
   browser- or Node-only globals.
-- The server is CommonJS and loads these files with Node's `require(esm)`
-  (Node ≥ 22.12; hence `"type": "module"` in `package.json`). Import them with
-  the `.js` extension from both sides.
+- Both sides are ES modules (`"type": "module"` in each `package.json`).
+  Import these files with the `.js` extension from both sides.
 - `server/Dockerfile` copies this directory into every stage that builds or
   runs code importing it.
 - Database enums (`Language`, `ComparisonMode`, `SubmissionStatus`) are

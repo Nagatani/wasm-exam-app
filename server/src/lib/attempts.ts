@@ -1,8 +1,8 @@
 import type { Language } from '@prisma/client';
-import { prisma } from './prisma';
-import type { JudgeInput } from './judge';
-import type { runOnJudge } from './judgeClient';
-import { beginGrading } from './grading';
+import { prisma } from './prisma.ts';
+import type { JudgeInput } from './judge.ts';
+import type { runOnJudge } from './judgeClient.ts';
+import { beginGrading } from './grading.ts';
 import { isOutputOverLimit } from '../../../judge/runner/shared/output.js';
 
 // Languages whose "実行" preview runs on the server: only Java — it can't run

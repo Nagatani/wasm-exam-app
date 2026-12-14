@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import type { User } from '@prisma/client';
-import { prisma } from './prisma';
-import { config } from '../config';
+import { prisma } from './prisma.ts';
+import { config } from '../config.ts';
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 

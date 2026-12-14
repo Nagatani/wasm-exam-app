@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   OUTPUT_LIMIT_BYTES,
   OUTPUT_TRUNCATED_MARKER,

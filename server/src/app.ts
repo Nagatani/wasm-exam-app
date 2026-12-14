@@ -3,23 +3,23 @@
 // mount the same app on an ephemeral port against a separate test database.
 import express, { type Express } from 'express';
 import path from 'node:path';
-import { corsMiddleware } from './lib/cors';
-import { getHealth } from './lib/health';
-import { CSP_REPORT_PATH, cspMiddleware, cspMode, cspReportHandler } from './lib/csp';
-import { authRouter } from './routes/auth';
-import { adminRouter } from './routes/admin';
-import { examsRouter } from './routes/exams';
-import { coursesRouter } from './routes/courses';
-import { studentsRouter } from './routes/students';
-import { tasksRouter } from './routes/tasks';
-import { taskBankRouter } from './routes/taskBank';
-import { testCasesRouter } from './routes/testCases';
-import { studentRouter } from './routes/student';
-import { practiceRouter } from './routes/practice';
-import { uploadsRouter } from './routes/uploads';
-import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './lib/uploads';
-import { RUNTIMES_DIR, RUNTIMES_URL_PREFIX } from './lib/runtimes';
-import { errorHandler } from './lib/http';
+import { corsMiddleware } from './lib/cors.ts';
+import { getHealth } from './lib/health.ts';
+import { CSP_REPORT_PATH, cspMiddleware, cspMode, cspReportHandler } from './lib/csp.ts';
+import { authRouter } from './routes/auth.ts';
+import { adminRouter } from './routes/admin.ts';
+import { examsRouter } from './routes/exams.ts';
+import { coursesRouter } from './routes/courses.ts';
+import { studentsRouter } from './routes/students.ts';
+import { tasksRouter } from './routes/tasks.ts';
+import { taskBankRouter } from './routes/taskBank.ts';
+import { testCasesRouter } from './routes/testCases.ts';
+import { studentRouter } from './routes/student.ts';
+import { practiceRouter } from './routes/practice.ts';
+import { uploadsRouter } from './routes/uploads.ts';
+import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './lib/uploads.ts';
+import { RUNTIMES_DIR, RUNTIMES_URL_PREFIX } from './lib/runtimes.ts';
+import { errorHandler } from './lib/http.ts';
 
 const JSON_BODY_LIMIT = '10mb';
 
@@ -31,12 +31,12 @@ function plainNotFound(_req: express.Request, res: express.Response) {
 export function createApp(): Express {
   const app = express();
   const CORS_ORIGIN = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
-  // server/src and server/dist (tsx dev vs. compiled prod) sit at the same
+  // server/src and server/dist (`node src/index.ts` in dev vs. compiled prod) sit at the same
   // depth under server/, so this resolves to the repo-root frontend build
   // output either way. Override via CLIENT_DIST_PATH if that ever changes.
   const CLIENT_DIST_PATH = process.env.CLIENT_DIST_PATH
     ? path.resolve(process.env.CLIENT_DIST_PATH)
-    : path.resolve(__dirname, '../../dist');
+    : path.resolve(import.meta.dirname, '../../dist');
 
   // Behind a reverse proxy, TRUST_PROXY tells Express to take the client IP
   // from X-Forwarded-For (e.g. `1` = one proxy hop, or the proxy's address).

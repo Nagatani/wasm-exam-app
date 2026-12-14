@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
 import {
   Client,
   createExam,
@@ -12,16 +13,16 @@ import {
   startServer,
   stopServer,
   waitForGradingIdle,
-} from './helpers';
-import { sweepGrading } from '../../src/lib/gradingSweeper';
-import { clearHealthCache } from '../../src/lib/health';
-import { SELF_TEST_LANGUAGES } from '../../src/lib/selfTest';
+} from './helpers.ts';
+import { sweepGrading } from '../../src/lib/gradingSweeper.ts';
+import { clearHealthCache } from '../../src/lib/health.ts';
+import { SELF_TEST_LANGUAGES } from '../../src/lib/selfTest.ts';
 
 // Operational safety nets: health endpoints, the grading self-test, the
 // grading sweeper, and what happens without a judge.
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 describe('GET /api/health', () => {

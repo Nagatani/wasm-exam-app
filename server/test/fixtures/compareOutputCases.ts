@@ -1,4 +1,4 @@
-import type { ComparisonMode } from '../../src/lib/judge';
+import type { ComparisonMode } from '../../src/lib/judge.ts';
 
 // One shared table of (expected, actual, mode) → match cases. Both the
 // server's authoritative `compareOutput` (server/src/lib/judge.ts) and the

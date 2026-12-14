@@ -1,4 +1,4 @@
-import { config } from '../config';
+import { config } from '../config.ts';
 
 // Bounds how much server-side judging runs concurrently. Java compile+run
 // (unlike C, which executes in the student's browser) hits this process, so a

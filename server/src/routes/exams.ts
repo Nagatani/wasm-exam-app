@@ -1,25 +1,25 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { getPracticeStats } from '../lib/practiceStats';
-import { examResultsCsv, getExamResults } from '../lib/examResults';
-import { getTeacherDashboard } from '../lib/teacherDashboard';
-import { languageSchema } from '../lib/language';
-import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../lib/taskPortable';
-import { buildSampleExam } from '../lib/sampleExams';
-import { assertCourseExists, orderField, pointsField } from '../lib/fields';
-import { createRouter, notFound } from '../lib/http';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { getPracticeStats } from '../lib/practiceStats.ts';
+import { examResultsCsv, getExamResults } from '../lib/examResults.ts';
+import { getTeacherDashboard } from '../lib/teacherDashboard.ts';
+import { languageSchema } from '../lib/language.ts';
+import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../lib/taskPortable.ts';
+import { buildSampleExam } from '../lib/sampleExams.ts';
+import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
+import { createRouter, notFound } from '../lib/http.ts';
 import {
   accessFor,
   assertCanEditExam,
   assertCanManageEditors,
   editableExamIds,
   examAccess,
-} from '../lib/examAccess';
-import { createExamFromPortable, duplicateExam, examSummary } from '../lib/examCopy';
-import { getPublishIssues } from '../lib/publishCheck';
-import { getSubmissionDetail } from '../lib/submissionDetail';
-import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations';
+} from '../lib/examAccess.ts';
+import { createExamFromPortable, duplicateExam, examSummary } from '../lib/examCopy.ts';
+import { getPublishIssues } from '../lib/publishCheck.ts';
+import { getSubmissionDetail } from '../lib/submissionDetail.ts';
+import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
 
 export const examsRouter = createRouter();
 

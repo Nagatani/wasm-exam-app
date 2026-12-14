@@ -1,8 +1,8 @@
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../lib/prisma';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { parseLanguageParam } from '../lib/language';
-import { createRouter } from '../lib/http';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { parseLanguageParam } from '../lib/language.ts';
+import { createRouter } from '../lib/http.ts';
 
 // A searchable view across every task the caller is allowed to discover:
 // their own (via the task's exam's `createdById`) plus anything another

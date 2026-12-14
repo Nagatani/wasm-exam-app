@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { config, validateConfig } from '../src/config';
+import { afterEach, describe, it } from 'node:test';
+import { expect } from './expect.ts';
+import { config, validateConfig } from '../src/config.ts';
 
 const touched = ['JUDGE_CONCURRENCY', 'GRADING_CONCURRENCY', 'JUDGE_URL', 'JUDGE_URLS', 'PORT'];
 const saved = Object.fromEntries(touched.map((k) => [k, process.env[k]]));

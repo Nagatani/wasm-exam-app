@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   getExecutionQueueStats,
   QueueAbortedError,
@@ -6,7 +7,7 @@ import {
   QueueTimeoutError,
   withJudgeCapacity,
   withJudgeSlot,
-} from '../src/lib/executionQueue';
+} from '../src/lib/executionQueue.ts';
 
 // Default JUDGE_CONCURRENCY is 2 global slots.
 function deferred() {

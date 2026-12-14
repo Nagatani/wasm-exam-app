@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { prisma } from './prisma';
-import { HttpError } from './http';
+import { prisma } from './prisma.ts';
+import { HttpError } from './http.ts';
 
 // Bounded numeric fields shared by the authoring schemas: without a maximum a
 // value past PostgreSQL's int4 range is a 500 (Prisma range error) instead of

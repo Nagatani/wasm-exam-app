@@ -1,4 +1,4 @@
-import type { Language } from '../types/exam';
+import type { Language } from '../types/exam.ts';
 
 // Every language a teacher can assign to a task (task.language). The student
 // answers in exactly that language — there is no student-side picker.

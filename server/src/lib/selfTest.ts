@@ -1,10 +1,10 @@
 import type { Language } from '@prisma/client';
-import { judgeSubmission, type OverallStatus } from './judge';
-import { checkJudgeHealth, isJudgeConfigured, runOnJudge } from './judgeClient';
-import { withJudgeSlot } from './executionQueue';
-import { judgeInputFromContainer } from './attempts';
-import { SELF_TEST_PROBLEM } from './sampleExams';
-import { checkDb } from './health';
+import { judgeSubmission, type OverallStatus } from './judge.ts';
+import { checkJudgeHealth, isJudgeConfigured, runOnJudge } from './judgeClient.ts';
+import { withJudgeSlot } from './executionQueue.ts';
+import { judgeInputFromContainer } from './attempts.ts';
+import { SELF_TEST_PROBLEM } from './sampleExams.ts';
+import { checkDb } from './health.ts';
 
 // 採点環境の自己診断 (POST /api/admin/self-test, `npm run smoke`): before a
 // class, prove the whole grading path works end to end — DB reachable, judge

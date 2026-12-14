@@ -49,8 +49,8 @@
 
 | コマンド | 内容 |
 |---|---|
-| `npm run dev` | 開発サーバー（http://localhost:4000、`tsx watch`） |
-| `npm run build` / `npm run start` | ビルド / ビルド済みコードの実行 |
+| `npm run dev` | 開発サーバー（http://localhost:4000、`node --watch` で `src/index.ts` を直接実行） |
+| `npm run build` / `npm run start` | ビルド（`tsc` で `dist/` へ。import の `.ts` は `.js` に書き換わる） / ビルド済みコードの実行 |
 | `npm run prisma:migrate` | スキーマ変更後のマイグレーション作成・適用（開発用） |
 | `npm run prisma:deploy` | 未適用のマイグレーションを適用（運用構成A。`npm run deploy` が実行する） |
 | `npm run prisma:generate` | Prisma Client の再生成 |
@@ -65,7 +65,7 @@
 | `docker compose ps` / `docker compose logs -f judge` | 稼働状況 / judge のログ |
 
 - `judge/runner/shared/` はブラウザ側のランナーも読み込む共有コードです（`limits.js` はサーバーも読み込みます）。挙動を変えるときはここを変更し（片側だけに複製しない）、judge イメージを再ビルドしてください。
-- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。サーバーは CommonJS なので、Node の `require(esm)` でこれらの ES モジュールを読み込みます（22.12 では起動時に `ExperimentalWarning` が1行出ますが、動作は同じです。22.13 以降は出ません）。
+- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。フロントエンド・サーバーとも ES モジュールで、`.js` 拡張子付きで import します。
 - `docker-compose.yml` と `docker-compose.prod.yml` を同じディレクトリで同時に起動しないでください（同じプロジェクト名になり、judge が上書きされます）。
 - リポジトリを更新してマイグレーションが増えたときは `npm --prefix server run prisma:migrate` を実行してください。
 
@@ -73,8 +73,8 @@
 
 | コマンド | 内容 | 必要なもの |
 |---|---|---|
-| `npm test` | 単体テスト（フロントエンドの補助関数：`node:test` + サーバーの採点ロジックなど：`vitest`） | なし |
-| `npm run test:frontend` | フロントエンドの単体テストのみ（Node 22 標準 `node:test`） | なし |
+| `npm test` | 単体テスト（フロントエンドの補助関数 + サーバーの採点ロジックなど。どちらも Node 標準の `node:test`） | なし |
+| `npm run test:frontend` | フロントエンドの単体テストのみ | なし |
 | `npm run test:integration` | 結合テスト（API を実際の DB に対して実行。judge はテスト用の代役 `server/test/integration/fakeJudge.ts` を使い、本番と同じ採点経路を通す） | `db` コンテナ |
 | `npm run test:judge` | judge 経由のテスト（全言語の本採点・再採点、Java の実行など） | `db` と `judge` コンテナ |
 | `npm run test:e2e` | ブラウザ E2E テスト（Playwright + Chromium） | `db` と `judge` コンテナ（初回は `npx playwright install chromium`） |
@@ -82,6 +82,7 @@
 | `npm --prefix server run test:all` | サーバーの単体・結合・judge 経由をすべて | `db` と `judge` コンテナ |
 | `npm --prefix server run typecheck:test` | テストコードの型チェック | なし |
 
+- サーバーのテストは `node:test` で、`server/test/run.ts`（`node test/run.ts unit|integration|judge`）がスイートごとの環境変数・オプションを設定して実行します。ファイルを指定すると、そのファイルだけを実行します（例：`npm --prefix server test -- test/csv.test.ts`。`node --test` のオプションは `--test-name-pattern=…` のように `=` でつなぐ）。アサーションは `server/test/expect.ts`（`node:assert` 上の `expect(x).toBe(y)` 形式の小さなヘルパーとモック関数）を使います。
 - テストはそれぞれ専用の DB（`wasm_exam_test` / `wasm_exam_judge_test` / `wasm_exam_e2e_test`）を自動作成して使います。名前が `_test` で終わらない DB には接続しないため、開発用 DB が消えることはありません。
 - E2E テストは本番と同じ構成（本番ビルドを `server` が配信）でポート 4173 に起動し、CSP を適用した状態で実行します。環境変数で範囲を広げられます。
   - `E2E_WITH_C=1` … C の実行も確認（clang 約106MB を取得）
@@ -107,7 +108,7 @@ npm run docs:screenshots
 
 ## CI
 
-`.github/workflows/ci.yml` が、プルリクエストと `main` への push ごとに次のジョブを実行します（Node 22）。
+`.github/workflows/ci.yml` が、プルリクエストと `main` への push ごとに次のジョブを実行します（Node 26）。
 
 | ジョブ | 内容 |
 |---|---|

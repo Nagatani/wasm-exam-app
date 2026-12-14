@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { getCookie } from '../src/lib/cookies';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
+import { getCookie } from '../src/lib/cookies.ts';
 
 function reqWithCookie(cookie?: string) {
   return { headers: cookie === undefined ? {} : { cookie } };

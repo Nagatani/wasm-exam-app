@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { LANGUAGES } from '../src/lib/language';
-import { ALL_LANGUAGES, isServerExec as clientIsServerExec } from '../../src/lib/language';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
+import { LANGUAGES } from '../src/lib/language.ts';
+import { ALL_LANGUAGES, isServerExec as clientIsServerExec } from '../../src/lib/language.ts';
 import { OUTPUT_LIMIT_BYTES, capOutput } from '../../judge/runner/shared/output.js';
 import {
   attemptDeadline,
   isServerExec,
   judgeInputFromContainer,
-} from '../src/lib/attempts';
+} from '../src/lib/attempts.ts';
 
 const START = new Date('2026-09-25T10:00:00.000Z');
 const at = (iso: string) => new Date(iso);

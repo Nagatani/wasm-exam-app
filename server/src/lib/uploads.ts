@@ -8,7 +8,7 @@ import path from 'node:path';
 // time it's recreated (rebuild/redeploy). See docs/operations.md.
 export const UPLOADS_DIR = process.env.UPLOADS_DIR
   ? path.resolve(process.env.UPLOADS_DIR)
-  : path.resolve(__dirname, '../../uploads');
+  : path.resolve(import.meta.dirname, '../../uploads');
 
 // Where those files are served from — server/src/index.ts mounts
 // express.static(UPLOADS_DIR) at this path, publicly (no auth): a task

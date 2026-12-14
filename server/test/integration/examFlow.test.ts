@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { expect, waitFor } from '../expect.ts';
 import {
   createExam,
   draftBody,
@@ -14,11 +15,11 @@ import {
   submitAndGrade,
   waitForGradingIdle,
   type Client,
-} from './helpers';
-import { getGradingQueueStats, resumePendingGrading } from '../../src/lib/grading';
+} from './helpers.ts';
+import { getGradingQueueStats, resumePendingGrading } from '../../src/lib/grading.ts';
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 async function setup(opts: Parameters<typeof createExam>[1] = {}) {
@@ -283,7 +284,7 @@ describe('while an attempt is grading', () => {
     // 差し戻し mid-grading, then the judge comes back and the retry runs.
     expect((await teacher.delete(`/api/exams/${examId}/students/${studentId}/results`)).status).toBe(204);
     fakeJudge.down = false;
-    await vi.waitFor(() => expect(getGradingQueueStats()).toMatchObject({ running: 0, queued: 0, retrying: 0 }), {
+    await waitFor(() => expect(getGradingQueueStats()).toMatchObject({ running: 0, queued: 0, retrying: 0 }), {
       timeout: 5000,
     });
     await waitForGradingIdle();

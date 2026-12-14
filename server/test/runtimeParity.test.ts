@@ -3,10 +3,11 @@ import {
   JUDGE_COMPILE_TIMEOUT_MS,
   JUDGE_NODE_RUNNER_BASE_MS,
   JUDGE_SLOT_WAIT_MS,
-} from '../src/lib/judgeClient';
+} from '../src/lib/judgeClient.ts';
 import { OUTPUT_LIMIT_BYTES, OUTPUT_TRUNCATED_MARKER } from '../../judge/runner/shared/output.js';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   JAVA_MEMORY_LIMIT_MB,
   JAVA_TIME_LIMIT_MS,
@@ -18,7 +19,7 @@ import {
 // judge/runner/shared/README.md). Versions installed separately on each side
 // must stay identical, or a program could behave differently in the preview
 // than in the grading.
-const root = resolve(__dirname, '../..');
+const root = resolve(import.meta.dirname, '../..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 const json = (path: string) => JSON.parse(read(path));
 

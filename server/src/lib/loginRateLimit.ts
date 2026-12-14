@@ -15,7 +15,7 @@
 // Behind a reverse proxy, set TRUST_PROXY (see app.ts) or every request looks
 // like it comes from the proxy's address and the per-IP cap becomes global.
 
-import { config } from '../config';
+import { config } from '../config.ts';
 
 interface Bucket {
   failures: number;

@@ -1,14 +1,14 @@
-import { prisma } from './prisma';
-import { HttpError, notFound } from './http';
-import { beginGrading, getGradingQueuePosition } from './grading';
+import { prisma } from './prisma.ts';
+import { HttpError, notFound } from './http.ts';
+import { beginGrading, getGradingQueuePosition } from './grading.ts';
 import {
   attemptDeadline,
   extraMinutesFor,
   extraAttemptsFor,
   effectiveMaxAttempts,
   maybeSettleAttempt,
-} from './attempts';
-import { enrolledCourseIds, examVisible, examVisibleTo } from './visibility';
+} from './attempts.ts';
+import { enrolledCourseIds, examVisible, examVisibleTo } from './visibility.ts';
 
 // The student's timed-exam flow behind routes/student.ts (/api/student):
 // listing, starting / resuming an attempt, the final-submit review, the

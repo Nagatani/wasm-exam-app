@@ -1,8 +1,8 @@
-import { prisma } from './prisma';
-import { config } from '../config';
-import { settleExpiredAttemptsForExam } from './attempts';
-import { resumePendingGrading } from './grading';
-import { checkJudgeHealth, isJudgeConfigured } from './judgeClient';
+import { prisma } from './prisma.ts';
+import { config } from '../config.ts';
+import { settleExpiredAttemptsForExam } from './attempts.ts';
+import { resumePendingGrading } from './grading.ts';
+import { checkJudgeHealth, isJudgeConfigured } from './judgeClient.ts';
 
 // Periodic safety net for exam grading, so results never depend on someone
 // happening to open a page or on restarting the server:

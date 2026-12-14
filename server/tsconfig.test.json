@@ -1,11 +1,12 @@
 {
-  // Typechecks the vitest suite (server/test) — the build tsconfig only
-  // covers src/. The suite also imports shared/ and the frontend's
-  // src/lib/compareOutput.ts re-export (compareOutput.test.ts).
+  // Typechecks the test suite (server/test) and the scripts — the build
+  // tsconfig only covers src/. The suite also imports shared/ and the
+  // frontend's src/lib/compareOutput.ts re-export (compareOutput.test.ts).
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "rootDir": ".."
   },
-  "include": ["src", "test", "vitest.config.mts", "../src/lib/compareOutput.ts"]
+  "include": ["src", "test", "scripts", "../src/lib/compareOutput.ts"]
 }

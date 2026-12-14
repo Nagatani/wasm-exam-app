@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Client, getBaseUrl, PASSWORD, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers';
-import { purgeStaleSessions } from '../../src/lib/session';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { expect, spyOn } from '../expect.ts';
+import { Client, getBaseUrl, PASSWORD, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers.ts';
+import { purgeStaleSessions } from '../../src/lib/session.ts';
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 describe('signup / login / logout', () => {
@@ -183,7 +184,7 @@ describe('role gating', () => {
 });
 
 // Each failed login runs a real scrypt hash, and these tests make ~20 of
-// them — past vitest's 5s default on a slow CI runner.
+// them — too slow for a short per-test timeout on a slow CI runner.
 const MANY_LOGINS_TIMEOUT = { timeout: 30_000 };
 
 describe('login rate limiting', MANY_LOGINS_TIMEOUT, () => {
@@ -375,7 +376,7 @@ describe('security headers', () => {
   });
 
   it('accepts a flood of reports but logs at most 30 a minute, and refuses an oversized one', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const send = (body: string) =>
         fetch(`${getBaseUrl()}/api/csp-report`, {

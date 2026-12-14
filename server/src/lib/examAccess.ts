@@ -1,6 +1,6 @@
 import type { User } from '@prisma/client';
-import { prisma } from './prisma';
-import { HttpError, notFound } from './http';
+import { prisma } from './prisma.ts';
+import { HttpError, notFound } from './http.ts';
 
 // Who may change an exam (and its tasks, test cases, solutions and students'
 // accommodations): its creator, the co-editors the creator adds

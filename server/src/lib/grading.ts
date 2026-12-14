@@ -1,10 +1,10 @@
 import type { Prisma, Task, TestCase } from '@prisma/client';
-import { prisma } from './prisma';
-import { judgeSubmission, type JudgeVerdict } from './judge';
-import { isJudgeConfigured, runOnJudge } from './judgeClient';
-import { config } from '../config';
-import { withJudgeCapacity } from './executionQueue';
-import { judgeInputFromContainer } from './attempts';
+import { prisma } from './prisma.ts';
+import { judgeSubmission, type JudgeVerdict } from './judge.ts';
+import { isJudgeConfigured, runOnJudge } from './judgeClient.ts';
+import { config } from '../config.ts';
+import { withJudgeCapacity } from './executionQueue.ts';
+import { judgeInputFromContainer } from './attempts.ts';
 
 // Grading of finished exam attempts. An attempt's final submit — by the
 // student or automatically at the deadline — locks it as GRADING right away

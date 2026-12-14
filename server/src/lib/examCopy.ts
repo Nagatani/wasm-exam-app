@@ -1,7 +1,7 @@
 import type { Course, Exam } from '@prisma/client';
-import { prisma } from './prisma';
-import { HttpError, notFound } from './http';
-import type { PortableExam } from './taskPortable';
+import { prisma } from './prisma.ts';
+import { HttpError, notFound } from './http.ts';
+import type { PortableExam } from './taskPortable.ts';
 
 // Creating exams from other content: a portable `wasm-exam/v1` document
 // (JSON import, 作問サポート samples) or an existing exam (duplicate).
