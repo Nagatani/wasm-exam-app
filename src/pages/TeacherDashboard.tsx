@@ -347,7 +347,7 @@ export function TeacherDashboard() {
                     <Link to={`/teacher/exams/${exam.id}`} className="list-row__main">
                       <span className="list-row__title">{exam.title}</span>
                       <span className="list-row__meta">
-                        {exam.mode === 'PRACTICE' ? '演習' : `試験 ${exam.timeLimitMinutes}分`} ・ {exam.taskCount}問
+                        {exam.mode === 'PRACTICE' ? '演習（時間制限なし）' : `試験 ${exam.timeLimitMinutes}分`} ・ {exam.taskCount}問
                         {exam.courseName ? ` ・ ${exam.courseName}` : ' ・ クラス未設定'}
                       </span>
                     </Link>
