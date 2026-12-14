@@ -106,6 +106,10 @@
     min-width: 0;
     align-items: center;
   }
+  /* Ancestors keep their (capped) width; the current page truncates first. */
+  .breadcrumbs__item:not(:last-child) {
+    flex-shrink: 0;
+  }
   .breadcrumbs__item + .breadcrumbs__item::before {
     content: '/';
     flex-shrink: 0;
@@ -138,6 +142,9 @@
   @media not (min-width: 40rem) {
     .breadcrumbs__item:not(:nth-last-child(-n + 2)) {
       display: none;
+    }
+    .breadcrumbs__item:nth-last-child(2)::before {
+      content: none;
     }
     .breadcrumbs__link {
       max-width: 8rem;
