@@ -98,7 +98,7 @@ src/styles/
 | `TopBar` | ☰（`NavDrawer`、左から開く）・アプリのマーク・パンくず（`Breadcrumbs`）・アカウント（`AccountDrawer`、右から開く）。未保存の変更がある画面は `beforeNavigate={confirmLeaveIfDirty(dirty)}` を渡す（バー・ドロワー内のリンクすべてに効く） |
 | `Drawer` | 画面端のメニューの土台（背景・✕・Esc で閉じる、開いている間はフォーカスを閉じ込める、閉じたら開いたボタンに戻す、`<body>` 直下に描画）。`NavDrawer` / `AccountDrawer` / `UserDrawer` が使う |
 | `navigation.ts` | メニューの行き先（役割ごとの `MAIN_NAV`、アカウントの `ACCOUNT_NAV`）。行き先を増やすときはここに足す |
-| `PageHeader` / `UnderlineNav` | ページの見出し行 / ページを切り替えるタブ（各タブが別の URL）。試験の画面は `ExamPageHeader`（`components/examDetail/`）でタブ「問題と設定・成績（演習の状況）・印刷」をそろえる |
+| `PageHeader` / `UnderlineNav` | ページの見出し行 / ページを切り替えるタブ（各タブが別の URL）。試験の画面は `ExamPageHeader`（`components/examDetail/`）でタブ「問題・成績（演習の状況）・印刷・設定」をそろえる |
 | `SideNavLayout` / `SettingsSection` | 設定・管理者メニューの「左にサイドメニュー・右に内容」と、その中の節（各項目は別の URL：`/settings/:section`、`/teacher/admin/:section`） |
 | `GuardedLink` | `beforeNavigate` で確認してから移動するリンク |
 | `PageError` | データを読めなかったときの画面（上部のバーは残る） |
@@ -108,6 +108,9 @@ src/styles/
 | `.main-aside`（CSS） | ダッシュボードの「主な一覧＋右のサイド欄」。`lg` 未満は1列（サイド欄は一覧の下）。サイド欄のカードは `.main-aside__cards` に入れると、`md`〜`lg` では2列に並ぶ |
 | `.list-row`（CSS） | 一覧の1行（`__main` のリンクにタイトル `__title` と補足 `__meta`、右に `__badges`、最後に「…」メニュー） |
 | `MenuButton`（`components/`） | 押すと操作の一覧が開くボタン（「＋ 新規作成」や各行の「…」）。あまり使わない操作は行に並べずここに入れる |
+| `.form-actions`（CSS） | 長いフォームの保存ボタンの行。画面の下に固定される（試験の設定タブ、問題編集の基本情報） |
+| `.editor-layout`（CSS） | 問題編集の基本情報：左に問題文とコード、`lg` 以上で右に採点・問題バンクの設定（スクロールに追従）、下に `.form-actions` |
+| `.tc-row`（CSS） | 問題編集のテストケース1件（見出し行を押すと1行の要約に折りたたむ） |
 
 ### 幅と余白
 

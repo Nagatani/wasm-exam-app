@@ -267,3 +267,98 @@
     gap: var(--space-1-5);
   }
 }
+
+/*
+ * A settings form made of SettingsSections (an exam's 設定 tab): the save
+ * row sticks to the bottom of the viewport while the form is long, and a
+ * section after the form keeps the section spacing.
+ */
+@layer components {
+  .form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-6);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-bg);
+  }
+  .settings-form + .settings-section {
+    margin-top: var(--space-10);
+  }
+}
+
+/*
+ * The task editor's 基本情報 form: the statement and code on the left, the
+ * grading / bank settings in a sticky side column from lg, and the save row
+ * across both.
+ */
+@layer components {
+  .editor-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .editor-layout__aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .editor-layout__actions {
+    margin-top: 0;
+  }
+  @media (width >= 64rem) {
+    .editor-layout {
+      grid-template-columns: minmax(0, 1fr) 19rem;
+      align-items: start;
+    }
+    .editor-layout__aside {
+      position: sticky;
+      top: var(--space-4);
+    }
+    .editor-layout__actions {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+/* One test case in the task editor's list (TestCaseRow). */
+@layer components {
+  .tc-row {
+    padding: var(--space-3) var(--space-4);
+  }
+  .tc-row__header {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .tc-row__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+  }
+  .tc-row__chevron {
+    width: 1em;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+  .tc-row__summary {
+    min-width: 0;
+    flex: 1 1 12rem;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

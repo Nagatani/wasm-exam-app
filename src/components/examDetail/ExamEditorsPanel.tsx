@@ -53,11 +53,8 @@ export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChan
   }
 
   return (
-    <section aria-labelledby="exam-editors-heading" className="card mb-6">
-      <h2 id="exam-editors-heading" className="mb-2 text-sm font-bold text-muted">
-        担当教員
-      </h2>
-      <ul className="mb-2 space-y-1 text-sm">
+    <div>
+      <ul className="mb-3 space-y-1.5 text-sm">
         <li>
           <span className="badge badge--accent mr-2 text-xs">作成者</span>
           {teacherLabel(createdBy)}
@@ -80,9 +77,6 @@ export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChan
           </li>
         ))}
       </ul>
-      <p className="mb-2 text-xs text-muted">
-        編集できるのは作成者・共同担当者・管理者です。ほかの教員は閲覧だけできます。
-      </p>
       {canManage && (
         <form onSubmit={handleAdd} className="flex flex-wrap items-center gap-2">
           <label htmlFor="exam-editor-number" className="text-sm text-muted">
@@ -108,6 +102,6 @@ export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChan
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }

@@ -1,8 +1,10 @@
-import { useEffect, useId, useImperativeHandle, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
 import { NumberInput } from './NumberInput';
 import { updateTestCase, deleteTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MenuButton } from './MenuButton';
+import { MoreIcon } from './layout/icons';
 import type { TestCase } from '../types/exam';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
 
@@ -48,6 +50,14 @@ interface TestCaseRowProps {
   // Only Java actually honours per-test time/memory limits on the judge —
   // C/JS/TS/Python use fixed limits equal to the browser's.
   showLimits: boolean;
+  // "テストケース 3" — the row's heading.
+  label: string;
+  // The drag handle, drawn before the label, and the ▲▼ buttons, drawn
+  // before the row's … menu.
+  leading?: ReactNode;
+  reorder?: ReactNode;
+  // Start folded to a one-line summary (a task with many cases).
+  defaultCollapsed?: boolean;
 }
 
 export function TestCaseRow({
@@ -58,6 +68,10 @@ export function TestCaseRow({
   onDuplicate,
   onDirtyChange,
   showLimits,
+  label,
+  leading,
+  reorder,
+  defaultCollapsed = false,
 }: TestCaseRowProps) {
   const idPrefix = useId();
   const [input, setInput] = useState(testCase.input);
@@ -65,7 +79,7 @@ export function TestCaseRow({
   const [isSample, setIsSample] = useState(testCase.isSample);
   const [timeLimitMs, setTimeLimitMs] = useState(testCase.timeLimitMs);
   const [memoryLimitMb, setMemoryLimitMb] = useState(testCase.memoryLimitMb);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [saving, setSaving] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -149,59 +163,55 @@ export function TestCaseRow({
   }
 
   return (
-    <div className="card card--compact">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            aria-expanded={!collapsed}
-            className="btn btn--sunken btn--xs text-muted text-xs"
-          >
-            <span aria-hidden="true">{collapsed ? '▶' : '▼'}</span>{' '}
-            {collapsed ? '展開' : '折りたたむ'}
-          </button>
-          <span
-            className={`rounded px-1.5 py-0.5 text-xs font-bold ${
-              isSample
-                ? 'bg-accent-tint text-accent'
-                : 'border border-default bg-base text-muted'
-            }`}
-          >
-            {isSample ? 'サンプル' : '非公開'}
+    <div className="tc-row">
+      <div className="tc-row__header">
+        {leading}
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-expanded={!collapsed}
+          className="tc-row__toggle"
+        >
+          <span aria-hidden="true" className="tc-row__chevron">
+            {collapsed ? '▶' : '▼'}
           </span>
-          {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
-          {collapsed && (
-            <span className="min-w-0 truncate font-mono text-xs text-muted">
-              入力: {summarizeValue(input)} ／ 期待: {summarizeValue(expectedOutput)}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {onDuplicate && (
-            <button
-              type="button"
-              onClick={() => void handleDuplicate()}
-              disabled={duplicating}
-              className="btn btn--sunken btn--sm px-2"
-            >
-              {duplicating ? '複製中...' : '複製'}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setDeleteConfirmOpen(true)}
-            aria-label="このテストケースを削除"
-            className="btn btn--danger btn--outline btn--sm font-normal px-2"
-          >
-            削除
-          </button>
-        </div>
+          <span className="font-bold">{label}</span>
+          <span className="sr-only">{collapsed ? '（展開する）' : '（折りたたむ）'}</span>
+        </button>
+        <span className={`badge ${isSample ? 'badge--accent' : 'badge--neutral'}`}>
+          {isSample ? 'サンプル' : '非公開'}
+        </span>
+        {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
+        {collapsed ? (
+          <span className="tc-row__summary">
+            入力: {summarizeValue(input)} ／ 期待: {summarizeValue(expectedOutput)}
+          </span>
+        ) : (
+          <span className="flex-1" />
+        )}
+        {reorder}
+        <MenuButton
+          label={<MoreIcon />}
+          ariaLabel={`${label}のその他の操作`}
+          className="icon-btn icon-btn--boxed"
+          items={[
+            ...(onDuplicate
+              ? [
+                  {
+                    label: duplicating ? '複製中...' : '複製',
+                    disabled: duplicating,
+                    onSelect: () => void handleDuplicate(),
+                  },
+                ]
+              : []),
+            { label: '削除', danger: true, onSelect: () => setDeleteConfirmOpen(true) },
+          ]}
+        />
       </div>
 
       {!collapsed && (
         <>
-          <div className="mb-2 grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="mb-2 mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${idPrefix}-input`} className="field-label field-label--sm">
                 入力（stdin）
@@ -231,7 +241,7 @@ export function TestCaseRow({
             <div className="mb-2 flex flex-wrap items-end gap-4">
               <div>
                 <label htmlFor={`${idPrefix}-time`} className="field-label field-label--sm">
-                  時間制限（ms、{TIME_LIMIT_MIN_MS}〜{TIME_LIMIT_MAX_MS}）
+                  時間制限（ms、{TIME_LIMIT_MIN_MS}〜{TIME_LIMIT_MAX_MS}・Java のみ）
                 </label>
                 <NumberInput
                   id={`${idPrefix}-time`}
@@ -245,7 +255,7 @@ export function TestCaseRow({
               </div>
               <div>
                 <label htmlFor={`${idPrefix}-memory`} className="field-label field-label--sm">
-                  メモリ制限（MB、{MEMORY_LIMIT_MIN_MB}〜{MEMORY_LIMIT_MAX_MB}）
+                  メモリ制限（MB、{MEMORY_LIMIT_MIN_MB}〜{MEMORY_LIMIT_MAX_MB}・Java のみ）
                 </label>
                 <NumberInput
                   id={`${idPrefix}-memory`}
@@ -257,7 +267,6 @@ export function TestCaseRow({
                   onValueChange={setMemoryLimitMb}
                 />
               </div>
-              <p className="text-xs text-muted">Java にのみ適用されます。</p>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">

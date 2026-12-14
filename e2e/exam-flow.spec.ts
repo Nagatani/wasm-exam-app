@@ -385,17 +385,17 @@ test('the teacher edits a task: basic info, test cases, bulk add and solution ch
 
   // The exam page verifies every task's solution at once.
   await page.goto(`/teacher/exams/${exam.id}`);
-  await expect(page.getByText('公開前チェック')).toBeVisible();
+  await expect(page.getByText('公開前チェック').first()).toBeVisible();
   await expect(page.getByText('和（作問・編集後）')).toBeVisible();
-  await page.getByRole('button', { name: '全問題の解答例を一括検証' }).click();
+  await page.getByRole('button', { name: '試験のその他の操作' }).click();
+  await page.getByRole('menuitem', { name: /全問題の解答例を一括検証/ }).click();
   await expect(page.getByText('全問題の解答例検証結果')).toBeVisible();
   await expect(page.getByText(/AC: 1 問/)).toBeVisible();
 
-  // Duplicating a task refreshes only the task list: an unsaved title stays.
-  await page.getByLabel('タイトル', { exact: true }).fill('E2E 作問（未保存の変更）');
-  await page.getByRole('button', { name: '複製', exact: true }).click();
+  // Duplicating a task (its … menu) adds a copy to the list.
+  await page.getByRole('button', { name: '問題「和（作問・編集後）」のその他の操作' }).click();
+  await page.getByRole('menuitem', { name: /複製/ }).click();
   await expect(page.getByRole('link', { name: /和（作問・編集後）/ })).toHaveCount(2);
-  await expect(page.getByLabel('タイトル', { exact: true })).toHaveValue('E2E 作問（未保存の変更）');
 });
 
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {

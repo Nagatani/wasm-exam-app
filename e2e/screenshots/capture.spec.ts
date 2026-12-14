@@ -310,6 +310,15 @@ async function settle(page: Page) {
 
 async function snap(page: Page, filename: string, options?: { fullPage?: boolean }) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  if (options?.fullPage) {
+    // A full-page capture keeps the viewport's height, so anything sticky
+    // (the save row, the task editor's side column) would land mid-page.
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll<HTMLElement>('.form-actions, .editor-layout__aside')) {
+        el.style.position = 'static';
+      }
+    });
+  }
   await page.screenshot({
     path: path.join(OUT_DIR, filename),
     fullPage: options?.fullPage ?? false,
@@ -358,6 +367,12 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await expect(page.getByText('偶奇の判定')).toBeVisible();
   await settle(page);
   await snap(page, 'teacher-exam-detail.png', { fullPage: true });
+
+  // Exam settings tab
+  await page.goto(`/teacher/exams/${ids.examId}/settings`);
+  await expect(page.getByLabel('タイトル', { exact: true })).toBeVisible();
+  await settle(page);
+  await snap(page, 'teacher-exam-settings.png', { fullPage: true });
 
   // Task editor (split markdown preview + starter code + test cases + solution)
   await page.goto(`/teacher/exams/${ids.examId}/tasks/${ids.task1Id}`);
