@@ -10,7 +10,7 @@ import { languageSchema } from '../lib/language.ts';
 import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../lib/taskPortable.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
-import { createRouter, notFound } from '../lib/http.ts';
+import { createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { findUserByStudentNumber } from '../lib/users.ts';
 import {
   accessFor,
@@ -131,25 +131,21 @@ examsRouter.get('/', async (req, res) => {
 });
 
 examsRouter.post('/', async (req, res) => {
-  const parsed = examInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(examInputSchema, req.body);
 
-  await assertCourseExists(parsed.data.courseId);
+  await assertCourseExists(input.courseId);
   const values = defined({
-    title: parsed.data.title,
-    description: parsed.data.description ?? null,
-    timeLimitMinutes: parsed.data.timeLimitMinutes ?? null,
+    title: input.title,
+    description: input.description ?? null,
+    timeLimitMinutes: input.timeLimitMinutes ?? null,
     // `undefined` → the column default (1); `null` → unlimited.
-    maxAttempts: parsed.data.maxAttempts,
-    opensAt: parsed.data.opensAt,
-    closesAt: parsed.data.closesAt,
-    courseId: parsed.data.courseId,
-    defaultLanguage: parsed.data.defaultLanguage,
-    status: parsed.data.status ?? 'DRAFT',
-    mode: parsed.data.mode ?? 'EXAM',
+    maxAttempts: input.maxAttempts,
+    opensAt: input.opensAt,
+    closesAt: input.closesAt,
+    courseId: input.courseId,
+    defaultLanguage: input.defaultLanguage,
+    status: input.status ?? 'DRAFT',
+    mode: input.mode ?? 'EXAM',
     createdById: req.user!.id,
   });
   const [exam] = await sql<Exam[]>`INSERT INTO exams ${sql(values)} RETURNING *`;
@@ -293,12 +289,8 @@ const addEditorSchema = z.object({ studentNumber: z.string().trim().min(1, '学�
 
 examsRouter.post('/:examId/editors', async (req, res) => {
   await assertCanManageEditors(req.user!, req.params.examId);
-  const parsed = addEditorSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const target = await findUserByStudentNumber(parsed.data.studentNumber);
+  const input = parseRequest(addEditorSchema, req.body);
+  const target = await findUserByStudentNumber(input.studentNumber);
   if (!target || target.role !== 'TEACHER') {
     res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
     return;
@@ -322,29 +314,25 @@ examsRouter.delete('/:examId/editors/:userId', async (req, res) => {
 
 examsRouter.patch('/:examId', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const parsed = examInputBaseSchema.partial().safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(examInputBaseSchema.partial(), req.body);
 
   const [existing] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${req.params.examId}`;
   if (!existing) throw notFound('試験が見つかりません。');
-  await assertCourseExists(parsed.data.courseId);
+  await assertCourseExists(input.courseId);
 
   // The partial schema can't see the other fields: check the exam as it
   // would be after the update (an EXAM without a time limit would end every
   // attempt the moment it starts).
-  const mode = parsed.data.mode ?? existing.mode;
+  const mode = input.mode ?? existing.mode;
   const timeLimitMinutes =
-    parsed.data.timeLimitMinutes !== undefined ? parsed.data.timeLimitMinutes : existing.timeLimitMinutes;
+    input.timeLimitMinutes !== undefined ? input.timeLimitMinutes : existing.timeLimitMinutes;
   if (mode === 'EXAM' && timeLimitMinutes == null) {
     res.status(400).json({ error: '制限時間は1分以上で入力してください。' });
     return;
   }
   // Attempts exist only for EXAM and practice submissions only for PRACTICE;
   // switching after students started would strand them.
-  if (parsed.data.mode !== undefined && parsed.data.mode !== existing.mode) {
+  if (input.mode !== undefined && input.mode !== existing.mode) {
     const [{ used }] = await sql<{ used: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM exam_attempts WHERE "examId" = ${existing.id})
           OR EXISTS (
@@ -358,7 +346,7 @@ examsRouter.patch('/:examId', async (req, res) => {
     }
   }
 
-  const exam = await updateById<Exam>(sql, 'exams', req.params.examId, parsed.data);
+  const exam = await updateById<Exam>(sql, 'exams', req.params.examId, input);
   res.json({ exam });
 });
 
@@ -425,12 +413,8 @@ const extraAttemptsSchema = z.object({ extraAttempts: z.number().int().min(0).ma
 
 examsRouter.put('/:examId/students/:studentId/extra-attempts', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const parsed = extraAttemptsSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const { extraAttempts } = parsed.data;
+  const input = parseRequest(extraAttemptsSchema, req.body);
+  const { extraAttempts } = input;
   await setExtraAttempts(req.params.examId, req.params.studentId, extraAttempts);
   res.json({ extraAttempts });
 });
@@ -441,12 +425,8 @@ const timeExtensionSchema = z.object({ extraMinutes: z.number().int().min(0).max
 
 examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const parsed = timeExtensionSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const { extraMinutes } = parsed.data;
+  const input = parseRequest(timeExtensionSchema, req.body);
+  const { extraMinutes } = input;
   await setTimeExtension(req.params.examId, req.params.studentId, extraMinutes);
   res.json({ extraMinutes });
 });
@@ -470,25 +450,21 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
   const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${req.params.examId}`;
   if (!exam) throw notFound('試験が見つかりません。');
 
-  const parsed = taskInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(taskInputSchema, req.body);
 
   const values = defined({
     examId: exam.id,
-    order: parsed.data.order,
-    title: parsed.data.title,
-    statementMarkdown: parsed.data.statementMarkdown,
+    order: input.order,
+    title: input.title,
+    statementMarkdown: input.statementMarkdown,
     // Falls back to the exam's default when the caller doesn't specify one
     // (the common case: "＋問題を追加" never sends a language at all).
-    language: parsed.data.language ?? exam.defaultLanguage,
-    starterCode: parsed.data.starterCode ?? null,
-    points: parsed.data.points,
-    comparisonMode: parsed.data.comparisonMode,
-    floatTolerance: parsed.data.floatTolerance,
-    allowPartialCredit: parsed.data.allowPartialCredit,
+    language: input.language ?? exam.defaultLanguage,
+    starterCode: input.starterCode ?? null,
+    points: input.points,
+    comparisonMode: input.comparisonMode,
+    floatTolerance: input.floatTolerance,
+    allowPartialCredit: input.allowPartialCredit,
   });
   const [task] = await sql<Task[]>`INSERT INTO tasks ${sql(values)} RETURNING *`;
 

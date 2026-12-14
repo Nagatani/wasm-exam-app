@@ -1,4 +1,5 @@
 import { Router, type ErrorHandler } from './web.ts';
+import type { Schema } from './schema.ts';
 
 // Errors from route handlers and middleware — a throw or a rejected promise —
 // reach errorHandler (the server's error handler, see app.ts): lib/web.ts's
@@ -15,6 +16,14 @@ export class HttpError extends Error {
 }
 
 export const notFound = (message: string) => new HttpError(404, message);
+
+// A request body (or query) checked against its schema: the parsed value, or
+// a 400 naming the first problem.
+export function parseRequest<T>(schema: Schema<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? 'invalid_request');
+  return parsed.data;
+}
 
 export function createRouter(): Router {
   return new Router();

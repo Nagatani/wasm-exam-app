@@ -65,7 +65,7 @@
 | `docker compose ps` / `docker compose logs -f judge` | 稼働状況 / judge のログ |
 
 - `judge/runner/shared/` はブラウザ側のランナーも読み込む共有コードです（`limits.js` はサーバーも読み込みます）。挙動を変えるときはここを変更し（片側だけに複製しない）、judge イメージを再ビルドしてください。
-- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。フロントエンド・サーバーとも ES モジュールで、`.js` 拡張子付きで import します。
+- `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定 `judgeSubmission`、判定結果の型）。同じものを片側だけに定義し直さないでください。フロントエンド・サーバーとも ES モジュールで、`.js` 拡張子付きで import します。
 - `docker-compose.yml` と `docker-compose.prod.yml` を同じディレクトリで同時に起動しないでください（同じプロジェクト名になり、judge が上書きされます）。
 - リポジトリを更新してマイグレーションが増えたときは `npm --prefix server run db:migrate` を実行してください。
 - **スキーマの変更**は `npm --prefix server run db:new -- <名前>` で作ったファイルに SQL を書き、`db:migrate` で適用します。列を足したら `server/src/lib/dbTypes.ts` の行の型にも足してください（`SELECT *` の結果の型です）。適用済みのマイグレーションは書き換えません（変更を検出すると適用を止めます）。enum に値を足すと `test/integration/schema.test.ts` が共有の型とのずれを知らせます。

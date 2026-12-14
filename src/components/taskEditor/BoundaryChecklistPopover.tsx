@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
+import { usePopover } from '../../hooks/usePopover';
 
 // Boundary-value checklist for TaskEditorPage's test cases: quick-add a case
 // or insert it into the bulk-add text.
@@ -57,31 +58,8 @@ export function BoundaryChecklistPopover({
   onAddCase: (label: string, sampleInput: string) => void;
   onInsertBulk: (label: string, sampleInput: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, containerRef, triggerRef } = usePopover<HTMLDivElement>();
   const popoverId = useId();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
 
   return (
     <div ref={containerRef} className="relative">

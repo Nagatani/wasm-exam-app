@@ -16,6 +16,7 @@ import {
   resolveModelIdForPreset,
   resolveWebLlmMirrorBases,
   rewriteWebLlmModelRecord,
+  stripThinkingBlocks,
   type ModelPresetId,
   type ModelScope,
 } from './aiModelConfig';
@@ -265,7 +266,7 @@ export function getLoadedModelId(): string | null {
  * constrained generation and tight `max_tokens` streaming responses do not
  * spend their token budget on `<think>...</think>` blocks.
  */
-export function getWebLlmExtraBody(options?: {
+function getWebLlmExtraBody(options?: {
   enableThinking?: boolean;
   modelId?: string | null;
 }): { enable_thinking?: boolean } | undefined {
@@ -401,7 +402,7 @@ export async function loadWebLlmEngine(
  * Marks the start of an active inference call so the idle timeout will not
  * unload the engine mid-generation. Always pair with `endWebLlmGeneration()`.
  */
-export function beginWebLlmGeneration(): void {
+function beginWebLlmGeneration(): void {
   activeGenerations += 1;
   clearIdleTimer();
 }
@@ -409,7 +410,7 @@ export function beginWebLlmGeneration(): void {
 /**
  * Marks the end of an active inference call and restarts the idle unload timer.
  */
-export function endWebLlmGeneration(): void {
+function endWebLlmGeneration(): void {
   activeGenerations = Math.max(0, activeGenerations - 1);
   if (activeGenerations === 0) {
     scheduleIdleUnload();
@@ -437,6 +438,67 @@ export function requestStructuredJson<T>(
     options as unknown as StructuredJsonRequestOptions<T>,
     { extraBody, onBegin: beginWebLlmGeneration, onEnd: endWebLlmGeneration },
   );
+}
+
+export interface ChatTextOptions {
+  messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
+  temperature: number;
+  maxTokens: number;
+  signal?: AbortSignal;
+  // The text so far (thinking blocks removed), after every streamed chunk.
+  onDelta?: (textSoFar: string) => void;
+  // The error message when generation fails or produces nothing.
+  failureMessage: string;
+  // When an empty reply needs its own message.
+  emptyMessage?: string;
+}
+
+/**
+ * One streamed plain-text reply (Qwen's thinking mode off, the idle-unload
+ * timer paused meanwhile), thinking blocks removed and trimmed. An abort —
+ * through `signal` or the engine's own interruptGenerate() — throws
+ * GenerationAbortedError; a failure or an empty reply throws an Error with
+ * `failureMessage` (`emptyMessage` for the latter when given).
+ */
+export async function generateChatText(engine: MLCEngineInterface, options: ChatTextOptions): Promise<string> {
+  const { signal } = options;
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
+  let accumulated = '';
+  let aborted = false;
+
+  beginWebLlmGeneration();
+  try {
+    const stream = await engine.chat.completions.create({
+      messages: options.messages,
+      temperature: options.temperature,
+      max_tokens: options.maxTokens,
+      stream: true,
+      ...(extraBody ? { extra_body: extraBody } : {}),
+    });
+    for await (const chunk of stream) {
+      if (signal?.aborted) {
+        aborted = true;
+        break;
+      }
+      const choice = chunk.choices[0];
+      const delta = choice?.delta?.content;
+      if (delta) {
+        accumulated += delta;
+        options.onDelta?.(stripThinkingBlocks(accumulated));
+      }
+      if (choice?.finish_reason === 'abort') aborted = true;
+    }
+  } catch (err) {
+    if (signal?.aborted) throw new GenerationAbortedError();
+    throw new Error(options.failureMessage, { cause: err });
+  } finally {
+    endWebLlmGeneration();
+  }
+
+  if (aborted || signal?.aborted) throw new GenerationAbortedError();
+  const content = stripThinkingBlocks(accumulated).trim();
+  if (!content) throw new Error(options.emptyMessage ?? options.failureMessage);
+  return content;
 }
 
 /**

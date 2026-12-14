@@ -7,22 +7,13 @@ import type {
   PracticeStats,
   PracticeStudentRow,
   PracticeStudentTaskCell,
-  SubmissionOverallStatus,
 } from '../types/exam';
 import { BackHeader } from '../components/BackHeader';
 import { PageSkeleton } from '../components/Skeleton';
-import { statusGlyph } from '../lib/status';
+import { statusGlyph, statusTextColor } from '../lib/status';
 import { formatDateTime } from '../lib/datetime';
 import { StatTile } from '../components/examResults/ResultsTableParts';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
-
-const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
-  AC: 'text-success',
-  WA: 'text-danger',
-  CE: 'text-caution',
-  TLE: 'text-warning',
-  MLE: 'text-warning',
-};
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
 
@@ -121,7 +112,7 @@ function HistoryPanel({
                 className="flex w-full flex-wrap items-center gap-3 px-3 py-2 text-left text-xs hover:bg-raised"
               >
                 <span className="text-muted">#{history.submissions.length - i}</span>
-                <span className={`font-bold ${STATUS_COLOR[s.overallStatus]}`}>
+                <span className={`font-bold ${statusTextColor(s.overallStatus)}`}>
                   {statusGlyph(s.overallStatus)} {s.overallStatus}
                 </span>
                 <span className="text-muted">

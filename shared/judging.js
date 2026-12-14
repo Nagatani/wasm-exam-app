@@ -1,7 +1,10 @@
-// Output comparison shared by the app server and the frontend (see README.md).
-// The server's judgeSubmission() (server/src/lib/judge.ts) is the only place a
-// verdict is computed; the frontend calls this for the teacher's verification
-// panels so their 一致/不一致 matches what grading will decide.
+// Judging shared by the app server and the frontend (see README.md):
+// compareOutput (output equivalence) and judgeSubmission (the verdict). The
+// server's grading, previews and practice submits call judgeSubmission; the
+// frontend calls these only for the teacher's verification panels and task
+// preview, so what a teacher sees matches what grading decides.
+
+import { isOutputOverLimit } from '../judge/runner/shared/output.js';
 
 // Strip each line's trailing whitespace and drop trailing blank lines.
 function normalizeLines(s) {
@@ -73,4 +76,108 @@ export function compareOutput(expected, actual, cmp) {
     default:
       return false;
   }
+}
+
+const DEFAULT_COMPARISON = { mode: 'EXACT', floatTolerance: 1e-6 };
+
+// Non-revealing WA diagnosis: try each looser comparison mode (skipping
+// whichever one `judgeSubmission` was already using — that one just failed)
+// and report only the *category* of the closest one that would have passed,
+// never the expected content. Checked in order of specificity — whitespace
+// and case differences are checked before falling back to a generic
+// "line count differs" structural signal, since e.g. IGNORE_BLANK_LINES can
+// itself change the effective line count, so a raw line-count check alone
+// would misdiagnose a blank-line difference as something else.
+function computeWaHint(expected, actual, cmp) {
+  const tryMode = (mode) =>
+    mode !== cmp.mode && compareOutput(expected, actual, { mode, floatTolerance: cmp.floatTolerance });
+
+  if (tryMode('TRIM_TRAILING_WS')) return '行末の空白や改行の違いの可能性があります。';
+  if (tryMode('IGNORE_BLANK_LINES')) return '空行の有無や位置の違いの可能性があります。';
+  if (tryMode('IGNORE_CASE')) return '大文字・小文字の違いの可能性があります。';
+  if (expected.split('\n').length !== actual.split('\n').length) {
+    return '出力の行数が期待と異なります。';
+  }
+  return undefined;
+}
+
+const STAGE_TO_STATUS = { runtime_error: 'RE', tle: 'TLE', mle: 'MLE' };
+
+// Overall status when the submission isn't a clean AC. `RE` isn't a
+// `SubmissionStatus` value, so it rolls into `WA`; `TLE`/`MLE` are only
+// reported when *every* failing test case agrees, otherwise the mix is `WA`.
+function computeOverall(results) {
+  // No test cases proves nothing: not AC (it would score full points).
+  if (results.length === 0) return 'WA';
+  if (results.every((r) => r.status === 'AC')) return 'AC';
+  const failing = results.filter((r) => r.status !== 'AC');
+  if (failing.length > 0 && failing.every((r) => r.status === 'TLE')) return 'TLE';
+  if (failing.length > 0 && failing.every((r) => r.status === 'MLE')) return 'MLE';
+  return 'WA';
+}
+
+// All-or-nothing on a clean AC by default; with `allowPartialCredit` the
+// score is proportional to the fraction of test cases (sample + hidden alike)
+// that individually passed, rounded to the nearest whole point — e.g. 3/4
+// passing on a 10-point task scores 8, not 0. A compile failure never earns
+// partial credit (judgeSubmission returns before this).
+function computeScore(results, points, overallStatus, allowPartialCredit) {
+  if (!allowPartialCredit) {
+    return overallStatus === 'AC' ? points : 0;
+  }
+  if (results.length === 0) return 0;
+  const passed = results.filter((r) => r.status === 'AC').length;
+  return Math.round((points * passed) / results.length);
+}
+
+// The client reports what its compiled program printed for each test case's
+// input, but never the verdict itself — on the server this function is the
+// only place an AC/WA/CE/TLE/MLE determination is made, specifically so a
+// student can't tamper with the client to submit a fabricated "AC" without
+// the code actually producing the right output.
+export function judgeSubmission(
+  testCases,
+  points,
+  input,
+  comparison = DEFAULT_COMPARISON,
+  allowPartialCredit = false,
+) {
+  if (input.compileFailed) {
+    return { overallStatus: 'CE', results: [], score: 0 };
+  }
+
+  const results = testCases.map((tc) => {
+    const outcome = input.outcomes.find((o) => o.testCaseId === tc.id);
+    if (!outcome) {
+      return { testCaseId: tc.id, isSample: tc.isSample, status: 'WA', actualOutput: '' };
+    }
+    const timing = outcome.timeMs === undefined ? {} : { timeMs: outcome.timeMs };
+    // Output past the shared limit is never compared (the runners already
+    // report it as a runtime error; this also covers a client that doesn't).
+    if (outcome.stage === 'success' && isOutputOverLimit(outcome.stdout)) {
+      return { testCaseId: tc.id, isSample: tc.isSample, status: 'RE', actualOutput: '', ...timing };
+    }
+    if (outcome.stage !== 'success') {
+      return {
+        testCaseId: tc.id,
+        isSample: tc.isSample,
+        status: STAGE_TO_STATUS[outcome.stage],
+        actualOutput: outcome.stdout,
+        ...timing,
+      };
+    }
+    const matched = compareOutput(tc.expectedOutput, outcome.stdout, comparison);
+    const hint = matched ? undefined : computeWaHint(tc.expectedOutput, outcome.stdout, comparison);
+    return {
+      testCaseId: tc.id,
+      isSample: tc.isSample,
+      status: matched ? 'AC' : 'WA',
+      actualOutput: outcome.stdout,
+      hint,
+      ...timing,
+    };
+  });
+
+  const overallStatus = computeOverall(results);
+  return { overallStatus, results, score: computeScore(results, points, overallStatus, allowPartialCredit) };
 }

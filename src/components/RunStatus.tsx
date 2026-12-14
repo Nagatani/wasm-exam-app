@@ -1,0 +1,92 @@
+import { ErrorHints } from './ErrorHints';
+import { VERDICT_BANNER_COLOR, VERDICT_LABEL } from '../lib/status';
+import type { Language } from '../types/exam';
+import type { JudgeVerdict } from '../types/student';
+
+// Structured progress of a 実行 / 提出, so the UI shows a real bar instead of
+// a status string. 'compiling' is indeterminate (the first C compile may pull
+// a ~100MB toolchain); 'running' is proportional; 'server' is the
+// indeterminate wait while the judge runs a Java program.
+export type RunProgress =
+  | { phase: 'compiling' }
+  | { phase: 'running'; current: number; total: number }
+  | { phase: 'server' }
+  | null;
+
+function compilingMessage(language: Language): string {
+  if (language === 'C') return 'コンパイル中...（初回はコンパイラのダウンロードのため数十秒〜数分かかることがあります）';
+  if (language === 'PYTHON') return 'Python 実行環境を読み込み中...（初回は数十秒かかることがあります）';
+  return 'コンパイル中...';
+}
+
+interface RunStatusProps {
+  language: Language;
+  points: number;
+  // A run is under way: the progress bar shows while this holds.
+  busy: boolean;
+  progress: RunProgress;
+  verdict: JudgeVerdict | null;
+  compileError: string | null;
+}
+
+// The live region of the task pages (exam, practice, the teacher's preview):
+// the progress of a run, then its verdict banner, and on a compile error the
+// compiler output with hints. The per-test-case list is TestCaseResultList.
+export function RunStatus({ language, points, busy, progress, verdict, compileError }: RunStatusProps) {
+  return (
+    <div role="status" aria-live="polite" className={(busy && progress) || verdict ? 'space-y-3' : 'sr-only'}>
+      {busy && progress && (
+        <div className="space-y-1">
+          <div
+            role="progressbar"
+            aria-label="テスト実行の進捗"
+            aria-valuemin={progress.phase === 'running' ? 0 : undefined}
+            aria-valuenow={progress.phase === 'running' ? progress.current : undefined}
+            aria-valuemax={progress.phase === 'running' ? progress.total : undefined}
+            className="h-1.5 w-full overflow-hidden rounded bg-base"
+          >
+            <div
+              className={`h-full bg-accent transition-[width] duration-300 ${
+                progress.phase === 'running' ? '' : 'progress-indeterminate'
+              }`}
+              style={
+                progress.phase === 'running'
+                  ? { width: `${(progress.current / Math.max(1, progress.total)) * 100}%` }
+                  : undefined
+              }
+            />
+          </div>
+          <p className="text-xs text-muted">
+            {progress.phase === 'compiling'
+              ? compilingMessage(language)
+              : progress.phase === 'server'
+                ? 'サーバーでコンパイル・実行しています...'
+                : `テストケース ${progress.current}/${progress.total} を実行中...`}
+          </p>
+        </div>
+      )}
+
+      {verdict && (
+        <div
+          className={`rounded border px-3 py-2 text-center font-bold ${VERDICT_BANNER_COLOR[verdict.overallStatus]}`}
+        >
+          {VERDICT_LABEL[verdict.overallStatus]}
+          {verdict.overallStatus !== 'CE' && (
+            <span className="ml-2 font-normal">
+              （{verdict.score}/{points}点）
+            </span>
+          )}
+        </div>
+      )}
+
+      {verdict?.overallStatus === 'CE' && compileError && (
+        <>
+          <pre role="alert" className="whitespace-pre-wrap rounded bg-base p-3 text-xs text-danger">
+            {compileError}
+          </pre>
+          <ErrorHints language={language} message={compileError} />
+        </>
+      )}
+    </div>
+  );
+}

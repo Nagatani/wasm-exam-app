@@ -15,7 +15,7 @@ import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
 import { orderField, pointsField } from '../lib/fields.ts';
 import { regradeTask } from '../lib/regrade.ts';
@@ -124,11 +124,7 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
 
 tasksRouter.patch('/:taskId', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
-  const parsed = taskUpdateSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(taskUpdateSchema, req.body);
 
   const [existing] = await sql<Task[]>`SELECT * FROM tasks WHERE id = ${req.params.taskId}`;
   if (!existing) {
@@ -138,7 +134,7 @@ tasksRouter.patch('/:taskId', async (req, res) => {
   // Students' code is written in the task's language: once there is any
   // (drafts, exam or practice submissions), changing it would compile all of
   // it as another language.
-  if (parsed.data.language !== undefined && parsed.data.language !== existing.language) {
+  if (input.language !== undefined && input.language !== existing.language) {
     const [{ answered }] = await sql<{ answered: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM task_drafts WHERE "taskId" = ${existing.id})
           OR EXISTS (SELECT 1 FROM submissions WHERE "taskId" = ${existing.id})
@@ -151,7 +147,7 @@ tasksRouter.patch('/:taskId', async (req, res) => {
     }
   }
 
-  const task = await updateById<Task>(sql, 'tasks', req.params.taskId, parsed.data);
+  const task = await updateById<Task>(sql, 'tasks', req.params.taskId, input);
   res.json({ task });
 });
 
@@ -177,11 +173,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
     return;
   }
 
-  const parsed = checkSolutionSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(checkSolutionSchema, req.body);
 
   if (!isServerExec(task.language)) {
     res.status(400).json({ error: 'この言語はブラウザ側で検証します。' });
@@ -191,7 +183,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
     res.status(503).json({ error: 'この言語の実行環境が現在利用できません。' });
     return;
   }
-  const { inputs } = parsed.data;
+  const { inputs } = input;
   if (!inputs && task.testCases.length === 0) {
     res.status(400).json({ error: 'テストケースがありません。' });
     return;
@@ -216,7 +208,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
   try {
     jr = await withJudgeSlot(
       req.user!.id,
-      () => runOnJudge({ code: parsed.data.code, tests }),
+      () => runOnJudge({ code: input.code, tests }),
       { signal },
     );
   } catch (err) {
@@ -269,13 +261,9 @@ tasksRouter.delete('/:taskId', async (req, res) => {
 tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
-  const parsed = testCaseInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(testCaseInputSchema, req.body);
 
-  const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({ taskId, ...parsed.data })} RETURNING *`;
+  const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({ taskId, ...input })} RETURNING *`;
 
   res.status(201).json({ testCase });
 });
@@ -298,17 +286,13 @@ const bulkTestCaseSchema = z.object({
 tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
-  const parsed = bulkTestCaseSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(bulkTestCaseSchema, req.body);
 
   const [{ base }] = await sql<{ base: number }[]>`
     SELECT count(*)::int AS base FROM test_cases WHERE "taskId" = ${taskId}`;
   await sql`
     INSERT INTO test_cases ${sql(
-      parsed.data.cases.map((c, i) => ({
+      input.cases.map((c, i) => ({
         taskId,
         input: c.input,
         expectedOutput: c.expectedOutput,
@@ -374,14 +358,10 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
   }
 
   const taskId = req.params.taskId;
-  const parsed = solutionInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(solutionInputSchema, req.body);
 
   const [solution] = await sql<Solution[]>`
-    INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${parsed.data.code})
+    INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${input.code})
     ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code
     RETURNING *`;
 
