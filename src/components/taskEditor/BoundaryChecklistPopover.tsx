@@ -91,7 +91,7 @@ export function BoundaryChecklistPopover({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={popoverId}
-        className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+        className="btn"
       >
         境界値チェックリスト
       </button>
@@ -100,38 +100,38 @@ export function BoundaryChecklistPopover({
           id={popoverId}
           role="region"
           aria-label="境界値チェックリスト"
-          className="absolute right-0 top-full z-30 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-mp-border bg-mp-surface p-3 text-xs text-mp-fg shadow-xl sm:w-96"
+          className="card card--compact absolute right-0 top-full z-30 mt-1 w-80 max-w-[calc(100vw-2rem)] text-xs text-default shadow-xl sm:w-96"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="font-bold text-mp-fg">境界値チェックリスト</span>
+            <span className="font-bold text-default">境界値チェックリスト</span>
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
                 triggerRef.current?.focus();
               }}
-              className="text-xs text-mp-cyan hover:underline"
+              className="link text-xs"
             >
               閉じる
             </button>
           </div>
-          <p className="mb-2 text-mp-muted">
+          <p className="mb-2 text-muted">
             抜け漏れやすい代表的な境界条件です。1クリックで入力ひな形をテストケースや一括追加欄へ挿入できます。
           </p>
           <ul className="space-y-2">
             {BOUNDARY_CHECKLIST_ITEMS.map((item) => (
               <li
                 key={item.id}
-                className="rounded border border-mp-border bg-mp-bg p-2"
+                className="well p-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="font-bold text-mp-fg">{item.label}</span>
+                  <span className="font-bold text-default">{item.label}</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => onAddCase(item.label, item.sampleInput)}
-                      className="rounded border border-mp-border bg-mp-surface px-1.5 py-0.5 text-[11px] font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
+                      className="btn btn--xs px-1.5"
                     >
                       + ケース追加
                     </button>
@@ -141,13 +141,13 @@ export function BoundaryChecklistPopover({
                         onInsertBulk(item.label, item.sampleInput);
                         setOpen(false);
                       }}
-                      className="rounded border border-mp-border bg-mp-surface px-1.5 py-0.5 text-[11px] font-semibold text-mp-cyan hover:bg-mp-surface-hover"
+                      className="btn btn--xs text-accent px-1.5"
                     >
                       一括欄へ挿入
                     </button>
                   </div>
                 </div>
-                <p className="mt-0.5 text-[11px] text-mp-muted">{item.hint}</p>
+                <p className="mt-0.5 text-2xs text-muted">{item.hint}</p>
               </li>
             ))}
           </ul>

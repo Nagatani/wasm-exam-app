@@ -3,19 +3,19 @@ import { Link } from '../lib/router';
 export type KpiAccent = 'cyan' | 'green' | 'yellow' | 'purple' | 'orange';
 
 const ACCENT_BORDER: Record<KpiAccent, string> = {
-  cyan: 'border-l-mp-cyan',
-  green: 'border-l-mp-green',
-  yellow: 'border-l-mp-yellow',
-  purple: 'border-l-mp-purple',
-  orange: 'border-l-mp-orange',
+  cyan: 'border-l-accent',
+  green: 'border-l-success',
+  yellow: 'border-l-caution',
+  purple: 'border-l-highlight',
+  orange: 'border-l-warning',
 };
 
 const ACCENT_TEXT: Record<KpiAccent, string> = {
-  cyan: 'text-mp-cyan',
-  green: 'text-mp-green',
-  yellow: 'text-mp-yellow',
-  purple: 'text-mp-purple',
-  orange: 'text-mp-orange',
+  cyan: 'text-accent',
+  green: 'text-success',
+  yellow: 'text-caution',
+  purple: 'text-highlight',
+  orange: 'text-warning',
 };
 
 export function KpiCard({
@@ -31,11 +31,11 @@ export function KpiCard({
 }) {
   return (
     <div
-      className={`rounded-lg border border-mp-border border-l-4 ${ACCENT_BORDER[accent]} bg-mp-surface p-4`}
+      className={`card border-l-4 ${ACCENT_BORDER[accent]}`}
     >
-      <p className="text-xs font-bold text-mp-muted">{label}</p>
+      <p className="text-xs font-bold text-muted">{label}</p>
       <p className={`mt-1 text-2xl font-bold tabular-nums ${ACCENT_TEXT[accent]}`}>{value}</p>
-      {sub && <p className="mt-1 text-xs text-mp-muted">{sub}</p>}
+      {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
     </div>
   );
 }
@@ -43,7 +43,7 @@ export function KpiCard({
 export function ProgressBar({
   value,
   label,
-  colorClass = 'bg-mp-green',
+  colorClass = 'bg-success',
   size = 'md',
 }: {
   value: number;
@@ -59,7 +59,7 @@ export function ProgressBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={label}
-      className={`w-full overflow-hidden rounded-full bg-mp-bg ${size === 'sm' ? 'h-1.5' : 'h-2.5'}`}
+      className={`w-full overflow-hidden rounded-full bg-base ${size === 'sm' ? 'h-1.5' : 'h-2.5'}`}
     >
       <div
         className={`h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${colorClass}`}
@@ -103,7 +103,7 @@ export function ScoreBarChart({
   emptyMessage: string;
 }) {
   if (items.length === 0) {
-    return <p className="py-6 text-center text-sm text-mp-muted">{emptyMessage}</p>;
+    return <p className="py-6 text-center text-sm text-muted">{emptyMessage}</p>;
   }
 
   const hasSecondary = Boolean(secondarySeriesName);
@@ -136,23 +136,23 @@ export function ScoreBarChart({
   return (
     <figure className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <figcaption className="font-bold text-mp-muted">{caption}</figcaption>
-        <div className="flex flex-wrap items-center gap-3 text-mp-muted">
+        <figcaption className="font-bold text-muted">{caption}</figcaption>
+        <div className="flex flex-wrap items-center gap-3 text-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-mp-cyan" />
+            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-accent" />
             {primarySeriesName}
           </span>
           {hasSecondary && (
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-mp-purple" />
+              <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-highlight" />
               {secondarySeriesName}
             </span>
           )}
           {overallAvg !== null && (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-mp-yellow">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-caution">
               <span
                 aria-hidden="true"
-                className="inline-block w-3 border-t-2 border-dashed border-mp-yellow"
+                className="inline-block w-3 border-t-2 border-dashed border-caution"
               />
               平均 {overallAvg}%
             </span>
@@ -160,7 +160,7 @@ export function ScoreBarChart({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded border border-mp-border bg-mp-bg p-2">
+      <div className="well overflow-x-auto p-2">
         <svg
           role="img"
           aria-label={`${caption}。${summaryText}`}
@@ -177,7 +177,7 @@ export function ScoreBarChart({
                   y1={y}
                   x2={svgWidth - padRight}
                   y2={y}
-                  stroke="var(--mp-border)"
+                  stroke="var(--color-border)"
                   strokeWidth={tick === 0 ? 1.2 : 0.8}
                   strokeDasharray={tick === 0 ? undefined : '3 3'}
                 />
@@ -186,7 +186,7 @@ export function ScoreBarChart({
                   y={y + 3.5}
                   textAnchor="end"
                   fontSize="10"
-                  fill="var(--mp-muted)"
+                  fill="var(--color-text-muted)"
                 >
                   {tick}%
                 </text>
@@ -215,7 +215,7 @@ export function ScoreBarChart({
                       width={barWidth}
                       height={Math.max(2, padTop + plotHeight - yFor(pVal))}
                       rx={3}
-                      fill="var(--mp-cyan)"
+                      fill="var(--color-accent)"
                     >
                       <title>{`${item.label} — ${primarySeriesName}: ${item.primaryLabel}`}</title>
                     </rect>
@@ -225,7 +225,7 @@ export function ScoreBarChart({
                       textAnchor="middle"
                       fontSize="10"
                       fontWeight="700"
-                      fill="var(--mp-fg)"
+                      fill="var(--color-text)"
                     >
                       {Math.round(pVal)}%
                     </text>
@@ -236,7 +236,7 @@ export function ScoreBarChart({
                     y={padTop + plotHeight - 6}
                     textAnchor="middle"
                     fontSize="10"
-                    fill="var(--mp-muted)"
+                    fill="var(--color-text-muted)"
                   >
                     —
                   </text>
@@ -250,7 +250,7 @@ export function ScoreBarChart({
                       width={barWidth}
                       height={Math.max(2, padTop + plotHeight - yFor(sVal))}
                       rx={3}
-                      fill="var(--mp-purple)"
+                      fill="var(--color-highlight)"
                       fillOpacity={0.85}
                     >
                       <title>{`${item.label} — ${secondarySeriesName}: ${item.secondaryLabel ?? `${Math.round(sVal)}%`}`}</title>
@@ -260,7 +260,7 @@ export function ScoreBarChart({
                       y={Math.max(12, yFor(sVal) - 4)}
                       textAnchor="middle"
                       fontSize="10"
-                      fill="var(--mp-muted)"
+                      fill="var(--color-text-muted)"
                     >
                       {Math.round(sVal)}%
                     </text>
@@ -272,7 +272,7 @@ export function ScoreBarChart({
                   y={padTop + plotHeight + 16}
                   textAnchor="middle"
                   fontSize="11"
-                  fill="var(--mp-fg)"
+                  fill="var(--color-text)"
                 >
                   <title>{item.label}</title>
                   {truncateLabel(item.label, 7)}
@@ -283,7 +283,7 @@ export function ScoreBarChart({
                     y={padTop + plotHeight + 31}
                     textAnchor="middle"
                     fontSize="9.5"
-                    fill="var(--mp-muted)"
+                    fill="var(--color-text-muted)"
                   >
                     {item.statusBadge}
                   </text>
@@ -298,7 +298,7 @@ export function ScoreBarChart({
               y1={yFor(overallAvg)}
               x2={svgWidth - padRight}
               y2={yFor(overallAvg)}
-              stroke="var(--mp-yellow)"
+              stroke="var(--color-caution)"
               strokeWidth={1.5}
               strokeDasharray="5 3"
             />
@@ -308,13 +308,13 @@ export function ScoreBarChart({
 
       {/* Semantic data table alternative for screen readers & exact value inspection */}
       <details className="text-xs">
-        <summary className="cursor-pointer font-semibold text-mp-cyan hover:underline">
+        <summary className="cursor-pointer font-semibold text-accent hover:underline">
           数値テーブルを表示（{items.length}件）
         </summary>
-        <div className="mt-2 overflow-x-auto rounded border border-mp-border">
+        <div className="mt-2 overflow-x-auto rounded border border-default">
           <table className="w-full text-left text-xs">
             <caption className="sr-only">{caption}</caption>
-            <thead className="bg-mp-bg text-mp-muted">
+            <thead className="bg-base text-muted">
               <tr>
                 <th scope="col" className="px-2.5 py-1.5">試験</th>
                 <th scope="col" className="px-2.5 py-1.5">{primarySeriesName}</th>
@@ -323,12 +323,12 @@ export function ScoreBarChart({
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-mp-border">
+            <tbody className="divide-y">
               {items.map((item) => (
                 <tr key={item.id}>
                   <th scope="row" className="px-2.5 py-1.5 font-normal">
                     {item.href ? (
-                      <Link to={item.href} className="font-semibold text-mp-cyan hover:underline">
+                      <Link to={item.href} className="link font-semibold">
                         {item.label}
                       </Link>
                     ) : (

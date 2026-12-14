@@ -44,6 +44,7 @@ npm run docker:prod
 | [`docs/languages.md`](./docs/languages.md) | 言語ごとの実行環境・入出力の書き方・制限、採点のルール |
 | [`docs/operations.md`](./docs/operations.md) | 本番の構築・設定・運用（judge、セキュリティ、アカウント、バックアップ、トラブル対応） |
 | [`docs/development.md`](./docs/development.md) | 開発者向け：ディレクトリ構成、コマンド、自動テスト、CI |
+| [`docs/frontend-css.md`](./docs/frontend-css.md) | 開発者向け：フロントエンドの CSS 設計（デザイントークン、レイヤー、コンポーネント、補助クラス） |
 | [`docs/design-principles.md`](./docs/design-principles.md) | 設計の方針：軽量な成績判定、想定する負荷、生徒向け機能を選ぶ基準 |
 | [`docs/roadmap.md`](./docs/roadmap.md) | 未対応の課題と、意図的に対象外としたもの |
 | [`CLAUDE.md`](./CLAUDE.md) | アーキテクチャと設計判断の詳細（開発者・AIエージェント向け、英語） |

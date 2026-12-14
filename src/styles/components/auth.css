@@ -1,0 +1,51 @@
+/* Pre-auth pages (login / signup / password reset): decorative backdrop —
+   soft blurred color blobs plus a faint dot-grid tinted from the accent tokens,
+   so it matches both themes without its own variant — and the frosted card. */
+
+@layer components {
+  .auth-bg {
+    position: relative;
+    min-height: 100vh;
+    background-color: var(--color-bg);
+    background-image:
+      radial-gradient(
+        640px circle at 12% 18%,
+        color-mix(in srgb, var(--color-accent) 24%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        560px circle at 88% 82%,
+        color-mix(in srgb, var(--color-highlight) 22%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        420px circle at 92% 8%,
+        color-mix(in srgb, var(--color-success) 16%, transparent),
+        transparent 55%
+      );
+  }
+  .auth-bg::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--color-text) 16%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 26px 26px;
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+
+  .auth-card {
+    position: relative;
+    width: 100%;
+    padding: var(--space-8);
+    border: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+    border-radius: var(--radius-2xl);
+    background-color: color-mix(in oklab, var(--color-surface) 85%, transparent);
+    box-shadow: var(--shadow-2xl);
+    backdrop-filter: blur(8px);
+  }
+}

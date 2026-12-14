@@ -40,7 +40,7 @@ export function EditorSettingsSection() {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-mp-muted">このブラウザのすべてのコードエディタに適用されます。</p>
+      <p className="text-xs text-muted">このブラウザのすべてのコードエディタに適用されます。</p>
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={fontSizeId} className="text-sm">
           文字サイズ
@@ -49,7 +49,7 @@ export function EditorSettingsSection() {
           id={fontSizeId}
           value={settings.fontSize}
           onChange={(e) => update({ fontSize: Number(e.target.value) })}
-          className="rounded border border-mp-border bg-mp-bg px-2 py-1 text-sm"
+          className="input input--sm"
         >
           {sizes.map((s) => (
             <option key={s} value={s}>
@@ -72,7 +72,7 @@ export function EditorSettingsSection() {
       <button
         type="button"
         onClick={() => saveEditorSettings({ ...DEFAULT_EDITOR_SETTINGS })}
-        className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+        className="btn btn--sunken font-normal"
       >
         標準の設定に戻す
       </button>

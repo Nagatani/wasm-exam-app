@@ -89,12 +89,12 @@ export function BulkTestCasePanel({
   }
 
   return (
-    <div className="mb-3 rounded-lg border border-mp-border bg-mp-surface p-3">
+    <div className="card card--compact mb-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div
           role="group"
           aria-label="一括追加の入力形式"
-          className="flex overflow-hidden rounded border border-mp-border text-xs"
+          className="flex overflow-hidden rounded border border-default text-xs"
         >
           {(
             [
@@ -110,8 +110,8 @@ export function BulkTestCasePanel({
               onClick={() => setFormat(value)}
               className={`px-2.5 py-1 font-semibold ${
                 format === value
-                  ? 'bg-mp-cyan text-mp-btn-fg'
-                  : 'bg-mp-bg text-mp-muted hover:bg-mp-surface-hover'
+                  ? 'bg-accent text-on-accent'
+                  : 'bg-base text-muted hover:bg-raised'
               }`}
             >
               {label}
@@ -124,7 +124,7 @@ export function BulkTestCasePanel({
             type="button"
             onClick={handleExportJson}
             disabled={existingCases.length === 0}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
+            className="btn btn--sunken btn--sm px-2.5"
           >
             テストケースをエクスポート（JSON）
           </button>
@@ -132,7 +132,7 @@ export function BulkTestCasePanel({
             type="button"
             onClick={handleExportCsv}
             disabled={existingCases.length === 0}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
+            className="btn btn--sunken btn--sm px-2.5"
           >
             テストケースをエクスポート（CSV）
           </button>
@@ -141,22 +141,22 @@ export function BulkTestCasePanel({
 
       {format === 'standard' ? (
         <>
-          <p className="mb-1 text-xs text-mp-muted">
+          <p className="mb-1 text-xs text-muted">
             複数のテストケースをまとめて追加します。ケースの区切りは <code>===</code> だけの行、
             入力と期待される出力の区切りは <code>---</code> だけの行。ケースの1行目を{' '}
             <code>@sample</code> にするとサンプル扱いになります。既存のテストケースの後ろに追加されます。
           </p>
-          <p className="mb-2 text-xs text-mp-muted">
+          <p className="mb-2 text-xs text-muted">
             ヒント：<code>---</code> と期待される出力を省略して<strong>入力のみ</strong>を追加し、下の「解答例でテストケースを検証」→「期待値が空のケースのみ反映」で期待値を自動生成できます。
           </p>
         </>
       ) : format === 'csv' ? (
-        <p className="mb-2 text-xs text-mp-muted">
+        <p className="mb-2 text-xs text-muted">
           スプレッドシートからの貼り付け（TSV）または CSV を読み込めます。列順は{' '}
           <code>input, expectedOutput, isSample</code>（ヘッダー行は任意）。複数行の値はダブルクォートで囲めます。
         </p>
       ) : (
-        <p className="mb-2 text-xs text-mp-muted">
+        <p className="mb-2 text-xs text-muted">
           <code>{`[{ "input": "...", "expectedOutput": "...", "isSample": true }]`}</code> 形式の JSON
           配列（または <code>testCases</code> 配列を含むオブジェクト）を読み込めます。
         </p>
@@ -171,7 +171,7 @@ export function BulkTestCasePanel({
           <button
             type="button"
             onClick={() => setText(inputOnlyExample)}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
+            className="btn btn--sunken btn--sm font-normal px-2.5"
           >
             入力のみの書式例を挿入
           </button>
@@ -187,14 +187,14 @@ export function BulkTestCasePanel({
       />
 
       {parseError && (
-        <p role="alert" className="mt-1 text-xs text-mp-red">
+        <p role="alert" className="mt-1 text-xs text-danger">
           {parseError}
         </p>
       )}
 
       {!parseError && text.trim() !== '' && (
-        <div className="mt-2 rounded border border-mp-border bg-mp-bg p-2.5 text-xs">
-          <p className="mb-1.5 font-semibold text-mp-fg" role="status" aria-live="polite">
+        <div className="well mt-2 p-2.5 text-xs">
+          <p className="mb-1.5 font-semibold text-default" role="status" aria-live="polite">
             {parsedCases.length}件を認識（うちサンプル {sampleCount}件）
           </p>
           {previewRows.length > 0 && (
@@ -202,7 +202,7 @@ export function BulkTestCasePanel({
               <table className="w-full border-collapse text-left font-mono text-xs">
                 <caption className="sr-only">一括追加のプレビュー（先頭5件）</caption>
                 <thead>
-                  <tr className="border-b border-mp-border text-mp-muted">
+                  <tr className="border-b border-default text-muted">
                     <th scope="col" className="py-1 pr-2">#</th>
                     <th scope="col" className="py-1 pr-2">種別</th>
                     <th scope="col" className="py-1 pr-2">入力</th>
@@ -211,15 +211,15 @@ export function BulkTestCasePanel({
                 </thead>
                 <tbody>
                   {previewRows.map((c, idx) => (
-                    <tr key={idx} className="border-b border-mp-border/50 align-top">
-                      <td className="py-1 pr-2 text-mp-muted">{idx + 1}</td>
+                    <tr key={idx} className="border-b border-faint align-top">
+                      <td className="py-1 pr-2 text-muted">{idx + 1}</td>
                       <td className="py-1 pr-2 font-sans">
                         {c.isSample ? (
-                          <span className="rounded bg-mp-cyan/15 px-1.5 py-0.5 text-mp-cyan">
+                          <span className="rounded bg-accent-tint px-1.5 py-0.5 text-accent">
                             サンプル
                           </span>
                         ) : (
-                          <span className="rounded bg-mp-surface px-1.5 py-0.5 text-mp-muted">
+                          <span className="rounded bg-surface px-1.5 py-0.5 text-muted">
                             非公開
                           </span>
                         )}
@@ -237,7 +237,7 @@ export function BulkTestCasePanel({
                 </tbody>
               </table>
               {parsedCases.length > previewRows.length && (
-                <p className="mt-1 text-mp-muted">
+                <p className="mt-1 text-muted">
                   …他 {parsedCases.length - previewRows.length}件
                 </p>
               )}
@@ -247,7 +247,7 @@ export function BulkTestCasePanel({
       )}
 
       {error && (
-        <p role="alert" className="mt-1 text-sm text-mp-red">
+        <p role="alert" className="mt-1 text-sm text-danger">
           {error}
         </p>
       )}
@@ -255,7 +255,7 @@ export function BulkTestCasePanel({
         type="button"
         onClick={() => onImport(parsedCases)}
         disabled={busy || Boolean(parseError) || parsedCases.length === 0}
-        className="mt-2 rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary mt-2"
       >
         {busy ? '追加中...' : `この内容で追加（${parsedCases.length}件）`}
       </button>

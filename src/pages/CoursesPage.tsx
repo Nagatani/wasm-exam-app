@@ -78,17 +78,17 @@ export function CoursesPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <BackHeader to="/teacher" label="教師ダッシュボードに戻る" />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <h1 className="mb-4 text-xl font-bold text-mp-cyan">クラス管理</h1>
+        <h1 className="page-title mb-4">クラス管理</h1>
 
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold">クラス一覧</h2>
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+            className="btn btn--primary"
           >
             {showCreate ? 'キャンセル' : '+ 新規クラス'}
           </button>
@@ -104,7 +104,7 @@ export function CoursesPage() {
       )}
 
       {error && (
-        <p role="alert" className="mb-4 text-sm text-mp-red">
+        <p role="alert" className="mb-4 text-sm text-danger">
           {error}
         </p>
       )}
@@ -114,7 +114,7 @@ export function CoursesPage() {
       ) : courses.length === 0 ? (
         <EmptyState message="まだクラスがありません。" />
       ) : (
-        <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+        <ul className="card card--flush card--divided">
           {courses.map((course) => (
             <li key={course.id}>
               <button
@@ -123,20 +123,20 @@ export function CoursesPage() {
                 onClick={() =>
                   setExpandedId((id) => (id === course.id ? null : course.id))
                 }
-                className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-mp-surface-hover"
+                className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-raised"
               >
                 <div>
                   <p className="font-bold">
                     {course.name}
                     {course.term && (
-                      <span className="ml-2 text-sm text-mp-muted">{course.term}</span>
+                      <span className="ml-2 text-sm text-muted">{course.term}</span>
                     )}
                   </p>
-                  <p className="text-sm text-mp-muted">
+                  <p className="text-sm text-muted">
                     {course.enrollmentCount} 名 ・ {course.examCount} 試験
                   </p>
                 </div>
-                <span className="text-mp-muted">{expandedId === course.id ? '▼' : '▶'}</span>
+                <span className="text-muted">{expandedId === course.id ? '▼' : '▶'}</span>
               </button>
               {expandedId === course.id && (
                 <CourseRosterPanel courseId={course.id} onChanged={load} />
@@ -173,26 +173,26 @@ function CreateCourseForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+      className="card mb-6"
     >
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor="course-name">
+      <label className="field-label" htmlFor="course-name">
         クラス名
       </label>
       <input
         id="course-name"
-        className="mb-3 w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-3 w-full"
         value={name}
         onChange={(e) => setName(e.target.value)}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? 'create-course-error' : undefined}
         required
       />
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor="course-term">
+      <label className="field-label" htmlFor="course-term">
         学期・期（任意）
       </label>
       <input
         id="course-term"
-        className="mb-3 w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-3 w-full"
         placeholder="2026 前期 など"
         value={term}
         onChange={(e) => setTerm(e.target.value)}
@@ -200,14 +200,14 @@ function CreateCourseForm({ onCreated }: { onCreated: () => void }) {
         aria-describedby={error ? 'create-course-error' : undefined}
       />
       {error && (
-        <p id="create-course-error" role="alert" className="mb-3 text-sm text-mp-red">
+        <p id="create-course-error" role="alert" className="mb-3 text-sm text-danger">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={submitting}
-        className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary btn--lg"
       >
         {submitting ? '作成中...' : '作成する'}
       </button>
@@ -358,47 +358,47 @@ function CourseRosterPanel({
   }
 
   return (
-    <div className="border-t border-mp-border bg-mp-bg px-4 py-3">
+    <div className="border-t border-default bg-base px-4 py-3">
       {error && (
-        <p id={`course-roster-error-${courseId}`} role="alert" className="mb-2 text-sm text-mp-red">
+        <p id={`course-roster-error-${courseId}`} role="alert" className="mb-2 text-sm text-danger">
           {error}
         </p>
       )}
       {resetNotice && (
-        <p role="status" aria-live="polite" className="mb-2 text-sm text-mp-green">
+        <p role="status" aria-live="polite" className="mb-2 text-sm text-success">
           {resetNotice}
         </p>
       )}
       {detail === null ? (
-        <p className="text-sm text-mp-muted">読み込み中...</p>
+        <p className="text-sm text-muted">読み込み中...</p>
       ) : (
         <div className="space-y-4">
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <p className="text-xs font-bold text-mp-muted">受講者（{detail.students.length} 名）</p>
+              <p className="text-xs font-bold text-muted">受講者（{detail.students.length} 名）</p>
               {detail.students.some((s) => s.initialPassword !== null) && (
                 <button
                   onClick={handlePrintAll}
-                  className="rounded border border-mp-border bg-mp-surface px-2 py-0.5 text-xs font-bold hover:bg-mp-surface-hover"
+                  className="btn btn--xs text-xs"
                 >
                   初期パスワード一覧を印刷
                 </button>
               )}
             </div>
             {detail.students.length === 0 ? (
-              <p className="text-sm text-mp-muted">まだ受講者がいません。</p>
+              <p className="text-sm text-muted">まだ受講者がいません。</p>
             ) : (
-              <ul className="max-h-56 overflow-y-auto rounded border border-mp-border">
+              <ul className="max-h-56 overflow-y-auto rounded border border-default">
                 {detail.students.map((s) => (
                   <li
                     key={s.userId}
-                    className="flex items-center justify-between border-b border-mp-border/50 px-2 py-1 text-sm last:border-b-0"
+                    className="flex items-center justify-between border-b border-faint px-2 py-1 text-sm last:border-b-0"
                   >
                     <span>
-                      {s.studentNumber} <span className="text-mp-muted">{s.displayName}</span>
+                      {s.studentNumber} <span className="text-muted">{s.displayName}</span>
                       {s.initialPassword !== null && (
                         <span
-                          className="ml-2 rounded bg-mp-yellow/20 px-1 font-mono text-xs text-mp-yellow"
+                          className="ml-2 rounded bg-caution-tint px-1 font-mono text-xs text-caution"
                           title="初期パスワード（変更前）"
                         >
                           🔑 {s.initialPassword}
@@ -408,19 +408,19 @@ function CourseRosterPanel({
                     <span className="flex shrink-0 gap-1">
                       <button
                         onClick={() => setLogoutTarget(s)}
-                        className="rounded border border-mp-border bg-mp-surface px-2 py-0.5 text-xs hover:bg-mp-surface-hover"
+                        className="btn btn--xs text-xs font-normal"
                       >
                         ログアウトさせる
                       </button>
                       <button
                         onClick={() => setResetTarget(s)}
-                        className="rounded border border-mp-border bg-mp-surface px-2 py-0.5 text-xs hover:bg-mp-surface-hover"
+                        className="btn btn--xs text-xs font-normal"
                       >
                         パスワード再発行
                       </button>
                       <button
                         onClick={() => setRemoveTarget(s)}
-                        className="rounded border border-mp-red/50 px-2 py-0.5 text-xs text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                        className="btn btn--danger btn--outline btn--xs text-xs font-normal"
                       >
                         削除
                       </button>
@@ -431,14 +431,14 @@ function CourseRosterPanel({
             )}
           </div>
 
-          <div className="rounded-lg border border-l-4 border-mp-border border-l-mp-cyan bg-mp-bg p-2">
+          <div className="rounded-lg border border-l-4 border-default border-l-accent bg-base p-2">
             <label
               htmlFor={`acct-roster-${courseId}`}
-              className="mb-1 block text-xs font-bold text-mp-cyan"
+              className="mb-1 block text-xs font-bold text-accent"
             >
               新規：生徒アカウントを一括作成
             </label>
-            <p id={`acct-roster-help-${courseId}`} className="mb-1 text-xs text-mp-muted">
+            <p id={`acct-roster-help-${courseId}`} className="mb-1 text-xs text-muted">
               1行に「学籍番号,氏名」、CSV可。既存の学籍番号はスキップされます。作成後、初期パスワード一覧が印刷用に開きます
             </p>
             <div className="mb-1">
@@ -447,7 +447,7 @@ function CourseRosterPanel({
             <textarea
               id={`acct-roster-${courseId}`}
               rows={4}
-              className="w-full rounded border border-mp-border bg-mp-surface px-2 py-1 font-mono text-sm text-mp-fg"
+              className="input input--sm input--surface w-full font-mono"
               placeholder={'s2600001,山田 太郎\ns2600002,佐藤 花子'}
               value={acctText}
               onChange={(e) => setAcctText(e.target.value)}
@@ -462,15 +462,15 @@ function CourseRosterPanel({
               <button
                 onClick={handleCreateAccounts}
                 disabled={creating || acctText.trim() === ''}
-                className="rounded bg-mp-cyan px-3 py-1 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--sm text-sm"
               >
                 {creating ? '作成中...' : 'アカウントを作成'}
               </button>
               {lastCreated && (
-                <span className="text-xs text-mp-muted">
+                <span className="text-xs text-muted">
                   {lastCreated.created.length} 名作成 ・ {lastCreated.enrolled} 名をこのクラスに登録
                   {lastCreated.skipped.length > 0 && (
-                    <span className="text-mp-yellow">
+                    <span className="text-caution">
                       {' '}
                       ・ 既存でスキップ: {lastCreated.skipped.join(', ')}
                     </span>
@@ -480,14 +480,14 @@ function CourseRosterPanel({
             </div>
           </div>
 
-          <div className="rounded-lg border border-l-4 border-mp-border border-l-mp-green bg-mp-bg p-2">
+          <div className="rounded-lg border border-l-4 border-default border-l-success bg-base p-2">
             <label
               htmlFor={`enroll-roster-${courseId}`}
-              className="mb-1 block text-xs font-bold text-mp-green"
+              className="mb-1 block text-xs font-bold text-success"
             >
               既存：学籍番号を追加
             </label>
-            <p id={`enroll-roster-help-${courseId}`} className="mb-1 text-xs text-mp-muted">
+            <p id={`enroll-roster-help-${courseId}`} className="mb-1 text-xs text-muted">
               1行ずつ、またはCSVを貼り付け（各行の先頭列を学籍番号として読みます）。既にアカウントがある生徒をこのクラスに登録します
             </p>
             <div className="mb-1">
@@ -496,7 +496,7 @@ function CourseRosterPanel({
             <textarea
               id={`enroll-roster-${courseId}`}
               rows={4}
-              className="w-full rounded border border-mp-border bg-mp-surface px-2 py-1 font-mono text-sm text-mp-fg"
+              className="input input--sm input--surface w-full font-mono"
               value={rosterText}
               onChange={(e) => setRosterText(e.target.value)}
               aria-invalid={Boolean(error)}
@@ -510,17 +510,17 @@ function CourseRosterPanel({
               <button
                 onClick={handleEnroll}
                 disabled={enrolling || rosterText.trim() === ''}
-                className="rounded bg-mp-cyan px-3 py-1 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--sm text-sm"
               >
                 {enrolling ? '追加中...' : '受講者を追加'}
               </button>
               {lastResult && (
-                <span className="text-xs text-mp-muted">
+                <span className="text-xs text-muted">
                   {lastResult.added} 名追加
                   {lastResult.alreadyEnrolled.length > 0 &&
                     ` ・ 既存 ${lastResult.alreadyEnrolled.length} 名`}
                   {lastResult.notFound.length > 0 && (
-                    <span className="text-mp-red">
+                    <span className="text-danger">
                       {' '}
                       ・ 未登録アカウント: {lastResult.notFound.join(', ')}
                     </span>
@@ -532,8 +532,8 @@ function CourseRosterPanel({
 
           {detail.exams.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-bold text-mp-muted">このクラスの試験</p>
-              <ul className="text-sm text-mp-muted">
+              <p className="mb-1 text-xs font-bold text-muted">このクラスの試験</p>
+              <ul className="text-sm text-muted">
                 {detail.exams.map((ex) => (
                   <li key={ex.id}>
                     {ex.title}（{ex.status === 'PUBLISHED' ? '公開中' : '非公開'}）
@@ -543,10 +543,10 @@ function CourseRosterPanel({
             </div>
           )}
 
-          <div className="border-t border-mp-border pt-3">
+          <div className="border-t border-default pt-3">
             <button
               onClick={() => setDeleteConfirmOpen(true)}
-              className="rounded border border-mp-red/50 px-3 py-1 text-sm text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+              className="btn btn--danger btn--outline btn--sm text-sm font-normal"
             >
               クラスを削除
             </button>

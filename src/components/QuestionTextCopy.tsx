@@ -24,32 +24,32 @@ export function QuestionTextCopy(props: QuestionTextInput) {
   }
 
   return (
-    <div className="space-y-2 rounded border border-mp-border bg-mp-bg p-3">
+    <div className="well space-y-2 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-mp-muted">
+        <p className="text-xs text-muted">
           困ったときは、問題・結果・コードをまとめた質問文をコピーして、先生や TA に送れます。
         </p>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="shrink-0 rounded border border-mp-border px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover"
+          className="btn btn--outline btn--sm shrink-0 px-2"
         >
           質問用にコピー
         </button>
       </div>
-      <p role="status" aria-live="polite" className="text-xs text-mp-green">
+      <p role="status" aria-live="polite" className="text-xs text-success">
         {status === 'copied' ? 'コピーしました。質問先に貼り付けて、困っていることを書き足してください。' : ''}
       </p>
       {status === 'manual' && (
         <div className="space-y-1">
-          <p className="text-xs text-mp-muted">自動でコピーできませんでした。下の文章を選択してコピーしてください。</p>
+          <p className="text-xs text-muted">自動でコピーできませんでした。下の文章を選択してコピーしてください。</p>
           <textarea
             ref={textareaRef}
             readOnly
             value={manualText}
             rows={8}
             aria-label="質問用の文章"
-            className="w-full rounded border border-mp-border bg-mp-surface p-2 font-mono text-xs"
+            className="input input--surface w-full font-mono text-xs p-2"
           />
         </div>
       )}

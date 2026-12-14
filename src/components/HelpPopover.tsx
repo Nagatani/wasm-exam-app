@@ -58,7 +58,7 @@ export function HelpPopover({ text, label = '説明を表示' }: { text: string;
         aria-label={label}
         aria-expanded={open}
         aria-controls={id}
-        className="ml-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-mp-border text-xs leading-none text-mp-muted hover:border-mp-cyan hover:text-mp-cyan"
+        className="ml-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-default text-xs leading-none text-muted hover:border-accent hover:text-accent"
       >
         ?
       </button>
@@ -67,7 +67,7 @@ export function HelpPopover({ text, label = '説明を表示' }: { text: string;
           id={id}
           role="region"
           aria-label={label}
-          className="absolute left-0 top-full z-20 mt-1 w-72 rounded-lg border border-mp-border bg-mp-surface p-3 text-xs text-mp-fg shadow-xl"
+          className="card card--compact absolute left-0 top-full z-20 mt-1 w-72 text-xs text-default shadow-xl"
         >
           {text}
         </div>

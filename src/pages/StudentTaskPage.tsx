@@ -43,11 +43,11 @@ const STATUS_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
 };
 
 const STATUS_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: 'bg-mp-green text-mp-btn-fg',
-  WA: 'bg-mp-red text-mp-btn-fg',
-  CE: 'bg-mp-yellow text-mp-btn-fg',
-  TLE: 'bg-mp-orange text-mp-btn-fg',
-  MLE: 'bg-mp-orange text-mp-btn-fg',
+  AC: 'bg-success text-on-accent',
+  WA: 'bg-danger text-on-accent',
+  CE: 'bg-caution text-on-accent',
+  TLE: 'bg-warning text-on-accent',
+  MLE: 'bg-warning text-on-accent',
 };
 
 interface ExecutionResult {
@@ -441,7 +441,7 @@ export function StudentTaskPage() {
 
   if (!task) {
     return (
-      <div role="alert" className="min-h-screen bg-mp-bg p-6 text-mp-red">
+      <div role="alert" className="min-h-screen bg-base p-6 text-danger">
         {error ?? '問題が見つかりません。'}
       </div>
     );
@@ -479,16 +479,16 @@ export function StudentTaskPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-mp-bg text-mp-fg">
-      <header className="flex flex-col gap-2 border-b border-mp-border bg-mp-surface px-4 py-2">
+    <div className="flex min-h-screen flex-col bg-base text-default">
+      <header className="flex flex-col gap-2 border-b border-default bg-surface px-4 py-2">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-mp-cyan focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-mp-btn-fg"
+          className="skip-link"
         >
           本文へスキップ
         </a>
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-sm font-bold text-mp-cyan">
+          <h1 className="text-sm font-bold text-accent">
             問題 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
           <div className="flex items-center gap-3">
@@ -496,25 +496,25 @@ export function StudentTaskPage() {
               <span
                 className={`rounded px-2 py-1 text-sm font-bold ${
                   timeUp || timeCritical
-                    ? 'bg-mp-red text-mp-btn-fg'
+                    ? 'bg-danger text-on-accent'
                     : timeLow
-                      ? 'text-mp-red'
-                      : 'text-mp-muted'
+                      ? 'text-danger'
+                      : 'text-muted'
                 }`}
               >
                 残り時間: {timeUp ? '00:00（時間切れ）' : formatRemaining(remainingMs)}
               </span>
             )}
-            <div className="border-l border-mp-border pl-3">
+            <div className="border-l border-default pl-3">
               <button
                 onClick={goToReview}
                 disabled={busy}
-                className="rounded bg-mp-purple px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--highlight"
               >
                 試験を提出する
               </button>
             </div>
-            <div className="border-l border-mp-border pl-3">
+            <div className="border-l border-default pl-3">
               <UserDrawer beforeNavigate={saveDraftBeforeLeaving} />
             </div>
           </div>
@@ -537,10 +537,10 @@ export function StudentTaskPage() {
                   title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
                   className={`rounded px-2 py-0.5 text-xs font-bold disabled:cursor-default ${
                     isCurrent
-                      ? 'bg-mp-cyan text-mp-btn-fg'
+                      ? 'bg-accent text-on-accent'
                       : isDrafted
-                        ? 'bg-mp-green/10 text-mp-green hover:bg-mp-green/15'
-                        : 'border border-mp-border text-mp-muted hover:bg-mp-surface-hover'
+                        ? 'bg-success-soft text-success hover:bg-success-tint'
+                        : 'border border-default text-muted hover:bg-raised'
                   }`}
                 >
                   {isDrafted && <span aria-hidden="true">✎ </span>}問題 {t.order + 1}
@@ -548,7 +548,7 @@ export function StudentTaskPage() {
                     <span
                       aria-hidden="true"
                       className={`ml-1 ${
-                        isCurrent ? '' : lastRun === 'AC' ? 'text-mp-green' : 'text-mp-red'
+                        isCurrent ? '' : lastRun === 'AC' ? 'text-success' : 'text-danger'
                       }`}
                     >
                       {lastRun === 'AC' ? '✓' : '✗'}
@@ -557,10 +557,10 @@ export function StudentTaskPage() {
                 </button>
               );
             })}
-            <span className="ml-1 text-xs text-mp-muted">
+            <span className="ml-1 text-xs text-muted">
               下書き {draftedCount}/{examTasks.length}
             </span>
-            <span className="text-xs text-mp-muted">（✎ 下書き保存済み ／ ✓・✗ 最後の実行結果）</span>
+            <span className="text-xs text-muted">（✎ 下書き保存済み ／ ✓・✗ 最後の実行結果）</span>
           </nav>
         )}
       </header>
@@ -584,7 +584,7 @@ export function StudentTaskPage() {
       {timeUp && (
         <div
           role="alert"
-          className="border-b border-mp-border bg-mp-red px-4 py-2 text-center text-sm font-bold text-mp-btn-fg"
+          className="border-b border-default bg-danger px-4 py-2 text-center text-sm font-bold text-on-accent"
         >
           試験時間が終了しました。編集中のコードを保存して、提出画面に移動します...
         </div>
@@ -598,14 +598,14 @@ export function StudentTaskPage() {
         className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row md:gap-0"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-left) md:shrink-0">
-          <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
+        <div className="card flex w-full flex-col overflow-y-auto md:w-(--task-col-left) md:shrink-0">
+          <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
           <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
-          <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>
+          <h2 className="mb-2 text-sm font-bold text-muted">サンプルテストケース</h2>
           <SampleCaseList
             samples={sampleTestCases}
             onTryInput={customRunAvailable ? tryInCustomRunner : undefined}
@@ -626,7 +626,7 @@ export function StudentTaskPage() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
-              <span className="text-xs text-mp-muted">{LANGUAGE_FILENAME[task.language]}</span>
+              <span className="text-xs text-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
             <div className="flex items-center gap-2">
               {canReset && (
@@ -634,12 +634,12 @@ export function StudentTaskPage() {
                   type="button"
                   onClick={() => setConfirmReset(true)}
                   disabled={busy || timeUp}
-                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                  className="btn btn--outline btn--xs text-xs font-normal"
                 >
                   初期コードに戻す
                 </button>
               )}
-              <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+              <span className="text-xs text-muted">Ctrl / ⌘ + Enter で実行</span>
             </div>
           </div>
           <div className="flex-1">
@@ -663,7 +663,7 @@ export function StudentTaskPage() {
               }}
             />
           </div>
-          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-mp-orange' : 'sr-only'}>
+          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-warning' : 'sr-only'}>
             {fullwidthSummary ? `⚠ ${fullwidthSummary}` : ''}
           </p>
         </div>
@@ -678,19 +678,19 @@ export function StudentTaskPage() {
         />
 
         {/* 右カラム: 実行結果 */}
-        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-right) md:shrink-0">
+        <div className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0">
           <div className="flex gap-2">
             <button
               onClick={handleRun}
               disabled={busy || timeUp || !languageRunnable}
-              className="flex-1 rounded bg-mp-cyan px-3 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary btn--lg flex-1 text-sm px-3"
             >
               {running ? '実行中...' : '▶ コンパイル＆テスト実行'}
             </button>
             <button
               onClick={handleSaveDraft}
               disabled={busy || timeUp}
-              className="flex-1 rounded bg-mp-green px-3 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--success btn--lg flex-1 text-sm px-3"
             >
               {savingDraft ? '保存中...' : '下書き保存'}
             </button>
@@ -698,20 +698,20 @@ export function StudentTaskPage() {
 
           <div className="text-xs" role="status" aria-live="polite" aria-atomic="true">
             {dirty ? (
-              <span className="font-bold text-mp-orange">● 未保存</span>
+              <span className="font-bold text-warning">● 未保存</span>
             ) : draftSavedFlash ? (
-              <span className="font-bold text-mp-green">● 保存しました</span>
+              <span className="font-bold text-success">● 保存しました</span>
             ) : (
-              <span className="text-mp-muted">● 下書き保存済み</span>
+              <span className="text-muted">● 下書き保存済み</span>
             )}
           </div>
 
-          <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
+          <p className="well p-2 text-xs text-muted">
             「下書き保存」で解答を一時保存できます。採点は行われません。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。この画面を開いたまま制限時間になると、編集中のコードを保存してから自動で提出します。
           </p>
 
           {!languageRunnable && (
-            <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
+            <p className="well p-2 text-xs text-muted">
               {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
             </p>
           )}
@@ -729,7 +729,7 @@ export function StudentTaskPage() {
           )}
 
           {error && (
-            <p role="alert" className="text-sm text-mp-red">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
@@ -747,11 +747,11 @@ export function StudentTaskPage() {
                   aria-valuemin={progress.phase === 'running' ? 0 : undefined}
                   aria-valuenow={progress.phase === 'running' ? progress.current : undefined}
                   aria-valuemax={progress.phase === 'running' ? progress.total : undefined}
-                  className="h-1.5 w-full overflow-hidden rounded bg-mp-bg"
+                  className="h-1.5 w-full overflow-hidden rounded bg-base"
                 >
                   <div
-                    className={`h-full bg-mp-cyan transition-[width] duration-300 ${
-                      progress.phase === 'running' ? '' : 'mp-progress-indeterminate'
+                    className={`h-full bg-accent transition-[width] duration-300 ${
+                      progress.phase === 'running' ? '' : 'progress-indeterminate'
                     }`}
                     style={
                       progress.phase === 'running'
@@ -760,7 +760,7 @@ export function StudentTaskPage() {
                     }
                   />
                 </div>
-                <p className="text-xs text-mp-muted">
+                <p className="text-xs text-muted">
                   {progress.phase === 'compiling'
                     ? compilingMessage
                     : progress.phase === 'server'
@@ -787,7 +787,7 @@ export function StudentTaskPage() {
               <>
                 <pre
                   role="alert"
-                  className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
+                  className="whitespace-pre-wrap rounded bg-base p-3 text-xs text-danger"
                 >
                   {compileError}
                 </pre>

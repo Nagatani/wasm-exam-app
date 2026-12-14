@@ -6,8 +6,8 @@ import type { ReactNode } from 'react';
  */
 export function EmptyState({ message, action }: { message: string; action?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-mp-border px-4 py-10 text-center">
-      <p className="text-sm text-mp-muted">{message}</p>
+    <div className="rounded-lg border border-dashed border-default px-4 py-10 text-center">
+      <p className="text-sm text-muted">{message}</p>
       {action && <div className="mt-3 flex justify-center">{action}</div>}
     </div>
   );

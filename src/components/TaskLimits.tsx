@@ -16,9 +16,9 @@ export function TaskLimits({ language, points }: { language: Language; points: n
     ...(language === 'C' ? [`メモリの上限: ${C_MEMORY_LIMIT_BYTES / (1024 * 1024)} MB`] : []),
   ];
   return (
-    <ul className="mb-3 flex flex-wrap gap-1.5 text-[11px]" aria-label="問題の条件">
+    <ul className="mb-3 flex flex-wrap gap-1.5 text-2xs" aria-label="問題の条件">
       {items.map((item) => (
-        <li key={item} className="rounded border border-mp-border bg-mp-bg px-1.5 py-0.5 text-mp-muted">
+        <li key={item} className="well px-1.5 py-0.5 text-muted">
           {item}
         </li>
       ))}

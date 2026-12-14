@@ -37,9 +37,9 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-4">
+    <section className="card mb-4">
       <h2 className="text-sm font-bold">{title}</h2>
-      {description && <p className="mt-1 text-xs text-mp-muted">{description}</p>}
+      {description && <p className="mt-1 text-xs text-muted">{description}</p>}
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -52,7 +52,7 @@ function MessageLine({ id, message }: { id?: string; message: Message }) {
       id={id}
       role={message.ok ? 'status' : 'alert'}
       aria-live={message.ok ? 'polite' : undefined}
-      className={`mt-2 text-sm ${message.ok ? 'text-mp-green' : 'text-mp-red'}`}
+      className={`mt-2 text-sm ${message.ok ? 'text-success' : 'text-danger'}`}
     >
       {message.text}
     </p>
@@ -77,16 +77,16 @@ function ServiceStatus() {
   }, []);
 
   const dot = (state: string) =>
-    state === 'ok' ? 'text-mp-green' : state === 'disabled' ? 'text-mp-muted' : 'text-mp-red';
+    state === 'ok' ? 'text-success' : state === 'disabled' ? 'text-muted' : 'text-danger';
   const word: Record<string, string> = { ok: '正常', error: '接続不可', disabled: '無効' };
 
   if (failed)
     return (
-      <p role="alert" className="text-sm text-mp-red">
+      <p role="alert" className="text-sm text-danger">
         ● サーバーに接続できません
       </p>
     );
-  if (!health) return <p className="text-sm text-mp-muted">確認中...</p>;
+  if (!health) return <p className="text-sm text-muted">確認中...</p>;
   const metrics = health.metrics;
   return (
     <div className="space-y-3 text-sm">
@@ -102,32 +102,32 @@ function ServiceStatus() {
 
       {metrics && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded border border-mp-border bg-mp-bg p-3">
-            <h3 className="text-xs font-bold text-mp-muted">実行キュー（judge スロット）</h3>
+          <div className="well p-3">
+            <h3 className="text-xs font-bold text-muted">実行キュー（judge スロット）</h3>
             <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-              <dt className="text-mp-muted">実行中 / 上限</dt>
+              <dt className="text-muted">実行中 / 上限</dt>
               <dd className="text-right font-mono font-bold">
                 {metrics.execution.active} / {metrics.execution.concurrency}
               </dd>
-              <dt className="text-mp-muted">プレビュー待ち</dt>
+              <dt className="text-muted">プレビュー待ち</dt>
               <dd className="text-right font-mono">{metrics.execution.interactiveWaiting}</dd>
-              <dt className="text-mp-muted">採点・再採点待ち</dt>
+              <dt className="text-muted">採点・再採点待ち</dt>
               <dd className="text-right font-mono">{metrics.execution.backgroundWaiting}</dd>
             </dl>
           </div>
 
-          <div className="rounded border border-mp-border bg-mp-bg p-3">
-            <h3 className="text-xs font-bold text-mp-muted">本採点キュー</h3>
+          <div className="well p-3">
+            <h3 className="text-xs font-bold text-muted">本採点キュー</h3>
             <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-              <dt className="text-mp-muted">採点中 / 上限</dt>
+              <dt className="text-muted">採点中 / 上限</dt>
               <dd className="text-right font-mono font-bold">
                 {metrics.grading.running} / {metrics.grading.concurrency}
               </dd>
-              <dt className="text-mp-muted">待機中</dt>
+              <dt className="text-muted">待機中</dt>
               <dd className="text-right font-mono">{metrics.grading.queued}</dd>
-              <dt className="text-mp-muted">リトライ待ち</dt>
+              <dt className="text-muted">リトライ待ち</dt>
               <dd
-                className={`text-right font-mono ${metrics.grading.retrying > 0 ? 'font-bold text-mp-yellow' : ''}`}
+                className={`text-right font-mono ${metrics.grading.retrying > 0 ? 'font-bold text-caution' : ''}`}
               >
                 {metrics.grading.retrying}
               </dd>
@@ -166,18 +166,18 @@ function SelfTest() {
         type="button"
         onClick={() => void run()}
         disabled={running}
-        className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary"
       >
         {running ? '診断中...' : '自己診断を実行'}
       </button>
       {error && (
-        <p role="alert" className="text-mp-red">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}
       {report && (
         <div role="status" aria-live="polite" className="space-y-2">
-          <p className={`font-bold ${report.ok ? 'text-mp-green' : 'text-mp-red'}`}>
+          <p className={`font-bold ${report.ok ? 'text-success' : 'text-danger'}`}>
             {report.ok
               ? '✓ すべての言語で正常に採点できました'
               : report.judge !== 'ok'
@@ -190,13 +190,13 @@ function SelfTest() {
             <ul className="space-y-1 text-xs">
               {report.languages.map((l) => (
                 <li key={l.language} className="flex flex-wrap items-center gap-x-3">
-                  <span aria-hidden="true" className={l.ok ? 'text-mp-green' : 'text-mp-red'}>
+                  <span aria-hidden="true" className={l.ok ? 'text-success' : 'text-danger'}>
                     ●
                   </span>
                   <span className="w-24 font-bold">{LANGUAGE_LABEL[l.language]}</span>
                   <span className="font-mono">{l.status}</span>
-                  <span className="text-mp-muted">{(l.ms / 1000).toFixed(1)}秒</span>
-                  {l.error && <span className="w-full break-all font-mono text-mp-red">{l.error}</span>}
+                  <span className="text-muted">{(l.ms / 1000).toFixed(1)}秒</span>
+                  {l.error && <span className="w-full break-all font-mono text-danger">{l.error}</span>}
                 </li>
               ))}
             </ul>
@@ -233,12 +233,12 @@ function StudentNumberForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-2">
       <div>
-        <label className="mb-1 block text-xs text-mp-muted" htmlFor={id}>
+        <label className="field-label field-label--sm" htmlFor={id}>
           学籍番号
         </label>
         <input
           id={id}
-          className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm text-mp-fg"
+          className="input input--sm px-3 py-1.5"
           value={studentNumber}
           onChange={(e) => setStudentNumber(e.target.value)}
           aria-invalid={invalid}
@@ -249,7 +249,7 @@ function StudentNumberForm({
       <button
         type="submit"
         disabled={submitting || trimmed === ''}
-        className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary"
       >
         {submitting ? '処理中...' : submitLabel}
       </button>
@@ -354,14 +354,14 @@ function Administrators() {
                 {teacher.displayName}（{teacher.studentNumber}）
               </span>
               {teacher.isAdmin && (
-                <span className="rounded bg-mp-cyan/15 px-1.5 py-0.5 text-xs font-semibold text-mp-cyan">管理者</span>
+                <span className="badge badge--accent text-xs">管理者</span>
               )}
               {canChange && (
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => setPending({ teacher, isAdmin: !teacher.isAdmin })}
-                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                  className="btn btn--outline btn--xs text-xs font-normal"
                 >
                   {teacher.isAdmin ? '管理者から外す' : '管理者にする'}
                 </button>
@@ -370,7 +370,7 @@ function Administrators() {
           ))}
         </ul>
       )}
-      {!canChange && <p className="mt-2 text-xs text-mp-muted">変更できるのは管理者だけです。</p>}
+      {!canChange && <p className="mt-2 text-xs text-muted">変更できるのは管理者だけです。</p>}
       <MessageLine message={message} />
       <ConfirmDialog
         open={pending !== null}
@@ -484,12 +484,12 @@ function ResetPassword() {
       />
       <MessageLine id="reset-sn-message" message={message} />
       {issued && (
-        <div className="mt-3 rounded border border-mp-green/50 bg-mp-green/10 p-3 text-sm">
+        <div className="callout callout--success mt-3 p-3 text-sm">
           <p>
             {issued.studentNumber} {issued.displayName} の新しい初期パスワード:
           </p>
           <p className="my-1 font-mono text-lg font-bold tracking-wider">{issued.initialPassword}</p>
-          <p className="text-xs text-mp-muted">
+          <p className="text-xs text-muted">
             本人に伝えてください。生徒は次回ログイン時にパスワードの変更を求められます。クラスに所属している生徒なら、クラス管理の受講者一覧からも確認・印刷できます。
           </p>
         </div>
@@ -551,12 +551,12 @@ function ClearIpLockout() {
     <>
       <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-2">
         <div>
-          <label className="mb-1 block text-xs text-mp-muted" htmlFor="clear-ip-input">
+          <label className="field-label field-label--sm" htmlFor="clear-ip-input">
             IP アドレス（任意・空欄で全件）
           </label>
           <input
             id="clear-ip-input"
-            className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm text-mp-fg"
+            className="input input--sm px-3 py-1.5"
             placeholder="例: 203.0.113.10"
             value={ipInput}
             onChange={(e) => setIpInput(e.target.value)}
@@ -567,7 +567,7 @@ function ClearIpLockout() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+          className="btn btn--primary"
         >
           {submitting ? '処理中...' : 'IP ロックを解除'}
         </button>
@@ -663,20 +663,20 @@ function PendingResetRequests() {
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between">
-        <span className="text-xs text-mp-muted">
+        <span className="text-xs text-muted">
           {loading ? '読み込み中...' : `未処理の申請：${requests.length} 件`}
         </span>
         <button
           type="button"
           onClick={() => void load()}
-          className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
+          className="btn btn--sunken btn--sm font-normal px-2.5"
         >
           再読み込み
         </button>
       </div>
 
       {error && (
-        <p role="alert" className="text-xs text-mp-red">
+        <p role="alert" className="text-xs text-danger">
           {error}
         </p>
       )}
@@ -685,33 +685,33 @@ function PendingResetRequests() {
         <div
           role="status"
           aria-live="polite"
-          className="rounded border border-mp-green/40 bg-mp-green/10 p-3 text-sm"
+          className="callout callout--success p-3 text-sm"
         >
           <p className="font-bold">
             {issued.displayName}（{issued.studentNumber}）の初期パスワードを再発行しました：
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="rounded bg-mp-bg px-2.5 py-1 font-mono text-base font-bold text-mp-cyan">
+            <code className="rounded bg-base px-2.5 py-1 font-mono text-base font-bold text-accent">
               {issued.initialPassword}
             </code>
             <button
               type="button"
               onClick={handleCopy}
-              className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
+              className="btn btn--sunken btn--sm font-normal px-2.5"
             >
               {copied ? 'コピーしました' : 'コピー'}
             </button>
           </div>
-          <p className="mt-1.5 text-xs text-mp-muted">
+          <p className="mt-1.5 text-xs text-muted">
             本人に伝えてください。既存セッションはすべて失効し、ログインロックも解除されています。
           </p>
         </div>
       )}
 
       {!loading && requests.length === 0 ? (
-        <p className="text-xs text-mp-muted">現在、未処理の再発行申請はありません。</p>
+        <p className="text-xs text-muted">現在、未処理の再発行申請はありません。</p>
       ) : (
-        <ul className="divide-y divide-mp-border rounded border border-mp-border bg-mp-bg">
+        <ul className="well divide-y">
           {requests.map((r) => (
             <li
               key={r.id}
@@ -720,9 +720,9 @@ function PendingResetRequests() {
               <div>
                 <p className="font-semibold">
                   {r.user.displayName}{' '}
-                  <span className="font-mono text-xs text-mp-muted">({r.user.studentNumber})</span>
+                  <span className="font-mono text-xs text-muted">({r.user.studentNumber})</span>
                 </p>
-                <p className="text-xs text-mp-muted">
+                <p className="text-xs text-muted">
                   申請日時: {new Date(r.createdAt).toLocaleString('ja-JP')}
                 </p>
               </div>
@@ -731,7 +731,7 @@ function PendingResetRequests() {
                   type="button"
                   disabled={busyId === r.id}
                   onClick={() => void handleApprove(r)}
-                  className="rounded bg-mp-cyan px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                  className="btn btn--primary btn--sm"
                 >
                   {busyId === r.id ? '処理中...' : '承認して初期パスワード発行'}
                 </button>
@@ -739,7 +739,7 @@ function PendingResetRequests() {
                   type="button"
                   disabled={busyId === r.id}
                   onClick={() => setRejectTarget(r)}
-                  className="rounded border border-mp-border px-2.5 py-1 text-xs text-mp-muted hover:bg-mp-surface-hover hover:text-mp-fg disabled:opacity-50"
+                  className="btn btn--outline btn--sm text-muted font-normal px-2.5"
                 >
                   却下
                 </button>
@@ -772,11 +772,11 @@ function PendingResetRequests() {
  */
 export function AdminPage() {
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <div className="mx-auto max-w-3xl">
         <BackHeader to="/teacher" label="教師ダッシュボードに戻る" />
         <main id="main-content" tabIndex={-1} className="outline-none">
-          <h1 className="mb-4 text-xl font-bold text-mp-cyan">管理者メニュー</h1>
+          <h1 className="page-title mb-4">管理者メニュー</h1>
 
         <Section title="サービス状態" description="30秒ごとに自動更新します。">
           <ServiceStatus />
@@ -835,7 +835,7 @@ export function AdminPage() {
           title="開発・動作確認"
           description="C コンパイラ等の動作を単体で確認するための開発用ツールです。"
         >
-          <Link to="/teacher/sandbox" className="text-sm text-mp-cyan underline hover:opacity-80">
+          <Link to="/teacher/sandbox" className="text-sm text-accent underline hover:opacity-80">
             サンドボックス動作確認を開く
           </Link>
         </Section>

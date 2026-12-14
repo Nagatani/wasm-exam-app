@@ -3,16 +3,16 @@ import type { SubmissionOverallStatus } from '../../types/exam';
 // Formatting shared by ExamResultsPage and its rows.
 
 export const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  CE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
+  AC: 'text-success',
+  WA: 'text-danger',
+  CE: 'text-caution',
+  TLE: 'text-warning',
+  MLE: 'text-warning',
 };
 
 // Per-test-case status includes RE (not a SubmissionStatus value).
 export function statusColor(status: string): string {
-  return status === 'RE' ? 'text-mp-yellow' : (STATUS_COLOR as Record<string, string>)[status] ?? 'text-mp-red';
+  return status === 'RE' ? 'text-caution' : (STATUS_COLOR as Record<string, string>)[status] ?? 'text-danger';
 }
 
 export function formatDateTime(iso: string | null): string {

@@ -1,0 +1,93 @@
+# フロントエンドの CSS 設計
+
+フロントエンドのスタイルは、フレームワークを使わない素の CSS です（Vite が `@import` をまとめるだけで、ほかのビルド処理はありません）。見た目の調整や作り直しを、決まった場所を変えるだけで進められるように、次の 3 つの考え方で組み立てています。
+
+1. **デザイントークン**：色・余白・文字サイズ・角丸などの値は 1 か所（`src/styles/tokens.css`）にだけ書き、ほかはすべて CSS 変数で参照します。
+2. **カスケードレイヤー**：`@layer` で優先順位を固定し、詳細度やファイルの読み込み順で勝ち負けが決まらないようにします。
+3. **コンポーネント ＋ 少数の補助クラス**：名前のある部品（ボタン、入力欄、カードなど）はコンポーネント用のクラスにまとめます。余白や配置などの一時的な調整だけを、数を絞った補助クラス（ユーティリティ）で書きます。
+
+## ファイル構成
+
+```
+src/index.css                 # 入口。レイヤーの順番の宣言と @import だけ
+src/styles/
+├── tokens.css                # デザイントークン（パレット → 意味づけした色、余白・文字・角丸・影）
+├── reset.css                 # ブラウザ既定のスタイルの打ち消し
+├── base.css                  # 文書全体の既定（body の色、フォーカスリング、動きを減らす設定、印刷）
+├── components/
+│   ├── page.css              # ページの枠、ページタイトル、リンク、スキップリンク、ダイアログ、表の縞、進捗バー
+│   ├── button.css            # .btn、.icon-btn
+│   ├── form.css              # .input、.field-label
+│   ├── surface.css           # .card、.well、.callout、.badge
+│   ├── markdown.css          # 問題文（MarkdownBody）の組版
+│   └── auth.css              # ログイン・新規登録などの背景とカード
+└── utilities.css             # 補助クラス（mt-2、text-sm、md:flex-row など）
+```
+
+## レイヤーの順番
+
+`src/index.css` の先頭で次の順に宣言しています。後ろのレイヤーほど優先されます。
+
+| レイヤー | 内容 |
+|---|---|
+| `tokens` | CSS 変数の定義だけ |
+| `reset` | 余白・リスト・フォーム部品などの既定を打ち消す |
+| `base` | 要素ごとの既定（`body`、`:focus-visible` など） |
+| `components` | 名前のある部品 |
+| `utilities` | 補助クラス。部品の既定を上書きできる（例：`btn btn--sm w-full`） |
+
+`markdown.css` だけはレイヤーに入れていません。問題文の組版（行間など）を、外側の要素に付いた補助クラスより優先させるためです。
+
+## デザイントークン
+
+- **パレット**（`--mp-*`）は Monokai Pro の配色で、Monaco エディタのテーマ（`src/runner/monacoThemes.ts`）と同じ値です。ライト／ダークで値が切り替わります（`<html data-theme>`）。**`tokens.css` 以外では使いません。**
+- **意味づけした色**（`--color-*`）を部品と補助クラスが使います。
+
+  | 変数 | 用途 |
+  |---|---|
+  | `--color-bg` / `--color-surface` / `--color-surface-hover` | ページ背景 / カードなどの面 / ホバー時や一段持ち上げた面 |
+  | `--color-border` / `--color-border-strong` | 罫線 / フォーム部品の枠（コントラスト 3:1 を確保） |
+  | `--color-text` / `--color-text-muted` / `--color-on-accent` | 本文 / 補足 / 塗りつぶしたボタン上の文字 |
+  | `--color-accent` / `--color-success` / `--color-warning` / `--color-caution` / `--color-danger` / `--color-highlight` | 役割ごとの色（主要操作、正解、注意、軽い注意、エラー・削除、強調） |
+
+- **スケール**：`--space-N`（N × 0.25rem）、`--text-xs`〜`--text-2xl`（行の高さは比率で指定）、`--radius-*`、`--shadow-*`、`--ease` / `--duration`。
+- 配色を変えるときは、パレットか、意味づけした色の割り当てを変えます。たとえば「主要操作の色を変える」なら `--color-accent` の割り当てを変えるだけで、ボタン・リンク・バッジがまとめて変わります。
+
+## コンポーネント
+
+| クラス | 用途と修飾子 |
+|---|---|
+| `.btn` | ボタン（`<button>` のほか、ボタンとして使う `<a>`・`<Link>`・`<label>` にも付ける）。見た目：既定（面の色）・`--sunken`（カードの上に置くとき、ページ背景色）・`--outline`（透明）・`--quiet`。色付きの枠：`--danger`・`--accent`。塗りつぶし：`--primary`・`--success`・`--highlight`・`--warning`・`--danger-solid`。大きさ：`--xs`・`--sm`・既定・`--lg`・`--xl`（ログイン画面など）。幅いっぱい：`--block` |
+| `.icon-btn` | ↑ ↓ ☰ などの小さな記号ボタン。枠付きは `--boxed` |
+| `.input` | `<input>`・`<select>`・`<textarea>`。`--sm`・`--xs`・`--lg`・`--surface` |
+| `.field-label` | 入力欄のラベル。`--sm` |
+| `.card` | 面の色のパネル。`--compact`・`--tight`・`--flush`（余白なし）・`--divided`（子要素の間に罫線） |
+| `.well` | カードの中に置く、へこんだ箱（ページ背景色）。`--surface` |
+| `.callout` | 色付きのお知らせ枠。`--accent`・`--success`・`--warning`・`--caution`・`--danger`・`--highlight`（文字色は補助クラスで指定） |
+| `.badge` | 小さなラベル。色は `.callout` と同じ。塗りつぶしは `--solid` |
+| `.page` / `.page-title` / `.link` / `.skip-link` | ページの枠 / ページ見出し / 本文中のリンク / 「本文へスキップ」 |
+| `.dialog-backdrop` / `.row-striped` / `.progress-indeterminate` | モーダルの外枠 / 表の縞模様 / 進み具合が分からない処理の進捗バー |
+| `.markdown-body` / `.auth-bg` / `.auth-card` | 問題文 / ログイン系画面の背景とカード |
+
+命名は BEM に近い形です。部品名に `--修飾子` を付け、状態は `.is-*` で表します（例：`.input.is-drop-target`）。
+
+## 補助クラス（ユーティリティ）
+
+- 余白（`mt-2`、`px-3`、`gap-2`、`space-y-2`）、配置（`flex`、`items-center`、`md:flex-row`）、大きさ（`w-full`、`max-h-48`）、文字（`text-sm`、`font-bold`、`truncate`）、色（`text-muted`、`bg-success-soft`、`border-warning-soft`）などです。
+- 色の補助クラスは意味づけした名前だけで、パレットの名前（cyan など）は使いません。
+- 状態と画面幅の接頭辞：`hover:` `focus:` `disabled:` `md:` など（`sm` 40rem・`md` 48rem・`lg` 64rem）。
+- **アプリが実際に使うものだけを定義した、閉じた集合**です。使わないクラスは定義しません。
+
+## 書くときの決まり
+
+1. 名前を付けられるもの（「結果の表」「状態のピル」など）は、コンポーネントとして `components/` に書きます。
+2. 同じ補助クラスの組み合わせが 3 か所以上に出てきたら、コンポーネントに格上げします。補助クラスを増やして済ませないでください。
+3. 新しい補助クラスが必要なときは、トークンの値を使って `utilities.css` の該当する区分に追加します（任意の値を直接書かない）。
+4. 生の色や数値を書くのは `tokens.css` だけです。ほかのファイルは `var(--…)` で参照します（SVG の `fill` / `stroke` も同様です。`DashboardCharts.tsx` を参照）。
+5. フォーム部品の枠は、フォーカスしていないときに `--color-border-strong` を使います（WCAG 1.4.11）。`.input` には組み込み済みです。
+
+## 見た目を大きく変えるときの進め方
+
+- 色・角丸・影・文字の大きさ：`tokens.css` を変えます。
+- ボタン・入力欄・カードなどの形：`components/` の該当ファイルを変えます。使っている画面すべてに反映されます。
+- 画面ごとのレイアウト：その画面の TSX の補助クラスを変えます。手を入れる画面の中で繰り返し出てくる組み合わせは、そのタイミングでコンポーネントに格上げしてください。

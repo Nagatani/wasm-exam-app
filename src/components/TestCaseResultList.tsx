@@ -12,19 +12,19 @@ import type { JudgeVerdict, StudentTestCase } from '../types/student';
 // Hidden cases still show only their status (and the non-revealing WA hint).
 
 const TESTCASE_STATUS_COLOR: Record<string, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  RE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
+  AC: 'text-success',
+  WA: 'text-danger',
+  RE: 'text-caution',
+  TLE: 'text-warning',
+  MLE: 'text-warning',
 };
 
 const TILE_COLOR: Record<string, string> = {
-  AC: 'border-mp-green/60 bg-mp-green/10 text-mp-green',
-  WA: 'border-mp-red/60 bg-mp-red/10 text-mp-red',
-  RE: 'border-mp-yellow/60 bg-mp-yellow/10 text-mp-yellow',
-  TLE: 'border-mp-orange/60 bg-mp-orange/10 text-mp-orange',
-  MLE: 'border-mp-orange/60 bg-mp-orange/10 text-mp-orange',
+  AC: 'border-success-soft bg-success-soft text-success',
+  WA: 'border-danger-soft bg-danger-soft text-danger',
+  RE: 'border-caution-soft bg-caution-soft text-caution',
+  TLE: 'border-warning-soft bg-warning-soft text-warning',
+  MLE: 'border-warning-soft bg-warning-soft text-warning',
 };
 
 interface TestCaseResultListProps {
@@ -62,9 +62,9 @@ export function TestCaseResultList({ testCases, verdict }: TestCaseResultListPro
                 onClick={() => jumpTo(index)}
                 aria-label={`${label}（結果へ移動）`}
                 title={label}
-                className={`min-w-9 rounded border px-1.5 py-0.5 text-[11px] font-bold hover:opacity-80 ${
-                  status ? (TILE_COLOR[status] ?? TILE_COLOR.WA) : 'border-mp-border text-mp-muted'
-                }`}
+                className={`btn btn--outline btn--xs min-w-9 ${
+                  status ? (TILE_COLOR[status] ?? TILE_COLOR.WA) : 'border-default text-muted'
+                } px-1.5`}
               >
                 {tc.order + 1} {statusGlyph(status) || '-'}
               </button>
@@ -80,24 +80,24 @@ export function TestCaseResultList({ testCases, verdict }: TestCaseResultListPro
             key={tc.id}
             id={cardId(index)}
             tabIndex={-1}
-            className="rounded bg-mp-bg p-2 text-xs outline-none focus:ring-2 focus:ring-mp-cyan"
+            className="rounded bg-base p-2 text-xs outline-none focus:ring-2 focus:ring-accent"
           >
             <div className="mb-1 flex items-center justify-between">
               <span className="font-semibold">
                 テストケース {tc.order + 1}
                 {tc.isSample ? '' : '（非公開）'}
               </span>
-              <span className={result?.status ? TESTCASE_STATUS_COLOR[result.status] ?? 'text-mp-red' : ''}>
+              <span className={result?.status ? TESTCASE_STATUS_COLOR[result.status] ?? 'text-danger' : ''}>
                 {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
                 {result?.timeMs !== undefined && (
-                  <span className="ml-1 font-normal text-mp-muted" title="実行時間（この端末での目安）">
+                  <span className="ml-1 font-normal text-muted" title="実行時間（この端末での目安）">
                     {result.timeMs}ms
                   </span>
                 )}
               </span>
             </div>
             {tc.isSample && result && (
-              <div className="text-mp-muted">
+              <div className="text-muted">
                 <p className="font-mono">入力: {tc.input || '(なし)'}</p>
                 {result.status === 'AC' ? (
                   <p className="font-mono">出力: {result.actualOutput}</p>
@@ -116,7 +116,7 @@ export function TestCaseResultList({ testCases, verdict }: TestCaseResultListPro
               </div>
             )}
             {!tc.isSample && result?.status === 'WA' && result.hint && (
-              <p className="text-mp-muted">ヒント: {result.hint}</p>
+              <p className="text-muted">ヒント: {result.hint}</p>
             )}
           </div>
         );

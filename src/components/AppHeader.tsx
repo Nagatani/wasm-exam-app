@@ -12,11 +12,11 @@ export function AppHeader({ title, actions }: { title: string; actions?: ReactNo
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-mp-cyan focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-mp-btn-fg"
+        className="skip-link"
       >
         本文へスキップ
       </a>
-      <h1 className="text-xl font-bold text-mp-cyan">{title}</h1>
+      <h1 className="page-title">{title}</h1>
       <div className="flex items-center gap-2">
         {actions}
         <UserDrawer />

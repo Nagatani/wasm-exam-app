@@ -39,30 +39,30 @@ export function SandboxPage() {
   }
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <div className="mb-4 flex items-center justify-between">
-        <Link to="/teacher" className="inline-block text-sm font-semibold text-mp-cyan hover:underline">
+        <Link to="/teacher" className="link inline-block text-sm font-semibold">
           ← 教師ダッシュボードに戻る
         </Link>
         <UserDrawer />
       </div>
 
-      <h1 className="mb-2 text-xl font-bold text-mp-cyan">
+      <h1 className="page-title mb-2">
         C言語 コンパイル・実行サンドボックス（動作確認用）
       </h1>
-      <p className="mb-4 text-sm text-mp-muted">
+      <p className="mb-4 text-sm text-muted">
         Monaco Editor + Wasmer SDK（clang/clang, WASIX）でブラウザ内のみでC言語をコンパイル・実行します。サーバーには一切送信されません。
       </p>
 
       <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
-          <label className="mb-1 block text-sm text-mp-muted">C言語ソースコード</label>
+          <label className="field-label">C言語ソースコード</label>
           <CodeEditor value={source} onChange={setSource} language="c" height={320} />
         </div>
         <div>
-          <label className="mb-1 block text-sm text-mp-muted">標準入力（stdin）</label>
+          <label className="field-label">標準入力（stdin）</label>
           <textarea
-            className="h-[320px] w-full rounded border border-mp-border bg-mp-bg px-3 py-2 font-mono text-sm text-mp-fg"
+            className="input h-[320px] w-full font-mono text-sm"
             value={stdin}
             onChange={(e) => setStdin(e.target.value)}
           />
@@ -72,44 +72,44 @@ export function SandboxPage() {
       <button
         onClick={handleRun}
         disabled={status === 'loading'}
-        className="mb-4 rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary btn--lg mb-4"
       >
         {status === 'loading' ? '実行中...' : '▶ コンパイル＆実行'}
       </button>
 
-      {status === 'loading' && <p className="mb-4 text-sm text-mp-muted">{statusMessage}</p>}
-      {status === 'error' && <p className="mb-4 text-sm text-mp-red">{error}</p>}
+      {status === 'loading' && <p className="mb-4 text-sm text-muted">{statusMessage}</p>}
+      {status === 'error' && <p className="mb-4 text-sm text-danger">{error}</p>}
 
       {result && (
-        <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+        <div className="card">
           <p className="mb-2 font-bold">
             結果:{' '}
             {result.stage === 'success' ? (
-              <span className="text-mp-green">実行成功</span>
+              <span className="text-success">実行成功</span>
             ) : result.stage === 'compile_error' ? (
-              <span className="text-mp-red">コンパイルエラー</span>
+              <span className="text-danger">コンパイルエラー</span>
             ) : (
-              <span className="text-mp-red">実行時エラー（終了コード: {result.exitCode}）</span>
+              <span className="text-danger">実行時エラー（終了コード: {result.exitCode}）</span>
             )}
           </p>
 
           {result.stage === 'compile_error' ? (
             <>
-              <p className="mb-1 text-sm text-mp-muted">コンパイラ出力:</p>
-              <pre className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-sm text-mp-red">
+              <p className="mb-1 text-sm text-muted">コンパイラ出力:</p>
+              <pre className="whitespace-pre-wrap rounded bg-base p-3 text-sm text-danger">
                 {result.compileStderr}
               </pre>
             </>
           ) : (
             <>
-              <p className="mb-1 text-sm text-mp-muted">標準出力:</p>
-              <pre className="mb-3 whitespace-pre-wrap rounded bg-mp-bg p-3 text-sm text-mp-green">
+              <p className="mb-1 text-sm text-muted">標準出力:</p>
+              <pre className="mb-3 whitespace-pre-wrap rounded bg-base p-3 text-sm text-success">
                 {result.stdout || '(なし)'}
               </pre>
               {result.stderr && (
                 <>
-                  <p className="mb-1 text-sm text-mp-muted">標準エラー出力:</p>
-                  <pre className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-sm text-mp-red">
+                  <p className="mb-1 text-sm text-muted">標準エラー出力:</p>
+                  <pre className="whitespace-pre-wrap rounded bg-base p-3 text-sm text-danger">
                     {result.stderr}
                   </pre>
                 </>

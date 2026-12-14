@@ -62,10 +62,10 @@ export function ForgotPasswordPage() {
 
   return (
     <div className="auth-bg flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="relative w-full max-w-md rounded-2xl border border-mp-border/60 bg-mp-surface/85 p-8 shadow-2xl backdrop-blur-sm">
+      <div className="auth-card max-w-md">
         <div className="mb-5 text-center">
-          <h1 className="text-xl font-bold text-mp-cyan">パスワードの再設定</h1>
-          <p className="mt-1 text-xs text-mp-muted">
+          <h1 className="page-title">パスワードの再設定</h1>
+          <p className="mt-1 text-xs text-muted">
             事前に控えたリカバリーコードで再設定するか、担当講師へ再発行を申請できます。
           </p>
         </div>
@@ -73,7 +73,7 @@ export function ForgotPasswordPage() {
         <div
           role="group"
           aria-label="再設定の方法"
-          className="mb-5 grid grid-cols-2 gap-1 rounded-lg border border-mp-border bg-mp-bg p-1"
+          className="mb-5 grid grid-cols-2 gap-1 rounded-lg border border-default bg-base p-1"
         >
           <button
             type="button"
@@ -81,8 +81,8 @@ export function ForgotPasswordPage() {
             onClick={() => setMode('recovery')}
             className={`rounded-md px-2 py-1.5 text-xs font-bold transition ${
               mode === 'recovery'
-                ? 'bg-mp-cyan text-mp-btn-fg'
-                : 'text-mp-muted hover:text-mp-fg'
+                ? 'bg-accent text-on-accent'
+                : 'text-muted hover:text-default'
             }`}
           >
             リカバリーコードで再設定
@@ -93,8 +93,8 @@ export function ForgotPasswordPage() {
             onClick={() => setMode('request')}
             className={`rounded-md px-2 py-1.5 text-xs font-bold transition ${
               mode === 'request'
-                ? 'bg-mp-cyan text-mp-btn-fg'
-                : 'text-mp-muted hover:text-mp-fg'
+                ? 'bg-accent text-on-accent'
+                : 'text-muted hover:text-default'
             }`}
           >
             講師に再発行を申請
@@ -104,24 +104,24 @@ export function ForgotPasswordPage() {
         {mode === 'recovery' ? (
           recoveryDone ? (
             <div role="status" aria-live="polite" className="space-y-4 text-sm">
-              <p className="rounded border border-mp-green/40 bg-mp-green/10 p-3 text-mp-fg">
+              <p className="callout callout--success p-3 text-default">
                 パスワードを再設定しました。新しいパスワードでログインしてください。
               </p>
               <Link
                 to="/login"
-                className="block w-full rounded-lg bg-mp-cyan py-2.5 text-center font-bold text-mp-btn-fg transition hover:opacity-90"
+                className="btn btn--primary btn--xl btn--block block text-center"
               >
                 ログイン画面へ戻る
               </Link>
             </div>
           ) : (
             <form onSubmit={handleRecoverySubmit}>
-              <label className="mb-1 block text-sm text-mp-muted" htmlFor="recovery-student-id">
+              <label className="field-label" htmlFor="recovery-student-id">
                 学籍番号（教員ID）
               </label>
               <input
                 id="recovery-student-id"
-                className="mb-3 w-full rounded-lg border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg transition focus:border-mp-cyan"
+                className="input input--lg mb-3 w-full"
                 value={studentNumber}
                 onChange={(e) => setStudentNumber(e.target.value)}
                 autoComplete="username"
@@ -130,12 +130,12 @@ export function ForgotPasswordPage() {
                 required
               />
 
-              <label className="mb-1 block text-sm text-mp-muted" htmlFor="recovery-code">
+              <label className="field-label" htmlFor="recovery-code">
                 リカバリーコード
               </label>
               <input
                 id="recovery-code"
-                className="mb-3 w-full rounded-lg border border-mp-border bg-mp-bg px-3 py-2 font-mono text-mp-fg uppercase transition focus:border-mp-cyan"
+                className="input input--lg mb-3 w-full font-mono uppercase"
                 placeholder="XXXX-XXXX-XXXX"
                 value={recoveryCode}
                 onChange={(e) => setRecoveryCode(e.target.value)}
@@ -168,7 +168,7 @@ export function ForgotPasswordPage() {
               />
 
               {recoveryError && (
-                <p id="recovery-error" role="alert" className="mb-4 text-sm text-mp-red">
+                <p id="recovery-error" role="alert" className="mb-4 text-sm text-danger">
                   {recoveryError}
                 </p>
               )}
@@ -176,7 +176,7 @@ export function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={recoverySubmitting}
-                className="w-full rounded-lg bg-mp-cyan py-2.5 font-bold text-mp-btn-fg transition hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--xl btn--block"
               >
                 {recoverySubmitting ? '再設定中...' : 'パスワードを再設定する'}
               </button>
@@ -184,28 +184,28 @@ export function ForgotPasswordPage() {
           )
         ) : reqDone ? (
           <div role="status" aria-live="polite" className="space-y-4 text-sm">
-            <p className="rounded border border-mp-green/40 bg-mp-green/10 p-3 text-mp-fg">
+            <p className="callout callout--success p-3 text-default">
               申請を受け付けました。授業中などに担当の教員へ伝え、新しい初期パスワードの発行を受けてください。
             </p>
             <Link
               to="/login"
-              className="block w-full rounded-lg bg-mp-cyan py-2.5 text-center font-bold text-mp-btn-fg transition hover:opacity-90"
+              className="btn btn--primary btn--xl btn--block block text-center"
             >
               ログイン画面へ戻る
             </Link>
           </div>
         ) : (
           <form onSubmit={handleRequestSubmit}>
-            <p className="mb-3 text-xs text-mp-muted">
+            <p className="mb-3 text-xs text-muted">
               リカバリーコードを持っていない生徒向けの申請です。担当教員が管理者メニューから承認すると、新しい初期パスワードが発行されます（教員アカウントは管理者に問い合わせてください）。
             </p>
 
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="req-student-id">
+            <label className="field-label" htmlFor="req-student-id">
               学籍番号
             </label>
             <input
               id="req-student-id"
-              className="mb-4 w-full rounded-lg border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg transition focus:border-mp-cyan"
+              className="input input--lg mb-4 w-full"
               value={reqStudentNumber}
               onChange={(e) => setReqStudentNumber(e.target.value)}
               autoComplete="username"
@@ -215,7 +215,7 @@ export function ForgotPasswordPage() {
             />
 
             {reqError && (
-              <p id="req-error" role="alert" className="mb-4 text-sm text-mp-red">
+              <p id="req-error" role="alert" className="mb-4 text-sm text-danger">
                 {reqError}
               </p>
             )}
@@ -223,15 +223,15 @@ export function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={reqSubmitting}
-              className="w-full rounded-lg bg-mp-cyan py-2.5 font-bold text-mp-btn-fg transition hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary btn--xl btn--block"
             >
               {reqSubmitting ? '送信中...' : '再発行を申請する'}
             </button>
           </form>
         )}
 
-        <p className="mt-5 text-center text-sm text-mp-muted">
-          <Link to="/login" className="font-semibold text-mp-cyan hover:underline">
+        <p className="mt-5 text-center text-sm text-muted">
+          <Link to="/login" className="link font-semibold">
             ログイン画面に戻る
           </Link>
         </p>

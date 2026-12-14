@@ -9,7 +9,7 @@ export function ErrorHints({ language, message }: { language: Language; message:
   const hints = useMemo(() => (message ? explainErrorMessage(language, message) : []), [language, message]);
   if (hints.length === 0) return null;
   return (
-    <div className="rounded border border-mp-yellow/50 bg-mp-yellow/10 p-2 text-xs text-mp-fg">
+    <div className="callout callout--caution p-2 text-xs text-default">
       <p className="mb-1 font-bold">エラーメッセージの読み方</p>
       <ul className="list-disc space-y-1 pl-4">
         {hints.map((h) => (

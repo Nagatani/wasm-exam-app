@@ -50,11 +50,11 @@ function formatGradingQueueText(
 }
 
 const STATUS_COLOR: Record<'AC' | 'WA' | 'CE' | 'TLE' | 'MLE', string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  CE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
+  AC: 'text-success',
+  WA: 'text-danger',
+  CE: 'text-caution',
+  TLE: 'text-warning',
+  MLE: 'text-warning',
 };
 
 export function StudentExamFinishedPage() {
@@ -267,25 +267,25 @@ export function StudentExamFinishedPage() {
         : [],
     );
     return (
-      <div className="flex min-h-screen items-center justify-center bg-mp-bg p-6 text-mp-fg">
-        <div className="w-full max-w-lg rounded-lg border border-mp-border bg-mp-surface p-6">
+      <div className="page flex items-center justify-center">
+        <div className="card card--flush w-full max-w-lg p-6">
           <div className="mb-1 flex items-center justify-between">
-            <h1 className="text-xl font-bold text-mp-cyan">提出前の確認</h1>
+            <h1 className="page-title">提出前の確認</h1>
             <UserDrawer />
           </div>
-          <p className="mb-4 text-center text-mp-muted">
+          <p className="mb-4 text-center text-muted">
             {payload.exam.title}（{payload.attempt.attemptNumber} 回目）
           </p>
 
           {pastDeadline && (
-            <p className="mb-3 rounded bg-mp-red px-3 py-2 text-center text-sm font-bold text-mp-btn-fg">
+            <p className="mb-3 rounded bg-danger px-3 py-2 text-center text-sm font-bold text-on-accent">
               制限時間が終了しました。現在の下書きを自動提出します。
             </p>
           )}
 
           <table className="mb-4 w-full text-sm">
             <thead>
-              <tr className="border-b border-mp-border text-left text-mp-muted">
+              <tr className="border-b border-default text-left text-muted">
                 <th className="py-2">問題</th>
                 <th className="py-2">配点</th>
                 <th className="py-2 text-right">下書き</th>
@@ -293,19 +293,19 @@ export function StudentExamFinishedPage() {
             </thead>
             <tbody>
               {payload.tasks.map((t) => (
-                <tr key={t.id} className="border-b border-mp-border/50">
+                <tr key={t.id} className="border-b border-faint">
                   <td className="py-2">
                     {t.order + 1}. {t.title}
                   </td>
                   <td className="py-2">{t.points}</td>
                   <td
                     className={`py-2 text-right font-bold ${
-                      t.hasDraft ? 'text-mp-green' : 'text-mp-muted'
+                      t.hasDraft ? 'text-success' : 'text-muted'
                     }`}
                   >
                     {t.hasDraft ? '保存済み' : '未保存'}
                     {unsavedTaskIds.has(t.id) && (
-                      <span className="block text-xs font-normal text-mp-orange">
+                      <span className="block text-xs font-normal text-warning">
                         保存していない編集あり
                       </span>
                     )}
@@ -316,24 +316,24 @@ export function StudentExamFinishedPage() {
           </table>
 
           {unsavedTaskIds.size > 0 && !pastDeadline && (
-            <p className="mb-3 rounded border border-mp-orange bg-mp-orange/10 px-3 py-2 text-xs text-mp-orange">
+            <p className="callout callout--warning mb-3 px-3 py-2 text-xs text-warning">
               「保存していない編集あり」の問題は、このブラウザに下書き保存されていない編集が残っています。提出されるのは下書き保存済みの内容だけです。反映したい場合は「受験に戻る」でその問題を開き、復元して下書き保存してください。
             </p>
           )}
 
-          <p className="mb-4 text-xs text-mp-muted">
+          <p className="mb-4 text-xs text-muted">
             「最終提出する」を押すと、下書きが採点され成績が確定します。提出後の修正・再提出はできません。下書きのない問題は未提出（0点）扱いになります。
           </p>
 
-          {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
-          {submitting && <p className="mb-3 text-sm text-mp-cyan">提出しています...</p>}
+          {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+          {submitting && <p className="mb-3 text-sm text-accent">提出しています...</p>}
 
           <div className="flex gap-2">
             {!pastDeadline && (
               <button
                 onClick={() => navigate(-1)}
                 disabled={submitting}
-                className="flex-1 rounded border border-mp-border bg-mp-surface px-4 py-2 font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                className="btn btn--lg flex-1"
               >
                 受験に戻る
               </button>
@@ -344,7 +344,7 @@ export function StudentExamFinishedPage() {
                 setSubmitStage(undrafted.length > 0 ? 'undrafted' : 'final');
               }}
               disabled={submitting}
-              className="flex-1 rounded bg-mp-purple px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--highlight btn--lg flex-1"
             >
               {submitting ? '提出中...' : '最終提出する'}
             </button>
@@ -381,28 +381,28 @@ export function StudentExamFinishedPage() {
     const firstTaskId = exam.tasks[0]?.id;
 
     return (
-      <div className="flex min-h-screen items-center justify-center bg-mp-bg p-6 text-mp-fg">
-        <div className="w-full max-w-lg rounded-lg border border-mp-border bg-mp-surface p-6">
+      <div className="page flex items-center justify-center">
+        <div className="card card--flush w-full max-w-lg p-6">
           <div className="mb-1 flex items-center justify-between">
-            <h1 className="text-xl font-bold text-mp-cyan">
+            <h1 className="page-title">
               {result.grading ? '📨 提出しました' : attempt ? '🎉 提出完了' : '未受験'}
             </h1>
             <UserDrawer />
           </div>
-          <p className="mb-6 text-center text-mp-muted">
+          <p className="mb-6 text-center text-muted">
             {exam.title}
             {attempt ? `（${attempt.attemptNumber} 回目の結果）` : ''}
           </p>
 
-          {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
+          {error && <p className="mb-3 text-sm text-danger">{error}</p>}
 
           <div role="status" aria-live="polite">
             {result.grading ? (
-              <div className="mb-6 rounded border border-mp-cyan/50 bg-mp-cyan/10 p-4 text-center">
-                <p className="mb-1 font-bold text-mp-cyan">
+              <div className="callout callout--accent mb-6 p-4 text-center">
+                <p className="mb-1 font-bold text-accent">
                   {formatGradingQueueText(result.queuePosition, result.gradingTotal)}
                 </p>
-                <p className="text-sm text-mp-muted">
+                <p className="text-sm text-muted">
                   提出は受け付けられています（このページを閉じても取り消されません）。
                   サーバーで採点が終わると、ここに結果が表示されます。
                 </p>
@@ -419,7 +419,7 @@ export function StudentExamFinishedPage() {
               <>
                 <table className="mb-4 w-full text-sm">
                   <thead>
-                    <tr className="border-b border-mp-border text-left text-mp-muted">
+                    <tr className="border-b border-default text-left text-muted">
                       <th className="py-2">問題</th>
                       <th className="py-2">結果</th>
                       <th className="py-2 text-right">得点</th>
@@ -429,13 +429,13 @@ export function StudentExamFinishedPage() {
                     {exam.tasks.map((task) => {
                       const cell = perTaskById.get(task.id);
                       return (
-                        <tr key={task.id} className="border-b border-mp-border/50">
+                        <tr key={task.id} className="border-b border-faint">
                           <td className="py-2">
                             {task.order + 1}. {task.title}
                           </td>
                           <td
                             className={`py-2 font-bold ${
-                              cell?.status ? STATUS_COLOR[cell.status] : 'text-mp-muted'
+                              cell?.status ? STATUS_COLOR[cell.status] : 'text-muted'
                             }`}
                           >
                             {cell?.status
@@ -456,7 +456,7 @@ export function StudentExamFinishedPage() {
                 </p>
               </>
             ) : (
-              <p className="mb-6 text-center text-mp-muted">この試験はまだ受験していません。</p>
+              <p className="mb-6 text-center text-muted">この試験はまだ受験していません。</p>
             ))}
 
           <div className="flex flex-col gap-2">
@@ -464,14 +464,14 @@ export function StudentExamFinishedPage() {
               <button
                 onClick={() => handleRetake(firstTaskId)}
                 disabled={retaking}
-                className="rounded bg-mp-cyan px-4 py-2 text-center font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--lg text-center"
               >
                 {retaking ? '準備中...' : attempt ? 'もう一度受験する' : '受験する'}
               </button>
             )}
             <button
               onClick={() => navigate('/student')}
-              className="rounded border border-mp-border bg-mp-surface px-4 py-2 text-center font-bold hover:bg-mp-surface-hover"
+              className="btn btn--lg text-center"
             >
               試験一覧に戻る
             </button>
@@ -482,7 +482,7 @@ export function StudentExamFinishedPage() {
   }
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-red">
+    <div className="min-h-screen bg-base p-6 text-danger">
       {error ?? '結果の取得に失敗しました。'}
     </div>
   );

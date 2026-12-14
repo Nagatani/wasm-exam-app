@@ -200,28 +200,28 @@ export function AiMisconceptionPanel({
   }
 
   return (
-    <div className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-3">
+    <div className="card card--compact mb-4">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="text-left text-xs font-bold text-mp-cyan hover:underline"
+          className="link text-left text-xs font-bold"
           aria-expanded={open}
         >
           {open ? '▼ AIつまずき傾向サマリーを閉じる' : '▶ AIつまずき傾向サマリー（ブラウザ内完結）'}
         </button>
-        <span className="text-[11px] text-mp-muted">個人情報・外部送信なし</span>
+        <span className="text-2xs text-muted">個人情報・外部送信なし</span>
       </div>
 
       {open && (
-        <div className="mt-3 space-y-2 border-t border-mp-border pt-3">
+        <div className="mt-3 space-y-2 border-t border-default pt-3">
           <WebLlmDownloadBanner presetId={selectedModelPresetId} disabled={busy} />
-          <p className="text-xs text-mp-muted">
+          <p className="text-xs text-muted">
             選択した設問の正答・誤答分布および非AC提出コードから、学籍番号・氏名を除外した匿名化データのみをブラウザ内AIで分析し、よくあるつまずき傾向と次回講義の補足ポイントを要約します。
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="ai-misconception-task" className="text-xs text-mp-muted">
+            <label htmlFor="ai-misconception-task" className="text-xs text-muted">
               対象設問
             </label>
             <select
@@ -229,7 +229,7 @@ export function AiMisconceptionPanel({
               value={effectiveTaskId}
               onChange={(e) => setSelectedTaskId(e.target.value)}
               disabled={busy}
-              className="rounded border border-mp-border bg-mp-bg px-2 py-1 text-xs text-mp-fg disabled:opacity-50"
+              className="input input--sm text-xs"
             >
               {tasks.map((task) => {
                 const counts = perTaskCounts.get(task.id);
@@ -247,7 +247,7 @@ export function AiMisconceptionPanel({
                 <button
                   type="button"
                   onClick={handleAbort}
-                  className="rounded border border-mp-red/50 bg-mp-bg px-3 py-1 text-xs font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                  className="btn btn--danger btn--sunken btn--sm"
                 >
                   中断
                 </button>
@@ -256,28 +256,28 @@ export function AiMisconceptionPanel({
                 type="button"
                 onClick={() => void handleAnalyze()}
                 disabled={busy || !effectiveTaskId}
-                className="rounded bg-mp-cyan px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--sm"
               >
                 {busy ? '分析中...' : 'つまずき傾向を分析'}
               </button>
             </div>
           </div>
 
-          {busy && progressText && <p className="text-xs text-mp-muted">{progressText}</p>}
-          {abortedMessage && <p className="text-xs text-mp-muted">{abortedMessage}</p>}
+          {busy && progressText && <p className="text-xs text-muted">{progressText}</p>}
+          {abortedMessage && <p className="text-xs text-muted">{abortedMessage}</p>}
           {error && (
-            <p className="text-xs text-mp-red" role="alert">
+            <p className="text-xs text-danger" role="alert">
               {error}
             </p>
           )}
 
           {summaryText && (
-            <div className="rounded border border-mp-border bg-mp-bg p-3 text-xs">
+            <div className="well p-3 text-xs">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="font-bold text-mp-cyan">
+                <span className="font-bold text-accent">
                   つまずき傾向サマリー{busy ? '（生成中）' : ''}
                   {analyzedSampleCount !== null && (
-                    <span className="ml-2 font-normal text-mp-muted">
+                    <span className="ml-2 font-normal text-muted">
                       （匿名化非ACサンプル {analyzedSampleCount}件を分析）
                     </span>
                   )}
@@ -289,13 +289,13 @@ export function AiMisconceptionPanel({
                       setSummaryText('');
                       setAnalyzedSampleCount(null);
                     }}
-                    className="text-mp-muted hover:underline"
+                    className="text-muted hover:underline"
                   >
                     クリア
                   </button>
                 )}
               </div>
-              <p className="whitespace-pre-wrap text-mp-fg">{summaryText}</p>
+              <p className="whitespace-pre-wrap text-default">{summaryText}</p>
             </div>
           )}
         </div>

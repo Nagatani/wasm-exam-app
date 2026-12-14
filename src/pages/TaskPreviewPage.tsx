@@ -49,19 +49,19 @@ const STATUS_LABEL: Record<SubmissionOverallStatus, string> = {
 };
 
 const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
-  AC: 'bg-mp-green text-mp-btn-fg',
-  WA: 'bg-mp-red text-mp-btn-fg',
-  CE: 'bg-mp-yellow text-mp-btn-fg',
-  TLE: 'bg-mp-orange text-mp-btn-fg',
-  MLE: 'bg-mp-orange text-mp-btn-fg',
+  AC: 'bg-success text-on-accent',
+  WA: 'bg-danger text-on-accent',
+  CE: 'bg-caution text-on-accent',
+  TLE: 'bg-warning text-on-accent',
+  MLE: 'bg-warning text-on-accent',
 };
 
 const TESTCASE_STATUS_COLOR: Record<PerTestCaseStatus, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  RE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
+  AC: 'text-success',
+  WA: 'text-danger',
+  RE: 'text-caution',
+  TLE: 'text-warning',
+  MLE: 'text-warning',
 };
 
 function computePreviewVerdict(
@@ -227,7 +227,7 @@ export function TaskPreviewPage() {
 
   if (!task) {
     return (
-      <div role="alert" className="min-h-screen bg-mp-bg p-6 text-mp-red">
+      <div role="alert" className="min-h-screen bg-base p-6 text-danger">
         {error ?? '問題が見つかりません。'}
       </div>
     );
@@ -249,31 +249,31 @@ export function TaskPreviewPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-mp-bg text-mp-fg">
+    <div className="flex min-h-screen flex-col bg-base text-default">
       <div
         role="status"
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-mp-orange/40 bg-mp-orange/15 px-4 py-2 text-xs text-mp-fg"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-warning-soft bg-warning-tint px-4 py-2 text-xs text-default"
       >
-        <span className="font-bold text-mp-orange">
+        <span className="font-bold text-warning">
           生徒画面プレビュー（下書き確認用・保存や提出は行われません）
         </span>
         <Link
           to={`/teacher/exams/${task.examId}/tasks/${task.id}`}
-          className="font-semibold text-mp-cyan hover:underline"
+          className="link font-semibold"
         >
           ← 問題編集に戻る
         </Link>
       </div>
 
-      <header className="flex flex-col gap-2 border-b border-mp-border bg-mp-surface px-4 py-2">
+      <header className="flex flex-col gap-2 border-b border-default bg-surface px-4 py-2">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-mp-cyan focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-mp-btn-fg"
+          className="skip-link"
         >
           本文へスキップ
         </a>
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-sm font-bold text-mp-cyan">
+          <h1 className="text-sm font-bold text-accent">
             問題 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
           <div className="flex items-center gap-3">
@@ -288,19 +288,19 @@ export function TaskPreviewPage() {
         className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
-          <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
+        <div className="card flex w-full flex-col overflow-y-auto md:w-1/3">
+          <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
-          <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>
+          <h2 className="mb-2 text-sm font-bold text-muted">サンプルテストケース</h2>
           {sampleTestCases.length === 0 ? (
-            <p className="text-sm text-mp-muted">サンプルはありません。</p>
+            <p className="text-sm text-muted">サンプルはありません。</p>
           ) : (
             <div className="space-y-3">
               {sampleTestCases.map((tc) => (
-                <div key={tc.id} className="rounded bg-mp-bg p-2.5 text-xs font-mono">
+                <div key={tc.id} className="rounded bg-base p-2.5 text-xs font-mono">
                   <p>
                     <strong>入力例:</strong> {tc.input || '(なし)'}
                   </p>
@@ -318,9 +318,9 @@ export function TaskPreviewPage() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
-              <span className="text-xs text-mp-muted">{LANGUAGE_FILENAME[task.language]}</span>
+              <span className="text-xs text-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
-            <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+            <span className="text-xs text-muted">Ctrl / ⌘ + Enter で実行</span>
           </div>
           <div className="flex-1">
             <CodeEditor
@@ -338,30 +338,30 @@ export function TaskPreviewPage() {
         </div>
 
         {/* 右カラム: 実行結果 */}
-        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-1/3">
+        <div className="card flex w-full flex-col gap-3 overflow-y-auto md:w-1/3">
           <div className="flex gap-2">
             <button
               type="button"
               onClick={handleRun}
               disabled={running || !languageRunnable}
-              className="flex-1 rounded bg-mp-cyan px-3 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary btn--lg flex-1 text-sm px-3"
             >
               {running ? '実行中...' : '▶ 実行（プレビュー）'}
             </button>
           </div>
 
-          <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
+          <p className="well p-2 text-xs text-muted">
             生徒画面の見え方とテスト実行をプレビューしています。ここでの実行結果は保存されず、受験記録や提出履歴も作成されません。
           </p>
 
           {!languageRunnable && (
-            <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
+            <p className="well p-2 text-xs text-muted">
               {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。
             </p>
           )}
 
           {error && (
-            <p role="alert" className="text-sm text-mp-red">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
@@ -379,11 +379,11 @@ export function TaskPreviewPage() {
                   aria-valuemin={progress.phase === 'running' ? 0 : undefined}
                   aria-valuenow={progress.phase === 'running' ? progress.current : undefined}
                   aria-valuemax={progress.phase === 'running' ? progress.total : undefined}
-                  className="h-1.5 w-full overflow-hidden rounded bg-mp-bg"
+                  className="h-1.5 w-full overflow-hidden rounded bg-base"
                 >
                   <div
-                    className={`h-full bg-mp-cyan transition-[width] duration-300 ${
-                      progress.phase === 'running' ? '' : 'mp-progress-indeterminate'
+                    className={`h-full bg-accent transition-[width] duration-300 ${
+                      progress.phase === 'running' ? '' : 'progress-indeterminate'
                     }`}
                     style={
                       progress.phase === 'running'
@@ -392,7 +392,7 @@ export function TaskPreviewPage() {
                     }
                   />
                 </div>
-                <p className="text-xs text-mp-muted">
+                <p className="text-xs text-muted">
                   {progress.phase === 'compiling'
                     ? compilingMessage
                     : progress.phase === 'server'
@@ -418,7 +418,7 @@ export function TaskPreviewPage() {
             {verdict?.overallStatus === 'CE' && compileError && (
               <pre
                 role="alert"
-                className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
+                className="whitespace-pre-wrap rounded bg-base p-3 text-xs text-danger"
               >
                 {compileError}
               </pre>
@@ -430,7 +430,7 @@ export function TaskPreviewPage() {
               {task.testCases.map((tc, i) => {
                 const result = verdict.results.find((r) => r.testCaseId === tc.id);
                 return (
-                  <div key={tc.id} className="rounded bg-mp-bg p-2 text-xs">
+                  <div key={tc.id} className="rounded bg-base p-2 text-xs">
                     <div className="mb-1 flex items-center justify-between">
                       <span className="font-semibold">
                         テストケース {i + 1}
@@ -444,7 +444,7 @@ export function TaskPreviewPage() {
                         {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
                         {result?.timeMs !== undefined && (
                           <span
-                            className="ml-1 font-normal text-mp-muted"
+                            className="ml-1 font-normal text-muted"
                             title="実行時間（この端末での目安）"
                           >
                             {result.timeMs}ms
@@ -453,7 +453,7 @@ export function TaskPreviewPage() {
                       </span>
                     </div>
                     {tc.isSample && result && (
-                      <div className="text-mp-muted">
+                      <div className="text-muted">
                         <p className="font-mono">入力: {tc.input || '(なし)'}</p>
                         {result.status === 'AC' ? (
                           <p className="font-mono">出力: {result.actualOutput}</p>

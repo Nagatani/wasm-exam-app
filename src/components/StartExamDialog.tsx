@@ -34,52 +34,52 @@ export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExam
   const attemptNumber = exam.attemptsUsed + 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="dialog-backdrop">
       <button
         type="button"
         tabIndex={-1}
         aria-label="キャンセル"
         onClick={onCancel}
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 bg-scrim"
       />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="start-exam-title"
-        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-5 shadow-xl"
+        className="card card--flush relative max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-xl p-5"
       >
-        <h2 id="start-exam-title" className="mb-1 text-base font-bold text-mp-fg">
+        <h2 id="start-exam-title" className="mb-1 text-base font-bold text-default">
           「{exam.title}」を開始します
         </h2>
-        {exam.description && <p className="mb-3 text-sm text-mp-muted">{exam.description}</p>}
+        {exam.description && <p className="mb-3 text-sm text-muted">{exam.description}</p>}
 
-        <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded border border-mp-border bg-mp-bg p-3 text-sm">
-          <dt className="text-mp-muted">制限時間</dt>
+        <dl className="well mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 p-3 text-sm">
+          <dt className="text-muted">制限時間</dt>
           <dd>
             <strong>{exam.timeLimitMinutes}分</strong>（「開始する」を押した時点から数えます）
           </dd>
-          <dt className="text-mp-muted">終了の目安</dt>
+          <dt className="text-muted">終了の目安</dt>
           <dd>
             {formatTime(cutByClose ? closesAt! : byLimit)}
             {cutByClose && (
-              <span className="block text-xs font-bold text-mp-orange">
+              <span className="block text-xs font-bold text-warning">
                 受付終了の時刻が先に来るため、制限時間より早く終了します。
               </span>
             )}
           </dd>
-          <dt className="text-mp-muted">問題</dt>
+          <dt className="text-muted">問題</dt>
           <dd>
             {exam.taskCount}問・合計 {exam.totalPoints}点（{exam.languages.map((l) => LANGUAGE_LABEL[l]).join('・')}）
           </dd>
-          <dt className="text-mp-muted">受験回数</dt>
+          <dt className="text-muted">受験回数</dt>
           <dd>
             {exam.maxAttempts === null ? `${attemptNumber}回目（上限なし）` : `${attemptNumber}回目 / ${exam.maxAttempts}回まで`}
           </dd>
         </dl>
 
         <h3 className="mb-1 text-sm font-bold">注意</h3>
-        <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-mp-muted">
+        <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-muted">
           <li>開始すると、ページを閉じても時間は進みます。</li>
           <li>解答はこまめに「下書き保存」してください。採点されるのは、最終提出したときの下書きです。</li>
           <li>制限時間になると、その時点の下書きが自動で提出されます。</li>
@@ -92,7 +92,7 @@ export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExam
             ref={cancelRef}
             type="button"
             onClick={onCancel}
-            className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+            className="btn btn--sunken font-normal"
           >
             キャンセル
           </button>
@@ -100,7 +100,7 @@ export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExam
             type="button"
             onClick={onStart}
             disabled={starting}
-            className="rounded bg-mp-cyan px-4 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+            className="btn btn--primary px-4"
           >
             {starting ? '開始しています...' : '開始する'}
           </button>

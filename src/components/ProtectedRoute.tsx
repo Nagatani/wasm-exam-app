@@ -19,7 +19,7 @@ export function ProtectedRoute({ children, role, allowPasswordChangePending }: P
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-mp-bg text-mp-muted">
+      <div className="flex min-h-screen items-center justify-center bg-base text-muted">
         読み込み中...
       </div>
     );
@@ -27,12 +27,12 @@ export function ProtectedRoute({ children, role, allowPasswordChangePending }: P
 
   if (!profile && unreachable) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-mp-bg p-6 text-center text-mp-fg">
+      <div className="page flex flex-col items-center justify-center gap-3 text-center">
         <p>サーバーに接続できませんでした。自動で再接続を試みています。</p>
         <button
           type="button"
           onClick={retry}
-          className="rounded bg-mp-cyan px-4 py-2 text-sm font-bold text-mp-btn-fg"
+          className="btn btn--primary btn--lg text-sm"
         >
           今すぐ再接続する
         </button>

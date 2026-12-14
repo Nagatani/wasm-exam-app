@@ -41,7 +41,7 @@ export function FileLoadButton({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="cursor-pointer rounded border border-mp-border bg-mp-bg px-2 py-1 text-xs font-semibold hover:bg-mp-surface-hover focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
+      <label className="btn btn--sunken btn--sm cursor-pointer focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2 px-2">
         {label}
         <input
           type="file"
@@ -55,9 +55,9 @@ export function FileLoadButton({
         />
       </label>
       {fileName && !error && (
-        <span className="text-xs text-mp-muted">{fileName} を読み込みました。</span>
+        <span className="text-xs text-muted">{fileName} を読み込みました。</span>
       )}
-      {error && <span className="text-xs text-mp-red">{error}</span>}
+      {error && <span className="text-xs text-danger">{error}</span>}
     </div>
   );
 }

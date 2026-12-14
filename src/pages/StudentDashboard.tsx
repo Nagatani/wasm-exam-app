@@ -65,12 +65,12 @@ function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: Hea
         aria-hidden="true"
         className={
           state === 'ready'
-            ? 'text-mp-green'
+            ? 'text-success'
             : state === 'error'
-              ? 'text-mp-red'
+              ? 'text-danger'
               : state === 'loading'
-                ? 'text-mp-cyan'
-                : 'text-mp-muted'
+                ? 'text-accent'
+                : 'text-muted'
         }
       >
         {state === 'ready' ? '✓' : state === 'loading' ? '…' : state === 'error' ? '✗' : '·'}
@@ -80,9 +80,9 @@ function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: Hea
   );
 
   return (
-    <section className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-3 text-sm">
+    <section className="card card--compact mb-6 text-sm">
       <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 className="font-bold text-mp-muted">実行環境の準備状況</h2>
+        <h2 className="font-bold text-muted">実行環境の準備状況</h2>
         <div
           role="status"
           aria-live="polite"
@@ -95,12 +95,12 @@ function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: Hea
         <button
           type="button"
           onClick={() => needed.forEach((l) => prewarmClientRunner(l))}
-          className="rounded border border-mp-border bg-mp-bg px-2 py-0.5 text-xs font-bold hover:bg-mp-surface-hover"
+          className="btn btn--sunken btn--xs text-xs"
         >
           今すぐ準備する
         </button>
       </div>
-      <p className="text-xs text-mp-muted">
+      <p className="text-xs text-muted">
         C / Python の問題は初回にランタイムのダウンロードが必要です（以降はブラウザにキャッシュ）。
         受験前にこの表示が「準備完了」になっていると、最初の「実行」で待たされません。
       </p>
@@ -285,11 +285,11 @@ export function StudentDashboard() {
   }, [exams, practiceExams]);
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <AppHeader title="生徒ダッシュボード" />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <p className="mb-4 text-mp-muted">ようこそ、{profile?.displayName} さん。</p>
+        <p className="mb-4 text-muted">ようこそ、{profile?.displayName} さん。</p>
 
         {!loading && (exams.length > 0 || practiceExams.length > 0) && (
           <section aria-label="学習サマリー" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -349,8 +349,8 @@ export function StudentDashboard() {
                         onClick={() => setSelectedCourseKey(key)}
                         className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
                           active
-                            ? 'border-mp-cyan bg-mp-cyan text-mp-btn-fg'
-                            : 'border-mp-border bg-mp-surface text-mp-fg hover:bg-mp-surface-hover'
+                            ? 'border-accent bg-accent text-on-accent'
+                            : 'border-default bg-surface text-default hover:bg-raised'
                         }`}
                       >
                         {g.name}
@@ -363,12 +363,12 @@ export function StudentDashboard() {
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* 左: 講義ごとの試験成績グラフ */}
-              <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+              <div className="card">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-mp-fg">
+                  <h3 className="text-sm font-bold text-default">
                     試験の成績（{selectedCourse.name}）
                   </h3>
-                  <span className="text-xs text-mp-muted">{selectedCourse.exams.length}件</span>
+                  <span className="text-xs text-muted">{selectedCourse.exams.length}件</span>
                 </div>
                 <ScoreBarChart
                   caption={`${selectedCourse.name} の試験ごとの得点率`}
@@ -408,17 +408,17 @@ export function StudentDashboard() {
               </div>
 
               {/* 右: 講義ごとの演習進捗 */}
-              <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+              <div className="card">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-mp-fg">
+                  <h3 className="text-sm font-bold text-default">
                     演習の進行状況（{selectedCourse.name}）
                   </h3>
-                  <span className="text-xs text-mp-muted">
+                  <span className="text-xs text-muted">
                     {selectedCourse.practices.length}セット
                   </span>
                 </div>
                 {selectedCourse.practices.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-mp-muted">
+                  <p className="py-6 text-center text-sm text-muted">
                     この講義に公開中の演習はありません。
                   </p>
                 ) : (
@@ -428,17 +428,17 @@ export function StudentDashboard() {
                         p.taskCount > 0 ? Math.round((p.solvedTaskCount / p.taskCount) * 100) : 0;
                       const done = p.taskCount > 0 && p.solvedTaskCount >= p.taskCount;
                       return (
-                        <li key={p.id} className="rounded-md border border-mp-border bg-mp-bg p-3">
+                        <li key={p.id} className="rounded-md border border-default bg-base p-3">
                           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                             <Link
                               to={`/student/practice/exams/${p.id}`}
-                              className="text-sm font-bold text-mp-cyan hover:underline"
+                              className="link text-sm font-bold"
                             >
                               {p.title}
                             </Link>
                             <span
                               className={`text-xs font-bold tabular-nums ${
-                                done ? 'text-mp-green' : 'text-mp-fg'
+                                done ? 'text-success' : 'text-default'
                               }`}
                             >
                               {p.solvedTaskCount} / {p.taskCount} 問正解（{pct}%）
@@ -447,9 +447,9 @@ export function StudentDashboard() {
                           <ProgressBar
                             value={pct}
                             label={`${p.title} の演習進捗 ${pct}%`}
-                            colorClass={done ? 'bg-mp-green' : 'bg-mp-cyan'}
+                            colorClass={done ? 'bg-success' : 'bg-accent'}
                           />
-                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-mp-muted">
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                             <span>
                               着手 {p.attemptedTaskCount}/{p.taskCount}問 ・ 提出 {p.submissionCount}回
                             </span>
@@ -470,7 +470,7 @@ export function StudentDashboard() {
         <RuntimeReadinessCard ready={ready} needed={neededRuntimes} />
 
         {error && (
-          <p role="alert" className="mb-4 text-sm text-mp-red">
+          <p role="alert" className="mb-4 text-sm text-danger">
             {error}
           </p>
         )}
@@ -482,7 +482,7 @@ export function StudentDashboard() {
           ) : exams.length === 0 ? (
             <EmptyState message="現在受験できる試験はありません。" />
           ) : (
-            <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+            <ul className="card card--flush card--divided">
               {exams.map((exam) => {
                 const busy = busyId === exam.id;
                 // Only gate a *fresh* start — an attempt already in progress has
@@ -499,40 +499,40 @@ export function StudentDashboard() {
                       <p className="font-bold">
                         {exam.title}
                         {exam.courseName && (
-                          <span className="ml-2 rounded border border-mp-border bg-mp-bg px-1.5 py-0.5 text-xs font-normal text-mp-muted">
+                          <span className="well ml-2 px-1.5 py-0.5 text-xs font-normal text-muted">
                             {exam.courseName}
                           </span>
                         )}
                         {exam.hasInProgress && (
-                          <span className="ml-2 rounded bg-mp-cyan px-1.5 py-0.5 text-xs font-bold text-mp-btn-fg">
+                          <span className="badge badge--accent badge--solid ml-2 text-xs">
                             受験中
                           </span>
                         )}
                         {exam.grading && (
-                          <span className="ml-2 rounded bg-mp-purple px-1.5 py-0.5 text-xs font-bold text-mp-btn-fg">
+                          <span className="badge badge--highlight badge--solid ml-2 text-xs">
                             採点中
                           </span>
                         )}
                       </p>
-                      {exam.description && <p className="text-sm text-mp-muted">{exam.description}</p>}
-                      <p className="text-sm text-mp-muted">
+                      {exam.description && <p className="text-sm text-muted">{exam.description}</p>}
+                      <p className="text-sm text-muted">
                         問題数: {exam.taskCount} ・ 制限時間: {exam.timeLimitMinutes}分 ・{' '}
                         {attemptLimitLabel(exam)}
                         {exam.latestScore !== null &&
                           ` ・ 前回: ${exam.latestScore}/${exam.totalPoints}点`}
                       </p>
                       {exam.notYetOpen && (
-                        <p className="text-sm font-bold text-mp-orange">
+                        <p className="text-sm font-bold text-warning">
                           公開開始: {fmt(exam.opensAt)}
                         </p>
                       )}
                       {!exam.notYetOpen && exam.closed && (
-                        <p className="text-sm font-bold text-mp-red">
+                        <p className="text-sm font-bold text-danger">
                           受付終了（{fmt(exam.closesAt)}）
                         </p>
                       )}
                       {!exam.notYetOpen && !exam.closed && exam.closesAt && (
-                        <p className="text-sm text-mp-muted">受付終了: {fmt(exam.closesAt)}</p>
+                        <p className="text-sm text-muted">受付終了: {fmt(exam.closesAt)}</p>
                       )}
                     </div>
                     <div className="flex gap-2">
@@ -540,7 +540,7 @@ export function StudentDashboard() {
                         <button
                           type="button"
                           onClick={() => navigate(`/student/exams/${exam.id}/finished`)}
-                          className="rounded border border-mp-border bg-mp-surface px-4 py-2 font-bold hover:bg-mp-surface-hover"
+                          className="btn btn--lg"
                         >
                           結果を見る
                         </button>
@@ -550,7 +550,7 @@ export function StudentDashboard() {
                           type="button"
                           onClick={() => handleResume(exam.id)}
                           disabled={busy}
-                          className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                          className="btn btn--primary btn--lg"
                         >
                           {busy ? '読み込み中...' : '受験を再開する'}
                         </button>
@@ -565,7 +565,7 @@ export function StudentDashboard() {
                                 ? `${missing.map((l) => LANGUAGE_LABEL[l]).join('・')} の実行環境の準備が完了するまで開始できません（試験時間の浪費を防ぐため）。`
                                 : undefined
                             }
-                            className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                            className="btn btn--primary btn--lg"
                           >
                             {busy
                               ? '読み込み中...'
@@ -579,7 +579,7 @@ export function StudentDashboard() {
                             <button
                               type="button"
                               onClick={() => missing.forEach((l) => prewarmClientRunner(l))}
-                              className="text-xs font-bold text-mp-cyan underline hover:opacity-80"
+                              className="text-xs font-bold text-accent underline hover:opacity-80"
                             >
                               今すぐ準備する（{missing.map((l) => LANGUAGE_LABEL[l]).join('・')}）
                             </button>
@@ -597,9 +597,9 @@ export function StudentDashboard() {
         <section>
           <h2 className="mb-4 mt-8 text-lg font-bold">演習</h2>
           {practiceExams.length === 0 ? (
-            <p className="text-sm text-mp-muted">現在利用できる演習セットはありません。</p>
+            <p className="text-sm text-muted">現在利用できる演習セットはありません。</p>
           ) : (
-            <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+            <ul className="card card--flush card--divided">
               {practiceExams.map((exam) => {
                 const pct =
                   exam.taskCount > 0 ? Math.round((exam.solvedTaskCount / exam.taskCount) * 100) : 0;
@@ -608,19 +608,19 @@ export function StudentDashboard() {
                   <li key={exam.id}>
                     <Link
                       to={`/student/practice/exams/${exam.id}`}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-mp-surface-hover"
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-raised"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="font-bold">
                           {exam.title}
                           {exam.courseName && (
-                            <span className="ml-2 rounded border border-mp-border bg-mp-bg px-1.5 py-0.5 text-xs font-normal text-mp-muted">
+                            <span className="well ml-2 px-1.5 py-0.5 text-xs font-normal text-muted">
                               {exam.courseName}
                             </span>
                           )}
                         </p>
-                        {exam.description && <p className="text-sm text-mp-muted">{exam.description}</p>}
-                        <p className="text-sm text-mp-muted">
+                        {exam.description && <p className="text-sm text-muted">{exam.description}</p>}
+                        <p className="text-sm text-muted">
                           問題数: {exam.taskCount} ・ 合計 {exam.totalPoints}点 ・ 時間制限なし
                           {exam.submissionCount > 0 && ` ・ 提出 ${exam.submissionCount}回`}
                         </p>
@@ -629,10 +629,10 @@ export function StudentDashboard() {
                             <ProgressBar
                               value={pct}
                               label={`${exam.title} の正解進捗 ${pct}%`}
-                              colorClass={done ? 'bg-mp-green' : 'bg-mp-cyan'}
+                              colorClass={done ? 'bg-success' : 'bg-accent'}
                               size="sm"
                             />
-                            <span className="shrink-0 text-xs font-semibold tabular-nums text-mp-muted">
+                            <span className="shrink-0 text-xs font-semibold tabular-nums text-muted">
                               {exam.solvedTaskCount}/{exam.taskCount}
                             </span>
                           </div>
@@ -641,8 +641,8 @@ export function StudentDashboard() {
                       <span
                         className={`rounded border px-2 py-1 text-xs font-bold ${
                           done
-                            ? 'border-mp-green/50 bg-mp-green/10 text-mp-green'
-                            : 'border-mp-cyan/50 text-mp-cyan'
+                            ? 'border-success-soft bg-success-soft text-success'
+                            : 'border-accent-soft text-accent'
                         }`}
                       >
                         {done ? '完了' : '演習'}

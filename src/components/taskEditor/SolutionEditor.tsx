@@ -113,9 +113,9 @@ export function SolutionEditor({
   const trimmed = code.trim();
 
   return (
-    <div className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-4">
+    <div className="card mb-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-mp-muted">
+        <h3 className="text-sm font-bold text-muted">
           解答例コード（{LANGUAGE_LABEL[language]}） — 生徒には非公開
         </h3>
         <button
@@ -127,13 +127,13 @@ export function SolutionEditor({
               ? '初期テンプレートコードが空です'
               : '基本情報の初期テンプレートコードを解答例エディタへコピーします'
           }
-          className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
+          className="btn btn--sunken btn--sm px-2.5"
         >
           初期テンプレートをコピー
         </button>
       </div>
       {languageChangePending && (
-        <p className="mb-2 rounded border border-mp-orange bg-mp-orange/10 px-2 py-1 text-xs text-mp-orange">
+        <p className="callout callout--warning mb-2 px-2 py-1 text-xs text-warning">
           言語の変更はまだ保存されていません。この解答例は保存済みの言語（{LANGUAGE_LABEL[language]}）のものです。基本情報を保存すると、新しい言語の解答例に切り替わります（その前に、この解答例の未保存の編集は保存してください）。
         </p>
       )}
@@ -157,13 +157,13 @@ export function SolutionEditor({
           onCmdS={onCmdS}
         />
       </div>
-      {saveError && <p className="mb-2 text-xs text-mp-red">{saveError}</p>}
+      {saveError && <p className="mb-2 text-xs text-danger">{saveError}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {dirty && <span className="text-xs font-bold text-mp-orange">● 未保存</span>}
+        {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
         <button
           onClick={handleSave}
           disabled={saving || !dirty}
-          className="rounded border border-mp-border bg-mp-surface-hover px-3 py-1.5 text-sm hover:opacity-90 disabled:opacity-50"
+          className="btn btn--quiet font-normal"
         >
           {saving ? '保存中...' : saved ? '保存しました' : '解答例を保存'}
         </button>
@@ -177,12 +177,12 @@ export function SolutionEditor({
                 ? '解答例コードを入力してください'
                 : undefined
           }
-          className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+          className="btn btn--primary"
         >
           {checking ? '検証中...' : '解答例でテストケースを検証'}
         </button>
         {dirtyTestCaseCount > 0 && (
-          <span className="text-xs text-mp-orange">
+          <span className="text-xs text-warning">
             ※ 未保存のテストケース（{dirtyTestCaseCount}件）は検証時に自動保存されます
           </span>
         )}

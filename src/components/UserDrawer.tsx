@@ -102,8 +102,8 @@ export function UserDrawer({
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `block rounded px-3 py-2 text-sm ${
       isActive
-        ? 'bg-mp-cyan/10 font-bold text-mp-cyan'
-        : 'text-mp-fg hover:bg-mp-surface-hover'
+        ? 'bg-accent-soft font-bold text-accent'
+        : 'text-default hover:bg-raised'
     }`;
 
   function renderLinks(items: NavItem[]) {
@@ -137,11 +137,11 @@ export function UserDrawer({
         aria-label="メニューを開く"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="flex h-8 w-9 flex-col items-center justify-center gap-1 rounded border border-mp-border bg-mp-surface hover:bg-mp-surface-hover"
+        className="icon-btn icon-btn--boxed h-8 w-9 flex-col gap-1"
       >
-        <span className="block h-0.5 w-4 rounded bg-mp-fg" />
-        <span className="block h-0.5 w-4 rounded bg-mp-fg" />
-        <span className="block h-0.5 w-4 rounded bg-mp-fg" />
+        <span className="block h-0.5 w-4 rounded bg-text" />
+        <span className="block h-0.5 w-4 rounded bg-text" />
+        <span className="block h-0.5 w-4 rounded bg-text" />
       </button>
 
       {/* Always mounted (not conditionally rendered) so the open/close
@@ -160,49 +160,49 @@ export function UserDrawer({
           aria-label="メニューを閉じる"
           tabIndex={-1}
           onClick={() => setOpen(false)}
-          className="absolute inset-0 bg-black/40"
+          className="absolute inset-0 bg-scrim"
         />
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="メニュー"
-          className={`absolute top-0 right-0 flex h-full w-80 max-w-[85vw] flex-col overflow-y-auto border-l border-mp-border bg-mp-surface p-4 text-mp-fg shadow-xl transition-transform duration-200 motion-reduce:transition-none ${
+          className={`absolute top-0 right-0 flex h-full w-80 max-w-[85vw] flex-col overflow-y-auto border-l border-default bg-surface p-4 text-default shadow-xl transition-transform duration-200 motion-reduce:transition-none ${
             open ? 'translate-x-0' : 'translate-x-full'
           }`}
         >
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-mp-muted">メニュー</h2>
+            <h2 className="text-sm font-bold text-muted">メニュー</h2>
             <button
               ref={closeButtonRef}
               type="button"
               onClick={() => setOpen(false)}
               aria-label="閉じる"
-              className="rounded px-2 py-1 text-mp-muted hover:bg-mp-surface-hover hover:text-mp-fg"
+              className="rounded px-2 py-1 text-muted hover:bg-raised hover:text-default"
             >
               ✕
             </button>
           </div>
 
-          <div className="mb-4 flex items-center gap-3 rounded-lg border border-mp-border bg-mp-bg p-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mp-cyan text-lg font-bold text-mp-btn-fg">
+          <div className="mb-4 flex items-center gap-3 rounded-lg border border-default bg-base p-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-lg font-bold text-on-accent">
               {profile.displayName.slice(0, 1).toUpperCase()}
             </div>
             <div className="min-w-0">
-              <p className="truncate font-bold text-mp-fg">{profile.displayName}</p>
-              <p className="truncate text-xs text-mp-muted">
+              <p className="truncate font-bold text-default">{profile.displayName}</p>
+              <p className="truncate text-xs text-muted">
                 {profile.studentNumber} ・ {ROLE_LABEL[profile.role]}
               </p>
             </div>
           </div>
 
           <nav aria-label="メインメニュー" className="mb-4">
-            <p className="mb-1 px-1 text-xs font-bold text-mp-muted">ページ</p>
+            <p className="mb-1 px-1 text-xs font-bold text-muted">ページ</p>
             {renderLinks(NAV_ITEMS[profile.role])}
           </nav>
 
-          <div className="mb-4 border-t border-mp-border pt-4">
-            <p className="mb-1 px-1 text-xs font-bold text-mp-muted">設定</p>
+          <div className="mb-4 border-t border-default pt-4">
+            <p className="mb-1 px-1 text-xs font-bold text-muted">設定</p>
             <div className="mb-2 flex items-center justify-between px-3 py-1">
               <span className="text-sm">表示テーマ</span>
               <ThemeToggle />
@@ -214,12 +214,12 @@ export function UserDrawer({
             <button
               type="button"
               onClick={handleLogout}
-              className="w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-sm font-bold hover:bg-mp-surface-hover"
+              className="btn btn--sunken btn--lg btn--block text-sm px-3"
             >
               ログアウト
             </button>
             {logoutError && (
-              <p role="alert" className="mt-2 text-xs text-mp-red">
+              <p role="alert" className="mt-2 text-xs text-danger">
                 {logoutError}
               </p>
             )}
