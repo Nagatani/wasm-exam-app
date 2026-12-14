@@ -290,170 +290,8 @@ export function StudentDashboard() {
       <main id="main-content" tabIndex={-1} className="outline-none">
         <PageHeader title="生徒ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
-        {!loading && (exams.length > 0 || practiceExams.length > 0) && (
-          <section aria-label="学習サマリー" className="page-section">
-            <StatStrip
-              label="学習サマリー"
-              items={[
-                {
-                  label: '受験済み試験',
-                  value: `${kpi.submittedExamCount} / ${exams.length}`,
-                  sub:
-                    kpi.inProgressCount > 0
-                      ? `受験中 ${kpi.inProgressCount}件`
-                      : kpi.gradingCount > 0
-                        ? `採点中 ${kpi.gradingCount}件`
-                        : undefined,
-                },
-                {
-                  label: '試験の平均得点率',
-                  value: kpi.avgExamRate !== null ? `${kpi.avgExamRate}%` : '—',
-                  sub: kpi.scoredExamCount > 0 ? `採点済み ${kpi.scoredExamCount}件の平均` : undefined,
-                },
-                {
-                  label: '演習の正解問題数',
-                  value: `${kpi.solvedPracticeTasks} / ${kpi.totalPracticeTasks}`,
-                  sub: kpi.totalPracticeTasks > 0 ? `達成率 ${kpi.practiceRate}%` : undefined,
-                },
-                {
-                  label: '演習の提出回数',
-                  value: `${kpi.totalPracticeSubmissions}回`,
-                  sub: `${kpi.activePracticeSets} / ${practiceExams.length} セットに取り組み中`,
-                },
-              ]}
-            />
-          </section>
-        )}
-
-        {!loading && courseGroups.length > 0 && selectedCourse && (
-          <section className="page-section" aria-labelledby="course-progress-heading">
-            <div className="section-header">
-              <h2 id="course-progress-heading" className="section-header__title">講義ごとの成績・演習の進捗</h2>
-              {courseGroups.length > 1 && (
-                <div role="group" aria-label="講義を選択" className="flex flex-wrap gap-1.5">
-                  {courseGroups.map((g) => {
-                    const key = courseKey(g.id);
-                    const active = key === courseKey(selectedCourse.id);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setSelectedCourseKey(key)}
-                        className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
-                          active
-                            ? 'border-accent bg-accent text-on-accent'
-                            : 'border-default bg-surface text-default hover:bg-raised'
-                        }`}
-                      >
-                        {g.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {/* 左: 講義ごとの試験成績グラフ */}
-              <div className="card">
-                <div className="card__header">
-                  <h3 className="card__title">試験の成績</h3>
-                  <span className="card__meta">{selectedCourse.exams.length}件</span>
-                </div>
-                <ScoreBarChart
-                  caption={`${selectedCourse.name} の試験ごとの得点率`}
-                  primarySeriesName="得点率"
-                  emptyMessage="この講義に公開中の試験はありません。"
-                  items={selectedCourse.exams.map((ex) => {
-                    const hasScore =
-                      ex.latestScore !== null &&
-                      ex.totalPoints > 0 &&
-                      !ex.hasInProgress &&
-                      !ex.grading;
-                    const rate = hasScore
-                      ? Math.round((ex.latestScore! / ex.totalPoints) * 1000) / 10
-                      : null;
-                    const statusBadge = ex.hasInProgress
-                      ? '受験中'
-                      : ex.grading
-                        ? '採点中'
-                        : ex.attemptsUsed === 0
-                          ? '未受験'
-                          : undefined;
-                    return {
-                      id: ex.id,
-                      label: ex.title,
-                      primaryValue: rate,
-                      primaryLabel: hasScore
-                        ? `${rate}%（${ex.latestScore}/${ex.totalPoints}点）`
-                        : statusBadge ?? '—',
-                      href:
-                        ex.attemptsUsed > 0 && !ex.hasInProgress
-                          ? `/student/exams/${ex.id}/finished`
-                          : undefined,
-                      statusBadge,
-                    };
-                  })}
-                />
-              </div>
-
-              {/* 右: 講義ごとの演習進捗 */}
-              <div className="card">
-                <div className="card__header">
-                  <h3 className="card__title">演習の進行状況</h3>
-                  <span className="card__meta">{selectedCourse.practices.length}セット</span>
-                </div>
-                {selectedCourse.practices.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted">
-                    この講義に公開中の演習はありません。
-                  </p>
-                ) : (
-                  <ul className="space-y-3">
-                    {selectedCourse.practices.map((p) => {
-                      const pct =
-                        p.taskCount > 0 ? Math.round((p.solvedTaskCount / p.taskCount) * 100) : 0;
-                      const done = p.taskCount > 0 && p.solvedTaskCount >= p.taskCount;
-                      return (
-                        <li key={p.id} className="rounded-md border border-default bg-base p-3">
-                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                            <Link
-                              to={`/student/practice/exams/${p.id}`}
-                              className="link text-sm font-bold"
-                            >
-                              {p.title}
-                            </Link>
-                            <span
-                              className={`text-xs font-bold tabular-nums ${
-                                done ? 'text-success' : 'text-default'
-                              }`}
-                            >
-                              {p.solvedTaskCount} / {p.taskCount} 問正解（{pct}%）
-                            </span>
-                          </div>
-                          <ProgressBar
-                            value={pct}
-                            label={`${p.title} の演習進捗 ${pct}%`}
-                            colorClass={done ? 'bg-success' : 'bg-accent'}
-                          />
-                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                            <span>
-                              着手 {p.attemptedTaskCount}/{p.taskCount}問 ・ 提出 {p.submissionCount}回
-                            </span>
-                            <span>
-                              {p.lastSubmittedAt ? `最終提出: ${formatDateTime(p.lastSubmittedAt, '')}` : '未提出'}
-                            </span>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
-
+        <div className="main-aside">
+          <div className="main-aside__main">
         <RuntimeReadinessCard ready={ready} needed={neededRuntimes} />
 
         {error && (
@@ -645,6 +483,175 @@ export function StudentDashboard() {
             </ul>
           )}
         </section>
+          </div>
+
+          <aside aria-labelledby="progress-heading" className="space-y-3">
+            <div className="section-header">
+              <h2 id="progress-heading" className="section-header__title">学習の記録</h2>
+            </div>
+        {!loading && (exams.length > 0 || practiceExams.length > 0) && (
+          <section aria-label="学習サマリー">
+            <StatStrip
+              compact
+              label="学習サマリー"
+              items={[
+                {
+                  label: '受験済み試験',
+                  value: `${kpi.submittedExamCount} / ${exams.length}`,
+                  sub:
+                    kpi.inProgressCount > 0
+                      ? `受験中 ${kpi.inProgressCount}件`
+                      : kpi.gradingCount > 0
+                        ? `採点中 ${kpi.gradingCount}件`
+                        : undefined,
+                },
+                {
+                  label: '試験の平均得点率',
+                  value: kpi.avgExamRate !== null ? `${kpi.avgExamRate}%` : '—',
+                  sub: kpi.scoredExamCount > 0 ? `採点済み ${kpi.scoredExamCount}件の平均` : undefined,
+                },
+                {
+                  label: '演習の正解問題数',
+                  value: `${kpi.solvedPracticeTasks} / ${kpi.totalPracticeTasks}`,
+                  sub: kpi.totalPracticeTasks > 0 ? `達成率 ${kpi.practiceRate}%` : undefined,
+                },
+                {
+                  label: '演習の提出回数',
+                  value: `${kpi.totalPracticeSubmissions}回`,
+                  sub: `${kpi.activePracticeSets} / ${practiceExams.length} セットに取り組み中`,
+                },
+              ]}
+            />
+          </section>
+        )}
+        {!loading && courseGroups.length > 0 && selectedCourse && (
+          <div className="space-y-3">
+              {courseGroups.length === 1 && <p className="text-sm font-bold">{selectedCourse.name}</p>}
+              {courseGroups.length > 1 && (
+                <div role="group" aria-label="講義を選択" className="flex flex-wrap gap-1.5">
+                  {courseGroups.map((g) => {
+                    const key = courseKey(g.id);
+                    const active = key === courseKey(selectedCourse.id);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedCourseKey(key)}
+                        className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+                          active
+                            ? 'border-accent bg-accent text-on-accent'
+                            : 'border-default bg-surface text-default hover:bg-raised'
+                        }`}
+                      >
+                        {g.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {/* 左: 講義ごとの試験成績グラフ */}
+              <div className="main-aside__cards">
+              <div className="card">
+                <div className="card__header">
+                  <h3 className="card__title">試験の成績</h3>
+                  <span className="card__meta">{selectedCourse.exams.length}件</span>
+                </div>
+                <ScoreBarChart
+                  caption={`${selectedCourse.name} の試験ごとの得点率`}
+                  primarySeriesName="得点率"
+                  emptyMessage="この講義に公開中の試験はありません。"
+                  items={selectedCourse.exams.map((ex) => {
+                    const hasScore =
+                      ex.latestScore !== null &&
+                      ex.totalPoints > 0 &&
+                      !ex.hasInProgress &&
+                      !ex.grading;
+                    const rate = hasScore
+                      ? Math.round((ex.latestScore! / ex.totalPoints) * 1000) / 10
+                      : null;
+                    const statusBadge = ex.hasInProgress
+                      ? '受験中'
+                      : ex.grading
+                        ? '採点中'
+                        : ex.attemptsUsed === 0
+                          ? '未受験'
+                          : undefined;
+                    return {
+                      id: ex.id,
+                      label: ex.title,
+                      primaryValue: rate,
+                      primaryLabel: hasScore
+                        ? `${rate}%（${ex.latestScore}/${ex.totalPoints}点）`
+                        : statusBadge ?? '—',
+                      href:
+                        ex.attemptsUsed > 0 && !ex.hasInProgress
+                          ? `/student/exams/${ex.id}/finished`
+                          : undefined,
+                      statusBadge,
+                    };
+                  })}
+                />
+              </div>
+
+              {/* 右: 講義ごとの演習進捗 */}
+              <div className="card">
+                <div className="card__header">
+                  <h3 className="card__title">演習の進行状況</h3>
+                  <span className="card__meta">{selectedCourse.practices.length}セット</span>
+                </div>
+                {selectedCourse.practices.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted">
+                    この講義に公開中の演習はありません。
+                  </p>
+                ) : (
+                  <ul className="space-y-4">
+                    {selectedCourse.practices.map((p) => {
+                      const pct =
+                        p.taskCount > 0 ? Math.round((p.solvedTaskCount / p.taskCount) * 100) : 0;
+                      const done = p.taskCount > 0 && p.solvedTaskCount >= p.taskCount;
+                      return (
+                        <li key={p.id}>
+                          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                            <Link
+                              to={`/student/practice/exams/${p.id}`}
+                              className="link min-w-0 truncate text-sm font-bold"
+                              title={p.title}
+                            >
+                              {p.title}
+                            </Link>
+                            <span
+                              className={`shrink-0 text-xs font-bold tabular-nums ${
+                                done ? 'text-success' : 'text-default'
+                              }`}
+                            >
+                              {p.solvedTaskCount} / {p.taskCount} 問
+                            </span>
+                          </div>
+                          <ProgressBar
+                            value={pct}
+                            label={`${p.title} の演習進捗 ${pct}%`}
+                            colorClass={done ? 'bg-success' : 'bg-accent'}
+                            size="sm"
+                          />
+                          <p className="mt-1.5 text-xs text-muted">
+                            着手 {p.attemptedTaskCount}/{p.taskCount}問 ・ 提出 {p.submissionCount}回
+                            {p.lastSubmittedAt && ` ・ 最終 ${formatDateTime(p.lastSubmittedAt, '')}`}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+              </div>
+          </div>
+        )}
+            {!loading && exams.length === 0 && practiceExams.length === 0 && (
+              <p className="text-sm text-muted">試験や演習に取り組むと、ここに成績と進み具合が表示されます。</p>
+            )}
+          </aside>
+        </div>
       </main>
 
       <StartExamDialog
