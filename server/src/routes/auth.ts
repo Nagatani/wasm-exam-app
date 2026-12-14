@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../lib/schema.ts';
 import { sql, isUniqueViolation } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
 import { config } from '../config.ts';

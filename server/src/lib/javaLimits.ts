@@ -1,7 +1,7 @@
-import { z } from 'zod';
+import { z } from './schema.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
-// Zod fields for a test case's Java limits (judge/runner/shared/limits.js).
+// Schema fields for a test case's Java limits (judge/runner/shared/limits.js).
 // The authoring API rejects a value outside [min, max] (the editor keeps
 // within it); an imported file is clamped instead, so an export from a
 // server with other limits still imports.

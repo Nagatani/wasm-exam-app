@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './schema.ts';
 import { languageSchema } from './language.ts';
 import { orderField, pointsField } from './fields.ts';
 import { testCaseText } from './testCaseText.ts';
@@ -83,7 +83,6 @@ const portableExamMetaSchema = z
   .superRefine((data, ctx) => {
     if (data.mode !== 'PRACTICE' && data.timeLimitMinutes == null) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
         message: '制限時間は1分以上で入力してください。',
         path: ['timeLimitMinutes'],
       });

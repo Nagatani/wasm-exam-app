@@ -24,8 +24,7 @@
     "reset-password": "node src/cli/resetPassword.ts"
   },
   "dependencies": {
-    "postgres": "^4.3.0",
-    "zod": "^4.6.6"
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

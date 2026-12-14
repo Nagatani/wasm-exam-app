@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../lib/schema.ts';
 import { defined, sql, updateById } from '../lib/db.ts';
 import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
 import { examTasks, insertTask, withChildren } from '../lib/taskQueries.ts';
@@ -81,7 +81,6 @@ const examInputBaseSchema = z.object({
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
   if (data.mode !== 'PRACTICE' && data.timeLimitMinutes == null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
       message: '制限時間は1分以上で入力してください。',
       path: ['timeLimitMinutes'],
     });

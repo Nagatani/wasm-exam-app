@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
 import type { Solution, Task, TestCase } from '../lib/dbTypes.ts';
 import { insertTask, taskContent, taskWithChildren, taskWithTestCases } from '../lib/taskQueries.ts';

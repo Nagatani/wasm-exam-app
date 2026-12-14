@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './schema.ts';
 import type { Language } from './dbTypes.ts';
 
 // Every language the platform knows about at the schema level. Each task is
