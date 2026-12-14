@@ -3,7 +3,7 @@ import { WebLlmSettingsCard } from './WebLlmSettingsCard';
 
 /**
  * Student-only settings section for the practice-mode AI hint feature
- * (PracticeTaskPage's HintPanel) — lives on SettingsPage (/settings). Keeps
+ * (PracticeTaskPage's HintPanel) — lives on SettingsPage (/settings/ai). Keeps
  * its own localStorage opt-in flag (aiHintSettings.ts) separate from the
  * teacher authoring assist while reusing WebLlmSettingsCard.
  */

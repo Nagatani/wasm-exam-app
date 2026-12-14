@@ -97,6 +97,15 @@ function App() {
             }
           />
           <Route
+            path="/settings/:section"
+            title="設定"
+            element={
+              <ProtectedRoute>
+                <SettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/"
             title="ホーム"
             element={
@@ -228,6 +237,15 @@ function App() {
           />
           <Route
             path="/teacher/admin"
+            title="管理者メニュー"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/admin/:section"
             title="管理者メニュー"
             element={
               <ProtectedRoute role="TEACHER">

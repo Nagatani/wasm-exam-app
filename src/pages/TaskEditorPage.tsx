@@ -36,6 +36,7 @@ import { CodeEditor } from '../components/CodeEditor';
 import { TopBar } from '../components/layout/TopBar';
 import { PageError } from '../components/layout/PageError';
 import { PageHeader } from '../components/layout/PageHeader';
+import { GuardedLink } from '../components/layout/GuardedLink';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { HelpPopover } from '../components/HelpPopover';
 import { PageSkeleton } from '../components/Skeleton';
@@ -912,7 +913,15 @@ export function TaskEditorPage() {
           </Suspense>
         ) : (
           <p className="mb-3 text-xs text-muted">
-            AI作問サポートは無効です。⚙️メニューから有効にできます。
+            AI作問サポートは無効です。
+            <GuardedLink
+              to="/settings/ai"
+              beforeNavigate={confirmLeaveIfDirty(anyDirty)}
+              className="link"
+            >
+              設定の「AI機能」
+            </GuardedLink>
+            から有効にできます。
           </p>
         )}
 

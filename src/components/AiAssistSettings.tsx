@@ -3,7 +3,7 @@ import { WebLlmSettingsCard } from './WebLlmSettingsCard';
 
 /**
  * Teacher-only settings section for AI作問サポート (TaskEditorPage's
- * AiAssistPanel) — lives on SettingsPage (/settings). Keeps its own
+ * AiAssistPanel) — lives on SettingsPage (/settings/ai). Keeps its own
  * localStorage opt-in flag (aiAssistSettings.ts) separate from the student
  * hint feature while reusing WebLlmSettingsCard.
  */
