@@ -1,4 +1,6 @@
-import { prisma } from './prisma.ts';
+import { sql, isUniqueViolation } from './db.ts';
+import type { Exam, ExamAttempt, ExamAttemptGrant, Language, Submission, Task, TaskDraft } from './dbTypes.ts';
+import { groupBy, withTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { beginGrading, getGradingQueuePosition } from './grading.ts';
 import {
@@ -20,11 +22,28 @@ import { enrolledCourseIds, examVisible, examVisibleTo } from './visibility.ts';
 // ---------------------------------------------------------------------------
 
 // The student's most recent attempt row for an exam (any status), or null.
-export function latestAttempt(examId: string, studentId: string) {
-  return prisma.examAttempt.findFirst({
-    where: { examId, studentId },
-    orderBy: { attemptNumber: 'desc' },
-  });
+export async function latestAttempt(examId: string, studentId: string): Promise<ExamAttempt | null> {
+  const [attempt] = await attemptsOf(examId, studentId);
+  return attempt ?? null;
+}
+
+// Every attempt of the student at the exam, the latest first.
+function attemptsOf(examId: string, studentId: string): Promise<ExamAttempt[]> {
+  return sql<ExamAttempt[]>`
+    SELECT * FROM exam_attempts WHERE "examId" = ${examId} AND "studentId" = ${studentId}
+    ORDER BY "attemptNumber" DESC`;
+}
+
+// A published timed exam (never a practice set).
+async function publishedExam(examId: string): Promise<Exam | undefined> {
+  const [exam] = await sql<Exam[]>`
+    SELECT * FROM exams WHERE id = ${examId} AND status = 'PUBLISHED' AND mode = 'EXAM'`;
+  return exam;
+}
+
+function taskSummaries(examId: string) {
+  return sql<{ id: string; order: number; title: string; points: number }[]>`
+    SELECT id, "order", title, points FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
 }
 
 // A task of a published, visible EXAM for the exam-flow task routes (view,
@@ -35,21 +54,20 @@ export function latestAttempt(examId: string, studentId: string) {
 // exam opens, before starting, or after the attempt ended. An attempt past
 // its deadline (+ `graceMs`) is settled here and counts as ended.
 export async function findStudentExamTask(taskId: string, userId: string, graceMs = 0) {
-  const task = await prisma.task.findUnique({
-    where: { id: taskId },
-    include: {
-      exam: { select: { status: true, mode: true, courseId: true } },
-      testCases: { orderBy: { order: 'asc' } },
-    },
-  });
+  const [row] = await sql<(Task & { examStatus: string; examMode: string; examCourseId: string | null })[]>`
+    SELECT t.*, e.status AS "examStatus", e.mode AS "examMode", e."courseId" AS "examCourseId"
+    FROM tasks t JOIN exams e ON e.id = t."examId"
+    WHERE t.id = ${taskId}`;
   if (
-    !task ||
-    task.exam.status !== 'PUBLISHED' ||
-    task.exam.mode !== 'EXAM' ||
-    !(await examVisibleTo(task.exam.courseId, userId))
+    !row ||
+    row.examStatus !== 'PUBLISHED' ||
+    row.examMode !== 'EXAM' ||
+    !(await examVisibleTo(row.examCourseId, userId))
   ) {
     throw notFound('問題が見つかりません。');
   }
+  const { examStatus: _status, examMode: _mode, examCourseId: _courseId, ...plain } = row;
+  const task = (await withTestCases(sql, [plain]))[0]!;
   const attempt = await latestAttempt(task.examId, userId);
   if (
     !attempt ||
@@ -76,17 +94,22 @@ export async function saveDraft(
     timeSpentSeconds: number;
   },
 ) {
-  return prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<{ status: string }[]>`
+  return sql.begin(async (tx) => {
+    const rows = await tx<{ status: string }[]>`
       SELECT status FROM exam_attempts WHERE id = ${attemptId} FOR UPDATE`;
     if (rows[0]?.status !== 'IN_PROGRESS') {
       throw new HttpError(409, '進行中の受験がありません。試験を開始してください。');
     }
-    return tx.taskDraft.upsert({
-      where: { attemptId_taskId: { attemptId, taskId } },
-      create: { attemptId, taskId, ...data },
-      update: data,
-    });
+    const [draft] = await tx<TaskDraft[]>`
+      INSERT INTO task_drafts ${tx({ attemptId, taskId, ...data })}
+      ON CONFLICT ("attemptId", "taskId") DO UPDATE SET
+        code = EXCLUDED.code,
+        "keystrokeCount" = EXCLUDED."keystrokeCount",
+        "pasteCount" = EXCLUDED."pasteCount",
+        "pastedCharCount" = EXCLUDED."pastedCharCount",
+        "timeSpentSeconds" = EXCLUDED."timeSpentSeconds"
+      RETURNING *`;
+    return draft!;
   });
 }
 
@@ -104,13 +127,12 @@ interface AttemptView {
 }
 
 export async function attemptView(attemptId: string): Promise<AttemptView> {
-  const a = await prisma.examAttempt.findUniqueOrThrow({
-    where: { id: attemptId },
-    include: {
-      exam: { select: { timeLimitMinutes: true, closesAt: true } },
-      drafts: { select: { taskId: true } },
-    },
-  });
+  const [a] = await sql<(ExamAttempt & { timeLimitMinutes: number | null; closesAt: Date | null })[]>`
+    SELECT a.*, e."timeLimitMinutes", e."closesAt"
+    FROM exam_attempts a JOIN exams e ON e.id = a."examId"
+    WHERE a.id = ${attemptId}`;
+  if (!a) throw notFound('受験が見つかりません。');
+  const drafts = await sql<{ taskId: string }[]>`SELECT "taskId" FROM task_drafts WHERE "attemptId" = ${attemptId}`;
   const extra = await extraMinutesFor(a.examId, a.studentId);
   return {
     id: a.id,
@@ -119,8 +141,8 @@ export async function attemptView(attemptId: string): Promise<AttemptView> {
     // Non-null: an ExamAttempt only ever exists for a mode:EXAM exam (see the
     // guard in startAttempt below), and EXAM mode requires
     // timeLimitMinutes at creation (server/src/routes/exams.ts).
-    deadline: attemptDeadline(a.startedAt, a.exam.timeLimitMinutes!, a.exam.closesAt, extra),
-    draftedTaskIds: a.drafts.map((d) => d.taskId),
+    deadline: attemptDeadline(a.startedAt, a.timeLimitMinutes!, a.closesAt, extra),
+    draftedTaskIds: drafts.map((d) => d.taskId),
   };
 }
 
@@ -129,22 +151,23 @@ export async function attemptView(attemptId: string): Promise<AttemptView> {
 // Settles expired in-progress attempts first.
 export async function listStudentExams(userId: string) {
   const enrolled = await enrolledCourseIds(userId);
-  const exams = (
-    await prisma.exam.findMany({
-      where: { status: 'PUBLISHED', mode: 'EXAM' },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: { select: { tasks: true } },
-        tasks: { select: { points: true, language: true } },
-        course: { select: { id: true, name: true } },
-      },
-    })
+  const examRows = (
+    await sql<(Exam & { courseName: string | null })[]>`
+      SELECT e.*, c.name AS "courseName" FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
+      WHERE e.status = 'PUBLISHED' AND e.mode = 'EXAM'
+      ORDER BY e."createdAt" DESC`
   ).filter((e) => examVisible(e.courseId, enrolled));
+  const examIds = examRows.map((e) => e.id);
+  if (examIds.length === 0) return { exams: [] };
 
-  const examIds = exams.map((e) => e.id);
-  let attempts = await prisma.examAttempt.findMany({
-    where: { studentId: userId, examId: { in: examIds } },
-  });
+  const taskRows = await sql<{ examId: string; points: number; language: Language }[]>`
+    SELECT "examId", points, language FROM tasks WHERE "examId" IN ${sql(examIds)}`;
+  const tasksByExam = groupBy(taskRows, (t) => t.examId);
+  const exams = examRows.map((e) => ({ ...e, tasks: tasksByExam.get(e.id) ?? [] }));
+
+  const loadAttempts = () =>
+    sql<ExamAttempt[]>`SELECT * FROM exam_attempts WHERE "studentId" = ${userId} AND "examId" IN ${sql(examIds)}`;
+  let attempts = await loadAttempts();
 
   // Auto-finalize any attempt whose time is up but which was never submitted.
   const expired = attempts.filter((a) => a.status === 'IN_PROGRESS');
@@ -156,22 +179,14 @@ export async function listStudentExams(userId: string) {
         /* leave it for the next read */
       }
     }
-    attempts = await prisma.examAttempt.findMany({
-      where: { studentId: userId, examId: { in: examIds } },
-    });
+    attempts = await loadAttempts();
   }
 
-  const grants = await prisma.examAttemptGrant.findMany({
-    where: { studentId: userId, examId: { in: examIds } },
-  });
+  const grants = await sql<ExamAttemptGrant[]>`
+    SELECT * FROM exam_attempt_grants WHERE "studentId" = ${userId} AND "examId" IN ${sql(examIds)}`;
   const extraAttemptsByExam = new Map(grants.map((g) => [g.examId, g.extraAttempts]));
 
-  const byExam = new Map<string, typeof attempts>();
-  for (const a of attempts) {
-    const list = byExam.get(a.examId) ?? [];
-    list.push(a);
-    byExam.set(a.examId, list);
-  }
+  const byExam = groupBy(attempts, (a) => a.examId);
 
   const now = Date.now();
   return {
@@ -192,10 +207,10 @@ export async function listStudentExams(userId: string) {
         title: exam.title,
         description: exam.description,
         courseId: exam.courseId,
-        courseName: exam.course?.name ?? null,
+        courseName: exam.courseName,
         createdAt: exam.createdAt,
         timeLimitMinutes: exam.timeLimitMinutes,
-        taskCount: exam._count.tasks,
+        taskCount: exam.tasks.length,
         totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
         languages: [...new Set(exam.tasks.map((t) => t.language))],
         maxAttempts, // null = unlimited; includes this student's extra attempts
@@ -228,16 +243,14 @@ export async function listStudentExams(userId: string) {
 // side effect of viewing the exam — so merely opening the dashboard never
 // burns an attempt.
 export async function startAttempt(examId: string, userId: string) {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: { _count: { select: { tasks: true } } },
-  });
+  const exam = await publishedExam(examId);
   if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     // Also 404s for a mode:PRACTICE exam (excluded by the query above) —
     // practice-mode exams never have an ExamAttempt, see routes/practice.ts.
     throw notFound('試験が見つかりません。');
   }
-  if (exam._count.tasks === 0) {
+  const [hasTask] = await sql`SELECT 1 FROM tasks WHERE "examId" = ${exam.id} LIMIT 1`;
+  if (!hasTask) {
     throw new HttpError(400, 'この試験にはまだ問題が登録されていません。');
   }
   const now = Date.now();
@@ -256,9 +269,7 @@ export async function startAttempt(examId: string, userId: string) {
     }
   }
 
-  const all = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, studentId: userId },
-  });
+  const all = await attemptsOf(exam.id, userId);
   if (all.some((a) => a.status === 'GRADING')) {
     throw new HttpError(409, '前回の提出を採点中です。採点が終わってからもう一度お試しください。');
   }
@@ -270,24 +281,16 @@ export async function startAttempt(examId: string, userId: string) {
 
   const nextNumber = all.reduce((max, a) => Math.max(max, a.attemptNumber), 0) + 1;
   try {
-    const created = await prisma.examAttempt.create({
-      data: {
-        examId: exam.id,
-        studentId: userId,
-        attemptNumber: nextNumber,
-        status: 'IN_PROGRESS',
-      },
-    });
-    return { created: true, attempt: await attemptView(created.id) };
+    const [created] = await sql<{ id: string }[]>`
+      INSERT INTO exam_attempts ("examId", "studentId", "attemptNumber", status)
+      VALUES (${exam.id}, ${userId}, ${nextNumber}, 'IN_PROGRESS')
+      RETURNING id`;
+    return { created: true, attempt: await attemptView(created!.id) };
   } catch (err) {
     // Two rapid "受験する" clicks race to create the same attemptNumber; the
     // unique constraint rejects the loser. Fall back to whatever attempt now
     // exists.
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      (err as { code?: string }).code === 'P2002'
-    ) {
+    if (isUniqueViolation(err)) {
       const existing = await latestAttempt(exam.id, userId);
       if (existing) {
         return { created: false, attempt: await attemptView(existing.id) };
@@ -300,28 +303,18 @@ export async function startAttempt(examId: string, userId: string) {
 // Read-only view for a student taking (or about to take) the exam. Never shows
 // a previous attempt's evaluation (decision 2026-09-10).
 export async function getStudentExam(examId: string, userId: string) {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: { id: true, order: true, title: true, points: true },
-      },
-    },
-  });
-  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
+  const examRow = await publishedExam(examId);
+  if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }
+  const exam = { ...examRow, tasks: await taskSummaries(examRow.id) };
 
   const latest = await latestAttempt(exam.id, userId);
   if (latest && latest.status === 'IN_PROGRESS') {
     await maybeSettleAttempt(latest.id);
   }
 
-  const all = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, studentId: userId },
-    orderBy: { attemptNumber: 'desc' },
-  });
+  const all = await attemptsOf(exam.id, userId);
   const current = all[0]?.status === 'IN_PROGRESS' ? all[0] : null;
   const grading = all[0]?.status === 'GRADING';
   const submittedCount = all.filter((a) => a.status === 'SUBMITTED' || a.status === 'GRADING').length;
@@ -360,13 +353,14 @@ export async function getStudentExam(examId: string, userId: string) {
 // draft (and its code, to spot unsaved local edits). 404 if there is no in-progress attempt; 409 if the deadline passed and it
 // was auto-finalized as a result of this call.
 export async function getAttemptReview(examId: string, userId: string) {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: { tasks: { orderBy: { order: 'asc' } } },
-  });
-  if (!exam) {
+  const examRow = await publishedExam(examId);
+  if (!examRow) {
     throw notFound('試験が見つかりません。');
   }
+  const exam = {
+    ...examRow,
+    tasks: await sql<Task[]>`SELECT * FROM tasks WHERE "examId" = ${examRow.id} ORDER BY "order", id`,
+  };
 
   const latest = await latestAttempt(exam.id, userId);
   if (!latest || latest.status !== 'IN_PROGRESS') {
@@ -376,7 +370,7 @@ export async function getAttemptReview(examId: string, userId: string) {
     throw new HttpError(409, '制限時間が終了したため、受験は自動的に提出されました。');
   }
 
-  const drafts = await prisma.taskDraft.findMany({ where: { attemptId: latest.id } });
+  const drafts = await sql<TaskDraft[]>`SELECT * FROM task_drafts WHERE "attemptId" = ${latest.id}`;
   const draftByTask = new Map(drafts.map((d) => [d.taskId, d]));
   const extra = await extraMinutesFor(exam.id, userId);
 
@@ -412,10 +406,7 @@ export async function getAttemptReview(examId: string, userId: string) {
 // every drafted task on the judge in the background (lib/grading.ts). The
 // body is ignored — the saved drafts are what gets graded.
 export async function submitAttempt(examId: string, userId: string) {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId, status: 'PUBLISHED', mode: 'EXAM' },
-    select: { id: true },
-  });
+  const exam = await publishedExam(examId);
   if (!exam) {
     throw notFound('試験が見つかりません。');
   }
@@ -441,32 +432,19 @@ export async function submitAttempt(examId: string, userId: string) {
 
 // Latest SUBMITTED attempt's result — the exam's finished/summary page.
 export async function getStudentResult(examId: string, userId: string) {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId, status: 'PUBLISHED', mode: 'EXAM' },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: { id: true, order: true, title: true, points: true },
-      },
-    },
-  });
-  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
+  const examRow = await publishedExam(examId);
+  if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }
+  const exam = { ...examRow, tasks: await taskSummaries(examRow.id) };
 
-  let all = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, studentId: userId },
-    orderBy: { attemptNumber: 'desc' },
-  });
+  let all = await attemptsOf(exam.id, userId);
   // Only check deadline settlement when the latest attempt is still IN_PROGRESS
   // (avoids redundant queries while polling a GRADING or SUBMITTED attempt).
   if (all[0]?.status === 'IN_PROGRESS') {
     const settled = await maybeSettleAttempt(all[0].id);
     if (settled) {
-      all = await prisma.examAttempt.findMany({
-        where: { examId: exam.id, studentId: userId },
-        orderBy: { attemptNumber: 'desc' },
-      });
+      all = await attemptsOf(exam.id, userId);
     }
   }
 
@@ -519,7 +497,7 @@ export async function getStudentResult(examId: string, userId: string) {
     return { ...base, attempt: null, perTask: [] };
   }
 
-  const subs = await prisma.submission.findMany({ where: { attemptId: latestSubmitted.id } });
+  const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${latestSubmitted.id}`;
   return {
     ...base,
     attempt: {

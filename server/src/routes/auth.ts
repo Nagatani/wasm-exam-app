@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql, isUniqueViolation } from '../lib/db.ts';
+import type { User } from '../lib/dbTypes.ts';
 import { config } from '../config.ts';
 import { getCookie } from '../lib/cookies.ts';
 import { hashPassword, verifyPassword } from '../lib/password.ts';
@@ -24,7 +25,6 @@ import {
   issueRecoveryCodesForUser,
 } from '../lib/recoveryCodes.ts';
 import { createRouter } from '../lib/http.ts';
-import { isUniqueViolation } from '../lib/prismaErrors.ts';
 
 export const authRouter = createRouter();
 
@@ -55,7 +55,16 @@ function signupAllowedByConfig(): boolean {
 }
 
 async function isSignupOpen(): Promise<boolean> {
-  return signupAllowedByConfig() || (await prisma.user.count()) === 0;
+  return signupAllowedByConfig() || (await userCount()) === 0;
+}
+
+async function userCount(): Promise<number> {
+  const [{ n }] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM users`;
+  return n;
+}
+
+function findUser(studentNumber: string): Promise<User | undefined> {
+  return sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${studentNumber}`.then((rows) => rows[0]);
 }
 
 // Lets the login/signup pages hide or explain the signup form.
@@ -77,7 +86,7 @@ authRouter.post('/signup', async (req, res) => {
   }
   const { studentNumber, password } = parsed.data;
 
-  const existing = await prisma.user.findUnique({ where: { studentNumber } });
+  const existing = await findUser(studentNumber);
   if (existing) {
     res.status(409).json({ error: 'この学籍番号は既に登録されています。' });
     return;
@@ -96,19 +105,19 @@ authRouter.post('/signup', async (req, res) => {
   // deliberate, accepted race (two signups landing in the same instant
   // before any user exists could both become TEACHER) since the window only
   // exists for the few seconds between a fresh deploy and the first signup.
-  const userCount = await prisma.user.count();
-  let user;
+  const first = (await userCount()) === 0;
+  let user: User;
   try {
-    user = await prisma.user.create({
-      data: {
+    [user] = await sql<[User]>`
+      INSERT INTO users ${sql({
         studentNumber,
         passwordHash,
         displayName: studentNumber,
-        role: userCount === 0 ? 'TEACHER' : 'STUDENT',
+        role: first ? 'TEACHER' : 'STUDENT',
         // The bootstrap teacher is also the first administrator.
-        isAdmin: userCount === 0,
-      },
-    });
+        isAdmin: first,
+      })}
+      RETURNING *`;
   } catch (err) {
     // The same number signed up by a concurrent request since the check.
     if (isUniqueViolation(err)) {
@@ -143,7 +152,7 @@ authRouter.post('/login', async (req, res) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { studentNumber } });
+  const user = await findUser(studentNumber);
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     recordLoginFailure(studentNumber, ip);
     res.status(401).json({ error: '学籍番号またはパスワードが正しくありません。' });
@@ -195,11 +204,10 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
   }
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.user.update({
-    where: { id: user.id },
-    // Clear the printed-credential fields once the student picks their own.
-    data: { passwordHash, mustChangePassword: false, initialPassword: null },
-  });
+  // Clear the printed-credential fields once the student picks their own.
+  await sql`
+    UPDATE users SET "passwordHash" = ${passwordHash}, "mustChangePassword" = false, "initialPassword" = NULL
+    WHERE id = ${user.id}`;
   // Sign out every other session: whoever logged in with the old password
   // (e.g. someone who saw the printed initial password) must not stay in.
   await revokeAllUserSessions(user.id, getCookie(req, SESSION_COOKIE_NAME));
@@ -265,7 +273,7 @@ authRouter.post('/reset-with-recovery-code', async (req, res) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { studentNumber } });
+  const user = await findUser(studentNumber);
   if (!user || !(await consumeRecoveryCode(user.id, recoveryCode))) {
     recordLoginFailure(studentNumber, ip);
     res.status(401).json({ error: '学籍番号またはリカバリーコードが正しくありません。' });
@@ -273,16 +281,14 @@ authRouter.post('/reset-with-recovery-code', async (req, res) => {
   }
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash, mustChangePassword: false, initialPassword: null },
-    }),
-    prisma.passwordResetRequest.updateMany({
-      where: { userId: user.id, status: 'PENDING' },
-      data: { status: 'APPROVED', resolvedAt: new Date() },
-    }),
-  ]);
+  await sql.begin(async (tx) => {
+    await tx`
+      UPDATE users SET "passwordHash" = ${passwordHash}, "mustChangePassword" = false, "initialPassword" = NULL
+      WHERE id = ${user.id}`;
+    await tx`
+      UPDATE password_reset_requests SET status = 'APPROVED', "resolvedAt" = ${new Date()}
+      WHERE "userId" = ${user.id} AND status = 'PENDING'`;
+  });
   await revokeAllUserSessions(user.id);
   clearLoginFailuresFor(user.studentNumber);
 
@@ -323,16 +329,12 @@ authRouter.post('/request-password-reset', async (req, res) => {
   // every student number.
   recordLoginFailure(studentNumber, ip);
 
-  const user = await prisma.user.findUnique({ where: { studentNumber } });
+  const user = await findUser(studentNumber);
   if (user && user.role === 'STUDENT') {
-    const existingPending = await prisma.passwordResetRequest.findFirst({
-      where: { userId: user.id, status: 'PENDING' },
-      select: { id: true },
-    });
+    const [existingPending] = await sql`
+      SELECT 1 FROM password_reset_requests WHERE "userId" = ${user.id} AND status = 'PENDING'`;
     if (!existingPending) {
-      await prisma.passwordResetRequest.create({
-        data: { userId: user.id },
-      });
+      await sql`INSERT INTO password_reset_requests ("userId") VALUES (${user.id})`;
     }
   }
 

@@ -20,6 +20,6 @@ Rules (the same as `judge/runner/shared`):
   Import these files with the `.js` extension from both sides.
 - `server/Dockerfile` copies this directory into every stage that builds or
   runs code importing it.
-- Database enums (`Language`, `ComparisonMode`, `SubmissionStatus`) are
-  defined by Prisma; `server/test/typeParity.test.ts` checks that the unions
-  here equal them.
+- The database enums `Language`, `ComparisonMode` and `SubmissionStatus` hold
+  exactly these unions' values; `server/test/integration/schema.test.ts`
+  checks that against the database.

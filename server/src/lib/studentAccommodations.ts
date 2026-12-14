@@ -1,11 +1,12 @@
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
+import type { Exam, User } from './dbTypes.ts';
 import { HttpError, notFound } from './http.ts';
 
 // Per-student adjustments a teacher makes from the results page.
 
 async function requireExamAndStudent(examId: string, studentId: string) {
-  const exam = await prisma.exam.findUnique({ where: { id: examId } });
-  const student = await prisma.user.findUnique({ where: { id: studentId } });
+  const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
+  const [student] = await sql<User[]>`SELECT * FROM users WHERE id = ${studentId}`;
   if (!exam || !student || student.role !== 'STUDENT') {
     throw notFound('試験または生徒が見つかりません。');
   }
@@ -21,15 +22,12 @@ export async function setExtraAttempts(examId: string, studentId: string, extraA
     throw new HttpError(400, 'この試験は受験回数が無制限のため、追加は不要です。');
   }
   if (extraAttempts === 0) {
-    await prisma.examAttemptGrant
-      .delete({ where: { examId_studentId: { examId, studentId } } })
-      .catch(() => null);
+    await sql`DELETE FROM exam_attempt_grants WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
   } else {
-    await prisma.examAttemptGrant.upsert({
-      where: { examId_studentId: { examId, studentId } },
-      create: { examId, studentId, extraAttempts },
-      update: { extraAttempts },
-    });
+    await sql`
+      INSERT INTO exam_attempt_grants ("examId", "studentId", "extraAttempts")
+      VALUES (${examId}, ${studentId}, ${extraAttempts})
+      ON CONFLICT ("examId", "studentId") DO UPDATE SET "extraAttempts" = EXCLUDED."extraAttempts"`;
   }
 }
 
@@ -38,15 +36,12 @@ export async function setExtraAttempts(examId: string, studentId: string, extraA
 export async function setTimeExtension(examId: string, studentId: string, extraMinutes: number) {
   await requireExamAndStudent(examId, studentId);
   if (extraMinutes === 0) {
-    await prisma.examTimeExtension
-      .delete({ where: { examId_studentId: { examId, studentId } } })
-      .catch(() => null);
+    await sql`DELETE FROM exam_time_extensions WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
   } else {
-    await prisma.examTimeExtension.upsert({
-      where: { examId_studentId: { examId, studentId } },
-      create: { examId, studentId, extraMinutes },
-      update: { extraMinutes },
-    });
+    await sql`
+      INSERT INTO exam_time_extensions ("examId", "studentId", "extraMinutes")
+      VALUES (${examId}, ${studentId}, ${extraMinutes})
+      ON CONFLICT ("examId", "studentId") DO UPDATE SET "extraMinutes" = EXCLUDED."extraMinutes"`;
   }
 }
 
@@ -55,13 +50,13 @@ export async function setTimeExtension(examId: string, studentId: string, extraM
 // countdown restarts from scratch next time. Irreversible: the one sanctioned
 // break of submission immutability besides regrade.
 export async function resetStudentResults(examId: string, studentId: string) {
-  const exam = await prisma.exam.findUnique({ where: { id: examId } });
+  const [exam] = await sql`SELECT 1 FROM exams WHERE id = ${examId}`;
   if (!exam) throw notFound('試験が見つかりません。');
-  const student = await prisma.user.findUnique({ where: { id: studentId } });
+  const [student] = await sql<{ role: string }[]>`SELECT role FROM users WHERE id = ${studentId}`;
   if (!student || student.role !== 'STUDENT') throw notFound('生徒が見つかりません。');
 
-  await prisma.$transaction([
-    prisma.submission.deleteMany({ where: { examId, studentId } }),
-    prisma.examAttempt.deleteMany({ where: { examId, studentId } }),
-  ]);
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM submissions WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
+    await tx`DELETE FROM exam_attempts WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
+  });
 }

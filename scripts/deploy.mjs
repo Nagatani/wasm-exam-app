@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // `npm run deploy`: first install and every upgrade of deployment topology A
 // (server on the host via `npm start`, judge from docker-compose.yml).
-//   1. npm ci (root + server/) + prisma generate
+//   1. npm ci (root + server/)
 //   2. npm run build:full (frontend with the tracked .env.production + server)
-//   3. prisma migrate deploy (server/.env's DATABASE_URL)
+//   3. the database migrations (npm --prefix server run db:migrate, server/.env's DATABASE_URL)
 //   4. docker compose up -d --build judge, then wait for its /health
 // Starting / restarting the server itself is left to whatever keeps it
 // running (pm2, systemd, ...) — printed at the end.
@@ -42,11 +42,8 @@ function run(cmd, args) {
 const steps = [
   ['依存パッケージのインストール（ルート）', npm, ['ci']],
   ['依存パッケージのインストール（server/）', npm, ['--prefix', 'server', 'ci']],
-  // Normally @prisma/client's postinstall does this, but npm versions that
-  // require approving install scripts skip it; the server build needs it.
-  ['Prisma Client の生成', npm, ['--prefix', 'server', 'run', 'prisma:generate']],
   ['フロントエンドとサーバーのビルド', npm, ['run', 'build:full']],
-  ['DB マイグレーションの適用', npm, ['--prefix', 'server', 'run', 'prisma:deploy']],
+  ['DB マイグレーションの適用', npm, ['--prefix', 'server', 'run', 'db:migrate']],
 ];
 if (withJudge) {
   steps.push(['judge のビルドと起動', 'docker', ['compose', 'up', '-d', '--build', 'judge']]);

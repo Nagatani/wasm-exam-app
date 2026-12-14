@@ -1,7 +1,7 @@
 import './lib/loadEnv.ts';
 import { config, describeConfig, validateConfig } from './config.ts';
 import { createApp } from './app.ts';
-import { prisma } from './lib/prisma.ts';
+import { sql } from './lib/db.ts';
 import { startSessionCleanup } from './lib/session.ts';
 import { resumePendingGrading } from './lib/grading.ts';
 import { startGradingSweeper } from './lib/gradingSweeper.ts';
@@ -48,7 +48,7 @@ function shutdown(signal: string): void {
   const force = setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS);
   force.unref();
   server.close(() => {
-    void prisma.$disconnect().finally(() => process.exit(0));
+    void sql.end({ timeout: 5 }).finally(() => process.exit(0));
   });
   // Idle keep-alive sockets would otherwise hold close() until the grace ends.
   server.closeIdleConnections();

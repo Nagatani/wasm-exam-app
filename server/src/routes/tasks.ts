@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql, updateById } from '../lib/db.ts';
+import type { Solution, Task, TestCase } from '../lib/dbTypes.ts';
+import { insertTask, taskContent, taskWithChildren, taskWithTestCases } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { languageSchema, parseLanguageParam } from '../lib/language.ts';
 import { isServerExec } from '../lib/attempts.ts';
@@ -63,14 +65,7 @@ const solutionInputSchema = z.object({
 });
 
 tasksRouter.get('/:taskId', async (req, res) => {
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: {
-      testCases: { orderBy: { order: 'asc' } },
-      solutions: true,
-    },
-  });
-
+  const task = await taskWithChildren(sql, req.params.taskId);
   if (!task) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -85,10 +80,7 @@ tasksRouter.get('/:taskId', async (req, res) => {
 // instances / share outside the shared task bank (which only ever works
 // within one server). See ../lib/taskPortable.ts for the shape.
 tasksRouter.get('/:taskId/export', async (req, res) => {
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-  });
+  const task = await taskWithChildren(sql, req.params.taskId);
   if (!task) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -139,7 +131,7 @@ tasksRouter.patch('/:taskId', async (req, res) => {
     return;
   }
 
-  const existing = await prisma.task.findUnique({ where: { id: req.params.taskId } });
+  const [existing] = await sql<Task[]>`SELECT * FROM tasks WHERE id = ${req.params.taskId}`;
   if (!existing) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -148,12 +140,11 @@ tasksRouter.patch('/:taskId', async (req, res) => {
   // (drafts, exam or practice submissions), changing it would compile all of
   // it as another language.
   if (parsed.data.language !== undefined && parsed.data.language !== existing.language) {
-    const [drafts, submissions, practice] = await Promise.all([
-      prisma.taskDraft.count({ where: { taskId: existing.id } }),
-      prisma.submission.count({ where: { taskId: existing.id } }),
-      prisma.practiceSubmission.count({ where: { taskId: existing.id } }),
-    ]);
-    if (drafts + submissions + practice > 0) {
+    const [{ answered }] = await sql<{ answered: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM task_drafts WHERE "taskId" = ${existing.id})
+          OR EXISTS (SELECT 1 FROM submissions WHERE "taskId" = ${existing.id})
+          OR EXISTS (SELECT 1 FROM practice_submissions WHERE "taskId" = ${existing.id}) AS answered`;
+    if (answered) {
       res.status(409).json({
         error: '生徒の解答がある問題は、言語を変更できません。問題を複製してから変更してください。',
       });
@@ -161,11 +152,7 @@ tasksRouter.patch('/:taskId', async (req, res) => {
     }
   }
 
-  const task = await prisma.task.update({
-    where: { id: req.params.taskId },
-    data: parsed.data,
-  });
-
+  const task = await updateById<Task>(sql, 'tasks', req.params.taskId, parsed.data);
   res.json({ task });
 });
 
@@ -185,10 +172,7 @@ const checkSolutionSchema = z.object({
 });
 
 tasksRouter.post('/:taskId/check-solution', async (req, res) => {
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: { testCases: { orderBy: { order: 'asc' } } },
-  });
+  const task = await taskWithTestCases(sql, req.params.taskId);
   if (!task) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -275,33 +259,24 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
 
 tasksRouter.delete('/:taskId', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
-  const existing = await prisma.task.findUnique({ where: { id: req.params.taskId } });
-  if (!existing) {
+  const deleted = await sql`DELETE FROM tasks WHERE id = ${req.params.taskId}`;
+  if (deleted.count === 0) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
   }
-
-  await prisma.task.delete({ where: { id: req.params.taskId } });
   res.status(204).end();
 });
 
 tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
-  const task = await prisma.task.findUnique({ where: { id: req.params.taskId } });
-  if (!task) {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
-
+  const taskId = req.params.taskId;
   const parsed = testCaseInputSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
 
-  const testCase = await prisma.testCase.create({
-    data: { taskId: task.id, ...parsed.data },
-  });
+  const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({ taskId, ...parsed.data })} RETURNING *`;
 
   res.status(201).json({ testCase });
 });
@@ -323,35 +298,27 @@ const bulkTestCaseSchema = z.object({
 
 tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: { _count: { select: { testCases: true } } },
-  });
-  if (!task) {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
-
+  const taskId = req.params.taskId;
   const parsed = bulkTestCaseSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
 
-  const base = task._count.testCases;
-  await prisma.testCase.createMany({
-    data: parsed.data.cases.map((c, i) => ({
-      taskId: task.id,
-      input: c.input,
-      expectedOutput: c.expectedOutput,
-      isSample: c.isSample,
-      order: base + i,
-    })),
-  });
-  const testCases = await prisma.testCase.findMany({
-    where: { taskId: task.id },
-    orderBy: { order: 'asc' },
-  });
+  const [{ base }] = await sql<{ base: number }[]>`
+    SELECT count(*)::int AS base FROM test_cases WHERE "taskId" = ${taskId}`;
+  await sql`
+    INSERT INTO test_cases ${sql(
+      parsed.data.cases.map((c, i) => ({
+        taskId,
+        input: c.input,
+        expectedOutput: c.expectedOutput,
+        isSample: c.isSample,
+        order: base + i,
+      })),
+    )}`;
+  const testCases = await sql<TestCase[]>`
+    SELECT * FROM test_cases WHERE "taskId" = ${taskId} ORDER BY "order", id`;
   res.status(201).json({ testCases });
 });
 
@@ -369,10 +336,7 @@ tasksRouter.post('/:taskId/regrade', async (req, res) => {
 // Duplicate a task (with its test cases + reference solutions) into the same
 // exam by default, or into `examId` if given. The copy is appended last.
 tasksRouter.post('/:taskId/duplicate', async (req, res) => {
-  const src = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-  });
+  const src = await taskWithChildren(sql, req.params.taskId);
   if (!src) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
@@ -380,47 +344,24 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
 
   const targetExamId: string =
     typeof req.body?.examId === 'string' && req.body.examId ? req.body.examId : src.examId;
-  const targetExam = await prisma.exam.findUnique({
-    where: { id: targetExamId },
-    include: { _count: { select: { tasks: true } } },
-  });
+  const [targetExam] = await sql<{ taskCount: number }[]>`
+    SELECT (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount"
+    FROM exams e WHERE e.id = ${targetExamId}`;
   if (!targetExam) {
     res.status(400).json({ error: '複製先の試験が見つかりません。' });
     return;
   }
   await assertCanEditExam(req.user!, targetExamId);
 
-  const created = await prisma.task.create({
-    data: {
-      examId: targetExamId,
-      order: targetExam._count.tasks,
+  const created = await sql.begin((tx) =>
+    insertTask(tx, targetExamId, {
+      ...taskContent(src),
+      order: targetExam.taskCount,
       title: `${src.title}（コピー）`,
-      statementMarkdown: src.statementMarkdown,
-      language: src.language,
-      starterCode: src.starterCode,
-      points: src.points,
-      comparisonMode: src.comparisonMode,
-      floatTolerance: src.floatTolerance,
-      allowPartialCredit: src.allowPartialCredit,
-      tags: src.tags,
-      aiHintEnabled: src.aiHintEnabled,
-      aiHintMaxStage: src.aiHintMaxStage,
-      testCases: {
-        create: src.testCases.map((tc) => ({
-          input: tc.input,
-          expectedOutput: tc.expectedOutput,
-          isSample: tc.isSample,
-          order: tc.order,
-          timeLimitMs: tc.timeLimitMs,
-          memoryLimitMb: tc.memoryLimitMb,
-        })),
-      },
-      solutions: {
-        create: src.solutions.map((s) => ({ language: s.language, code: s.code })),
-      },
-    },
-    include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-  });
+      // A copy starts private, like every new task.
+      isPublic: false,
+    }),
+  );
 
   res.status(201).json({ task: created });
 });
@@ -433,23 +374,17 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
     return;
   }
 
-  const task = await prisma.task.findUnique({ where: { id: req.params.taskId } });
-  if (!task) {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
-
+  const taskId = req.params.taskId;
   const parsed = solutionInputSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
 
-  const solution = await prisma.solution.upsert({
-    where: { taskId_language: { taskId: task.id, language } },
-    create: { taskId: task.id, language, code: parsed.data.code },
-    update: { code: parsed.data.code },
-  });
+  const [solution] = await sql<Solution[]>`
+    INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${parsed.data.code})
+    ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code
+    RETURNING *`;
 
   res.json({ solution });
 });
@@ -462,9 +397,7 @@ tasksRouter.delete('/:taskId/solutions/:language', async (req, res) => {
     return;
   }
 
-  await prisma.solution
-    .delete({ where: { taskId_language: { taskId: req.params.taskId, language } } })
-    .catch(() => null);
+  await sql`DELETE FROM solutions WHERE "taskId" = ${req.params.taskId} AND language = ${language}`;
 
   res.status(204).end();
 });

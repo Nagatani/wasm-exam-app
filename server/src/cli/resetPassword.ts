@@ -10,7 +10,8 @@
 // If [newPassword] is omitted, a random initial password is generated and
 // printed once.
 import '../lib/loadEnv.ts';
-import { prisma } from '../lib/prisma.ts';
+import { sql } from '../lib/db.ts';
+import type { User } from '../lib/dbTypes.ts';
 import { hashPassword } from '../lib/password.ts';
 import { generateInitialPassword } from '../lib/provisioning.ts';
 
@@ -35,7 +36,7 @@ async function main() {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { studentNumber } });
+  const [user] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${studentNumber}`;
   if (!user) {
     console.error(`Error: user not found (${studentNumber})`);
     process.exitCode = 1;
@@ -46,24 +47,15 @@ async function main() {
   const passwordHash = await hashPassword(newPassword);
   const mustChangePassword = !noForceChange;
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash,
-        mustChangePassword,
-        initialPassword: null,
-      },
-    }),
-    prisma.session.updateMany({
-      where: { userId: user.id, revoked: false },
-      data: { revoked: true },
-    }),
-    prisma.passwordResetRequest.updateMany({
-      where: { userId: user.id, status: 'PENDING' },
-      data: { status: 'APPROVED', resolvedAt: new Date() },
-    }),
-  ]);
+  await sql.begin(async (tx) => {
+    await tx`
+      UPDATE users SET "passwordHash" = ${passwordHash}, "mustChangePassword" = ${mustChangePassword}, "initialPassword" = NULL
+      WHERE id = ${user.id}`;
+    await tx`UPDATE sessions SET revoked = true WHERE "userId" = ${user.id} AND NOT revoked`;
+    await tx`
+      UPDATE password_reset_requests SET status = 'APPROVED', "resolvedAt" = ${new Date()}
+      WHERE "userId" = ${user.id} AND status = 'PENDING'`;
+  });
 
   console.log(`Password reset for ${user.studentNumber} (${user.role})`);
   console.log(`mustChangePassword: ${mustChangePassword}`);
@@ -78,5 +70,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await sql.end({ timeout: 5 });
   });

@@ -1,5 +1,5 @@
-import type { User } from '@prisma/client';
-import { prisma } from './prisma.ts';
+import type { User } from './dbTypes.ts';
+import { sql } from './db.ts';
 import { HttpError, notFound } from './http.ts';
 
 // Who may change an exam (and its tasks, test cases, solutions and students'
@@ -34,20 +34,18 @@ export function accessFor(
 }
 
 export async function examAccess(user: ExamAccessUser, examId: string): Promise<ExamAccess | null> {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId },
-    select: { createdById: true, editors: { select: { userId: true } } },
-  });
-  return exam ? accessFor(user, exam) : null;
+  const [exam] = await sql<{ createdById: string }[]>`SELECT "createdById" FROM exams WHERE id = ${examId}`;
+  if (!exam) return null;
+  const editors = await sql<{ userId: string }[]>`SELECT "userId" FROM exam_editors WHERE "examId" = ${examId}`;
+  return accessFor(user, { createdById: exam.createdById, editors });
 }
 
 // The ids of every exam `user` may edit, for list views. `null` = all.
 export async function editableExamIds(user: ExamAccessUser): Promise<Set<string> | null> {
   if (user.isAdmin) return null;
-  const rows = await prisma.exam.findMany({
-    where: { OR: [{ createdById: user.id }, { editors: { some: { userId: user.id } } }] },
-    select: { id: true },
-  });
+  const rows = await sql<{ id: string }[]>`
+    SELECT id FROM exams WHERE "createdById" = ${user.id}
+    UNION SELECT "examId" FROM exam_editors WHERE "userId" = ${user.id}`;
   return new Set(rows.map((r) => r.id));
 }
 
@@ -69,17 +67,15 @@ export async function assertCanManageEditors(user: ExamAccessUser, examId: strin
 // For task-level routes: the task's exam must be editable. Returns the
 // exam id; 404 when the task doesn't exist.
 export async function assertCanEditTask(user: ExamAccessUser, taskId: string): Promise<string> {
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { examId: true } });
+  const [task] = await sql<{ examId: string }[]>`SELECT "examId" FROM tasks WHERE id = ${taskId}`;
   if (!task) throw notFound('問題が見つかりません。');
   await assertCanEditExam(user, task.examId);
   return task.examId;
 }
 
 export async function assertCanEditTestCase(user: ExamAccessUser, testCaseId: string): Promise<void> {
-  const testCase = await prisma.testCase.findUnique({
-    where: { id: testCaseId },
-    select: { task: { select: { examId: true } } },
-  });
+  const [testCase] = await sql<{ examId: string }[]>`
+    SELECT t."examId" FROM test_cases c JOIN tasks t ON t.id = c."taskId" WHERE c.id = ${testCaseId}`;
   if (!testCase) throw notFound('テストケースが見つかりません。');
-  await assertCanEditExam(user, testCase.task.examId);
+  await assertCanEditExam(user, testCase.examId);
 }

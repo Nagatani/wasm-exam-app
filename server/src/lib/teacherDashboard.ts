@@ -1,4 +1,6 @@
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
+import type { AttemptStatus, Course, ExamMode, ExamStatus, SubmissionStatus } from './dbTypes.ts';
+import { groupBy } from './taskQueries.ts';
 
 // Teacher dashboard overview: aggregates per-course exam scores/submission rates
 // and practice completion progress in a fixed number of queries (no N+1).
@@ -46,29 +48,35 @@ export interface TeacherDashboardSummary {
   courses: CourseDashboardSummary[];
 }
 
+async function loadCourses(): Promise<(Course & { enrollments: { userId: string }[] })[]> {
+  const courses = await sql<Course[]>`SELECT * FROM courses ORDER BY term DESC, name`;
+  const enrollments = await sql<{ courseId: string; userId: string }[]>`SELECT "courseId", "userId" FROM enrollments`;
+  const byCourse = groupBy(enrollments, (e) => e.courseId);
+  return courses.map((c) => ({ ...c, enrollments: byCourse.get(c.id) ?? [] }));
+}
+
+interface DashboardExam {
+  id: string;
+  title: string;
+  mode: ExamMode;
+  status: ExamStatus;
+  courseId: string | null;
+  tasks: { id: string; points: number }[];
+}
+
+async function loadExams(): Promise<DashboardExam[]> {
+  const exams = await sql<Omit<DashboardExam, 'tasks'>[]>`
+    SELECT id, title, mode, status, "courseId" FROM exams ORDER BY "createdAt"`;
+  const tasks = await sql<{ examId: string; id: string; points: number }[]>`SELECT "examId", id, points FROM tasks`;
+  const byExam = groupBy(tasks, (t) => t.examId);
+  return exams.map((e) => ({ ...e, tasks: (byExam.get(e.id) ?? []).map(({ id, points }) => ({ id, points })) }));
+}
+
 export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   const [courses, students, exams] = await Promise.all([
-    prisma.course.findMany({
-      orderBy: [{ term: 'desc' }, { name: 'asc' }],
-      include: {
-        enrollments: { select: { userId: true } },
-      },
-    }),
-    prisma.user.findMany({
-      where: { role: 'STUDENT' },
-      select: { id: true },
-    }),
-    prisma.exam.findMany({
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        mode: true,
-        status: true,
-        courseId: true,
-        tasks: { select: { id: true, points: true } },
-      },
-    }),
+    loadCourses(),
+    sql<{ id: string }[]>`SELECT id FROM users WHERE role = 'STUDENT'`,
+    loadExams(),
   ]);
 
   const allStudentIds = new Set(students.map((s) => s.id));
@@ -90,29 +98,14 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
 
   const [attempts, practiceSubmissions] = await Promise.all([
     publishedExamIds.length > 0
-      ? prisma.examAttempt.findMany({
-          where: {
-            examId: { in: publishedExamIds },
-            status: { in: ['SUBMITTED', 'GRADING'] },
-          },
-          select: {
-            examId: true,
-            studentId: true,
-            attemptNumber: true,
-            status: true,
-            score: true,
-          },
-        })
+      ? sql<{ examId: string; studentId: string; attemptNumber: number; status: AttemptStatus; score: number | null }[]>`
+          SELECT "examId", "studentId", "attemptNumber", status, score FROM exam_attempts
+          WHERE "examId" IN ${sql(publishedExamIds)} AND status IN ('SUBMITTED', 'GRADING')`
       : Promise.resolve([]),
     practiceTaskIds.length > 0
-      ? prisma.practiceSubmission.findMany({
-          where: { taskId: { in: practiceTaskIds } },
-          select: {
-            taskId: true,
-            studentId: true,
-            overallStatus: true,
-          },
-        })
+      ? sql<{ taskId: string; studentId: string; overallStatus: SubmissionStatus }[]>`
+          SELECT "taskId", "studentId", "overallStatus" FROM practice_submissions
+          WHERE "taskId" IN ${sql(practiceTaskIds)}`
       : Promise.resolve([]),
   ]);
 

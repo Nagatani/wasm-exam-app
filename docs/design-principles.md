@@ -28,7 +28,7 @@ judge は1台で、コア数を増やすことで処理能力を上げます（�
 - **試験の採点は常に judge で行う**。judge が未設定でも試験の最終提出は受け付けて「採点中」として記録し（提出を失わない）、judge を設定すれば採点される。公開前チェックはエラーにする。演習（C/JS/TS/Python）はブラウザの結果で判定するので、judge がなくても動く。
 - **judge は1台**。複数の judge への振り分けは行わない。100人規模では judge 1台のコア数を増やす方が単純で、効果も十分なため。
 - **`server` も1台**（[`roadmap.md`](./roadmap.md) の「意図的に対象外としたもの」）。
-- **判定に関わる値と型は1か所で定義する**。出力の比較と判定結果の型は `shared/judging.js`、実行の制限値は `judge/runner/shared/limits.js` にあり、ブラウザ・サーバー・judge が同じものを使う。Prisma の enum との一致はテスト（`typeParity.test.ts`・`runtimeParity.test.ts`）で確かめる。
+- **判定に関わる値と型は1か所で定義する**。出力の比較と判定結果の型は `shared/judging.js`、実行の制限値は `judge/runner/shared/limits.js` にあり、ブラウザ・サーバー・judge が同じものを使う。DB の enum や列の既定値との一致はテスト（`schema.test.ts`・`runtimeParity.test.ts`）で確かめる。
 
 ## 生徒向け機能を選ぶ基準
 

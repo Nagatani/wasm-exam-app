@@ -1,4 +1,6 @@
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
+import type { Exam, ExamAttempt, Submission } from './dbTypes.ts';
+import { examTasksWithTestCases } from './taskQueries.ts';
 import { notFound } from './http.ts';
 
 // The submitted code + per-test-case outcomes of one student's *latest
@@ -13,21 +15,14 @@ export async function getSubmissionDetail(
   studentId: string,
   requestedAttempt: unknown,
 ) {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        include: { testCases: { orderBy: { order: 'asc' } } },
-      },
-    },
-  });
-  if (!exam) throw notFound('試験が見つかりません。');
+  const [examRow] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
+  if (!examRow) throw notFound('試験が見つかりません。');
+  const exam = { ...examRow, tasks: await examTasksWithTestCases(sql, examId) };
 
-  const submittedAttempts = await prisma.examAttempt.findMany({
-    where: { examId, studentId, status: 'SUBMITTED' },
-    orderBy: { attemptNumber: 'asc' },
-  });
+  const submittedAttempts = await sql<ExamAttempt[]>`
+    SELECT * FROM exam_attempts
+    WHERE "examId" = ${examId} AND "studentId" = ${studentId} AND status = 'SUBMITTED'
+    ORDER BY "attemptNumber"`;
   const attempts = submittedAttempts.map((a) => ({
     attemptNumber: a.attemptNumber,
     score: a.score ?? 0,
@@ -46,7 +41,7 @@ export async function getSubmissionDetail(
     return { attemptNumber: null, latestAttemptNumber, attempts, tasks: [] };
   }
 
-  const submissions = await prisma.submission.findMany({ where: { attemptId: attempt.id } });
+  const submissions = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${attempt.id}`;
   const byTask = new Map(submissions.map((s) => [s.taskId, s]));
 
   return {

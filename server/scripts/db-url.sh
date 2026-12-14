@@ -3,7 +3,7 @@
 # Sets DATABASE_URL from the environment, or else from server/.env — read as
 # data, not `source`d: a password with & ; $ or spaces, or any other line of
 # the file, must not be run as shell. Then derives:
-#   PG_URL          DATABASE_URL without Prisma-only query parameters
+#   PG_URL          DATABASE_URL without the Prisma-era query parameters libpq rejects
 #                   (schema, connection_limit, …), which libpq refuses.
 #   PG_SCHEMA_ARGS  --schema=<name> when the URL names a non-public schema.
 #   MASKED_DB_URL   for messages: the password replaced with ***.

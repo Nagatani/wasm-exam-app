@@ -9,9 +9,9 @@
 ├── src/                    # フロントエンド（React + Vite + TypeScript + Tailwind CSS v4）
 │   ├── runner/             # ブラウザ内の言語別ランナー（C / JS / TS / Python）
 │   └── ai/                 # ブラウザ内LLM（AI作問サポート・AIヒント）
-├── server/                 # バックエンド（Node.js の node:http + TypeScript + Prisma + PostgreSQL）
-│   ├── prisma/             # スキーマとマイグレーション
-│   ├── src/cli/            # 管理用 CLI（パスワードの再設定。dist にもビルドされる）
+├── server/                 # バックエンド（Node.js の node:http + TypeScript + PostgreSQL（postgres ドライバで SQL を直接書く））
+│   ├── db/migrations/      # スキーマ（マイグレーションの SQL。適用は src/lib/migrate.ts）
+│   ├── src/cli/            # 管理用 CLI（マイグレーション、パスワードの再設定。dist にもビルドされる）
 │   ├── scripts/            # バックアップ・リストア、負荷試験、E2E 用DB準備、コンテナの起動スクリプト
 │   ├── test/               # 単体・結合・judge 経由のテスト
 │   └── Dockerfile          # 運用構成B（コンテナ実行）用のイメージ
@@ -39,7 +39,7 @@
 | `npm run build` | 型チェック + 本番ビルド |
 | `npm run build:full` | フロントエンドとサーバーの両方をビルド |
 | `npm start` | ビルド済みサーバーを起動（画面と API を1プロセスで配信） |
-| `npm run deploy` | 運用構成A の初回構築・アップグレード：`npm ci`（ルート・`server/`）→ Prisma Client の生成 → `build:full` → `prisma migrate deploy` → judge の再ビルド・起動。`-- --no-judge` で judge を省略 |
+| `npm run deploy` | 運用構成A の初回構築・アップグレード：`npm ci`（ルート・`server/`）→ `build:full` → マイグレーションの適用（`db:migrate`）→ judge の再ビルド・起動。`-- --no-judge` で judge を省略 |
 | `npm run docker:prod` | 運用構成B（`docker-compose.prod.yml`）をビルドして起動（マイグレーションは `server` コンテナの起動時に適用） |
 | `npm run lint` | oxlint による静的解析 |
 | `npm run preview` | 本番ビルドのプレビュー |
@@ -51,9 +51,9 @@
 |---|---|
 | `npm run dev` | 開発サーバー（http://localhost:4000、`node --watch` で `src/index.ts` を直接実行） |
 | `npm run build` / `npm run start` | ビルド（`tsc` で `dist/` へ。import の `.ts` は `.js` に書き換わる） / ビルド済みコードの実行 |
-| `npm run prisma:migrate` | スキーマ変更後のマイグレーション作成・適用（開発用） |
-| `npm run prisma:deploy` | 未適用のマイグレーションを適用（運用構成A。`npm run deploy` が実行する） |
-| `npm run prisma:generate` | Prisma Client の再生成 |
+| `npm run db:migrate` | 未適用のマイグレーションを `DATABASE_URL` の DB に適用（開発・運用構成A 共通。`npm run deploy` も実行する） |
+| `npm run db:status` | 未適用・適用後に変更されたマイグレーションを表示するだけ（あれば終了コード 1） |
+| `npm run db:new -- <名前>` | 新しいマイグレーション `db/migrations/<日時>_<名前>/migration.sql` を作る（中身の SQL は自分で書く） |
 | `npm run backup` / `npm run restore` | DB のバックアップ / リストア（[operations.md](./operations.md#バックアップリストア)） |
 
 ### Docker
@@ -67,7 +67,9 @@
 - `judge/runner/shared/` はブラウザ側のランナーも読み込む共有コードです（`limits.js` はサーバーも読み込みます）。挙動を変えるときはここを変更し（片側だけに複製しない）、judge イメージを再ビルドしてください。
 - `shared/` はフロントエンドとサーバーが共有するコードと型です（出力の比較 `compareOutput`、判定結果の型）。同じものを片側だけに定義し直さないでください。フロントエンド・サーバーとも ES モジュールで、`.js` 拡張子付きで import します。
 - `docker-compose.yml` と `docker-compose.prod.yml` を同じディレクトリで同時に起動しないでください（同じプロジェクト名になり、judge が上書きされます）。
-- リポジトリを更新してマイグレーションが増えたときは `npm --prefix server run prisma:migrate` を実行してください。
+- リポジトリを更新してマイグレーションが増えたときは `npm --prefix server run db:migrate` を実行してください。
+- **スキーマの変更**は `npm --prefix server run db:new -- <名前>` で作ったファイルに SQL を書き、`db:migrate` で適用します。列を足したら `server/src/lib/dbTypes.ts` の行の型にも足してください（`SELECT *` の結果の型です）。適用済みのマイグレーションは書き換えません（変更を検出すると適用を止めます）。enum に値を足すと `test/integration/schema.test.ts` が共有の型とのずれを知らせます。
+- サーバーの DB アクセスは `server/src/lib/db.ts` の `sql`（[postgres](https://github.com/porsager/postgres)、依存なし）でタグ付きテンプレートの SQL を書きます。値は常にパラメータとして送られます。書き方の約束（列名は `"examId"` のように引用符付き、`count(*)::int`、複数文は `sql.begin`、ID と `updatedAt` は DB 側で設定）は `db.ts` の先頭のコメントにあります。
 
 ## 自動テスト
 

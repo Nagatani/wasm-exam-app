@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
 import { HttpError } from './http.ts';
 
 // Bounded numeric fields shared by the authoring schemas: without a maximum a
-// value past PostgreSQL's int4 range is a 500 (Prisma range error) instead of
+// value past PostgreSQL's int4 range is a 500 (a database range error) instead of
 // a 400.
 export const orderField = z.number().int().min(0).max(100_000);
 export const pointsField = z
@@ -16,6 +16,6 @@ export const pointsField = z
 // fails on the foreign key with a 500).
 export async function assertCourseExists(courseId: string | null | undefined): Promise<void> {
   if (!courseId) return;
-  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true } });
+  const [course] = await sql`SELECT 1 FROM courses WHERE id = ${courseId}`;
   if (!course) throw new HttpError(400, '指定したクラスが見つかりません。');
 }

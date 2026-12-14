@@ -1,4 +1,5 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
+import type { Submission } from '../../src/lib/dbTypes.ts';
 import { expect, waitFor } from '../expect.ts';
 import {
   createExam,
@@ -6,7 +7,11 @@ import {
   fakeJudge,
   fakeProgram,
   outcomes,
-  prisma,
+  sql,
+  count,
+  one,
+  all,
+  update,
   resetDb,
   signup,
   signupTeacher,
@@ -104,9 +109,9 @@ describe('attempt lifecycle', () => {
 
   it('starting is explicit and idempotent while in progress', async () => {
     const { student, studentId, examId } = await setup();
-    expect(await prisma.examAttempt.count()).toBe(0);
+    expect(await count('exam_attempts')).toBe(0);
     await student.get(`/api/student/exams/${examId}`); // viewing never creates one
-    expect(await prisma.examAttempt.count()).toBe(0);
+    expect(await count('exam_attempts')).toBe(0);
 
     const first = await student.post(`/api/student/exams/${examId}/attempts`);
     expect(first.status).toBe(201);
@@ -114,7 +119,7 @@ describe('attempt lifecycle', () => {
     const again = await student.post(`/api/student/exams/${examId}/attempts`);
     expect(again.status).toBe(200);
     expect(again.body.attempt.id).toBe(first.body.attempt.id);
-    expect(await prisma.examAttempt.count({ where: { studentId } })).toBe(1);
+    expect(await count('exam_attempts', { studentId })).toBe(1);
   });
 
   it('a task’s statement, inputs and run need an in-progress attempt', async () => {
@@ -143,9 +148,9 @@ describe('attempt lifecycle', () => {
     await student.post(`/api/student/exams/${examId}/attempts`);
     expect((await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('v1'))).status).toBe(200);
     expect((await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('v2'))).status).toBe(200);
-    expect(await prisma.taskDraft.count()).toBe(1);
-    expect((await prisma.taskDraft.findFirstOrThrow()).code).toBe('v2');
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('task_drafts')).toBe(1);
+    expect((await one('task_drafts')).code).toBe('v2');
+    expect(await count('submissions')).toBe(0);
     const task = await student.get(`/api/student/tasks/${tasks[0].id}`);
     expect(task.body.draft.code).toBe('v2');
   });
@@ -160,7 +165,7 @@ describe('attempt lifecycle', () => {
     expect(res.status).toBe(200);
     expect(res.body.verdict.overallStatus).toBe('AC');
     expect(res.body.verdict.score).toBe(10);
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('submissions')).toBe(0);
   });
 
   it('final submit locks the attempt at once, then the judge grades drafted tasks only', async () => {
@@ -194,10 +199,10 @@ describe('attempt lifecycle', () => {
     ]);
     expect(fakeJudge.runs[0].tests.map((t) => t.stdin)).toEqual(['1 2', '10 20']);
 
-    const subs = await prisma.submission.findMany({ where: { studentId }, orderBy: { score: 'desc' } });
+    const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "studentId" = ${studentId} ORDER BY score DESC`;
     expect(subs).toHaveLength(2);
     expect(subs[0]).toMatchObject({ taskId: tasks[0].id, overallStatus: 'AC', score: 10, code: a, keystrokeCount: 5 });
-    const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
+    const attempt = await one('exam_attempts', { studentId });
     expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
   });
 
@@ -288,8 +293,8 @@ describe('while an attempt is grading', () => {
       timeout: 5000,
     });
     await waitForGradingIdle();
-    expect(await prisma.examAttempt.count()).toBe(0);
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('exam_attempts')).toBe(0);
+    expect(await count('submissions')).toBe(0);
   });
 });
 
@@ -376,7 +381,7 @@ describe('retakes', () => {
     const { student, examId, tasks } = await setup({ maxAttempts: 2 });
     await takeAndSubmit(student, examId, tasks, ['3', '30']);
     expect((await student.get(`/api/student/exams/${examId}/result`)).body.canRetake).toBe(true);
-    await prisma.exam.update({ where: { id: examId }, data: { closesAt: new Date(Date.now() - 1000) } });
+    await update('exams', { id: examId }, { closesAt: new Date(Date.now() - 1000) });
     expect((await student.get(`/api/student/exams/${examId}/result`)).body.canRetake).toBe(false);
     expect((await student.post(`/api/student/exams/${examId}/attempts`)).status).toBe(409);
   });
@@ -455,10 +460,7 @@ describe('scheduling window', () => {
 
 describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
   async function expire(studentId: string, minutesAgo: number) {
-    await prisma.examAttempt.updateMany({
-      where: { studentId, status: 'IN_PROGRESS' },
-      data: { startedAt: new Date(Date.now() - minutesAgo * 60_000) },
-    });
+    await update('exam_attempts', { studentId, status: 'IN_PROGRESS' }, { startedAt: new Date(Date.now() - minutesAgo * 60_000) });
   }
 
   it('an expired attempt is settled on the next read and its drafts are graded on the judge', async () => {
@@ -474,11 +476,11 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     expect(review.status).toBe(409);
     await waitForGradingIdle();
 
-    const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
+    const attempt = await one('exam_attempts', { studentId });
     expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
     // submittedAt is the deadline, not when it happened to be noticed.
     expect(attempt.submittedAt!.getTime()).toBe(attempt.startedAt.getTime() + 30 * 60_000);
-    const subs = await prisma.submission.findMany({ where: { studentId } });
+    const subs = await all('submissions', { studentId });
     expect(subs).toHaveLength(1); // only the drafted task
     expect(subs[0]).toMatchObject({ taskId: tasks[0].id, overallStatus: 'AC', score: 10 });
 
@@ -495,8 +497,8 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     const late = await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('late'));
     expect(late.status).toBe(409);
     await waitForGradingIdle();
-    expect((await prisma.taskDraft.findFirstOrThrow()).code).not.toBe('late');
-    expect(await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).toMatchObject({
+    expect((await one('task_drafts')).code).not.toBe('late');
+    expect(await one('exam_attempts', { studentId })).toMatchObject({
       status: 'SUBMITTED',
       score: 10,
     });
@@ -505,10 +507,7 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
   it('the save sent at time-up is accepted for a few seconds after the deadline and graded', async () => {
     const { student, studentId, examId, tasks } = await setup({ timeLimitMinutes: 30 });
     await student.post(`/api/student/exams/${examId}/attempts`);
-    await prisma.examAttempt.updateMany({
-      where: { studentId },
-      data: { startedAt: new Date(Date.now() - 30 * 60_000 - 2_000) }, // 2s past
-    });
+    await update('exam_attempts', { studentId }, { startedAt: new Date(Date.now() - 30 * 60_000 - 2_000) }); // 2s past
     const save = await student.put(
       `/api/student/tasks/${tasks[0].id}/draft`,
       draftBody(fakeProgram({ out: ['3', '30'] })),
@@ -517,7 +516,7 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     // The submit that follows is past the deadline: finalized at the deadline.
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
     await waitForGradingIdle();
-    const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
+    const attempt = await one('exam_attempts', { studentId });
     expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
     expect(attempt.submittedAt!.getTime()).toBe(attempt.startedAt.getTime() + 30 * 60_000);
   });
@@ -540,7 +539,7 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     await student.post(`/api/student/exams/${examId}/attempts`);
     await expire(studentId, 29);
     expect((await student.get(`/api/student/exams/${examId}/attempt`)).status).toBe(200);
-    expect((await prisma.examAttempt.findFirstOrThrow()).status).toBe('IN_PROGRESS');
+    expect((await one('exam_attempts')).status).toBe('IN_PROGRESS');
   });
 
   it('a per-student time extension pushes the deadline out', async () => {
@@ -563,9 +562,9 @@ describe('差し戻し (teacher reset)', () => {
 
     const res = await teacher.delete(`/api/exams/${examId}/students/${studentId}/results`);
     expect(res.status).toBe(204);
-    expect(await prisma.submission.count({ where: { studentId } })).toBe(0);
-    expect(await prisma.examAttempt.count({ where: { studentId } })).toBe(0);
-    expect(await prisma.taskDraft.count()).toBe(0);
+    expect(await count('submissions', { studentId })).toBe(0);
+    expect(await count('exam_attempts', { studentId })).toBe(0);
+    expect(await count('task_drafts')).toBe(0);
 
     const restart = await student.post(`/api/student/exams/${examId}/attempts`);
     expect(restart.status).toBe(201);
@@ -578,8 +577,8 @@ describe('差し戻し (teacher reset)', () => {
     await takeAndSubmit(student, examId, tasks, ['3', '30']);
     await takeAndSubmit(other, examId, tasks, ['3', '30']);
     await teacher.delete(`/api/exams/${examId}/students/${studentId}/results`);
-    expect(await prisma.examAttempt.count({ where: { studentId: otherId } })).toBe(1);
-    expect(await prisma.submission.count({ where: { studentId: otherId } })).toBe(1);
+    expect(await count('exam_attempts', { studentId: otherId })).toBe(1);
+    expect(await count('submissions', { studentId: otherId })).toBe(1);
   });
 
   it('is teacher-only', async () => {
@@ -618,18 +617,18 @@ describe('judge outage', () => {
     await waitForGradingIdle(); // first try failed; a retry is pending
     const during = (await student.get(`/api/student/exams/${examId}/result`)).body;
     expect(during).toMatchObject({ grading: true, maxAttempts: 2, attemptsUsed: 1, canRetake: false });
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('submissions')).toBe(0);
 
     fakeJudge.down = false;
     // What the sweeper / a restart does: the attempt is already queued
     // (waiting on its retry), so it isn't queued twice.
     expect(await resumePendingGrading()).toBe(0);
     await expect
-      .poll(async () => (await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).status, {
+      .poll(async () => (await one('exam_attempts', { studentId })).status, {
         timeout: 5_000,
       })
       .toBe('SUBMITTED');
     expect((await student.get(`/api/student/exams/${examId}/result`)).body.attempt.score).toBe(10);
-    expect(await prisma.submission.count()).toBe(1);
+    expect(await count('submissions')).toBe(1);
   });
 });

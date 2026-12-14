@@ -44,4 +44,4 @@ fi
 docker compose exec -T db pg_restore --clean --if-exists --no-owner --no-privileges \
   -U "$POSTGRES_USER" -d "$POSTGRES_DB" <"$BACKUP_FILE"
 echo "Restore complete."
-echo "Run 'npm --prefix server run prisma:deploy' next to confirm the schema matches the current migrations."
+echo "Run 'npm --prefix server run db:migrate' next to apply any migrations newer than the dump."

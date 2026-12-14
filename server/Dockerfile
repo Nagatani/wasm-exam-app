@@ -43,20 +43,13 @@ RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runt
 # ---- 2. server build --------------------------------------------------------
 FROM node:26.15-alpine AS server-build
 WORKDIR /app/server
-# Prisma's query engine needs a real OpenSSL on Alpine.
-RUN apk add --no-cache openssl
 COPY server/package.json server/package-lock.json ./
 RUN npm ci
 COPY server/tsconfig.json ./
-COPY server/prisma ./prisma
 COPY server/src ./src
 # Code shared with the frontend and the judge (src/ imports it; .d.ts for tsc).
 COPY judge/runner/shared /app/judge/runner/shared
 COPY shared /app/shared
-# Must generate the Prisma Client *before* tsc — src/**/*.ts imports types
-# from it (@prisma/client), so building first fails with "has no exported
-# member" for every model/enum.
-RUN npm run prisma:generate
 RUN npm run build
 
 # ---- 2b. self-hosted browser runtimes (optional) ---------------------------
@@ -73,16 +66,13 @@ RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then node scripts/fetch-runtimes.mjs /ou
 
 # ---- 3. runtime -------------------------------------------------------------
 FROM node:26.15-alpine AS runtime
-RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
 # Increase libuv threadpool for concurrent scrypt password hashing (login /
 # first-time password change rushes) without starving fs/DNS operations.
 ENV UV_THREADPOOL_SIZE=16
 # Production-only deps, installed fresh here (not copied from server-build)
-# so devDependencies (typescript, @types/*) never reach the image. The
-# prisma CLI is a production dependency: docker-start.sh runs
-# `prisma migrate deploy` before the server starts.
+# so devDependencies (typescript, @types/*) never reach the image.
 COPY server/package.json server/package-lock.json ./server/
 RUN npm --prefix server ci --omit=dev
 # server/src and server/dist sit at the same depth under server/, and the
@@ -90,8 +80,9 @@ RUN npm --prefix server ci --omit=dev
 # CLIENT_DIST_PATH comment. This layout reproduces that on purpose; don't
 # rearrange it without updating that resolution.
 COPY --from=server-build /app/server/dist ./server/dist
-COPY --from=server-build /app/server/node_modules/.prisma ./server/node_modules/.prisma
-COPY --from=server-build /app/server/prisma ./server/prisma
+# The migrations docker-start.sh applies (lib/migrate.ts's default
+# MIGRATIONS_DIR, server/dist/../db/migrations).
+COPY server/db ./server/db
 COPY --from=frontend-build /app/dist ./dist
 # Imported at runtime by server/dist (plain ESM); the same relative paths as
 # from server/src.

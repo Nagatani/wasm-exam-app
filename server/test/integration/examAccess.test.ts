@@ -1,6 +1,6 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { createExam, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers.ts';
+import { createExam, resetDb, signup, signupTeacher, startServer, stopServer, count, one, all } from './helpers.ts';
 
 // Per-exam edit rights (lib/examAccess.ts): the creator, co-editors and
 // administrators edit; every other teacher only views.
@@ -66,10 +66,10 @@ describe('exam edit rights', () => {
       expect(res.body.error).toMatch(/閲覧のみ/);
     }
     // Nothing changed.
-    const row = await prisma.exam.findUniqueOrThrow({ where: { id: exam.examId }, include: { tasks: { include: { testCases: true } } } });
-    expect(row.title).toBe('テスト試験');
-    expect(row.tasks).toHaveLength(1);
-    expect(row.tasks[0].testCases).toHaveLength(2);
+    expect((await one('exams', { id: exam.examId })).title).toBe('テスト試験');
+    const tasks = await all('tasks', { examId: exam.examId });
+    expect(tasks).toHaveLength(1);
+    expect(await count('test_cases', { taskId: tasks[0]!.id })).toBe(2);
   });
 
   it('copying is not editing: a viewer may duplicate the exam, or a task into their own exam, but not into this one', async () => {
@@ -111,7 +111,7 @@ describe('exam edit rights', () => {
     // Adding twice is harmless.
     expect((await owner.post(`/api/exams/${exam.examId}/editors`, { studentNumber: 't-other' })).status).toBe(201);
     expect((await owner.post(`/api/exams/${exam.examId}/editors`, { studentNumber: 't-other' })).status).toBe(201);
-    expect(await prisma.examEditor.count()).toBe(1);
+    expect(await count('exam_editors')).toBe(1);
     expect((await owner.post('/api/exams/no-such-exam/editors', { studentNumber: 't-other' })).status).toBe(404);
   });
 
@@ -130,7 +130,7 @@ describe('exam edit rights', () => {
     expect((await student.post(`/api/exams/${exam.examId}/editors`, { studentNumber: 't-other' })).status).toBe(403);
     await owner.post(`/api/exams/${exam.examId}/editors`, { studentNumber: 't-other' });
     expect((await owner.delete(`/api/exams/${exam.examId}`)).status).toBe(204);
-    expect(await prisma.examEditor.count()).toBe(0);
+    expect(await count('exam_editors')).toBe(0);
   });
 });
 

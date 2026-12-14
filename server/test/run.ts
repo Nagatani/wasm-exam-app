@@ -44,7 +44,7 @@ const SUITES: Record<string, Suite> = {
   unit: {
     files: ['test/*.test.ts'],
     env: {},
-    // grading / sessionCache / attemptSettlement replace a module (prisma,
+    // grading / sessionCache / attemptSettlement replace a module (the DB,
     // the judge client) with mock.module(), still behind a flag in Node 26.
     args: ['--experimental-test-module-mocks', '--test-timeout=30000'],
   },

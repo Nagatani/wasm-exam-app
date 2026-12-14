@@ -1,6 +1,5 @@
-import { execSync } from 'node:child_process';
-import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { createSql, type Db } from '../../src/lib/db.ts';
+import { migrate } from '../../src/lib/migrate.ts';
 
 // Makes sure a dedicated test database exists and is migrated to the current
 // schema. Never touches any database whose name doesn't end in `_test`, so a
@@ -10,37 +9,49 @@ import { PrismaClient } from '@prisma/client';
 // other's rows.
 export async function prepareTestDatabase(url: string | undefined): Promise<void> {
   if (!url) throw new Error('Test database URL is not set (see server/test/run.ts).');
-  const parsed = new URL(url);
-  const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  if (!/^[A-Za-z0-9_]+_test$/.test(dbName)) {
-    throw new Error(
-      `Refusing to run integration tests against "${dbName}": the database name must end in "_test".`,
-    );
-  }
+  const dbName = testDatabaseName(url);
 
   // Connect to the server's maintenance database to create the test DB.
   const adminUrl = new URL(url);
   adminUrl.pathname = '/postgres';
-  const admin = new PrismaClient({ datasourceUrl: adminUrl.toString() });
+  const admin = createSql(adminUrl.toString(), { max: 1 });
   try {
-    const rows = await admin.$queryRaw<{ exists: boolean }[]>`
+    const [row] = await admin<{ exists: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ${dbName}) AS "exists"`;
-    if (!rows[0]?.exists) {
-      await admin.$executeRawUnsafe(`CREATE DATABASE "${dbName}"`);
-    }
+    if (!row?.exists) await admin`CREATE DATABASE ${admin(dbName)}`;
   } catch (err) {
     throw new Error(
-      `Could not reach PostgreSQL for the integration tests (${parsed.host}). ` +
+      `Could not reach PostgreSQL for the integration tests (${new URL(url).host}). ` +
         'Start it with `docker compose up -d db` from the repo root, or set TEST_DATABASE_URL.\n' +
         String(err),
     );
   } finally {
-    await admin.$disconnect();
+    await admin.end();
   }
 
-  execSync('npx prisma migrate deploy', {
-    cwd: path.resolve(import.meta.dirname, '../..'),
-    env: { ...process.env, DATABASE_URL: url },
-    stdio: 'pipe',
-  });
+  const db = createSql(url, { max: 1 });
+  try {
+    await migrate(db, undefined, () => {});
+  } finally {
+    await db.end();
+  }
+}
+
+function testDatabaseName(url: string): string {
+  const dbName = decodeURIComponent(new URL(url).pathname.replace(/^\//, ''));
+  if (!/^[A-Za-z0-9_]+_test$/.test(dbName)) {
+    throw new Error(`Refusing to run tests against "${dbName}": the database name must end in "_test".`);
+  }
+  return dbName;
+}
+
+// Empties every application table of a *_test database (keeps the migration
+// history).
+export async function truncateAppTables(db: Db, url = process.env.DATABASE_URL ?? ''): Promise<void> {
+  testDatabaseName(url);
+  const tables = await db<{ tablename: string }[]>`
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', '_prisma_migrations')`;
+  if (tables.length === 0) return;
+  await db`TRUNCATE TABLE ${db(tables.map((t) => t.tablename))} RESTART IDENTITY CASCADE`;
 }

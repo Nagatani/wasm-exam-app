@@ -1,25 +1,23 @@
 import { afterEach, describe, it, mock } from 'node:test';
 import { expect, fn } from './expect.ts';
+import { fakeSql } from './fakeSql.ts';
 
 // maybeSettleAttempt's two branches are covered end to end by the
 // integration suite (examFlow.test.ts, "auto-finalize at the deadline");
 // what's left here is the batch settler's concurrency and failure handling,
 // which needs a controllable beginGrading.
 const mockAttemptFindMany = fn();
-const mockExtensionFindUnique = fn();
+const mockOtherQuery = fn();
 const mockBeginGrading = fn();
 
 // Module mocks must be in place before attempts.ts is imported (below).
-mock.module(import.meta.resolve('../src/lib/prisma.ts'), {
+mock.module(import.meta.resolve('../src/lib/db.ts'), {
   namedExports: {
-    prisma: {
-      examAttempt: {
-        findMany: (...args: unknown[]) => mockAttemptFindMany(...args),
-      },
-      examTimeExtension: {
-        findUnique: (...args: unknown[]) => mockExtensionFindUnique(...args),
-      },
-    },
+    sql: fakeSql((query, values) =>
+      query.startsWith('SELECT id, "studentId", "startedAt" FROM exam_attempts')
+        ? mockAttemptFindMany(query, values)
+        : mockOtherQuery(query, values),
+    ),
   },
 });
 
@@ -33,7 +31,7 @@ const { settleExpiredAttemptsForExam } = await import('../src/lib/attempts.ts');
 
 describe('settleExpiredAttemptsForExam', () => {
   afterEach(() => {
-    for (const m of [mockAttemptFindMany, mockExtensionFindUnique, mockBeginGrading]) m.mockClear();
+    for (const m of [mockAttemptFindMany, mockOtherQuery, mockBeginGrading]) m.mockClear();
   });
 
   it('settles only expired attempts using preloaded extensions and respects bounded concurrency', async () => {
@@ -71,7 +69,8 @@ describe('settleExpiredAttemptsForExam', () => {
     expect(mockBeginGrading).toHaveBeenCalledTimes(3);
     expect(mockBeginGrading.mock.calls.map((c) => c[0]).sort()).toEqual(['exp-1', 'exp-2', 'exp-3']);
     expect(peakInFlight).toBeLessThanOrEqual(2);
-    // No per-attempt extension queries were issued.
-    expect(mockExtensionFindUnique).not.toHaveBeenCalled();
+    // One query for the attempts; no per-attempt extension queries.
+    expect(mockAttemptFindMany).toHaveBeenCalledTimes(1);
+    expect(mockOtherQuery).not.toHaveBeenCalled();
   });
 });

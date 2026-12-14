@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
-import { prisma } from '../lib/prisma.ts';
+import { sql } from '../lib/db.ts';
+import type { Exam, Language, PracticeSubmission, SubmissionStatus, Task } from '../lib/dbTypes.ts';
+import { groupBy, withTestCases } from '../lib/taskQueries.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import { runAndJudge } from '../lib/execution.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
@@ -26,25 +27,25 @@ practiceRouter.use(requireAuth);
 practiceRouter.get('/exams', async (req, res) => {
   const userId = req.user!.id;
   const enrolled = await enrolledCourseIds(userId);
-  const exams = (
-    await prisma.exam.findMany({
-      where: { status: 'PUBLISHED', mode: 'PRACTICE' },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: { select: { tasks: true } },
-        tasks: { select: { id: true, points: true, language: true } },
-        course: { select: { id: true, name: true } },
-      },
-    })
+  const examRows = (
+    await sql<(Exam & { courseName: string | null })[]>`
+      SELECT e.*, c.name AS "courseName" FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
+      WHERE e.status = 'PUBLISHED' AND e.mode = 'PRACTICE'
+      ORDER BY e."createdAt" DESC`
   ).filter((e) => examVisible(e.courseId, enrolled));
+  const taskRows = examRows.length
+    ? await sql<{ id: string; examId: string; points: number; language: Language }[]>`
+        SELECT id, "examId", points, language FROM tasks WHERE "examId" IN ${sql(examRows.map((e) => e.id))}`
+    : [];
+  const tasksByExam = groupBy(taskRows, (t) => t.examId);
+  const exams = examRows.map((e) => ({ ...e, tasks: tasksByExam.get(e.id) ?? [] }));
 
-  const taskIds = exams.flatMap((e) => e.tasks.map((t) => t.id));
+  const taskIds = taskRows.map((t) => t.id);
   const submissions =
     taskIds.length > 0
-      ? await prisma.practiceSubmission.findMany({
-          where: { studentId: userId, taskId: { in: taskIds } },
-          select: { taskId: true, overallStatus: true, submittedAt: true },
-        })
+      ? await sql<{ taskId: string; overallStatus: SubmissionStatus; submittedAt: Date }[]>`
+          SELECT "taskId", "overallStatus", "submittedAt" FROM practice_submissions
+          WHERE "studentId" = ${userId} AND "taskId" IN ${sql(taskIds)}`
       : [];
 
   const taskToExam = new Map<string, string>();
@@ -93,9 +94,9 @@ practiceRouter.get('/exams', async (req, res) => {
       title: exam.title,
       description: exam.description,
       courseId: exam.courseId,
-      courseName: exam.course?.name ?? null,
+      courseName: exam.courseName,
       defaultLanguage: exam.defaultLanguage,
-      taskCount: exam._count.tasks,
+      taskCount: exam.tasks.length,
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
       languages: [...new Set(exam.tasks.map((t) => t.language))],
       solvedTaskCount: solvedByExam.get(exam.id)?.size ?? 0,
@@ -108,26 +109,21 @@ practiceRouter.get('/exams', async (req, res) => {
 
 practiceRouter.get('/exams/:examId', async (req, res) => {
   const userId = req.user!.id;
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId, status: 'PUBLISHED', mode: 'PRACTICE' },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: { id: true, order: true, title: true, points: true, language: true },
-      },
-    },
-  });
-  if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
+  const [examRow] = await sql<Exam[]>`
+    SELECT * FROM exams WHERE id = ${req.params.examId} AND status = 'PUBLISHED' AND mode = 'PRACTICE'`;
+  if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     res.status(404).json({ error: '演習セットが見つかりません。' });
     return;
   }
+  const tasks = await sql<{ id: string; order: number; title: string; points: number; language: Language }[]>`
+    SELECT id, "order", title, points, language FROM tasks WHERE "examId" = ${examRow.id} ORDER BY "order", id`;
+  const exam = { ...examRow, tasks };
 
   // The student's own progress per task (✓ in the task navigation and the
   // practice-set list): solved once any submission was AC.
-  const submissions = await prisma.practiceSubmission.findMany({
-    where: { studentId: userId, taskId: { in: exam.tasks.map((t) => t.id) } },
-    select: { taskId: true, overallStatus: true },
-  });
+  const submissions = await sql<{ taskId: string; overallStatus: SubmissionStatus }[]>`
+    SELECT s."taskId", s."overallStatus" FROM practice_submissions s JOIN tasks t ON t.id = s."taskId"
+    WHERE s."studentId" = ${userId} AND t."examId" = ${exam.id}`;
   const progressByTask = new Map<string, 'solved' | 'attempted'>();
   for (const s of submissions) {
     if (s.overallStatus === 'AC') progressByTask.set(s.taskId, 'solved');
@@ -151,19 +147,8 @@ practiceRouter.get('/exams/:examId', async (req, res) => {
 
 practiceRouter.get('/tasks/:taskId', async (req, res) => {
   const userId = req.user!.id;
-  const task = await prisma.task.findUnique({
-    where: { id: req.params.taskId },
-    include: {
-      exam: { select: { id: true, mode: true, status: true, courseId: true } },
-      testCases: { orderBy: { order: 'asc' } },
-    },
-  });
-  if (
-    !task ||
-    task.exam.mode !== 'PRACTICE' ||
-    task.exam.status !== 'PUBLISHED' ||
-    !(await examVisibleTo(task.exam.courseId, userId))
-  ) {
+  const task = await loadPracticeTask(req.params.taskId, userId);
+  if (!task) {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
   }
@@ -194,22 +179,20 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
 });
 
 async function loadPracticeTask(taskId: string, userId: string) {
-  const task = await prisma.task.findUnique({
-    where: { id: taskId },
-    include: {
-      exam: { select: { mode: true, status: true, courseId: true } },
-      testCases: true,
-    },
-  });
+  const [task] = await sql<(Task & { examMode: string; examStatus: string; examCourseId: string | null })[]>`
+    SELECT t.*, e.mode AS "examMode", e.status AS "examStatus", e."courseId" AS "examCourseId"
+    FROM tasks t JOIN exams e ON e.id = t."examId"
+    WHERE t.id = ${taskId}`;
   if (
     !task ||
-    task.exam.mode !== 'PRACTICE' ||
-    task.exam.status !== 'PUBLISHED' ||
-    !(await examVisibleTo(task.exam.courseId, userId))
+    task.examMode !== 'PRACTICE' ||
+    task.examStatus !== 'PUBLISHED' ||
+    !(await examVisibleTo(task.examCourseId, userId))
   ) {
     return null;
   }
-  return task;
+  const { examMode: _mode, examStatus: _status, examCourseId: _courseId, ...plain } = task;
+  return (await withTestCases(sql, [plain]))[0]!;
 }
 
 // Ephemeral preview — judges but never persists, identical semantics to the
@@ -251,17 +234,17 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
 
   const { verdict, compileStderr } = await runAndJudge(req, res, task, userId);
 
-  const submission = await prisma.practiceSubmission.create({
-    data: {
+  const [submission] = await sql<{ submittedAt: Date }[]>`
+    INSERT INTO practice_submissions ${sql({
       taskId: task.id,
       studentId: userId,
       language: task.language,
       code: parsedCode.data.code,
-      results: verdict.results as unknown as Prisma.InputJsonValue,
+      results: verdict.results as never,
       overallStatus: verdict.overallStatus,
       score: verdict.score,
-    },
-  });
+    })}
+    RETURNING "submittedAt"`;
 
   res.status(201).json({
     verdict,
@@ -279,10 +262,10 @@ practiceRouter.get('/tasks/:taskId/submissions', async (req, res) => {
     return;
   }
 
-  const submissions = await prisma.practiceSubmission.findMany({
-    where: { taskId: task.id, studentId: userId },
-    orderBy: { submittedAt: 'desc' },
-  });
+  const submissions = await sql<PracticeSubmission[]>`
+    SELECT * FROM practice_submissions
+    WHERE "taskId" = ${task.id} AND "studentId" = ${userId}
+    ORDER BY "submittedAt" DESC`;
 
   res.json({
     submissions: submissions.map((s) => ({

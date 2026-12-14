@@ -4,7 +4,7 @@
 // per row with its new `order` after a move (no bulk-reorder endpoint exists
 // server-side; `order` has no uniqueness constraint in the schema, so
 // transiently-overlapping values from these requests landing out of order
-// are harmless — see schema.prisma).
+// are harmless — see server/db/migrations).
 
 // Returns a new array with the item at `from` moved to `to` (both plain
 // array indices, not `order` values) — does not mutate `items`.

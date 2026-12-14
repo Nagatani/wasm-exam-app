@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
+import type { Exam } from './dbTypes.ts';
+import { examTasks, withChildren } from './taskQueries.ts';
 import { notFound } from './http.ts';
 import { isServerExec } from './attempts.ts';
 import { isJudgeConfigured } from './judgeClient.ts';
@@ -18,16 +20,9 @@ export interface PublishIssue {
 // teacher usually wants to fix before making an exam visible to students.
 // Advisory only; publishing isn't blocked.
 export async function getPublishIssues(examId: string): Promise<PublishIssue[]> {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-      },
-    },
-  });
-  if (!exam) throw notFound('試験が見つかりません。');
+  const [examRow] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
+  if (!examRow) throw notFound('試験が見つかりません。');
+  const exam = { ...examRow, tasks: await withChildren(sql, await examTasks(sql, examId)) };
 
   const issues: PublishIssue[] = [];
   if (exam.mode === 'EXAM' && exam.timeLimitMinutes == null) {

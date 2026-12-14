@@ -1,21 +1,27 @@
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { expect, fn } from './expect.ts';
-import type { User } from '@prisma/client';
+import { fakeSql } from './fakeSql.ts';
+import type { User } from '../src/lib/dbTypes.ts';
 
 const mockFindUnique = fn();
 const mockUpdateMany = fn();
 const mockDeleteMany = fn();
 
 // Module mock must be in place before session.ts is imported (below).
-mock.module(import.meta.resolve('../src/lib/prisma.ts'), {
+// mockFindUnique resolves to a session `{ expiresAt, revoked, user }` (or
+// null), turned here into the row session.ts's lookup query returns.
+mock.module(import.meta.resolve('../src/lib/db.ts'), {
   namedExports: {
-    prisma: {
-      session: {
-        findUnique: (...args: unknown[]) => mockFindUnique(...args),
-        updateMany: (...args: unknown[]) => mockUpdateMany(...args),
-        deleteMany: (...args: unknown[]) => mockDeleteMany(...args),
-      },
-    },
+    sql: fakeSql(async (query, values) => {
+      if (query.startsWith('SELECT')) {
+        const session = await mockFindUnique(values);
+        return session
+          ? [{ ...session.user, sessionRevoked: session.revoked, sessionExpiresAt: session.expiresAt }]
+          : [];
+      }
+      if (query.startsWith('UPDATE')) return mockUpdateMany(query, values);
+      return mockDeleteMany(query, values);
+    }),
   },
 });
 
@@ -167,10 +173,11 @@ describe('session short-lived LRU/TTL cache (P5)', () => {
 
     await revokeAllUserSessions(u1.id);
     // Only u1's live sessions are revoked in the database.
-    expect(mockUpdateMany).toHaveBeenCalledWith({
-      where: { userId: u1.id, revoked: false, expiresAt: { gt: expect.any(Date) } },
-      data: { revoked: true },
-    });
+    expect(mockUpdateMany).toHaveBeenCalledTimes(1);
+    const [query, values] = mockUpdateMany.mock.calls[0] as [string, unknown[]];
+    expect(query).toMatch(/^UPDATE sessions SET revoked = true WHERE "userId" = \$ AND NOT revoked AND "expiresAt" > \$/);
+    expect(values.slice(0, 2)).toEqual([u1.id, expect.any(Date)]);
+    expect(values[2]).toBeNull(); // no session is spared
 
     // u2 remains cached (still 3 DB calls).
     expect(await getUserForSessionToken('u2-tok-a')).toEqual(u2);

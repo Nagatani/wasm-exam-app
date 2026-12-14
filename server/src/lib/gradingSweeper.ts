@@ -1,4 +1,4 @@
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
 import { config } from '../config.ts';
 import { settleExpiredAttemptsForExam } from './attempts.ts';
 import { resumePendingGrading } from './grading.ts';
@@ -27,12 +27,13 @@ export async function sweepGrading(now = Date.now()): Promise<SweepResult> {
   if (!isJudgeConfigured()) return { settled: 0, requeued: 0 };
 
   let settled = 0;
-  const exams = await prisma.exam.findMany({
-    where: { mode: 'EXAM', attempts: { some: { status: 'IN_PROGRESS' } } },
-    select: { id: true, timeLimitMinutes: true, closesAt: true, timeExtensions: true },
-  });
+  const exams = await sql<{ id: string; timeLimitMinutes: number | null; closesAt: Date | null }[]>`
+    SELECT e.id, e."timeLimitMinutes", e."closesAt" FROM exams e
+    WHERE e.mode = 'EXAM' AND EXISTS (SELECT 1 FROM exam_attempts a WHERE a."examId" = e.id AND a.status = 'IN_PROGRESS')`;
   for (const exam of exams) {
-    const extraByStudent = new Map(exam.timeExtensions.map((e) => [e.studentId, e.extraMinutes]));
+    const extensions = await sql<{ studentId: string; extraMinutes: number }[]>`
+      SELECT "studentId", "extraMinutes" FROM exam_time_extensions WHERE "examId" = ${exam.id}`;
+    const extraByStudent = new Map(extensions.map((e) => [e.studentId, e.extraMinutes]));
     settled += await settleExpiredAttemptsForExam(exam, extraByStudent, undefined, now);
   }
 

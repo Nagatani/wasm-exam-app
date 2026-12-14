@@ -1,6 +1,6 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { createExam, getBaseUrl, prisma, resetDb, signupTeacher, startServer, stopServer } from './helpers.ts';
+import { createExam, getBaseUrl, resetDb, signupTeacher, startServer, stopServer, count } from './helpers.ts';
 
 before(startServer);
 after(stopServer);
@@ -74,7 +74,7 @@ describe('field bounds and references', () => {
       courseId: 'nope',
     });
     expect(bulk.status).toBe(400);
-    expect(await prisma.user.count({ where: { role: 'STUDENT' } })).toBe(0);
+    expect(await count('users', { role: 'STUDENT' })).toBe(0);
   });
 
   it('a new task keeps the comparison settings it was created with', async () => {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql, updateById } from '../lib/db.ts';
+import type { Course } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { createRouter } from '../lib/http.ts';
 
@@ -13,20 +14,12 @@ const courseInputSchema = z.object({
 });
 
 coursesRouter.get('/', async (_req, res) => {
-  const courses = await prisma.course.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: { _count: { select: { enrollments: true, exams: true } } },
-  });
-  res.json({
-    courses: courses.map((c) => ({
-      id: c.id,
-      name: c.name,
-      term: c.term,
-      createdAt: c.createdAt,
-      enrollmentCount: c._count.enrollments,
-      examCount: c._count.exams,
-    })),
-  });
+  const courses = await sql`
+    SELECT c.id, c.name, c.term, c."createdAt",
+      (SELECT count(*)::int FROM enrollments e WHERE e."courseId" = c.id) AS "enrollmentCount",
+      (SELECT count(*)::int FROM exams x WHERE x."courseId" = c.id) AS "examCount"
+    FROM courses c ORDER BY c."createdAt" DESC`;
+  res.json({ courses });
 });
 
 coursesRouter.post('/', async (req, res) => {
@@ -35,60 +28,36 @@ coursesRouter.post('/', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const course = await prisma.course.create({
-    data: {
-      name: parsed.data.name,
-      term: parsed.data.term ?? null,
-      createdById: req.user!.id,
-    },
-  });
+  const [course] = await sql<Course[]>`
+    INSERT INTO courses (name, term, "createdById")
+    VALUES (${parsed.data.name}, ${parsed.data.term ?? null}, ${req.user!.id})
+    RETURNING *`;
   res.status(201).json({ course });
 });
 
 coursesRouter.get('/:courseId', async (req, res) => {
-  const course = await prisma.course.findUnique({
-    where: { id: req.params.courseId },
-    include: {
-      enrollments: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              studentNumber: true,
-              displayName: true,
-              initialPassword: true,
-              mustChangePassword: true,
-            },
-          },
-        },
-        orderBy: { user: { studentNumber: 'asc' } },
-      },
-      exams: {
-        orderBy: { createdAt: 'desc' },
-        select: { id: true, title: true, status: true },
-      },
-    },
-  });
+  const [course] = await sql<Course[]>`SELECT * FROM courses WHERE id = ${req.params.courseId}`;
   if (!course) {
     res.status(404).json({ error: 'クラスが見つかりません。' });
     return;
   }
+  // initialPassword is only present until the student changes their password.
+  const students = await sql`
+    SELECT u.id AS "userId", u."studentNumber", u."displayName", e."createdAt" AS "enrolledAt",
+           u."initialPassword", u."mustChangePassword"
+    FROM enrollments e JOIN users u ON u.id = e."userId"
+    WHERE e."courseId" = ${course.id}
+    ORDER BY u."studentNumber"`;
+  const exams = await sql`
+    SELECT id, title, status FROM exams WHERE "courseId" = ${course.id} ORDER BY "createdAt" DESC`;
   res.json({
     course: {
       id: course.id,
       name: course.name,
       term: course.term,
       createdAt: course.createdAt,
-      students: course.enrollments.map((e) => ({
-        userId: e.user.id,
-        studentNumber: e.user.studentNumber,
-        displayName: e.user.displayName,
-        enrolledAt: e.createdAt,
-        // Only present until the student changes their password.
-        initialPassword: e.user.initialPassword,
-        mustChangePassword: e.user.mustChangePassword,
-      })),
-      exams: course.exams,
+      students,
+      exams,
     },
   });
 });
@@ -99,27 +68,22 @@ coursesRouter.patch('/:courseId', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const existing = await prisma.course.findUnique({ where: { id: req.params.courseId } });
-  if (!existing) {
+  const course = await updateById<Course>(sql, 'courses', req.params.courseId, parsed.data);
+  if (!course) {
     res.status(404).json({ error: 'クラスが見つかりません。' });
     return;
   }
-  const course = await prisma.course.update({
-    where: { id: req.params.courseId },
-    data: parsed.data,
-  });
   res.json({ course });
 });
 
 coursesRouter.delete('/:courseId', async (req, res) => {
-  const existing = await prisma.course.findUnique({ where: { id: req.params.courseId } });
-  if (!existing) {
+  // Enrollments cascade; exams keep existing but lose their course scoping
+  // (ON DELETE SET NULL), reverting to "visible to every student".
+  const deleted = await sql`DELETE FROM courses WHERE id = ${req.params.courseId}`;
+  if (deleted.count === 0) {
     res.status(404).json({ error: 'クラスが見つかりません。' });
     return;
   }
-  // Enrollments cascade; exams keep existing but lose their course scoping
-  // (onDelete: SetNull), reverting to "visible to every student".
-  await prisma.course.delete({ where: { id: req.params.courseId } });
   res.status(204).end();
 });
 
@@ -130,7 +94,7 @@ const enrollSchema = z.object({
 });
 
 coursesRouter.post('/:courseId/enrollments', async (req, res) => {
-  const course = await prisma.course.findUnique({ where: { id: req.params.courseId } });
+  const [course] = await sql<{ id: string }[]>`SELECT id FROM courses WHERE id = ${req.params.courseId}`;
   if (!course) {
     res.status(404).json({ error: 'クラスが見つかりません。' });
     return;
@@ -142,16 +106,14 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
   }
 
   const wanted = [...new Set(parsed.data.studentNumbers.map((s) => s.trim()))];
-  const users = await prisma.user.findMany({
-    where: { studentNumber: { in: wanted }, role: 'STUDENT' },
-    select: { id: true, studentNumber: true },
-  });
+  const users = await sql<{ id: string; studentNumber: string }[]>`
+    SELECT id, "studentNumber" FROM users WHERE "studentNumber" IN ${sql(wanted)} AND role = 'STUDENT'`;
   const byNumber = new Map(users.map((u) => [u.studentNumber, u.id]));
 
-  const existing = await prisma.enrollment.findMany({
-    where: { courseId: course.id, userId: { in: users.map((u) => u.id) } },
-    select: { userId: true },
-  });
+  const existing = users.length
+    ? await sql<{ userId: string }[]>`
+        SELECT "userId" FROM enrollments WHERE "courseId" = ${course.id} AND "userId" IN ${sql(users.map((u) => u.id))}`
+    : [];
   const alreadyIds = new Set(existing.map((e) => e.userId));
 
   const notFound: string[] = [];
@@ -169,7 +131,7 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
   }
 
   if (toCreate.length > 0) {
-    await prisma.enrollment.createMany({ data: toCreate, skipDuplicates: true });
+    await sql`INSERT INTO enrollments ${sql(toCreate)} ON CONFLICT DO NOTHING`;
   }
 
   res.status(201).json({
@@ -180,12 +142,6 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
 });
 
 coursesRouter.delete('/:courseId/enrollments/:userId', async (req, res) => {
-  await prisma.enrollment
-    .delete({
-      where: {
-        courseId_userId: { courseId: req.params.courseId, userId: req.params.userId },
-      },
-    })
-    .catch(() => null);
+  await sql`DELETE FROM enrollments WHERE "courseId" = ${req.params.courseId} AND "userId" = ${req.params.userId}`;
   res.status(204).end();
 });

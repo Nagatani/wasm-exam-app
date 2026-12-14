@@ -4,7 +4,12 @@ import {
   createExam,
   getBaseUrl,
   outcomes,
-  prisma,
+  count,
+  one,
+  all,
+  update,
+  insert,
+  examWithTasks,
   resetDb,
   signup,
   signupTeacher,
@@ -63,20 +68,16 @@ describe('task bank', () => {
     const { userId: a } = await signup('s001');
     const { userId: b } = await signup('s002');
     const base = { taskId, language: 'C' as const, code: 'x', results: [] };
-    await prisma.submission.createMany({
-      data: [
-        { ...base, examId: e1.examId, studentId: a, overallStatus: 'AC' },
-        { ...base, examId: e1.examId, studentId: b, overallStatus: 'WA' },
-        { ...base, examId: e1.examId, studentId: b, overallStatus: 'AC' },
-      ],
-    });
-    await prisma.practiceSubmission.createMany({
-      data: [
-        { ...base, studentId: a, overallStatus: 'WA' },
-        { ...base, studentId: a, overallStatus: 'AC' },
-        { ...base, studentId: b, overallStatus: 'WA' },
-      ],
-    });
+    await insert('submissions', [
+      { ...base, examId: e1.examId, studentId: a, overallStatus: 'AC' },
+      { ...base, examId: e1.examId, studentId: b, overallStatus: 'WA' },
+      { ...base, examId: e1.examId, studentId: b, overallStatus: 'AC' },
+    ]);
+    await insert('practice_submissions', [
+      { ...base, studentId: a, overallStatus: 'WA' },
+      { ...base, studentId: a, overallStatus: 'AC' },
+      { ...base, studentId: b, overallStatus: 'WA' },
+    ]);
     const rows = (await t1.get('/api/task-bank')).body.tasks as { title: string; stats: unknown }[];
     expect(rows.find((r) => r.title === '配列の合計')!.stats).toEqual({
       examSubmissions: 3,
@@ -163,7 +164,7 @@ describe('task bank', () => {
     expect(res.body.task.testCases).toHaveLength(2);
     expect(res.body.task.solutions).toEqual([expect.objectContaining({ language: 'C', code: 'int main(){}' })]);
     // The source is untouched.
-    expect(await prisma.testCase.count({ where: { taskId: e1.tasks[0].id } })).toBe(2);
+    expect(await count('test_cases', { taskId: e1.tasks[0].id })).toBe(2);
   });
 
   it('is teacher-only', async () => {
@@ -299,7 +300,7 @@ describe('export / import', () => {
       { language: 'JS', code: 'b' },
     ];
     expect((await teacher.post(`/api/exams/${dest.examId}/tasks/import`, exported)).status).toBe(400);
-    expect(await prisma.task.count({ where: { examId: dest.examId } })).toBe(1);
+    expect(await count('tasks', { examId: dest.examId })).toBe(1);
   });
 
   it('round-trips a full exam via export/import as DRAFT with private tasks and cleared schedule', async () => {
@@ -368,15 +369,7 @@ describe('export / import', () => {
       taskCount: 2,
     });
 
-    const newExam = await prisma.exam.findUniqueOrThrow({
-      where: { id: imported.body.exam.id },
-      include: {
-        tasks: {
-          orderBy: { order: 'asc' },
-          include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-        },
-      },
-    });
+    const newExam = await examWithTasks(imported.body.exam.id);
     expect(newExam).toMatchObject({
       title: '期末試験2026',
       description: '全2問です。',
@@ -414,9 +407,9 @@ describe('export / import', () => {
 
   it('rejects a malformed exam import file without creating an exam', async () => {
     const { client: teacher } = await signupTeacher();
-    const before = await prisma.exam.count();
+    const before = await count('exams');
     expect((await teacher.post('/api/exams/import', { format: 'wrong', exam: {}, tasks: [] })).status).toBe(400);
-    expect(await prisma.exam.count()).toBe(before);
+    expect(await count('exams')).toBe(before);
   });
 });
 
@@ -427,10 +420,7 @@ describe('sample exam / practice sets (作問サポート)', () => {
     expect(res.status).toBe(201);
     expect(res.body.exam).toMatchObject({ mode: 'EXAM', status: 'DRAFT', timeLimitMinutes: 60, taskCount: 3 });
 
-    const exam = await prisma.exam.findUniqueOrThrow({
-      where: { id: res.body.exam.id },
-      include: { tasks: { orderBy: { order: 'asc' }, include: { testCases: true, solutions: true } } },
-    });
+    const exam = await examWithTasks(res.body.exam.id);
     expect(exam.title).toContain('Python');
     expect(exam.defaultLanguage).toBe('PYTHON');
     expect(exam.maxAttempts).toBe(1);
@@ -454,7 +444,7 @@ describe('sample exam / practice sets (作問サポート)', () => {
     const res = await teacher.post('/api/exams/samples', { mode: 'PRACTICE', language: 'JAVA' });
     expect(res.status).toBe(201);
     expect(res.body.exam).toMatchObject({ mode: 'PRACTICE', status: 'DRAFT', timeLimitMinutes: null });
-    const tasks = await prisma.task.findMany({ where: { examId: res.body.exam.id } });
+    const tasks = await all('tasks', { examId: res.body.exam.id });
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((t) => t.language === 'JAVA' && t.aiHintEnabled)).toBe(true);
   });
@@ -465,7 +455,7 @@ describe('sample exam / practice sets (作問サポート)', () => {
     expect((await teacher.post('/api/exams/samples', { mode: 'QUIZ', language: 'C' })).status).toBe(400);
     const { client: student } = await signup('s001');
     expect((await student.post('/api/exams/samples', { mode: 'EXAM', language: 'C' })).status).toBe(403);
-    expect(await prisma.exam.count()).toBe(0);
+    expect(await count('exams')).toBe(0);
   });
 });
 
@@ -490,7 +480,7 @@ describe('exam settings update (PATCH)', () => {
     await student.post(`/api/student/exams/${exam.examId}/attempts`);
     const res = await teacher.patch(`/api/exams/${exam.examId}`, { mode: 'PRACTICE', timeLimitMinutes: null });
     expect(res.status).toBe(409);
-    expect((await prisma.exam.findUniqueOrThrow({ where: { id: exam.examId } })).mode).toBe('EXAM');
+    expect((await one('exams', { id: exam.examId })).mode).toBe('EXAM');
 
     const practice = await createExam(teacher, { mode: 'PRACTICE' });
     await student.post(`/api/student/practice/tasks/${practice.tasks[0].id}/submit`, {
@@ -498,7 +488,7 @@ describe('exam settings update (PATCH)', () => {
       compileFailed: false,
       outcomes: outcomes(practice.tasks[0].testCaseIds, 'x'),
     });
-    expect(await prisma.practiceSubmission.count()).toBe(1);
+    expect(await count('practice_submissions')).toBe(1);
     const res2 = await teacher.patch(`/api/exams/${practice.examId}`, { mode: 'EXAM', timeLimitMinutes: 30 });
     expect(res2.status).toBe(409);
   });
@@ -506,7 +496,7 @@ describe('exam settings update (PATCH)', () => {
   it('publish check flags an EXAM stored without a time limit', async () => {
     const { client: teacher } = await signupTeacher();
     const exam = await createExam(teacher, { publish: false });
-    await prisma.exam.update({ where: { id: exam.examId }, data: { timeLimitMinutes: null } });
+    await update('exams', { id: exam.examId }, { timeLimitMinutes: null });
     const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
     expect(issues).toContainEqual({ level: 'error', message: '制限時間が設定されていません。' });
   });
@@ -537,10 +527,7 @@ describe('exam duplication', () => {
     const res = await teacher.post(`/api/exams/${src.examId}/duplicate`);
     expect(res.status).toBe(201);
     const copyId: string = res.body.exam.id;
-    const copy = await prisma.exam.findUniqueOrThrow({
-      where: { id: copyId },
-      include: { tasks: { orderBy: { order: 'asc' }, include: { testCases: true } } },
-    });
+    const copy = await examWithTasks(copyId);
     expect(copy).toMatchObject({
       title: '中間試験（コピー）',
       status: 'DRAFT',
@@ -558,10 +545,7 @@ describe('exam duplication', () => {
     const src = await createExam(teacher, { title: '期末試験', maxAttempts: 2, tasks: [{ title: 'Q1' }] });
     const res = await teacher.post(`/api/exams/${src.examId}/duplicate`, { as: 'PRACTICE' });
     expect(res.status).toBe(201);
-    const copy = await prisma.exam.findUniqueOrThrow({
-      where: { id: res.body.exam.id },
-      include: { tasks: { include: { testCases: true } } },
-    });
+    const copy = await examWithTasks(res.body.exam.id);
     expect(copy).toMatchObject({
       title: '期末試験（演習）',
       mode: 'PRACTICE',
@@ -571,7 +555,7 @@ describe('exam duplication', () => {
     });
     expect(copy.tasks[0].testCases).toHaveLength(2);
     // The source exam is unchanged; a practice set can't be converted again, and junk is rejected.
-    expect(await prisma.exam.findUniqueOrThrow({ where: { id: src.examId } })).toMatchObject({ mode: 'EXAM' });
+    expect(await one('exams', { id: src.examId })).toMatchObject({ mode: 'EXAM' });
     expect((await teacher.post(`/api/exams/${copy.id}/duplicate`, { as: 'PRACTICE' })).status).toBe(400);
     expect((await teacher.post(`/api/exams/${src.examId}/duplicate`, { as: 'EXAM' })).status).toBe(400);
   });

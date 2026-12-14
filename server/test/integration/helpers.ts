@@ -1,14 +1,15 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { createApp } from '../../src/app.ts';
-import { prisma } from '../../src/lib/prisma.ts';
+import { sql, count, one, all, update, insert, examWithTasks } from './testDb.ts';
 import { resetLoginRateLimit } from '../../src/lib/loginRateLimit.ts';
 import { clearSessionCache } from '../../src/lib/session.ts';
 import { resetGradingQueue, waitForGradingIdle } from '../../src/lib/grading.ts';
 import { clearHealthCache } from '../../src/lib/health.ts';
 import { FakeJudge } from './fakeJudge.ts';
+import { truncateAppTables } from './prepareTestDatabase.ts';
 
-export { prisma, waitForGradingIdle };
+export { sql, count, one, all, update, insert, examWithTasks, waitForGradingIdle };
 export { fakeProgram } from './fakeJudge.ts';
 
 // Exams are always graded on a judge; this suite uses an in-process stand-in
@@ -41,10 +42,10 @@ export async function stopServer(): Promise<void> {
   await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
   server = null;
   await fakeJudge.stop();
-  await prisma.$disconnect();
+  await sql.end({ timeout: 5 });
 }
 
-// Empties every application table (keeps the migrations table). Called
+// Empties every application table (keeps the migration history). Called
 // before each test so tests never see each other's rows.
 export async function resetDb(): Promise<void> {
   const url = process.env.DATABASE_URL ?? '';
@@ -58,12 +59,7 @@ export async function resetDb(): Promise<void> {
   resetGradingQueue();
   fakeJudge.reset();
   clearHealthCache();
-  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  if (tables.length === 0) return;
-  const list = tables.map((t) => `"public"."${t.tablename}"`).join(', ');
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+  await truncateAppTables(sql);
 }
 
 // ---------------------------------------------------------------------------
@@ -172,7 +168,7 @@ export async function signup(studentNumber: string): Promise<{ client: Client; u
 
 export async function signupTeacher(studentNumber = 'teacher01') {
   const r = await signup(studentNumber);
-  const role = (await prisma.user.findUniqueOrThrow({ where: { id: r.userId } })).role;
+  const role = (await one('users', { id: r.userId })).role;
   if (role !== 'TEACHER') throw new Error('signupTeacher must be the first signup in a test');
   return r;
 }

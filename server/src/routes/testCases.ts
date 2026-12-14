@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql, updateById } from '../lib/db.ts';
+import type { TestCase } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { createRouter } from '../lib/http.ts';
 import { assertCanEditTestCase } from '../lib/examAccess.ts';
@@ -28,28 +29,21 @@ testCasesRouter.patch('/:testCaseId', async (req, res) => {
     return;
   }
 
-  const existing = await prisma.testCase.findUnique({ where: { id: req.params.testCaseId } });
-  if (!existing) {
+  const testCase = await updateById<TestCase>(sql, 'test_cases', req.params.testCaseId, parsed.data);
+  if (!testCase) {
     res.status(404).json({ error: 'テストケースが見つかりません。' });
     return;
   }
-
-  const testCase = await prisma.testCase.update({
-    where: { id: req.params.testCaseId },
-    data: parsed.data,
-  });
 
   res.json({ testCase });
 });
 
 testCasesRouter.delete('/:testCaseId', async (req, res) => {
   await assertCanEditTestCase(req.user!, req.params.testCaseId);
-  const existing = await prisma.testCase.findUnique({ where: { id: req.params.testCaseId } });
-  if (!existing) {
+  const deleted = await sql`DELETE FROM test_cases WHERE id = ${req.params.testCaseId}`;
+  if (deleted.count === 0) {
     res.status(404).json({ error: 'テストケースが見つかりません。' });
     return;
   }
-
-  await prisma.testCase.delete({ where: { id: req.params.testCaseId } });
   res.status(204).end();
 });

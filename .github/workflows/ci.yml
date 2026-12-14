@@ -67,7 +67,6 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
-      - run: npx prisma generate
       - run: npm run build
       - run: npm run typecheck:test
       - run: npm test
@@ -112,8 +111,6 @@ jobs:
           exit 1
       - run: npm ci
         working-directory: server
-      - run: npx prisma generate
-        working-directory: server
       - run: npm run test:judge
         working-directory: server
       - name: Judge logs on failure
@@ -132,7 +129,7 @@ jobs:
         run: |
           cp server/.env.prod.docker.example server/.env.prod.docker
           docker compose -f docker-compose.prod.yml config --quiet
-      # The server image: frontend build, prisma generate before tsc, the
+      # The server image: frontend build, server build, the
       # shared files copied at their repo-relative paths.
       - name: Build the server image
         run: docker build -f server/Dockerfile -t wasm-exam-server:ci .
@@ -140,6 +137,8 @@ jobs:
         run: |
           docker run --rm --entrypoint node wasm-exam-server:ci -e "require('/app/server/dist/app.js')"
           docker run --rm --entrypoint node wasm-exam-server:ci /app/server/dist/cli/resetPassword.js 2>&1 | grep -q Usage
+          docker run --rm --entrypoint node wasm-exam-server:ci /app/server/dist/cli/migrate.js help 2>&1 | grep -q Usage
+          docker run --rm --entrypoint ls wasm-exam-server:ci /app/server/db/migrations | grep -q _init
 
   e2e:
     name: Browser E2E (Playwright)
@@ -178,8 +177,6 @@ jobs:
             server/package-lock.json
       - run: npm ci
       - run: npm ci
-        working-directory: server
-      - run: npx prisma generate
         working-directory: server
       - name: Build and start the judge container
         run: docker compose up -d --build judge

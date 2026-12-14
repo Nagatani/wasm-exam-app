@@ -59,7 +59,7 @@ npm run smoke -- http://127.0.0.1:4000   # 下記「動作確認」
 docker compose -f docker-compose.prod.yml logs -f server
 ```
 
-- **DB マイグレーションは `server` コンテナの起動時に自動で適用されます**（`prisma migrate deploy`。未適用のものがなければ何もしません）。適用に失敗した場合はサーバーを起動せずにコンテナが終了するので、`logs server` で原因を確認してください。手動で適用したい場合は `server/.env.prod.docker` に `MIGRATE_ON_START=false` を設定します。
+- **DB マイグレーションは `server` コンテナの起動時に自動で適用されます**（`node server/dist/cli/migrate.js`。未適用のものがなければ何もしません）。適用に失敗した場合はサーバーを起動せずにコンテナが終了するので、`logs server` で原因を確認してください。手動で適用したい場合は `server/.env.prod.docker` に `MIGRATE_ON_START=false` を設定します。
 - リバースプロキシは `127.0.0.1:4000` に向けます。`server` のポート 4000 は**このホスト自身からの接続だけ**を受け付けます（外から直接 4000 番に接続しても届きません）。生徒・先生は、これまでどおりリバースプロキシの URL（`https://…`）からアクセスします。直接公開すると TLS を通らないうえ、`TRUST_PROXY=1` のもとで `X-Forwarded-For` を偽ってログイン試行の上限をすり抜けられるためです。Docker が公開するポートは ufw / firewalld の設定を通らないので、ファイアウォールでは防げません。
 - リバースプロキシが別のホストや別のコンテナにある場合は、そこから届くアドレスを `SERVER_BIND_ADDRESS`（`docker-compose.prod.yml` と同じ場所の `.env` か、実行時の環境変数）に指定します（例：`SERVER_BIND_ADDRESS=10.0.0.5`）。`0.0.0.0` にするとすべての通信先に公開されるので、その場合はファイアウォールなどで 4000 番への直接アクセスを必ず塞いでください。
 
@@ -87,7 +87,7 @@ npm run deploy
 npm start
 ```
 
-- `npm run deploy` は次を順に実行し、どこかで失敗したらそこで止まります：`npm ci`（ルートと `server/`）→ Prisma Client の生成 → `npm run build:full` → `prisma migrate deploy` → `docker compose up -d --build judge`（応答を待つ）。ビルドが失敗した場合は DB に触れません。
+- `npm run deploy` は次を順に実行し、どこかで失敗したらそこで止まります：`npm ci`（ルートと `server/`）→ `npm run build:full` → マイグレーションの適用（`npm --prefix server run db:migrate`）→ `docker compose up -d --build judge`（応答を待つ）。ビルドが失敗した場合は DB に触れません。
 - judge を別の場所で動かしている場合は `npm run deploy -- --no-judge` で judge の手順を省きます。CPU を増やす場合は「採点の処理能力」を参照してください。
 - フロントエンドのビルド設定はリポジトリの `.env.production` にあります（`VITE_API_BASE_URL` が空なので、API 呼び出しが同一オリジンの相対パス `/api/...` になり、どのホスト名で配信しても同じビルドが動きます）。このファイルは編集せず、サーバーごとの設定（`VITE_RUNTIMES_BASE_URL` など）は `.env.production.local`（Git 管理外）に書いてください。
 
@@ -108,7 +108,7 @@ npm run deploy
 # server を再起動（pm2 restart / systemctl restart など）
 ```
 
-マイグレーションの適用状況は、構成A では `server/` で `npx prisma migrate status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
+マイグレーションの適用状況は、構成A では `npm --prefix server run db:status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
 
 ## HTTP ヘッダー
 
@@ -326,6 +326,8 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 ## データベース
 
 - `docker-compose.yml` の `db` は開発用です（named volume `pgdata` に保存、ホストの 5433 番に公開）。本番は管理された PostgreSQL を推奨します。
+- サーバーは DB への接続を最大10本まで保持します。変えるときは `DATABASE_URL` に `?connection_limit=20` のように付けます（以前の Prisma 用の指定もそのまま効きます。`?schema=名前` は search_path になり、ほかの Prisma 用の指定は無視されます）。
+- スキーマは `server/db/migrations/` の SQL で、適用済みのものは DB の `schema_migrations` 表に記録されます。Prisma で作った既存の DB は、初回の適用時に `_prisma_migrations` の記録を引き継ぐので、そのまま移行できます（`_prisma_migrations` 表は残りますが、使われません）。
 
 ### バックアップ・リストア
 
@@ -343,7 +345,7 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
   server/scripts/restore-db-docker.sh server/backups/wasm-exam-20260914-120000.dump
   ```
 - バックアップは `wasm-exam-<日時>.dump`（pg_dump のカスタム形式）として `server/backups/`（Git 管理外）に保存し、`BACKUP_RETENTION_DAYS`（既定30、`0` で無効）より古いものを自動で削除します。失敗したときに空のファイルは残りません。
-- リストアは対象 DB の中身をすべて置き換える**破壊的な操作**なので、確認が出ます。復元後はマイグレーションの状態を確認してください（構成A は `npm --prefix server run prisma:deploy`、構成B は `server` コンテナの再起動で適用されます）。
+- リストアは対象 DB の中身をすべて置き換える**破壊的な操作**なので、確認が出ます。復元後はマイグレーションの状態を確認してください（構成A は `npm --prefix server run db:migrate`、構成B は `server` コンテナの再起動で適用されます）。
 - 定期実行の例（毎日3時、Linux の cron）：
   ```
   0 3 * * * cd /path/to/wasm-exam-app && server/scripts/backup-db-docker.sh >> /var/log/wasm-exam-backup.log 2>&1
@@ -365,12 +367,11 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 | 提出が「採点中」のまま進まない | judge が停止している。復旧すれば自動で採点される（提出は失われない）。server のログに `grading attempt ... failed` が出ていないか確認 |
 | Java の実行が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
 | 429（前の実行がまだ処理中）が頻発する | 同じ生徒が連続で「実行」している。受験者数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
-| DB に繋がらない / `P1010` | 接続先のポート違い（開発環境は 5433）。`DATABASE_URL` を確認 |
+| DB に繋がらない（`role "…" does not exist`・`password authentication failed` など） | 接続先のポート違い（開発環境は 5433。5432 だと別の PostgreSQL に繋がることがある）。`DATABASE_URL` を確認 |
 | `npm install` 後に `build` / `lint` / テストが失敗する | Node が古い（`engines` は 26 以降）。`node -v` を確認し、26 以降に上げる |
-| マイグレーションのずれの警告 | 構成A：`server/` で `npx prisma migrate status` → `prisma:deploy`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |
-| 構成B の `server` コンテナがすぐ終了する | 起動時のマイグレーションに失敗している（DB に到達できない・権限不足など）。`docker compose -f docker-compose.prod.yml logs server` の `Error: P...` を確認 |
+| マイグレーションのずれの警告 | 構成A：`npm --prefix server run db:status` で確認 → `db:migrate`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |
+| 構成B の `server` コンテナがすぐ終了する | 起動時のマイグレーションに失敗している（DB に到達できない・権限不足など）。`docker compose -f docker-compose.prod.yml logs server` の `マイグレーション … に失敗しました` などのエラーを確認。適用後に変更されたマイグレーションがあると止まる（ファイルを元に戻し、変更は新しいマイグレーションにする） |
 | 構成B で画像のアップロードが失敗する（`EACCES`） | 以前のイメージで作られた `uploads` ボリュームが root 所有のまま。`docker compose -f docker-compose.prod.yml run --rm -u root server chown node:node /app/server/uploads` で所有者を直す |
 | Python / C の初回読み込みが極端に遅い・失敗する | jsDelivr・Wasmer に到達できるか確認。学内で制限されていれば「学内サーバーからの配信（`/runtimes`）」に切り替える。切り替え済みなら `/runtimes/` 配下が 404 になっていないか（取得し忘れ・`RUNTIMES_DIR` の指定違い） |
 | 提出したのに成績に出ない | 試験が「公開中」か。成績は最後に提出した回のみ。採点中なら数秒待つ。生徒が別アカウントで受けていないか |
 | 構成B で server が judge に繋がらない | `docker-compose.prod.yml` を `docker-compose.yml` と混ぜずに起動したか。`docker compose -f docker-compose.prod.yml ps` で両方 `Up` か確認 |
-| 構成B の `docker build` が `has no exported member` 系のエラーで失敗する | `server/Dockerfile` で `prisma generate` を `tsc` より前に実行する必要がある。Dockerfile を編集した場合はこの順序を守る |

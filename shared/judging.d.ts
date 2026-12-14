@@ -1,5 +1,5 @@
 // Types for judging.js, plus the judging wire types the server sends and the
-// frontend reads. The unions equal the Prisma enums (server/test/typeParity.test.ts).
+// frontend reads. The unions equal the database enums (server/test/integration/schema.test.ts).
 
 export type Language = 'C' | 'JAVA' | 'JS' | 'TS' | 'PYTHON';
 
@@ -21,7 +21,7 @@ export declare function compareOutput(expected: string, actual: string, cmp: Com
 // Per-test verdict. RE exists only per test; it rolls into an overall WA.
 export type PerTestCaseStatus = 'AC' | 'WA' | 'RE' | 'TLE' | 'MLE';
 
-// Overall verdict = the Prisma SubmissionStatus enum.
+// Overall verdict = the database's SubmissionStatus enum.
 export type OverallStatus = 'AC' | 'WA' | 'CE' | 'TLE' | 'MLE';
 
 // One test case's result: in a run-preview response, and persisted in

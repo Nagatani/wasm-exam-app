@@ -12,7 +12,7 @@ export const C_COMPILE_FLAGS = [`-Wl,--max-memory=${C_MEMORY_LIMIT_BYTES}`];
 // Java is the only language whose limits a teacher sets per test case. The
 // judge uses `default` for a missing or non-positive value and caps at `max`;
 // the editor (TestCaseRow) keeps input within [min, max]. The DB column
-// defaults (server/prisma/schema.prisma) equal `default` (runtimeParity.test).
+// defaults (server/db/migrations) equal `default` (server/test/integration/schema.test.ts).
 export const JAVA_TIME_LIMIT_MS = { default: 2_000, min: 100, max: 15_000 };
 // 128MB keeps several concurrent Java runs (heap + JVM overhead) inside the
 // judge container's memory (JUDGE_MEM_LIMIT, default 1g), so one student's
