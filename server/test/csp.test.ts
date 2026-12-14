@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import { expect, fn } from './expect.ts';
-import type { Request, Response } from 'express';
+import type { Request, Response } from '../src/lib/web.ts';
 import { buildCsp, cspMiddleware, cspMode } from '../src/lib/csp.ts';
 
 function directives(csp: string): Record<string, string[]> {
@@ -44,7 +44,7 @@ describe('CSP', () => {
       const headers: Record<string, string> = {};
       const res = { setHeader: (k: string, v: string) => (headers[k] = v) } as unknown as Response;
       const next = fn();
-      cspMiddleware(mode)({} as Request, res, next);
+      cspMiddleware(mode)({} as unknown as Request, res, next);
       expect(next).toHaveBeenCalled();
       return Object.keys(headers);
     };

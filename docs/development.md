@@ -9,7 +9,7 @@
 ├── src/                    # フロントエンド（React + Vite + TypeScript + Tailwind CSS v4）
 │   ├── runner/             # ブラウザ内の言語別ランナー（C / JS / TS / Python）
 │   └── ai/                 # ブラウザ内LLM（AI作問サポート・AIヒント）
-├── server/                 # バックエンド（Express + TypeScript + Prisma + PostgreSQL）
+├── server/                 # バックエンド（Node.js の node:http + TypeScript + Prisma + PostgreSQL）
 │   ├── prisma/             # スキーマとマイグレーション
 │   ├── src/cli/            # 管理用 CLI（パスワードの再設定。dist にもビルドされる）
 │   ├── scripts/            # バックアップ・リストア、負荷試験、E2E 用DB準備、コンテナの起動スクリプト

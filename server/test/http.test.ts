@@ -1,12 +1,11 @@
-import express, { type NextFunction, type Request, type Response } from 'express';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { expect, spyOn } from './expect.ts';
 import { createRouter, errorHandler, HttpError, INTERNAL_ERROR_MESSAGE } from '../src/lib/http.ts';
+import { createServer, jsonBody, Router, type NextFunction, type Request, type Response } from '../src/lib/web.ts';
 
-// Express 4 leaves a rejected async handler unhandled — on Node >= 15 that
-// terminates the process. createRouter() must hand every error to
-// errorHandler instead.
+// An unhandled rejection terminates the process (Node >= 15): every error a
+// handler throws or rejects with must reach errorHandler instead.
 
 let base = '';
 let close: () => void = () => {};
@@ -14,7 +13,7 @@ let close: () => void = () => {};
 before(async () => {
   const router = createRouter();
   router.use(async (req, _res, next) => {
-    if (req.path === '/middleware-rejects') throw new Error('middleware boom');
+    if (req.relativePath === '/middleware-rejects') throw new Error('middleware boom');
     next();
   });
   router.get('/async-throws', async () => {
@@ -36,11 +35,10 @@ before(async () => {
     res.json({ ok: true });
   });
 
-  const app = express();
-  app.use(express.json());
+  const app = new Router();
+  app.use(jsonBody({ limit: 100 * 1024 }));
   app.use('/r', router);
-  app.use(errorHandler);
-  const server = app.listen(0);
+  const server = createServer(app, errorHandler).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/r`;
   close = () => server.close();
@@ -75,7 +73,7 @@ describe('createRouter + errorHandler', () => {
     log.mockRestore();
   });
 
-  it("keeps body-parser's 400 for malformed JSON", async () => {
+  it('answers malformed JSON with a 400', async () => {
     const res = await fetch(`${base}/json`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
