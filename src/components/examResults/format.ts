@@ -1,21 +1,6 @@
-import type { SubmissionOverallStatus } from '../../types/exam';
-
 export { formatDateTime } from '../../lib/datetime';
 
 // Formatting shared by ExamResultsPage and its rows.
-
-export const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
-  AC: 'text-success',
-  WA: 'text-danger',
-  CE: 'text-caution',
-  TLE: 'text-warning',
-  MLE: 'text-warning',
-};
-
-// Per-test-case status includes RE (not a SubmissionStatus value).
-export function statusColor(status: string): string {
-  return status === 'RE' ? 'text-caution' : (STATUS_COLOR as Record<string, string>)[status] ?? 'text-danger';
-}
 
 export function formatDuration(seconds: number | null): string {
   if (seconds === null) return '-';

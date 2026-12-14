@@ -3,7 +3,8 @@ import { getSubmissionDetail, setExtraAttempts, setTimeExtension } from '../../a
 import { ApiError } from '../../api/client';
 import type { StudentResultRow, SubmissionDetail, TaskResultColumn } from '../../types/exam';
 import { statusGlyph } from '../../lib/status';
-import { STATUS_COLOR, formatDateTime, formatDuration } from './format';
+import { formatDateTime, formatDuration } from './format';
+import { statusTextColor } from '../../lib/status';
 import { SubmissionDetailView } from './SubmissionDetailView';
 
 // One student's row in ExamResultsPage, with the accordion (per-task
@@ -237,7 +238,7 @@ export function StudentResultRowGroup({
                       </th>
                       <td className="whitespace-nowrap px-2 py-1.5">
                         {cell?.status ? (
-                          <span className={`font-bold ${STATUS_COLOR[cell.status]}`}>
+                          <span className={`font-bold ${statusTextColor(cell.status)}`}>
                             {statusGlyph(cell.status)} {cell.status}
                           </span>
                         ) : (

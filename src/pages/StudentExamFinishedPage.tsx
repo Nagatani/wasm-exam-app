@@ -16,7 +16,7 @@ import type {
 import { UserDrawer } from '../components/UserDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PageSkeleton } from '../components/Skeleton';
-import { statusGlyph } from '../lib/status';
+import { statusGlyph, statusTextColor } from '../lib/status';
 import { useAuth } from '../contexts/useAuth';
 import {
   clearBackups,
@@ -48,14 +48,6 @@ function formatGradingQueueText(
   }
   return '採点中です…';
 }
-
-const STATUS_COLOR: Record<'AC' | 'WA' | 'CE' | 'TLE' | 'MLE', string> = {
-  AC: 'text-success',
-  WA: 'text-danger',
-  CE: 'text-caution',
-  TLE: 'text-warning',
-  MLE: 'text-warning',
-};
 
 export function StudentExamFinishedPage() {
   const { examId } = useParams<{ examId: string }>();
@@ -435,7 +427,7 @@ export function StudentExamFinishedPage() {
                           </td>
                           <td
                             className={`py-2 font-bold ${
-                              cell?.status ? STATUS_COLOR[cell.status] : 'text-muted'
+                              cell?.status ? statusTextColor(cell.status) : 'text-muted'
                             }`}
                           >
                             {cell?.status

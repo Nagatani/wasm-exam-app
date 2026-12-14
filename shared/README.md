@@ -5,9 +5,12 @@ separate npm projects with no shared package. What both must agree on lives
 here, once, instead of as hand-kept copies:
 
 - `judging.js` / `judging.d.ts` — `compareOutput` (the output comparison the
-  verdict is built on; the server's `judgeSubmission()` and the teacher's
-  verification panels both call it) and the judging wire types
-  (`PerTestCaseResult`, `OverallStatus`, `ComparisonMode`, `Language`, …).
+  verdict is built on; the teacher's verification panels call it too),
+  `judgeSubmission` (the verdict: the server's grading, previews and practice
+  submits, and the teacher's task preview) and the judging wire types
+  (`PerTestCaseResult`, `OverallStatus`, `ComparisonMode`, `Language`,
+  `JudgeVerdict`, …). It imports `judge/runner/shared/output.js` (the output
+  limit).
 
 Limits shared with the judge container live in
 [`judge/runner/shared/limits.js`](../judge/runner/shared/limits.js) instead,

@@ -1,4 +1,4 @@
-// Types for judging.js, plus the judging wire types the server sends and the
+// Types for judging.js (compareOutput, judgeSubmission), plus the judging wire types the server sends and the
 // frontend reads. The unions equal the database enums (server/test/integration/schema.test.ts).
 
 export type Language = 'C' | 'JAVA' | 'JS' | 'TS' | 'PYTHON';
@@ -37,6 +37,47 @@ export interface PerTestCaseResult {
   // A coarse, non-revealing category for *why* a WA happened (e.g. "would
   // match under looser whitespace rules") — never the expected output, so it
   // is safe to show even for a hidden test case. Only on a WA from an actual
-  // output mismatch (server/src/lib/judge.ts computeWaHint).
+  // output mismatch (computeWaHint in judging.js).
   hint?: string;
 }
+
+// What a runner reports for one test case (browser or judge) — never a verdict.
+export interface ClientTestCaseOutcome {
+  testCaseId: string;
+  // 'success'      — program exited cleanly; stdout is compared to expected
+  // 'runtime_error'— non-zero exit / exception / crash
+  // 'tle'          — hit the wall-clock time limit
+  // 'mle'          — hit the memory limit
+  stage: 'success' | 'runtime_error' | 'tle' | 'mle';
+  stdout: string;
+  // Wall-clock run time of this test case (ms). Informational only — never
+  // affects the verdict (limits are enforced by the runners themselves). For
+  // client-exec languages it's self-reported by the browser, same trust level
+  // as stdout.
+  timeMs?: number;
+}
+
+export interface JudgeInput {
+  compileFailed: boolean;
+  outcomes: ClientTestCaseOutcome[];
+}
+
+export interface JudgeVerdict {
+  overallStatus: OverallStatus;
+  results: PerTestCaseResult[];
+  score: number;
+}
+
+export interface JudgeableTestCase {
+  id: string;
+  expectedOutput: string;
+  isSample: boolean;
+}
+
+export declare function judgeSubmission(
+  testCases: JudgeableTestCase[],
+  points: number,
+  input: JudgeInput,
+  comparison?: Comparison,
+  allowPartialCredit?: boolean,
+): JudgeVerdict;

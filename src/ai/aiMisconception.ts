@@ -1,12 +1,9 @@
 import type { InitProgressReport } from '@mlc-ai/web-llm';
 import {
-  beginWebLlmGeneration,
-  endWebLlmGeneration,
   GenerationAbortedError,
-  getWebLlmExtraBody,
+  generateChatText,
   loadWebLlmEngine,
 } from './webllmEngine';
-import { stripThinkingBlocks } from './aiModelConfig';
 import {
   buildMisconceptionSystemPrompt,
   buildMisconceptionUserPrompt,
@@ -51,54 +48,16 @@ export async function summarizeMisconceptionsStream(
   const system = buildMisconceptionSystemPrompt();
   const user = buildMisconceptionUserPrompt(input, languageLabel);
 
-  let accumulated = '';
-  let abortedByEngine = false;
-  const extraBody = getWebLlmExtraBody({ enableThinking: false });
-
-  beginWebLlmGeneration();
-  try {
-    const stream = await engine.chat.completions.create({
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      temperature: 0.3,
-      max_tokens: 700,
-      stream: true,
-      ...(extraBody ? { extra_body: extraBody } : {}),
-    });
-
-    for await (const chunk of stream) {
-      if (signal?.aborted) {
-        abortedByEngine = true;
-        break;
-      }
-      const choice = chunk.choices[0];
-      const delta = choice?.delta?.content;
-      if (delta) {
-        accumulated += delta;
-        options?.onDelta?.(stripThinkingBlocks(accumulated));
-      }
-      if (choice?.finish_reason === 'abort') {
-        abortedByEngine = true;
-      }
-    }
-  } catch (err) {
-    if (signal?.aborted) {
-      throw new GenerationAbortedError();
-    }
-    throw new Error(GENERATE_FAILURE_MESSAGE, { cause: err });
-  } finally {
-    endWebLlmGeneration();
-  }
-
-  if (abortedByEngine || signal?.aborted) {
-    throw new GenerationAbortedError();
-  }
-
-  const content = stripThinkingBlocks(accumulated).trim();
-  if (!content) {
-    throw new Error(GENERATE_FAILURE_MESSAGE);
-  }
+  const content = await generateChatText(engine, {
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    temperature: 0.3,
+    maxTokens: 700,
+    signal,
+    onDelta: options?.onDelta,
+    failureMessage: GENERATE_FAILURE_MESSAGE,
+  });
   return content;
 }

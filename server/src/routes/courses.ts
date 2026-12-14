@@ -2,7 +2,7 @@ import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
 import type { Course } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
 
 export const coursesRouter = createRouter();
 
@@ -23,14 +23,10 @@ coursesRouter.get('/', async (_req, res) => {
 });
 
 coursesRouter.post('/', async (req, res) => {
-  const parsed = courseInputSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(courseInputSchema, req.body);
   const [course] = await sql<Course[]>`
     INSERT INTO courses (name, term, "createdById")
-    VALUES (${parsed.data.name}, ${parsed.data.term ?? null}, ${req.user!.id})
+    VALUES (${input.name}, ${input.term ?? null}, ${req.user!.id})
     RETURNING *`;
   res.status(201).json({ course });
 });
@@ -63,12 +59,8 @@ coursesRouter.get('/:courseId', async (req, res) => {
 });
 
 coursesRouter.patch('/:courseId', async (req, res) => {
-  const parsed = courseInputSchema.partial().safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const course = await updateById<Course>(sql, 'courses', req.params.courseId, parsed.data);
+  const input = parseRequest(courseInputSchema.partial(), req.body);
+  const course = await updateById<Course>(sql, 'courses', req.params.courseId, input);
   if (!course) {
     res.status(404).json({ error: 'クラスが見つかりません。' });
     return;
@@ -99,13 +91,9 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
     res.status(404).json({ error: 'クラスが見つかりません。' });
     return;
   }
-  const parsed = enrollSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(enrollSchema, req.body);
 
-  const wanted = [...new Set(parsed.data.studentNumbers.map((s) => s.trim()))];
+  const wanted = [...new Set(input.studentNumbers.map((s) => s.trim()))];
   const users = await sql<{ id: string; studentNumber: string }[]>`
     SELECT id, "studentNumber" FROM users WHERE "studentNumber" IN ${sql(wanted)} AND role = 'STUDENT'`;
   const byNumber = new Map(users.map((u) => [u.studentNumber, u.id]));

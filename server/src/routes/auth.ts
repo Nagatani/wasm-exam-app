@@ -24,7 +24,7 @@ import {
   getRecoveryCodeStatus,
   issueRecoveryCodesForUser,
 } from '../lib/recoveryCodes.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
 
 export const authRouter = createRouter();
 
@@ -75,12 +75,8 @@ authRouter.post('/signup', async (req, res) => {
     });
     return;
   }
-  const parsed = credentialsSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const { studentNumber, password } = parsed.data;
+  const input = parseRequest(credentialsSchema, req.body);
+  const { studentNumber, password } = input;
 
   const existing = await findUserByStudentNumber(studentNumber);
   if (existing) {
@@ -180,12 +176,8 @@ const changePasswordSchema = z.object({
 });
 
 authRouter.post('/change-password', requireAuth, async (req, res) => {
-  const parsed = changePasswordSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const { currentPassword, newPassword } = parsed.data;
+  const input = parseRequest(changePasswordSchema, req.body);
+  const { currentPassword, newPassword } = input;
   const user = req.user!;
 
   if (!(await verifyPassword(currentPassword, user.passwordHash))) {
@@ -224,13 +216,9 @@ const regenerateRecoveryCodesSchema = z.object({
 });
 
 authRouter.post('/recovery-codes/regenerate', requireAuth, async (req, res) => {
-  const parsed = regenerateRecoveryCodesSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(regenerateRecoveryCodesSchema, req.body);
   const user = req.user!;
-  if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
+  if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
     res.status(401).json({ error: '現在のパスワードが正しくありません。' });
     return;
   }
@@ -251,12 +239,8 @@ const resetWithRecoveryCodeSchema = z.object({
 // STUDENT and TEACHER accounts. Rate-limited with the same lockout table as
 // /login so recovery codes cannot be brute-forced.
 authRouter.post('/reset-with-recovery-code', async (req, res) => {
-  const parsed = resetWithRecoveryCodeSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const { studentNumber, recoveryCode, newPassword } = parsed.data;
+  const input = parseRequest(resetWithRecoveryCodeSchema, req.body);
+  const { studentNumber, recoveryCode, newPassword } = input;
   const ip = req.ip ?? 'unknown';
 
   const waitMs = loginBlockedForMs(studentNumber, ip);
@@ -302,12 +286,8 @@ const requestPasswordResetSchema = z.object({
 // Always responds 200 { ok: true } regardless of whether the account exists or
 // is a TEACHER so callers cannot enumerate valid student numbers.
 authRouter.post('/request-password-reset', async (req, res) => {
-  const parsed = requestPasswordResetSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const { studentNumber } = parsed.data;
+  const input = parseRequest(requestPasswordResetSchema, req.body);
+  const { studentNumber } = input;
   const ip = req.ip ?? 'unknown';
 
   const waitMs = loginBlockedForMs(studentNumber, ip);

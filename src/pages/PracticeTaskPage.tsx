@@ -22,9 +22,9 @@ import {
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
+import { RunStatus, type RunProgress } from '../components/RunStatus';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
-import { ErrorHints } from '../components/ErrorHints';
 import { TestCaseResultList } from '../components/TestCaseResultList';
 import { ColumnDivider } from '../components/ColumnDivider';
 import { TaskLimits } from '../components/TaskLimits';
@@ -40,6 +40,7 @@ import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { practiceBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
+import { statusTextColor } from '../lib/status';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
 
@@ -58,41 +59,11 @@ const HintPanel = lazy(() => import('../components/HintPanel'));
 // PracticeSubmission — unlimited history, unlike the exam flow's immutable
 // per-attempt Submission).
 
-const STATUS_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: '✅ AC（全テストケース正解）',
-  WA: '❌ WA（不正解）',
-  CE: '⚠️ コンパイルエラー',
-  TLE: '⌛ TLE（実行時間超過）',
-  MLE: '⌛ MLE（メモリ超過）',
-};
-
-const STATUS_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: 'bg-success text-on-accent',
-  WA: 'bg-danger text-on-accent',
-  CE: 'bg-caution text-on-accent',
-  TLE: 'bg-warning text-on-accent',
-  MLE: 'bg-warning text-on-accent',
-};
-
-const STATUS_TEXT_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: 'text-success',
-  WA: 'text-danger',
-  CE: 'text-caution',
-  TLE: 'text-warning',
-  MLE: 'text-warning',
-};
-
 interface ExecutionResult {
   compileFailed: boolean;
   compileStderr: string;
   outcomes: JudgeOutcome[];
 }
-
-type RunProgress =
-  | { phase: 'compiling' }
-  | { phase: 'running'; current: number; total: number }
-  | { phase: 'server' }
-  | null;
 
 export function PracticeTaskPage() {
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
@@ -349,13 +320,6 @@ export function PracticeTaskPage() {
     setCustomFocusSignal((n) => n + 1);
   };
 
-  const compilingMessage =
-    task.language === 'C'
-      ? 'コンパイル中...（初回はコンパイラのダウンロードのため数十秒〜数分かかることがあります）'
-      : task.language === 'PYTHON'
-        ? 'Python 実行環境を読み込み中...（初回は数十秒かかることがあります）'
-        : 'コンパイル中...';
-
   runActionRef.current = () => {
     if (busy || !languageRunnable) return;
     void handleRun();
@@ -468,7 +432,7 @@ export function PracticeTaskPage() {
                     className="flex w-full items-center justify-between gap-2 rounded bg-base px-2 py-1.5 text-left text-xs hover:bg-raised"
                   >
                     <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
-                    <span className={`font-bold ${STATUS_TEXT_COLOR[s.overallStatus]}`}>
+                    <span className={`font-bold ${statusTextColor(s.overallStatus)}`}>
                       {s.overallStatus}（{s.score}点）
                     </span>
                   </button>
@@ -591,67 +555,14 @@ export function PracticeTaskPage() {
             </p>
           )}
 
-          <div
-            role="status"
-            aria-live="polite"
-            className={(busy && progress) || verdict ? 'space-y-3' : 'sr-only'}
-          >
-            {busy && progress && (
-              <div className="space-y-1">
-                <div
-                  role="progressbar"
-                  aria-label="テスト実行の進捗"
-                  aria-valuemin={progress.phase === 'running' ? 0 : undefined}
-                  aria-valuenow={progress.phase === 'running' ? progress.current : undefined}
-                  aria-valuemax={progress.phase === 'running' ? progress.total : undefined}
-                  className="h-1.5 w-full overflow-hidden rounded bg-base"
-                >
-                  <div
-                    className={`h-full bg-accent transition-[width] duration-300 ${
-                      progress.phase === 'running' ? '' : 'progress-indeterminate'
-                    }`}
-                    style={
-                      progress.phase === 'running'
-                        ? { width: `${(progress.current / Math.max(1, progress.total)) * 100}%` }
-                        : undefined
-                    }
-                  />
-                </div>
-                <p className="text-xs text-muted">
-                  {progress.phase === 'compiling'
-                    ? compilingMessage
-                    : progress.phase === 'server'
-                      ? 'サーバーでコンパイル・実行しています...'
-                      : `テストケース ${progress.current}/${progress.total} を実行中...`}
-                </p>
-              </div>
-            )}
-
-            {verdict && (
-              <div
-                className={`rounded border px-3 py-2 text-center font-bold ${STATUS_COLOR[verdict.overallStatus]}`}
-              >
-                {STATUS_LABEL[verdict.overallStatus]}
-                {verdict.overallStatus !== 'CE' && (
-                  <span className="ml-2 font-normal">
-                    （{verdict.score}/{task.points}点）
-                  </span>
-                )}
-              </div>
-            )}
-
-            {verdict?.overallStatus === 'CE' && compileError && (
-              <>
-                <pre
-                  role="alert"
-                  className="whitespace-pre-wrap rounded bg-base p-3 text-xs text-danger"
-                >
-                  {compileError}
-                </pre>
-                <ErrorHints language={task.language} message={compileError} />
-              </>
-            )}
-          </div>
+          <RunStatus
+            language={task.language}
+            points={task.points}
+            busy={busy}
+            progress={progress}
+            verdict={verdict}
+            compileError={compileError}
+          />
 
           {task.aiHintEnabled && aiHintOptedIn && (
             <Suspense

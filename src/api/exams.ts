@@ -1,4 +1,4 @@
-import { apiFetch, ApiError } from './client';
+import { apiDownload, apiFetch } from './client';
 import type {
   ComparisonMode,
   ExamDetail,
@@ -14,7 +14,6 @@ import type {
   TeacherDashboardSummary,
 } from '../types/exam';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 interface ExamInput {
   title: string;
@@ -84,38 +83,8 @@ export function duplicateExam(examId: string, options: { asPractice?: boolean } 
   });
 }
 
-export async function exportExam(examId: string): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE_URL}/api/exams/${examId}/export`, { credentials: 'include' });
-  } catch {
-    throw new ApiError(
-      'サーバーに接続できませんでした。ネットワーク環境を確認し、しばらくしてから再度お試しください。',
-      0,
-    );
-  }
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.error ?? '試験のエクスポートに失敗しました。', res.status);
-  }
-
-  const blob = await res.blob();
-  const disposition = res.headers.get('Content-Disposition') ?? '';
-  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/);
-  const asciiMatch = disposition.match(/filename="([^"]+)"/);
-  const filename = utf8Match
-    ? decodeURIComponent(utf8Match[1])
-    : (asciiMatch?.[1] ?? `exam-${examId}.json`);
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+export function exportExam(examId: string): Promise<void> {
+  return apiDownload(`/api/exams/${examId}/export`, `exam-${examId}.json`, '試験のエクスポートに失敗しました。');
 }
 
 export function importExam(payload: unknown) {
@@ -201,42 +170,9 @@ export function deleteStudentExamResults(examId: string, studentId: string) {
   });
 }
 
-// The results endpoint returns JSON but the CSV export is a separate route
-// returning text/csv, so it can't go through apiFetch's JSON parsing — this
-// fetches the blob directly and triggers a browser download.
-export async function downloadExamResultsCsv(examId: string): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE_URL}/api/exams/${examId}/results/csv`, {
-      credentials: 'include',
-    });
-  } catch {
-    // Same reasoning as apiFetch's own network-failure handling (this fetch
-    // bypasses apiFetch, being a blob download, so it needs its own copy).
-    throw new ApiError(
-      'サーバーに接続できませんでした。ネットワーク環境を確認し、しばらくしてから再度お試しください。',
-      0,
-    );
-  }
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.error ?? 'CSVのダウンロードに失敗しました。', res.status);
-  }
-
-  const blob = await res.blob();
-  const disposition = res.headers.get('Content-Disposition') ?? '';
-  const asciiMatch = disposition.match(/filename="([^"]+)"/);
-  const filename = asciiMatch?.[1] ?? `exam-results-${examId}.csv`;
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+// The grade table as a CSV file (text/csv, so a download, not apiFetch).
+export function downloadExamResultsCsv(examId: string): Promise<void> {
+  return apiDownload(`/api/exams/${examId}/results/csv`, `exam-results-${examId}.csv`, 'CSVのダウンロードに失敗しました。');
 }
 
 // 演習の状況 (PRACTICE-mode exams only).

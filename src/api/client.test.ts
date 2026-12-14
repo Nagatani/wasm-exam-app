@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { ApiError, apiFetch } from './client.ts';
+import { ApiError, apiDownload, apiFetch, filenameFromDisposition } from './client.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -56,6 +56,36 @@ describe('apiFetch', () => {
       assert.equal(err.status, 0);
       assert.match(err.message, /サーバーに接続できませんでした/);
       return true;
+    });
+  });
+});
+
+describe('filenameFromDisposition', () => {
+  it('prefers the RFC 5987 UTF-8 name, then the ASCII one, then the fallback', () => {
+    const both = `attachment; filename="results.csv"; filename*=UTF-8''${encodeURIComponent('成績.csv')}`;
+    assert.equal(filenameFromDisposition(both, 'x.csv'), '成績.csv');
+    assert.equal(filenameFromDisposition('attachment; filename="results.csv"', 'x.csv'), 'results.csv');
+    assert.equal(filenameFromDisposition(null, 'x.csv'), 'x.csv');
+    assert.equal(filenameFromDisposition('attachment', 'x.csv'), 'x.csv');
+  });
+
+  it('falls back to the ASCII name when the UTF-8 one is malformed', () => {
+    const header = `attachment; filename="results.csv"; filename*=UTF-8''%E3%81`;
+    assert.equal(filenameFromDisposition(header, 'x.csv'), 'results.csv');
+  });
+});
+
+describe('apiDownload', () => {
+  it('turns an error response into ApiError with the server message, before saving anything', async () => {
+    stubFetch(async () => Response.json({ error: '権限がありません。' }, { status: 403 }));
+    await assert.rejects(apiDownload('/api/x', 'x.csv', '失敗しました。'), { message: '権限がありません。', status: 403 });
+  });
+
+  it('uses the given message when the error body has none', async () => {
+    stubFetch(async () => new Response('nope', { status: 500 }));
+    await assert.rejects(apiDownload('/api/x', 'x.csv', 'CSVのダウンロードに失敗しました。'), {
+      message: 'CSVのダウンロードに失敗しました。',
+      status: 500,
     });
   });
 });

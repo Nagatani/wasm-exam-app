@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
+import { usePopover } from '../hooks/usePopover';
 
 /**
  * A small "?" button next to a form label that reveals a short explanation
@@ -15,31 +16,8 @@ import { useEffect, useId, useRef, useState } from 'react';
  * UserDrawer.
  */
 export function HelpPopover({ text, label = '説明を表示' }: { text: string; label?: string }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, containerRef, triggerRef } = usePopover<HTMLSpanElement>();
   const id = useId();
-  const containerRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
 
   return (
     <span

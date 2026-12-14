@@ -13,7 +13,7 @@ import {
   submitAttempt,
 } from '../lib/studentExams.ts';
 import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
 
 export const studentRouter = createRouter();
 
@@ -94,15 +94,11 @@ const draftSchema = z.object({
 
 studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   const userId = req.user!.id;
-  const parsed = draftSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(draftSchema, req.body);
 
   // The save the client sends at time-up may arrive just after the deadline.
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId, DRAFT_GRACE_MS);
-  const draft = await saveDraft(attempt.id, task.id, parsed.data);
+  const draft = await saveDraft(attempt.id, task.id, input);
   res.json({ ok: true, updatedAt: draft.updatedAt });
 });
 

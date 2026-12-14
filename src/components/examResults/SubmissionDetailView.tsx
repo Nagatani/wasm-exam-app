@@ -1,6 +1,7 @@
 import type { SubmissionDetail } from '../../types/exam';
 import { statusGlyph } from '../../lib/status';
-import { STATUS_COLOR, formatDateTime, formatDuration, statusColor } from './format';
+import { formatDateTime, formatDuration } from './format';
+import { statusTextColor } from '../../lib/status';
 
 // The submitted code and per-test results of one attempt (teacher view).
 export function SubmissionDetailView({
@@ -61,7 +62,7 @@ export function SubmissionDetailView({
             </span>
             <span className="text-muted">{t.language}</span>
             {t.submitted ? (
-              <span className={`font-bold ${t.overallStatus ? STATUS_COLOR[t.overallStatus] : ''}`}>
+              <span className={`font-bold ${statusTextColor(t.overallStatus)}`}>
                 {t.overallStatus ? `${statusGlyph(t.overallStatus)} ${t.overallStatus}` : ''}
               </span>
             ) : (
@@ -124,7 +125,7 @@ export function SubmissionDetailView({
                         </td>
                         <td className="px-2 py-1">
                           {r ? (
-                            <span className={`font-bold ${statusColor(r.status)}`}>
+                            <span className={`font-bold ${statusTextColor(r.status)}`}>
                               {statusGlyph(r.status)} {r.status}
                             </span>
                           ) : (

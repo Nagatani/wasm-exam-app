@@ -257,22 +257,45 @@ export function AiAssistPanel({
     return true;
   }
 
-  async function handleGenerateDraft() {
-    if (prompt.trim() === '') return;
+  // One AI action: a fresh AbortController (the 中断 button aborts it), the
+  // model loaded first, an abort or a failure reported as `label`を中断 /
+  // `label`に失敗, and `cleanup` (if any) when it ends either way.
+  async function runAiJob(label: string, job: (signal: AbortSignal) => Promise<void>, cleanup?: () => void) {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setError(null);
     setAbortedMessage(null);
+    try {
+      if (!(await ensureModelLoaded(controller))) return;
+      await job(controller.signal);
+    } catch (err) {
+      if (isGenerationAbortedError(err)) {
+        setAbortedMessage(`${label}を中断しました。`);
+        setPhase('idle');
+      } else {
+        setError(err instanceof Error ? err.message : `${label}に失敗しました。`);
+        setPhase('error');
+      }
+    } finally {
+      cleanup?.();
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      setProgressText('');
+    }
+  }
+
+  async function handleGenerateDraft() {
+    if (prompt.trim() === '') return;
     setDraft(null);
     setDraftSelected([]);
     setConfirmOverwrite(false);
-    try {
-      if (!(await ensureModelLoaded(controller))) return;
+    await runAiJob('下書きの生成', async (signal) => {
       setPhase('generating');
       setProgressText('下書きを生成しています...');
       const generated = await generateTaskDraft(
         { language, prompt, testCaseCount },
-        { signal: controller.signal, modelPresetId: selectedModelPresetId },
+        { signal, modelPresetId: selectedModelPresetId },
       );
 
       setPhase('verifying');
@@ -281,7 +304,7 @@ export function AiAssistPanel({
         generated.solutionCode,
         generated.statementMarkdown,
         generated.testCaseInputs,
-        controller.signal,
+        signal,
       );
       setDraft({
         statementMarkdown: generated.statementMarkdown,
@@ -290,20 +313,7 @@ export function AiAssistPanel({
       });
       setDraftSelected(verification.verified.map(() => true));
       setPhase('ready');
-    } catch (err) {
-      if (isGenerationAbortedError(err)) {
-        setAbortedMessage('下書きの生成を中断しました。');
-        setPhase('idle');
-      } else {
-        setError(err instanceof Error ? err.message : 'AIでの下書き生成に失敗しました。');
-        setPhase('error');
-      }
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-      setProgressText('');
-    }
+    });
   }
 
   async function handleGenerateVariation() {
@@ -311,21 +321,16 @@ export function AiAssistPanel({
       setError('類題を生成するには、元の問題文が入力されている必要があります。');
       return;
     }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setError(null);
-    setAbortedMessage(null);
     setDraft(null);
     setDraftSelected([]);
     setConfirmOverwrite(false);
-    try {
-      if (!(await ensureModelLoaded(controller))) return;
+    await runAiJob('類題の生成', async (signal) => {
       setPhase('generating');
       setProgressText('現在の問題をもとに類題を生成しています...');
       const generated = await generateVariationDraft(
         buildTaskContext(variationTestCaseCount),
         variationInstruction,
-        { signal: controller.signal, modelPresetId: selectedModelPresetId },
+        { signal, modelPresetId: selectedModelPresetId },
       );
 
       setPhase('verifying');
@@ -334,7 +339,7 @@ export function AiAssistPanel({
         generated.solutionCode,
         generated.statementMarkdown,
         generated.testCaseInputs,
-        controller.signal,
+        signal,
       );
       setDraft({
         statementMarkdown: generated.statementMarkdown,
@@ -343,20 +348,7 @@ export function AiAssistPanel({
       });
       setDraftSelected(verification.verified.map(() => true));
       setPhase('ready');
-    } catch (err) {
-      if (isGenerationAbortedError(err)) {
-        setAbortedMessage('類題の生成を中断しました。');
-        setPhase('idle');
-      } else {
-        setError(err instanceof Error ? err.message : '類題の生成に失敗しました。');
-        setPhase('error');
-      }
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-      setProgressText('');
-    }
+    });
   }
 
   async function handleGenerateEdgeCases() {
@@ -365,18 +357,13 @@ export function AiAssistPanel({
       setError('エッジケースの期待値を検証するため、先に解答例コードを入力してください。');
       return;
     }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setError(null);
-    setAbortedMessage(null);
     setEdgeCases(null);
     setEdgeSelected([]);
-    try {
-      if (!(await ensureModelLoaded(controller))) return;
+    await runAiJob('エッジケースの生成', async (signal) => {
       setPhase('generating');
       setProgressText('エッジケースの入力候補を生成しています...');
       const inputs = await generateEdgeCaseInputs(buildTaskContext(edgeCaseCount), {
-        signal: controller.signal,
+        signal,
         modelPresetId: selectedModelPresetId,
       });
       if (inputs.length === 0) {
@@ -389,20 +376,7 @@ export function AiAssistPanel({
       setEdgeCases(verification);
       setEdgeSelected(verification.verified.map(() => true));
       setPhase('ready');
-    } catch (err) {
-      if (isGenerationAbortedError(err)) {
-        setAbortedMessage('エッジケースの生成を中断しました。');
-        setPhase('idle');
-      } else {
-        setError(err instanceof Error ? err.message : 'エッジケースの生成に失敗しました。');
-        setPhase('error');
-      }
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-      setProgressText('');
-    }
+    });
   }
 
   async function handleReviewStatement() {
@@ -410,14 +384,9 @@ export function AiAssistPanel({
       setError('問題文が空のためチェックできません。先に問題文を入力してください。');
       return;
     }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setError(null);
-    setAbortedMessage(null);
     setReviewText('');
     setReviewStreaming(false);
-    try {
-      if (!(await ensureModelLoaded(controller))) return;
+    await runAiJob('問題文チェック', async (signal) => {
       setPhase('generating');
       setProgressText('問題文をチェックしています...');
       setReviewStreaming(true);
@@ -426,26 +395,14 @@ export function AiAssistPanel({
           setProgressText('');
           setReviewText(textSoFar);
         },
-        signal: controller.signal,
+        signal,
         modelPresetId: selectedModelPresetId,
       });
       setReviewText(result);
       setPhase('ready');
-    } catch (err) {
-      if (isGenerationAbortedError(err)) {
-        setAbortedMessage('問題文チェックを中断しました。');
-        setPhase('idle');
-      } else {
-        setError(err instanceof Error ? err.message : '問題文チェックに失敗しました。');
-        setPhase('error');
-      }
-    } finally {
+    }, () => {
       setReviewStreaming(false);
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-      setProgressText('');
-    }
+    });
   }
 
   async function handleGenerateStarter() {
@@ -453,36 +410,18 @@ export function AiAssistPanel({
       setError('スターターコードを生成するには、先に解答例コードを入力してください。');
       return;
     }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setError(null);
-    setAbortedMessage(null);
     setGeneratedStarter(null);
     setConfirmStarterOverwrite(false);
-    try {
-      if (!(await ensureModelLoaded(controller))) return;
+    await runAiJob('スターターコードの生成', async (signal) => {
       setPhase('generating');
       setProgressText('解答例からスターターコードを生成しています...');
       const starter = await generateStarterFromSolution(buildTaskContext(), {
-        signal: controller.signal,
+        signal,
         modelPresetId: selectedModelPresetId,
       });
       setGeneratedStarter(starter);
       setPhase('ready');
-    } catch (err) {
-      if (isGenerationAbortedError(err)) {
-        setAbortedMessage('スターターコードの生成を中断しました。');
-        setPhase('idle');
-      } else {
-        setError(err instanceof Error ? err.message : 'スターターコードの生成に失敗しました。');
-        setPhase('error');
-      }
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-      setProgressText('');
-    }
+    });
   }
 
   function requestApplyDraft() {

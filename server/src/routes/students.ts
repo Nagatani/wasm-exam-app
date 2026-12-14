@@ -7,7 +7,7 @@ import { generateInitialPassword } from '../lib/provisioning.ts';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session.ts';
 import { assertCourseExists } from '../lib/fields.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
 import { findUserByStudentNumber } from '../lib/users.ts';
 
 export const studentsRouter = createRouter();
@@ -78,17 +78,13 @@ async function mapWithConcurrency<T, R>(
 // until the student changes it) and `mustChangePassword`. Existing
 // studentNumbers are left untouched and reported as skipped.
 studentsRouter.post('/bulk', async (req, res) => {
-  const parsed = bulkSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(bulkSchema, req.body);
 
-  await assertCourseExists(parsed.data.courseId);
+  await assertCourseExists(input.courseId);
 
   // De-dupe within the request (first occurrence wins).
   const seen = new Set<string>();
-  const rows = parsed.data.students.filter((s) => {
+  const rows = input.students.filter((s) => {
     if (seen.has(s.studentNumber)) return false;
     seen.add(s.studentNumber);
     return true;
@@ -158,7 +154,7 @@ studentsRouter.post('/bulk', async (req, res) => {
   const created = toCreate;
 
   let enrolled = 0;
-  const courseId = parsed.data.courseId;
+  const courseId = input.courseId;
   if (courseId) {
     if (targetUserIds.length > 0) {
       const already = await sql<{ userId: string }[]>`
@@ -188,12 +184,8 @@ const resetPasswordSchema = z.object({
 // logged in with the old credentials is signed out. Also lifts any login
 // lockout on the account. STUDENT accounts only.
 studentsRouter.post('/reset-password', async (req, res) => {
-  const parsed = resetPasswordSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const target = await findUserByStudentNumber(parsed.data.studentNumber);
+  const input = parseRequest(resetPasswordSchema, req.body);
+  const target = await findUserByStudentNumber(input.studentNumber);
   if (!target) {
     res.status(404).json({ error: 'その学籍番号のアカウントは見つかりません。' });
     return;
@@ -268,12 +260,8 @@ studentsRouter.post('/reset-requests/:id/reject', async (req, res) => {
 // logged in, or must be taken off an exam device. They can log straight back
 // in with their existing password.
 studentsRouter.post('/force-logout', async (req, res) => {
-  const parsed = resetPasswordSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
-  const target = await findUserByStudentNumber(parsed.data.studentNumber);
+  const input = parseRequest(resetPasswordSchema, req.body);
+  const target = await findUserByStudentNumber(input.studentNumber);
   if (!target) {
     res.status(404).json({ error: 'その学籍番号のアカウントは見つかりません。' });
     return;

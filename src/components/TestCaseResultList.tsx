@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { SampleDiff } from './SampleDiff';
-import { statusGlyph } from '../lib/status';
+import { statusGlyph, statusTextColor } from '../lib/status';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
 
 // Per-test-case results of a 実行 / 提出 on the student task pages (shared by
@@ -10,14 +10,6 @@ import type { JudgeVerdict, StudentTestCase } from '../types/student';
 // row of status tiles; clicking a tile scrolls to and focuses that case's
 // card, so a failing case further down a long list is one click away.
 // Hidden cases still show only their status (and the non-revealing WA hint).
-
-const TESTCASE_STATUS_COLOR: Record<string, string> = {
-  AC: 'text-success',
-  WA: 'text-danger',
-  RE: 'text-caution',
-  TLE: 'text-warning',
-  MLE: 'text-warning',
-};
 
 const TILE_COLOR: Record<string, string> = {
   AC: 'border-success-soft bg-success-soft text-success',
@@ -87,7 +79,7 @@ export function TestCaseResultList({ testCases, verdict }: TestCaseResultListPro
                 テストケース {tc.order + 1}
                 {tc.isSample ? '' : '（非公開）'}
               </span>
-              <span className={result?.status ? TESTCASE_STATUS_COLOR[result.status] ?? 'text-danger' : ''}>
+              <span className={statusTextColor(result?.status)}>
                 {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
                 {result?.timeMs !== undefined && (
                   <span className="ml-1 font-normal text-muted" title="実行時間（この端末での目安）">

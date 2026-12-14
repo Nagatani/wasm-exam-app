@@ -1,13 +1,11 @@
 import type { InitProgressReport } from '@mlc-ai/web-llm';
 import {
-  beginWebLlmGeneration,
-  endWebLlmGeneration,
   GenerationAbortedError,
-  getWebLlmExtraBody,
+  generateChatText,
   loadWebLlmEngine,
   requestStructuredJson,
 } from './webllmEngine';
-import { stripThinkingBlocks, type ModelPresetId } from './aiModelConfig';
+import type { ModelPresetId } from './aiModelConfig';
 import type { ComparisonMode, Language } from '../types/exam';
 import { LANGUAGE_LABEL } from '../lib/language';
 import { COMPARISON_MODE_LABEL } from '../lib/compareOutput';
@@ -279,55 +277,18 @@ ${formatExistingTestCases(taskContext.testCases, true)}
 【解答例】
 ${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
 
-  let accumulated = '';
-  let abortedByEngine = false;
-  const extraBody = getWebLlmExtraBody({ enableThinking: false });
-
-  beginWebLlmGeneration();
-  try {
-    const stream = await engine.chat.completions.create({
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      temperature: 0.3,
-      max_tokens: 700,
-      stream: true,
-      ...(extraBody ? { extra_body: extraBody } : {}),
-    });
-
-    for await (const chunk of stream) {
-      if (signal?.aborted) {
-        abortedByEngine = true;
-        break;
-      }
-      const choice = chunk.choices[0];
-      const delta = choice?.delta?.content;
-      if (delta) {
-        accumulated += delta;
-        options?.onDelta?.(stripThinkingBlocks(accumulated));
-      }
-      if (choice?.finish_reason === 'abort') {
-        abortedByEngine = true;
-      }
-    }
-  } catch (err) {
-    if (signal?.aborted) {
-      throw new GenerationAbortedError();
-    }
-    throw new Error('問題文チェックの生成に失敗しました。もう一度お試しください。', { cause: err });
-  } finally {
-    endWebLlmGeneration();
-  }
-
-  if (abortedByEngine || signal?.aborted) {
-    throw new GenerationAbortedError();
-  }
-
-  const content = stripThinkingBlocks(accumulated).trim();
-  if (!content) {
-    throw new Error('問題文チェックの出力が空でした。もう一度お試しください。');
-  }
+  const content = await generateChatText(engine, {
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    temperature: 0.3,
+    maxTokens: 700,
+    signal,
+    onDelta: options?.onDelta,
+    failureMessage: '問題文チェックの生成に失敗しました。もう一度お試しください。',
+    emptyMessage: '問題文チェックの出力が空でした。もう一度お試しください。',
+  });
   return content;
 }
 

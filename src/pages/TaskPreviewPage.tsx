@@ -7,11 +7,11 @@ import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor, type EditorMarker } from '../components/CodeEditor';
 import { UserDrawer } from '../components/UserDrawer';
 import { PageSkeleton } from '../components/Skeleton';
-import { SampleDiff } from '../components/SampleDiff';
+import { RunStatus, type RunProgress } from '../components/RunStatus';
 import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
-import { compareOutput } from '../lib/compareOutput';
+import { judgeSubmission } from '../../shared/judging.js';
+import { TestCaseResultList } from '../components/TestCaseResultList';
 import { parseCompileErrors } from '../lib/compileErrors';
-import { statusGlyph } from '../lib/status';
 import {
   isServerExec,
   LANGUAGE_FILENAME,
@@ -19,122 +19,18 @@ import {
   MONACO_LANGUAGE,
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
-import type { PerTestCaseStatus, SubmissionOverallStatus, TaskDetail } from '../types/exam';
+import type { TaskDetail } from '../types/exam';
+import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 
-type RunProgress =
-  | { phase: 'compiling' }
-  | { phase: 'running'; current: number; total: number }
-  | { phase: 'server' }
-  | null;
-
-interface PreviewTestResult {
-  testCaseId: string;
-  status: PerTestCaseStatus;
-  actualOutput: string;
-  timeMs?: number;
-}
-
-interface PreviewVerdict {
-  overallStatus: SubmissionOverallStatus;
-  score: number;
-  results: PreviewTestResult[];
-}
-
-const STATUS_LABEL: Record<SubmissionOverallStatus, string> = {
-  AC: '✅ AC（全テストケース正解）',
-  WA: '❌ WA（不正解）',
-  CE: '⚠️ コンパイルエラー',
-  TLE: '⌛ TLE（実行時間超過）',
-  MLE: '⌛ MLE（メモリ超過）',
-};
-
-const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
-  AC: 'bg-success text-on-accent',
-  WA: 'bg-danger text-on-accent',
-  CE: 'bg-caution text-on-accent',
-  TLE: 'bg-warning text-on-accent',
-  MLE: 'bg-warning text-on-accent',
-};
-
-const TESTCASE_STATUS_COLOR: Record<PerTestCaseStatus, string> = {
-  AC: 'text-success',
-  WA: 'text-danger',
-  RE: 'text-caution',
-  TLE: 'text-warning',
-  MLE: 'text-warning',
-};
-
-function computePreviewVerdict(
-  task: TaskDetail,
-  outcomes: {
-    testCaseId: string;
-    stage: 'success' | 'runtime_error' | 'tle' | 'mle';
-    stdout: string;
-    timeMs?: number;
-  }[],
-): PreviewVerdict {
-  const results: PreviewTestResult[] = task.testCases.map((tc) => {
-    const outcome = outcomes.find((o) => o.testCaseId === tc.id);
-    if (!outcome) {
-      return { testCaseId: tc.id, status: 'RE', actualOutput: '' };
-    }
-    if (outcome.stage === 'tle') {
-      return {
-        testCaseId: tc.id,
-        status: 'TLE',
-        actualOutput: outcome.stdout,
-        timeMs: outcome.timeMs,
-      };
-    }
-    if (outcome.stage === 'mle') {
-      return {
-        testCaseId: tc.id,
-        status: 'MLE',
-        actualOutput: outcome.stdout,
-        timeMs: outcome.timeMs,
-      };
-    }
-    if (outcome.stage === 'runtime_error') {
-      return {
-        testCaseId: tc.id,
-        status: 'RE',
-        actualOutput: outcome.stdout,
-        timeMs: outcome.timeMs,
-      };
-    }
-    const matched = compareOutput(tc.expectedOutput, outcome.stdout, {
-      mode: task.comparisonMode,
-      floatTolerance: task.floatTolerance,
-    });
-    return {
-      testCaseId: tc.id,
-      status: matched ? 'AC' : 'WA',
-      actualOutput: outcome.stdout,
-      timeMs: outcome.timeMs,
-    };
-  });
-
-  const failing = results.filter((r) => r.status !== 'AC');
-  let overallStatus: SubmissionOverallStatus;
-  if (failing.length === 0) {
-    overallStatus = 'AC';
-  } else if (failing.every((r) => r.status === 'TLE')) {
-    overallStatus = 'TLE';
-  } else if (failing.every((r) => r.status === 'MLE')) {
-    overallStatus = 'MLE';
-  } else {
-    overallStatus = 'WA';
-  }
-
-  const passed = results.length - failing.length;
-  const score =
-    overallStatus === 'AC'
-      ? task.points
-      : task.allowPartialCredit && results.length > 0
-        ? Math.round((task.points * passed) / results.length)
-        : 0;
-
-  return { overallStatus, score, results };
+// What grading would decide: the same judgeSubmission as the server's.
+function previewVerdict(task: TaskDetail, outcomes: JudgeOutcome[]): JudgeVerdict {
+  return judgeSubmission(
+    task.testCases,
+    task.points,
+    { compileFailed: false, outcomes },
+    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
+    task.allowPartialCredit,
+  );
 }
 
 export function TaskPreviewPage() {
@@ -147,7 +43,7 @@ export function TaskPreviewPage() {
 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(null);
-  const [verdict, setVerdict] = useState<PreviewVerdict | null>(null);
+  const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
 
@@ -197,7 +93,7 @@ export function TaskPreviewPage() {
           setVerdict({ overallStatus: 'CE', score: 0, results: [] });
           return;
         }
-        setVerdict(computePreviewVerdict(task, run.outcomes));
+        setVerdict(previewVerdict(task, run.outcomes));
         return;
       }
 
@@ -212,7 +108,7 @@ export function TaskPreviewPage() {
         setVerdict({ overallStatus: 'CE', score: 0, results: [] });
         return;
       }
-      setVerdict(computePreviewVerdict(task, run.outcomes));
+      setVerdict(previewVerdict(task, run.outcomes));
     } catch (err) {
       setError(err instanceof Error ? err.message : '実行に失敗しました。');
     } finally {
@@ -235,13 +131,6 @@ export function TaskPreviewPage() {
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
-
-  const compilingMessage =
-    task.language === 'C'
-      ? 'コンパイル中...（初回はコンパイラのダウンロードのため数十秒〜数分かかることがあります）'
-      : task.language === 'PYTHON'
-        ? 'Python 実行環境を読み込み中...（初回は数十秒かかることがあります）'
-        : 'コンパイル中...';
 
   runActionRef.current = () => {
     if (running || !languageRunnable) return;
@@ -366,120 +255,17 @@ export function TaskPreviewPage() {
             </p>
           )}
 
-          <div
-            role="status"
-            aria-live="polite"
-            className={(running && progress) || verdict ? 'space-y-3' : 'sr-only'}
-          >
-            {running && progress && (
-              <div className="space-y-1">
-                <div
-                  role="progressbar"
-                  aria-label="テスト実行の進捗"
-                  aria-valuemin={progress.phase === 'running' ? 0 : undefined}
-                  aria-valuenow={progress.phase === 'running' ? progress.current : undefined}
-                  aria-valuemax={progress.phase === 'running' ? progress.total : undefined}
-                  className="h-1.5 w-full overflow-hidden rounded bg-base"
-                >
-                  <div
-                    className={`h-full bg-accent transition-[width] duration-300 ${
-                      progress.phase === 'running' ? '' : 'progress-indeterminate'
-                    }`}
-                    style={
-                      progress.phase === 'running'
-                        ? { width: `${(progress.current / Math.max(1, progress.total)) * 100}%` }
-                        : undefined
-                    }
-                  />
-                </div>
-                <p className="text-xs text-muted">
-                  {progress.phase === 'compiling'
-                    ? compilingMessage
-                    : progress.phase === 'server'
-                      ? 'サーバーでコンパイル・実行しています...'
-                      : `テストケース ${progress.current}/${progress.total} を実行中...`}
-                </p>
-              </div>
-            )}
-
-            {verdict && (
-              <div
-                className={`rounded border px-3 py-2 text-center font-bold ${STATUS_COLOR[verdict.overallStatus]}`}
-              >
-                {STATUS_LABEL[verdict.overallStatus]}
-                {verdict.overallStatus !== 'CE' && (
-                  <span className="ml-2 font-normal">
-                    （{verdict.score}/{task.points}点）
-                  </span>
-                )}
-              </div>
-            )}
-
-            {verdict?.overallStatus === 'CE' && compileError && (
-              <pre
-                role="alert"
-                className="whitespace-pre-wrap rounded bg-base p-3 text-xs text-danger"
-              >
-                {compileError}
-              </pre>
-            )}
-          </div>
+          <RunStatus
+            language={task.language}
+            points={task.points}
+            busy={running}
+            progress={progress}
+            verdict={verdict}
+            compileError={compileError}
+          />
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <div className="space-y-2">
-              {task.testCases.map((tc, i) => {
-                const result = verdict.results.find((r) => r.testCaseId === tc.id);
-                return (
-                  <div key={tc.id} className="rounded bg-base p-2 text-xs">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="font-semibold">
-                        テストケース {i + 1}
-                        {tc.isSample ? '' : '（非公開）'}
-                      </span>
-                      <span
-                        className={
-                          result?.status ? TESTCASE_STATUS_COLOR[result.status] : ''
-                        }
-                      >
-                        {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
-                        {result?.timeMs !== undefined && (
-                          <span
-                            className="ml-1 font-normal text-muted"
-                            title="実行時間（この端末での目安）"
-                          >
-                            {result.timeMs}ms
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {tc.isSample && result && (
-                      <div className="text-muted">
-                        <p className="font-mono">入力: {tc.input || '(なし)'}</p>
-                        {result.status === 'AC' ? (
-                          <p className="font-mono">出力: {result.actualOutput}</p>
-                        ) : result.status === 'RE' ||
-                          result.status === 'TLE' ||
-                          result.status === 'MLE' ? (
-                          <p className="font-mono">
-                            出力: {result.actualOutput || '(なし)'}
-                            {result.status === 'TLE'
-                              ? '（実行時間超過）'
-                              : result.status === 'MLE'
-                                ? '（メモリ超過）'
-                                : '（実行時エラー）'}
-                          </p>
-                        ) : (
-                          <SampleDiff
-                            expected={tc.expectedOutput}
-                            actual={result.actualOutput}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
           )}
         </div>
       </main>

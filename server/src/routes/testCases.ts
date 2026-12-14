@@ -2,7 +2,7 @@ import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
 import type { TestCase } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditTestCase } from '../lib/examAccess.ts';
 import { orderField } from '../lib/fields.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
@@ -23,13 +23,9 @@ const testCaseUpdateSchema = z.object({
 
 testCasesRouter.patch('/:testCaseId', async (req, res) => {
   await assertCanEditTestCase(req.user!, req.params.testCaseId);
-  const parsed = testCaseUpdateSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
-    return;
-  }
+  const input = parseRequest(testCaseUpdateSchema, req.body);
 
-  const testCase = await updateById<TestCase>(sql, 'test_cases', req.params.testCaseId, parsed.data);
+  const testCase = await updateById<TestCase>(sql, 'test_cases', req.params.testCaseId, input);
   if (!testCase) {
     res.status(404).json({ error: 'テストケースが見つかりません。' });
     return;
