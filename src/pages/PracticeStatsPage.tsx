@@ -8,7 +8,10 @@ import type {
   PracticeStudentRow,
   PracticeStudentTaskCell,
 } from '../types/exam';
-import { BackHeader } from '../components/BackHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { PageError } from '../components/layout/PageError';
+import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusGlyph, statusTextColor } from '../lib/status';
 import { formatDateTime } from '../lib/datetime';
@@ -169,14 +172,14 @@ export function PracticeStatsPage() {
 
   if (error) {
     return (
-      <div className="page">
-        <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
-        <main id="main-content" tabIndex={-1} className="outline-none">
-          <p role="alert" className="text-danger">
-            {error}
-          </p>
-        </main>
-      </div>
+      <PageError
+        message={error}
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験', to: `/teacher/exams/${examId}` },
+          { label: '演習の状況' },
+        ]}
+      />
     );
   }
   if (!stats || !examId) return <PageSkeleton />;
@@ -188,9 +191,16 @@ export function PracticeStatsPage() {
 
   return (
     <div className="page">
-      <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
+      <TopBar
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: stats.exam.title, to: `/teacher/exams/${examId}` },
+          { label: '演習の状況' },
+        ]}
+      />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <h1 className="page-title mb-4">演習の状況: {stats.exam.title}</h1>
+        <ExamPageHeader examId={examId} title={stats.exam.title} mode="PRACTICE" />
+        <h2 className="mb-4 text-lg font-bold">演習の状況</h2>
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         <StatTile label="取り組んだ生徒" value={`${activeCount} / ${stats.students.length}`} />
@@ -236,26 +246,17 @@ export function PracticeStatsPage() {
           aria-label="学籍番号・氏名で検索"
           className="input input--sm px-3 py-1.5"
         />
-        <div className="flex overflow-hidden rounded border border-default text-xs" role="group" aria-label="絞り込み">
-          {(
-            [
-              ['all', 'すべて'],
-              ['active', '取り組んだ'],
-              ['inactive', '未着手'],
-              ['struggling', 'つまずき ⚑'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 ${filter === key ? 'bg-accent font-bold text-on-accent' : 'bg-surface hover:bg-raised'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="絞り込み"
+          options={[
+            ['all', 'すべて'],
+            ['active', '取り組んだ'],
+            ['inactive', '未着手'],
+            ['struggling', 'つまずき ⚑'],
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
         <span className="text-xs text-muted">
           表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示 ・ ⚑ ={' '}
           {STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題

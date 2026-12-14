@@ -1,6 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from '../lib/router';
-import { BackHeader } from '../components/BackHeader';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate } from '../lib/router';
+import { useParams } from '../lib/routerContext';
+import { TopBar } from '../components/layout/TopBar';
+import { PageHeader } from '../components/layout/PageHeader';
+import { SettingsSection, SideNavLayout } from '../components/layout/SideNavLayout';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   clearIpLockout,
@@ -27,24 +30,6 @@ import {
 import { ApiError } from '../api/client';
 
 type Message = { ok: boolean; text: string } | null;
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="card mb-4">
-      <h2 className="text-sm font-bold">{title}</h2>
-      {description && <p className="mt-1 text-xs text-muted">{description}</p>}
-      <div className="mt-3">{children}</div>
-    </section>
-  );
-}
 
 function MessageLine({ id, message }: { id?: string; message: Message }) {
   if (!message) return null;
@@ -590,7 +575,7 @@ function ClearIpLockout() {
   );
 }
 
-function PendingResetRequests() {
+function PendingResetRequests({ onCountChange }: { onCountChange: (count: number) => void }) {
   const [requests, setRequests] = useState<PendingResetRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -618,6 +603,11 @@ function PendingResetRequests() {
   useEffect(() => {
     void load();
   }, []);
+
+  // Keeps the side navigation's count in step with approvals / rejections.
+  useEffect(() => {
+    if (!loading) onCountChange(requests.length);
+  }, [loading, requests, onCountChange]);
 
   async function handleApprove(req: PendingResetRequest) {
     setError(null);
@@ -766,82 +756,126 @@ function PendingResetRequests() {
   );
 }
 
+type AdminSectionId = 'overview' | 'accounts' | 'roles' | 'dev';
+
+const SECTIONS: { id: AdminSectionId; label: string; path: string; group: string }[] = [
+  { id: 'overview', label: '概要', path: '/teacher/admin', group: '運用' },
+  { id: 'accounts', label: 'アカウント対応', path: '/teacher/admin/accounts', group: '運用' },
+  { id: 'roles', label: '権限', path: '/teacher/admin/roles', group: '運用' },
+  { id: 'dev', label: '開発・動作確認', path: '/teacher/admin/dev', group: 'その他' },
+];
+
 /**
- * Teacher-only admin tools, reached from the hamburger drawer (UserDrawer).
- * Previously a collapsed "▶ 管理者メニュー" block at the bottom of
- * TeacherDashboard.
+ * Teacher-only admin tools, reached from the navigation drawer. A side
+ * navigation of sub-pages, each its own URL: 概要 (/teacher/admin: service
+ * health, the grading self-test), アカウント対応 (reset requests, password
+ * reissue, force logout, IP lockouts — its count shows pending requests),
+ * 権限 (promote to teacher, administrators) and 開発・動作確認 (sandbox).
  */
 export function AdminPage() {
+  const { section } = useParams<{ section?: string }>();
+  const [pendingCount, setPendingCount] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    listPasswordResetRequests()
+      .then((res) => setPendingCount(res.requests.length))
+      .catch(() => {});
+  }, []);
+
+  const current = SECTIONS.find((s) => s.id === section) ?? (section ? null : SECTIONS[0]);
+  if (!current) return <Navigate to="/teacher/admin" replace />;
+
+  const groups = [...new Set(SECTIONS.map((s) => s.group))].map((heading) => ({
+    heading,
+    items: SECTIONS.filter((s) => s.group === heading).map((s) => ({
+      to: s.path,
+      label: s.label,
+      end: true,
+      count: s.id === 'accounts' ? pendingCount : undefined,
+    })),
+  }));
+
   return (
     <div className="page">
-      <div className="mx-auto max-w-3xl">
-        <BackHeader to="/teacher" label="教師ダッシュボードに戻る" />
-        <main id="main-content" tabIndex={-1} className="outline-none">
-          <h1 className="page-title mb-4">管理者メニュー</h1>
+      <TopBar
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: '管理者メニュー', to: '/teacher/admin' },
+          { label: current.label },
+        ]}
+      />
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl outline-none">
+        <PageHeader title="管理者メニュー" description="サービスの状態確認と、アカウント・権限の管理です。" />
+        <SideNavLayout label="管理者メニューの項目" groups={groups}>
+          {current.id === 'overview' && (
+            <>
+              <SettingsSection title="サービス状態" description="30秒ごとに自動更新します。">
+                <ServiceStatus />
+              </SettingsSection>
+              <SettingsSection
+                title="採点環境の自己診断"
+                description="5言語の模範解答を judge で実行して採点し、正しく AC になるかを確認します。授業や試験の前に実行してください（数秒〜十数秒かかります）。"
+              >
+                <SelfTest />
+              </SettingsSection>
+            </>
+          )}
 
-        <Section title="サービス状態" description="30秒ごとに自動更新します。">
-          <ServiceStatus />
-        </Section>
+          {current.id === 'accounts' && (
+            <>
+              <SettingsSection
+                title="パスワード再発行申請"
+                description="生徒がログイン画面の「パスワードを忘れた場合」から送信した申請です。本人確認のうえワンクリックで承認すると初期パスワードを再発行します。"
+              >
+                <PendingResetRequests onCountChange={setPendingCount} />
+              </SettingsSection>
+              <SettingsSection
+                title="パスワードの再発行"
+                description="クラスに所属していない生徒も含め、学籍番号を指定して初期パスワードを再発行します（教員アカウントは対象外）。ログイン失敗によるロックも解除されます。"
+              >
+                <ResetPassword />
+              </SettingsSection>
+              <SettingsSection
+                title="強制ログアウト"
+                description="パスワードは変えずに、生徒をログイン中のすべての端末からログアウトさせます（共用PCでのログアウト忘れなど）。教員アカウントは対象外です。"
+              >
+                <ForceLogout />
+              </SettingsSection>
+              <SettingsSection
+                title="IP ログインロックの解除"
+                description="同じ教室ネットワーク（NAT）からのログイン失敗が集中してロック（429）された場合に解除します。IP アドレスを空欄にするとすべての IP ロックを解除します。"
+              >
+                <ClearIpLockout />
+              </SettingsSection>
+            </>
+          )}
 
-        <Section
-          title="採点環境の自己診断"
-          description="5言語の模範解答を judge で実行して採点し、正しく AC になるかを確認します。授業や試験の前に実行してください（数秒〜十数秒かかります）。"
-        >
-          <SelfTest />
-        </Section>
+          {current.id === 'roles' && (
+            <>
+              <SettingsSection title="教員への昇格" description="既存のアカウントを学籍番号で指定して教員にします。">
+                <PromoteTeacher />
+              </SettingsSection>
+              <SettingsSection
+                title="管理者"
+                description="管理者は、作成者・共同担当者でない試験も含め、すべての試験を編集できます。"
+              >
+                <Administrators />
+              </SettingsSection>
+            </>
+          )}
 
-        <Section
-          title="パスワード再発行申請"
-          description="生徒がログイン画面の「パスワードを忘れた場合」から送信した申請です。本人確認のうえワンクリックで承認すると初期パスワードを再発行します。"
-        >
-          <PendingResetRequests />
-        </Section>
-
-        <Section
-          title="パスワードの再発行"
-          description="クラスに所属していない生徒も含め、学籍番号を指定して初期パスワードを再発行します（教員アカウントは対象外）。ログイン失敗によるロックも解除されます。"
-        >
-          <ResetPassword />
-        </Section>
-
-        <Section
-          title="強制ログアウト"
-          description="パスワードは変えずに、生徒をログイン中のすべての端末からログアウトさせます（共用PCでのログアウト忘れなど）。教員アカウントは対象外です。"
-        >
-          <ForceLogout />
-        </Section>
-
-        <Section
-          title="IP ログインロックの解除"
-          description="同じ教室ネットワーク（NAT）からのログイン失敗が集中してロック（429）された場合に解除します。IP アドレスを空欄にするとすべての IP ロックを解除します。"
-        >
-          <ClearIpLockout />
-        </Section>
-
-        <Section
-          title="教員への昇格"
-          description="既存のアカウントを学籍番号で指定して教員にします。"
-        >
-          <PromoteTeacher />
-        </Section>
-
-        <Section
-          title="管理者"
-          description="管理者は、作成者・共同担当者でない試験も含め、すべての試験を編集できます。"
-        >
-          <Administrators />
-        </Section>
-
-        <Section
-          title="開発・動作確認"
-          description="C コンパイラ等の動作を単体で確認するための開発用ツールです。"
-        >
-          <Link to="/teacher/sandbox" className="text-sm text-accent underline hover:opacity-80">
-            サンドボックス動作確認を開く
-          </Link>
-        </Section>
-        </main>
-      </div>
+          {current.id === 'dev' && (
+            <SettingsSection
+              title="開発・動作確認"
+              description="C コンパイラ等の動作を単体で確認するための開発用ツールです。"
+            >
+              <Link to="/teacher/sandbox" className="link text-sm underline">
+                サンドボックス動作確認を開く
+              </Link>
+            </SettingsSection>
+          )}
+        </SideNavLayout>
+      </main>
     </div>
   );
 }

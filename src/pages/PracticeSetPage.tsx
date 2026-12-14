@@ -3,7 +3,9 @@ import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
 import { getPracticeExam } from '../api/practice';
 import { ApiError } from '../api/client';
-import { AppHeader } from '../components/AppHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageError } from '../components/layout/PageError';
+import { PageHeader } from '../components/layout/PageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { PracticeExamDetail } from '../types/practice';
@@ -32,31 +34,23 @@ export function PracticeSetPage() {
 
   if (!exam) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
-        <p role="alert">{error ?? '演習セットが見つかりません。'}</p>
-      </main>
+      <PageError
+        message={error ?? '演習セットが見つかりません。'}
+        breadcrumbs={[{ label: 'ダッシュボード', to: '/student' }, { label: '演習' }]}
+      />
     );
   }
 
   return (
     <div className="page">
-      <AppHeader
-        title={exam.title}
-        actions={
-          <Link
-            to="/student"
-            className="btn font-normal"
-          >
-            ダッシュボードに戻る
-          </Link>
-        }
-      />
+      <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/student' }, { label: exam.title }]} />
       <main id="main-content" tabIndex={-1} className="outline-none">
+        <PageHeader
+          title={exam.title}
+          badges={<span className="badge badge--highlight">演習</span>}
+          description={`時間制限はありません。何度でも実行・提出できます。合計 ${exam.totalPoints}点 ・ 問題数 ${exam.tasks.length}`}
+        />
         {exam.description && <p className="mb-4 text-muted">{exam.description}</p>}
-        <p className="mb-4 text-sm text-muted">
-          時間制限はありません。何度でも実行・提出できます。合計 {exam.totalPoints}点 ・ 問題数{' '}
-          {exam.tasks.length}
-        </p>
 
         <ul className="card card--flush card--divided">
           {exam.tasks.map((task) => (

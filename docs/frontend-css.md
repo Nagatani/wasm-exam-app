@@ -19,6 +19,7 @@ src/styles/
 │   ├── button.css            # .btn、.icon-btn
 │   ├── form.css              # .input、.field-label
 │   ├── surface.css           # .card、.well、.callout、.badge
+│   ├── navigation.css        # 上部のバー、ドロワー、パンくず、ページ見出し、タブ、サイドメニュー、絞り込みボタン
 │   ├── markdown.css          # 問題文（MarkdownBody）の組版
 │   └── auth.css              # ログイン・新規登録などの背景とカード
 └── utilities.css             # 補助クラス（mt-2、text-sm、md:flex-row など）
@@ -50,7 +51,7 @@ src/styles/
   | `--color-text` / `--color-text-muted` / `--color-on-accent` | 本文 / 補足 / 塗りつぶしたボタン上の文字 |
   | `--color-accent` / `--color-success` / `--color-warning` / `--color-caution` / `--color-danger` / `--color-highlight` | 役割ごとの色（主要操作、正解、注意、軽い注意、エラー・削除、強調） |
 
-- **スケール**：`--space-N`（N × 0.25rem）、`--text-xs`〜`--text-2xl`（行の高さは比率で指定）、`--radius-*`、`--shadow-*`、`--ease` / `--duration`。
+- **スケール**：`--space-N`（N × 0.25rem）、`--text-xs`〜`--text-2xl`（行の高さは比率で指定）、`--radius-*`、`--shadow-*`、`--ease` / `--duration` / `--duration-drawer`、`--topbar-height`（上部のバーとドロワーの見出しの高さ）。
 - 配色を変えるときは、パレットか、意味づけした色の割り当てを変えます。たとえば「主要操作の色を変える」なら `--color-accent` の割り当てを変えるだけで、ボタン・リンク・バッジがまとめて変わります。
 
 ## コンポーネント
@@ -58,18 +59,51 @@ src/styles/
 | クラス | 用途と修飾子 |
 |---|---|
 | `.btn` | ボタン（`<button>` のほか、ボタンとして使う `<a>`・`<Link>`・`<label>` にも付ける）。見た目：既定（面の色）・`--sunken`（カードの上に置くとき、ページ背景色）・`--outline`（透明）・`--quiet`。色付きの枠：`--danger`・`--accent`。塗りつぶし：`--primary`・`--success`・`--highlight`・`--warning`・`--danger-solid`。大きさ：`--xs`・`--sm`・既定・`--lg`・`--xl`（ログイン画面など）。幅いっぱい：`--block` |
-| `.icon-btn` | ↑ ↓ ☰ などの小さな記号ボタン。枠付きは `--boxed` |
+| `.icon-btn` | ↑ ↓ などの小さな記号ボタン。枠付きは `--boxed` |
 | `.input` | `<input>`・`<select>`・`<textarea>`。`--sm`・`--xs`・`--lg`・`--surface` |
 | `.field-label` | 入力欄のラベル。`--sm` |
 | `.card` | 面の色のパネル。`--compact`・`--tight`・`--flush`（余白なし）・`--divided`（子要素の間に罫線） |
 | `.well` | カードの中に置く、へこんだ箱（ページ背景色）。`--surface` |
 | `.callout` | 色付きのお知らせ枠。`--accent`・`--success`・`--warning`・`--caution`・`--danger`・`--highlight`（文字色は補助クラスで指定） |
-| `.badge` | 小さなラベル。色は `.callout` と同じ。塗りつぶしは `--solid` |
+| `.badge` | 小さなラベル。色は `.callout` と同じ＋`--neutral`（灰色）。塗りつぶしは `--solid` |
 | `.page` / `.page-title` / `.link` / `.skip-link` | ページの枠 / ページ見出し / 本文中のリンク / 「本文へスキップ」 |
 | `.dialog-backdrop` / `.row-striped` / `.progress-indeterminate` | モーダルの外枠 / 表の縞模様 / 進み具合が分からない処理の進捗バー |
 | `.markdown-body` / `.auth-bg` / `.auth-card` | 問題文 / ログイン系画面の背景とカード |
+| `.topbar`（`__brand`・`__end`）/ `.topbar-btn`（`--avatar`）/ `.brand-mark` / `.avatar`（`--lg`） | 画面上部のバー（`.page` の余白 `--page-pad` を打ち消して画面幅いっぱいに広がる。印刷時は非表示）/ ☰ とアカウントのボタン / アプリのマーク / 頭文字のアイコン |
+| `.breadcrumbs`（`__item`・`__link`・`__current`） | パンくずリスト。狭い画面では親と現在の2つだけ表示 |
+| `.drawer`（`--left`・`--right`、`.is-open`）/ `.nav-list`（`__link`・`__count`） | 画面端から出るメニュー（`__scrim`・`__panel`・`__header`・`__body`・`__footer`・`__divider`・`__group-label`・`__row`）/ メニューやサイドメニューの縦のリンク一覧（現在のページは `aria-current="page"` で強調） |
+| `.page-header`（`__title`・`__titles`・`__actions`・`__description`）/ `.underline-nav` | ページの見出し行 / 下線のタブ（リンク。現在のタブは `aria-current="page"`） |
+| `.side-nav-layout` / `.side-nav`（`__group`・`__heading`）/ `.subhead`（`--danger`）/ `.settings-section` / `.danger-zone` | 設定系の画面の「左にサイドメニュー・右に内容」（狭い画面では横スクロールの列）/ 罫線付きの節見出し / 節の間隔 / 取り消せない操作の枠 |
+| `.segmented`（`__button`） | つながったトグルボタン（一覧の絞り込みなど。`aria-pressed` で選択中を示す） |
 
 命名は BEM に近い形です。部品名に `--修飾子` を付け、状態は `.is-*` で表します（例：`.input.is-drop-target`）。
+
+## 画面の骨組み（React の部品）
+
+受験・演習の問題画面など全画面で作業する画面を除き、どの画面も同じ骨組みで組みます。部品は `src/components/layout/` にあり、上の CSS 部品を使います。
+
+```
+<div className="page">
+  <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: '今の画面' }]} />
+  <main id="main-content" tabIndex={-1} className="outline-none">
+    <PageHeader title="…" description="…" actions={…}>   {/* 必要なら <UnderlineNav> を子に */}
+    …
+  </main>
+</div>
+```
+
+| 部品 | 役割 |
+|---|---|
+| `TopBar` | ☰（`NavDrawer`、左から開く）・アプリのマーク・パンくず（`Breadcrumbs`）・アカウント（`AccountDrawer`、右から開く）。未保存の変更がある画面は `beforeNavigate={confirmLeaveIfDirty(dirty)}` を渡す（バー・ドロワー内のリンクすべてに効く） |
+| `Drawer` | 画面端のメニューの土台（背景・✕・Esc で閉じる、開いている間はフォーカスを閉じ込める、閉じたら開いたボタンに戻す、`<body>` 直下に描画）。`NavDrawer` / `AccountDrawer` / `UserDrawer` が使う |
+| `navigation.ts` | メニューの行き先（役割ごとの `MAIN_NAV`、アカウントの `ACCOUNT_NAV`）。行き先を増やすときはここに足す |
+| `PageHeader` / `UnderlineNav` | ページの見出し行 / ページを切り替えるタブ（各タブが別の URL）。試験の画面は `ExamPageHeader`（`components/examDetail/`）でタブ「問題と設定・成績（演習の状況）・印刷」をそろえる |
+| `SideNavLayout` / `SettingsSection` | 設定・管理者メニューの「左にサイドメニュー・右に内容」と、その中の節（各項目は別の URL：`/settings/:section`、`/teacher/admin/:section`） |
+| `GuardedLink` | `beforeNavigate` で確認してから移動するリンク |
+| `PageError` | データを読めなかったときの画面（上部のバーは残る） |
+| `SegmentedControl`（`components/`） | 絞り込みなどのつながったトグルボタン |
+
+全画面で作業する画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`・`SandboxPage`・`StudentExamFinishedPage`・`ChangePasswordPage`）は上部のバーを使わず、自前のヘッダーに `UserDrawer`（右に開く1つのメニューに、ページ・アカウント・テーマ・ログアウトをまとめたもの）を置きます。
 
 ## 補助クラス（ユーティリティ）
 

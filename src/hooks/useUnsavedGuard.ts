@@ -21,7 +21,7 @@ export function useUnsavedGuard(dirty: boolean): void {
 }
 
 /**
- * `beforeNavigate` handler for UserDrawer / BackHeader on a page guarded by
+ * `beforeNavigate` handler for TopBar / UserDrawer / GuardedLink on a page guarded by
  * useUnsavedGuard: the drawer's in-app links aren't covered by
  * `beforeunload`, so ask before leaving unsaved edits behind.
  */

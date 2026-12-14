@@ -71,7 +71,9 @@ tasksRouter.get('/:taskId', async (req, res) => {
   }
 
   const access = await examAccess(req.user!, task.examId);
-  res.json({ task: { ...task, canEdit: access?.canEdit ?? false } });
+  // examTitle: for the editor's breadcrumbs.
+  const [exam] = await sql<{ title: string }[]>`SELECT title FROM exams WHERE id = ${task.examId}`;
+  res.json({ task: { ...task, canEdit: access?.canEdit ?? false, examTitle: exam?.title ?? '' } });
 });
 
 // Portable JSON download — statement, test cases, reference solutions, same

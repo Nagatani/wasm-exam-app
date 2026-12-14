@@ -33,7 +33,10 @@ import {
   type TestCaseRowHandle,
 } from '../components/TestCaseRow';
 import { CodeEditor } from '../components/CodeEditor';
-import { BackHeader } from '../components/BackHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageError } from '../components/layout/PageError';
+import { PageHeader } from '../components/layout/PageHeader';
+import { GuardedLink } from '../components/layout/GuardedLink';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { HelpPopover } from '../components/HelpPopover';
 import { PageSkeleton } from '../components/Skeleton';
@@ -600,35 +603,46 @@ export function TaskEditorPage() {
 
   if (!task) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
-        <p role="alert">{error ?? '問題が見つかりません。'}</p>
-      </main>
+      <PageError
+        message={error ?? '問題が見つかりません。'}
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験', to: `/teacher/exams/${examId}` },
+          { label: '問題' },
+        ]}
+      />
     );
   }
 
   return (
     <div className="page">
-      <BackHeader
-        to={`/teacher/exams/${examId}`}
-        label="試験詳細に戻る"
+      <TopBar
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: task.examTitle || '試験', to: `/teacher/exams/${examId}` },
+          { label: task.title || '問題編集' },
+        ]}
         beforeNavigate={confirmLeaveIfDirty(anyDirty)}
       />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-bold">{task.title || '問題編集'}</h1>
-        <button
-          type="button"
-          onClick={async () => {
-            if (await confirmLeaveIfDirty(anyDirty)()) {
-              navigate(`/teacher/tasks/${task.id}/preview`);
-            }
-          }}
-          className="btn text-accent"
-        >
-          生徒画面でプレビュー
-        </button>
-      </div>
+        <PageHeader
+          title={task.title || '問題編集'}
+          badges={<span className="badge badge--neutral">{LANGUAGE_LABEL[solutionLanguage]}</span>}
+          actions={
+            <button
+              type="button"
+              onClick={async () => {
+                if (await confirmLeaveIfDirty(anyDirty)()) {
+                  navigate(`/teacher/tasks/${task.id}/preview`);
+                }
+              }}
+              className="btn btn--accent"
+            >
+              生徒画面でプレビュー
+            </button>
+          }
+        />
 
       {/* This page has 3 independently-saved sections (below); this banner is
           the one place that shows every unsaved one at once, so a save click
@@ -899,7 +913,15 @@ export function TaskEditorPage() {
           </Suspense>
         ) : (
           <p className="mb-3 text-xs text-muted">
-            AI作問サポートは無効です。⚙️メニューから有効にできます。
+            AI作問サポートは無効です。
+            <GuardedLink
+              to="/settings/ai"
+              beforeNavigate={confirmLeaveIfDirty(anyDirty)}
+              className="link"
+            >
+              設定の「AI機能」
+            </GuardedLink>
+            から有効にできます。
           </p>
         )}
 

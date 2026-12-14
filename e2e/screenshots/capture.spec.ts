@@ -324,15 +324,23 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 test('capture teacher documentation screenshots', async ({ page }) => {
   await loginAs(page, TEACHER_ID, TEACHER_PW);
   await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
-  await expect(page.getByText('第3回 確認テスト（条件分岐と繰り返し）')).toBeVisible();
+  await expect(page.getByRole('link', { name: /第3回 確認テスト（条件分岐と繰り返し） 問題数/ })).toBeVisible();
   await settle(page);
   await snap(page, 'teacher-dashboard.png');
 
-  // Open the hamburger drawer menu
-  await page.getByRole('button', { name: 'メニューを開く' }).click();
+  // ☰ opens the navigation drawer from the left
+  await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
   await expect(page.getByRole('link', { name: 'クラス管理' })).toBeVisible();
   await page.waitForTimeout(300);
   await snap(page, 'teacher-menu.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+
+  // The avatar opens the account drawer from the right
+  await page.getByRole('button', { name: 'アカウントメニューを開く' }).click();
+  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await snap(page, 'teacher-account-menu.png');
   await page.keyboard.press('Escape');
 
   // Courses & roster (expand the demo course)
@@ -384,10 +392,10 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await settle(page);
   await snap(page, 'teacher-practice-stats.png');
 
-  // Admin menu (service health + password reset request queue)
+  // Admin menu: 概要 (service health), the page /teacher/admin opens on
   await page.goto('/teacher/admin');
   await expect(page.getByRole('heading', { name: '管理者メニュー' })).toBeVisible();
-  await expect(page.getByText('佐藤 健太').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'サービス状態' })).toBeVisible();
   await settle(page);
   await snap(page, 'teacher-admin.png', { fullPage: true });
 });
@@ -395,7 +403,7 @@ test('capture teacher documentation screenshots', async ({ page }) => {
 test('capture student dashboard screenshot', async ({ page }) => {
   await loginAs(page, '2026001', STUDENT_PW);
   await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
-  await expect(page.getByText('第3回 確認テスト（条件分岐と繰り返し）').first()).toBeVisible();
+  await expect(page.locator('li p.font-bold', { hasText: '第3回 確認テスト（条件分岐と繰り返し）' }).first()).toBeVisible();
   await settle(page);
   await snap(page, 'student-dashboard.png');
 });

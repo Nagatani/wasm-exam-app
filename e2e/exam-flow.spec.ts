@@ -251,7 +251,7 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
 
   // 印刷用: every task's statement and samples, never hidden test cases.
   await page.goto(`/teacher/exams/${examId}`);
-  await page.getByRole('link', { name: '印刷用' }).click();
+  await page.getByRole('navigation', { name: '試験のページ' }).getByRole('link', { name: '印刷' }).click();
   await expect(page.getByRole('heading', { name: '問題 1: 2つの整数の和（10点）' })).toBeVisible();
   await expect(page.getByText('入力例 1')).toBeVisible();
   await expect(page.locator('pre', { hasText: '1 2' })).toBeVisible();
@@ -296,9 +296,10 @@ test('the teacher sees practice activity and the student’s submission history'
   await login(page, 'teacher01');
   await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
   await page.goto(`/teacher/exams/${practiceId}`);
-  await page.getByRole('link', { name: '演習の状況を見る' }).click();
+  await page.getByRole('navigation', { name: '試験のページ' }).getByRole('link', { name: '演習の状況' }).click();
 
-  await expect(page.getByRole('heading', { name: `演習の状況: ${PRACTICE_TITLE}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: PRACTICE_TITLE, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '演習の状況', exact: true })).toBeVisible();
   // s001 solved the only task with one submission (previous spec).
   await expect(page.getByText('1 / 1 人（提出 1 回）')).toBeVisible();
   const row = page.locator('tr', { hasText: 's001' });

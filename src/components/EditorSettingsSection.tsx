@@ -10,7 +10,7 @@ import {
 } from '../lib/editorSettings';
 import { HelpPopover } from './HelpPopover';
 
-// The コードエディタ card on /settings (lib/editorSettings). Font size can also
+// The コードエディタ section on /settings (lib/editorSettings). Font size can also
 // be changed from every editor's footer; both stay in sync via the change
 // event.
 export function EditorSettingsSection() {

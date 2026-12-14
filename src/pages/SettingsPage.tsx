@@ -1,7 +1,11 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from '../lib/router';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate } from '../lib/router';
+import { useParams } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
-import { BackHeader } from '../components/BackHeader';
+import { TopBar } from '../components/layout/TopBar';
+import { PageHeader } from '../components/layout/PageHeader';
+import { SettingsSection, SideNavLayout } from '../components/layout/SideNavLayout';
+import { homeCrumb } from '../components/layout/navigation';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PasswordField } from '../components/PasswordField';
 import { EditorSettingsSection } from '../components/EditorSettingsSection';
@@ -13,15 +17,6 @@ import { ApiError } from '../api/client';
 // and only the one matching the viewer's role.
 const AiAssistSettings = lazy(() => import('../components/AiAssistSettings'));
 const AiHintSettings = lazy(() => import('../components/AiHintSettings'));
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="card mb-4">
-      <h2 className="mb-3 text-sm font-bold">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function RecoveryCodesSection() {
   const [status, setStatus] = useState<{ remaining: number; total: number } | null>(null);
@@ -140,61 +135,83 @@ function RecoveryCodesSection() {
   );
 }
 
+type SettingsSectionId = 'appearance' | 'ai' | 'account';
+
+const SECTIONS: { id: SettingsSectionId; label: string; path: string }[] = [
+  { id: 'appearance', label: '表示とエディタ', path: '/settings' },
+  { id: 'ai', label: 'AI機能', path: '/settings/ai' },
+  { id: 'account', label: 'アカウント', path: '/settings/account' },
+];
+
 /**
- * Per-user / per-browser settings, reached from the hamburger drawer
- * (UserDrawer). Holds the settings too bulky for the drawer itself — the AI
- * model opt-in/download/delete panels — next to the theme and a link to the
- * password page.
+ * Per-user / per-browser settings, reached from the account drawer. A side
+ * navigation of sub-pages, each its own URL: 表示とエディタ (/settings, the
+ * default), AI機能 (/settings/ai: the bulky model opt-in/download/delete
+ * panels) and アカウント (/settings/account: password and recovery codes).
  */
 export function SettingsPage() {
   const { profile } = useAuth();
+  const { section } = useParams<{ section?: string }>();
   if (!profile) return null;
-  const home = profile.role === 'TEACHER' ? '/teacher' : '/student';
+  const current = SECTIONS.find((s) => s.id === section) ?? (section ? null : SECTIONS[0]);
+  if (!current) return <Navigate to="/settings" replace />;
 
   return (
     <div className="page">
-      <div className="mx-auto max-w-2xl">
-        <BackHeader to={home} label="ダッシュボードに戻る" />
-        <main id="main-content" tabIndex={-1} className="outline-none">
-          <h1 className="page-title mb-4">設定</h1>
+      <TopBar
+        breadcrumbs={[homeCrumb(profile.role), { label: '設定', to: '/settings' }, { label: current.label }]}
+      />
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl outline-none">
+        <PageHeader title="設定" description={`${profile.displayName}（${profile.studentNumber}）の設定`} />
+        <SideNavLayout
+          label="設定の項目"
+          groups={[{ items: SECTIONS.map((s) => ({ to: s.path, label: s.label, end: true })) }]}
+        >
+          {current.id === 'appearance' && (
+            <>
+              <SettingsSection title="表示" description="このブラウザでの画面の配色です。">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm">表示テーマ</span>
+                  <ThemeToggle />
+                </div>
+              </SettingsSection>
+              <SettingsSection title="コードエディタ" description="このブラウザで使うエディタの表示と入力補助です。">
+                <EditorSettingsSection />
+              </SettingsSection>
+            </>
+          )}
 
-        <Section title="表示">
-          <div className="flex items-center justify-between">
-            <span className="text-sm">表示テーマ</span>
-            <ThemeToggle />
-          </div>
-        </Section>
+          {current.id === 'ai' && (
+            <SettingsSection
+              title="AI機能（このブラウザのみ）"
+              description="AI機能はブラウザごとのオプトインです。有効にしたブラウザにだけAIモデルがダウンロードされ、他の端末やアカウントには引き継がれません。"
+            >
+              <Suspense fallback={<p className="text-xs text-muted">読み込み中...</p>}>
+                {profile.role === 'TEACHER' ? <AiAssistSettings /> : <AiHintSettings />}
+              </Suspense>
+            </SettingsSection>
+          )}
 
-        <Section title="コードエディタ">
-          <EditorSettingsSection />
-        </Section>
-
-        <Section title="AI機能（このブラウザのみ）">
-          <p className="mb-3 text-xs text-muted">
-            AI機能はブラウザごとのオプトインです。有効にしたブラウザにだけAIモデルがダウンロードされ、他の端末やアカウントには引き継がれません。
-          </p>
-          <Suspense fallback={<p className="text-xs text-muted">読み込み中...</p>}>
-            {profile.role === 'TEACHER' ? <AiAssistSettings /> : <AiHintSettings />}
-          </Suspense>
-        </Section>
-
-        <Section title="リカバリーコード（パスワード復旧）">
-          <RecoveryCodesSection />
-        </Section>
-
-        <Section title="アカウント">
-          <p className="mb-2 text-sm">
-            {profile.displayName}（{profile.studentNumber}）
-          </p>
-          <Link
-            to="/change-password"
-            className="btn btn--sunken inline-block font-normal"
-          >
-            パスワードを変更
-          </Link>
-        </Section>
-        </main>
-      </div>
+          {current.id === 'account' && (
+            <>
+              <SettingsSection title="アカウント">
+                <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <dt className="text-muted">名前</dt>
+                  <dd>{profile.displayName}</dd>
+                  <dt className="text-muted">学籍番号</dt>
+                  <dd>{profile.studentNumber}</dd>
+                </dl>
+                <Link to="/change-password" className="btn btn--sunken inline-block font-normal">
+                  パスワードを変更
+                </Link>
+              </SettingsSection>
+              <SettingsSection title="リカバリーコード（パスワード復旧）">
+                <RecoveryCodesSection />
+              </SettingsSection>
+            </>
+          )}
+        </SideNavLayout>
+      </main>
     </div>
   );
 }

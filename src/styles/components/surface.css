@@ -7,7 +7,7 @@
  *   .well     an inset box (page background inside a card; or --surface)
  *   .callout  a tinted notice: --accent · --success · --warning · --caution
  *             · --danger · --highlight (text color stays a utility)
- *   .badge    a small label: same tones, soft by default, --solid for a fill
+ *   .badge    a small label: same tones (+ --neutral), soft by default, --solid for a fill
  */
 
 @layer components {
@@ -86,5 +86,8 @@
   .callout--highlight,
   .badge--highlight {
     --tone: var(--color-highlight);
+  }
+  .badge--neutral {
+    --tone: var(--color-text-muted);
   }
 }

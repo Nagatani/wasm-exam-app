@@ -20,6 +20,7 @@
 @import './styles/components/button.css';
 @import './styles/components/form.css';
 @import './styles/components/surface.css';
+@import './styles/components/navigation.css';
 @import './styles/components/markdown.css';
 @import './styles/components/auth.css';
 @import './styles/utilities.css';

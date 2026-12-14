@@ -3,11 +3,19 @@
  */
 
 @layer components {
+  /* --page-pad is also read by .topbar, which bleeds over it. */
   .page {
+    --page-pad: var(--space-6);
     min-height: 100vh;
-    padding: var(--space-6);
+    padding: var(--page-pad);
     background-color: var(--color-bg);
     color: var(--color-text);
+  }
+
+  @media not (min-width: 40rem) {
+    .page {
+      --page-pad: var(--space-4);
+    }
   }
 
   .page-title {
