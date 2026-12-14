@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './schema.ts';
 import { sql } from './db.ts';
 import { HttpError } from './http.ts';
 

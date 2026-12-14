@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../lib/schema.ts';
 import { sql } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
 import { toPublicUser } from '../lib/publicUser.ts';

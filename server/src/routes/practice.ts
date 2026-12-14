@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../lib/schema.ts';
 import { sql } from '../lib/db.ts';
 import type { Exam, Language, PracticeSubmission, SubmissionStatus, Task } from '../lib/dbTypes.ts';
 import { groupBy, withTestCases } from '../lib/taskQueries.ts';

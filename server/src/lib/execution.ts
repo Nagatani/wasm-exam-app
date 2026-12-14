@@ -1,5 +1,5 @@
 import type { Request, Response } from './web.ts';
-import { z } from 'zod';
+import { z } from './schema.ts';
 import type { TaskWithTestCases } from './taskQueries.ts';
 import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';

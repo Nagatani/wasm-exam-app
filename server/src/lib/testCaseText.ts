@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './schema.ts';
 
 // A test case's input / expected output as stored: line endings normalized to
 // \n. A value typed or loaded on Windows carries \r\n, which would reach the
