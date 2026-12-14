@@ -10,9 +10,18 @@ export interface StatItem {
  * A row of key figures in one box (dashboards, results, practice stats),
  * wrapping into more rows on narrow screens.
  */
-export function StatStrip({ items, label }: { items: StatItem[]; label: string }) {
+export function StatStrip({
+  items,
+  label,
+  compact = false,
+}: {
+  items: StatItem[];
+  label: string;
+  // Two figures per row whatever the width (a side column).
+  compact?: boolean;
+}) {
   return (
-    <dl aria-label={label} className="stat-strip">
+    <dl aria-label={label} className={`stat-strip${compact ? ' stat-strip--compact' : ''}`}>
       {items.map((item) => (
         <div key={item.label} className="stat-strip__item">
           <dt className="stat-strip__label">{item.label}</dt>

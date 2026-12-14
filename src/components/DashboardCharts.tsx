@@ -120,13 +120,16 @@ export function ScoreBarChart({
         </div>
       </div>
 
-      <div className="well overflow-x-auto p-2">
+      <div className="overflow-x-auto">
         <svg
           role="img"
           aria-label={`${caption}。${summaryText}`}
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="block h-auto min-w-full"
-          style={{ width: `${svgWidth}px`, maxWidth: '100%' }}
+          className="block h-auto"
+          // Fills a narrow column, but never grows past 1.5× its natural
+          // size: a chart with one or two exams would otherwise blow its
+          // labels up to heading size on a wide screen.
+          style={{ width: '100%', maxWidth: `${svgWidth * 1.5}px` }}
         >
           {[0, 25, 50, 75, 100].map((tick) => {
             const y = yFor(tick);

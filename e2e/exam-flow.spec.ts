@@ -401,7 +401,8 @@ test('the teacher edits a task: basic info, test cases, bulk add and solution ch
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {
   await login(page, 'teacher01');
   await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
-  await page.getByRole('button', { name: 'サンプルから作成' }).click();
+  await page.getByRole('button', { name: '+ 新規作成' }).click();
+  await page.getByRole('menuitem', { name: /サンプルから作成/ }).click();
   const form = page.getByRole('form', { name: 'サンプルから作成' });
   await form.getByLabel('種類').selectOption('PRACTICE');
   await form.getByLabel('解答言語').selectOption('JS');
@@ -414,10 +415,8 @@ test('the teacher creates a sample practice set (作問サポート) and lands o
 
   // 演習として複製: a timed exam copied as an untimed, private practice set.
   await page.goto('/teacher');
-  await page
-    .locator('li', { hasText: EXAM_TITLE })
-    .getByRole('button', { name: '演習として複製' })
-    .click();
+  await page.getByRole('button', { name: `「${EXAM_TITLE}」のその他の操作` }).first().click();
+  await page.getByRole('menuitem', { name: /演習として複製/ }).click();
   const copy = page.locator('li', { hasText: `${EXAM_TITLE}（演習）` });
   await expect(copy).toContainText('演習（時間制限なし）');
   await expect(copy).toContainText('非公開');
