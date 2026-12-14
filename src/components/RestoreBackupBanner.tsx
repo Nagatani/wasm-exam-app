@@ -26,7 +26,7 @@ export function RestoreBackupBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center gap-2 border-b border-mp-orange bg-mp-orange/10 px-4 py-2 text-sm text-mp-orange"
+      className="flex flex-wrap items-center gap-2 border-b border-warning bg-warning-soft px-4 py-2 text-sm text-warning"
     >
       <span className="flex-1">
         このブラウザに、保存されていない編集内容が残っています（{formatTime(backup.savedAt)} 時点）。
@@ -35,14 +35,14 @@ export function RestoreBackupBanner({
       <button
         type="button"
         onClick={onRestore}
-        className="rounded bg-mp-orange px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90"
+        className="btn btn--warning btn--sm"
       >
         復元する
       </button>
       <button
         type="button"
         onClick={onDiscard}
-        className="rounded border border-mp-orange/60 px-3 py-1 text-xs hover:bg-mp-orange/20"
+        className="btn btn--outline btn--sm border-warning-soft font-normal"
       >
         破棄する
       </button>

@@ -22,10 +22,10 @@ const STAGE_LABEL: Record<NonNullable<CustomRunResult['outcome']>['stage'], stri
 };
 
 const STAGE_COLOR: Record<NonNullable<CustomRunResult['outcome']>['stage'], string> = {
-  success: 'text-mp-green',
-  runtime_error: 'text-mp-yellow',
-  tle: 'text-mp-orange',
-  mle: 'text-mp-orange',
+  success: 'text-success',
+  runtime_error: 'text-caution',
+  tle: 'text-warning',
+  mle: 'text-warning',
 };
 
 interface CustomInputRunnerProps {
@@ -88,16 +88,16 @@ export function CustomInputRunner({
     <details
       open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
-      className="rounded border border-mp-border bg-mp-bg"
+      className="well"
     >
       <summary className="cursor-pointer select-none px-3 py-2 text-sm font-bold">
         自由入力で実行
-        <span className="ml-2 text-xs font-normal text-mp-muted">
+        <span className="ml-2 text-xs font-normal text-muted">
           自分で入力を決めて試せます（採点・記録はされません）
         </span>
       </summary>
-      <div className="space-y-2 border-t border-mp-border p-3">
-        <label htmlFor={inputId} className="block text-xs font-semibold text-mp-muted">
+      <div className="space-y-2 border-t border-default p-3">
+        <label htmlFor={inputId} className="block text-xs font-semibold text-muted">
           標準入力
         </label>
         <textarea
@@ -107,11 +107,11 @@ export function CustomInputRunner({
           onChange={(e) => onInputChange(e.target.value)}
           rows={4}
           spellCheck={false}
-          className="w-full resize-y rounded border border-mp-border bg-mp-surface p-2 font-mono text-xs"
+          className="input input--surface w-full resize-y font-mono text-xs p-2"
           placeholder={'例:\n3 5'}
         />
         {input === '' && (
-          <p className="text-xs text-mp-muted">
+          <p className="text-xs text-muted">
             入力が空です。入力を読み込むプログラムは、何も読めずに止まったりエラーになったりします。
           </p>
         )}
@@ -119,7 +119,7 @@ export function CustomInputRunner({
           type="button"
           onClick={() => void handleRun()}
           disabled={disabled || running}
-          className="w-full rounded border border-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-cyan hover:bg-mp-cyan/10 disabled:opacity-50"
+          className="btn btn--accent btn--outline btn--block"
         >
           {running
             ? progress?.phase === 'compiling'
@@ -129,11 +129,11 @@ export function CustomInputRunner({
         </button>
 
         <div role="status" aria-live="polite" className="space-y-2">
-          {error && <p className="text-xs text-mp-red">{error}</p>}
+          {error && <p className="text-xs text-danger">{error}</p>}
           {result?.compileFailed && (
             <div>
-              <p className="text-xs font-bold text-mp-yellow">⚠️ コンパイルエラー</p>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-mp-surface p-2 text-xs text-mp-red">
+              <p className="text-xs font-bold text-caution">⚠️ コンパイルエラー</p>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 text-xs text-danger">
                 {result.compileStderr}
               </pre>
               <div className="mt-2">
@@ -148,21 +148,21 @@ export function CustomInputRunner({
                   {STAGE_LABEL[outcome.stage]}
                 </span>
                 {outcome.timeMs !== undefined && (
-                  <span className="ml-2 text-mp-muted" title="実行時間（この端末での目安）">
+                  <span className="ml-2 text-muted" title="実行時間（この端末での目安）">
                     {outcome.timeMs}ms
                   </span>
                 )}
               </p>
               <div>
-                <p className="text-xs font-semibold text-mp-muted">標準出力</p>
-                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-mp-surface p-2 font-mono text-xs">
-                  {outcome.stdout === '' ? <span className="text-mp-muted">(出力なし)</span> : outcome.stdout}
+                <p className="text-xs font-semibold text-muted">標準出力</p>
+                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-xs">
+                  {outcome.stdout === '' ? <span className="text-muted">(出力なし)</span> : outcome.stdout}
                 </pre>
               </div>
               {outcome.stderr !== '' && (
                 <div>
-                  <p className="text-xs font-semibold text-mp-muted">エラー出力</p>
-                  <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-mp-surface p-2 font-mono text-xs text-mp-red">
+                  <p className="text-xs font-semibold text-muted">エラー出力</p>
+                  <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-xs text-danger">
                     {outcome.stderr}
                   </pre>
                   <div className="mt-2">

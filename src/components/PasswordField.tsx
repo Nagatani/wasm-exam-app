@@ -32,14 +32,14 @@ export function PasswordField({
 
   return (
     <div className="mb-4">
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor={id}>
+      <label className="field-label" htmlFor={id}>
         {label}
       </label>
       <div className="relative">
         <input
           id={id}
           type={visible ? 'text' : 'password'}
-          className="w-full rounded-lg border border-mp-border bg-mp-bg px-3 py-2 pr-14 text-mp-fg transition focus:border-mp-cyan"
+          className="input input--lg w-full pr-14"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
@@ -53,7 +53,7 @@ export function PasswordField({
           onClick={() => setVisible((v) => !v)}
           aria-pressed={visible}
           aria-label={visible ? 'パスワードを隠す' : 'パスワードを表示'}
-          className="absolute inset-y-0 right-0 px-3 text-xs font-bold text-mp-cyan hover:underline"
+          className="link absolute inset-y-0 right-0 px-3 text-xs font-bold"
         >
           {visible ? '隠す' : '表示'}
         </button>

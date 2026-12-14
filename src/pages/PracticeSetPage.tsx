@@ -32,47 +32,47 @@ export function PracticeSetPage() {
 
   if (!exam) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
         <p role="alert">{error ?? '演習セットが見つかりません。'}</p>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <AppHeader
         title={exam.title}
         actions={
           <Link
             to="/student"
-            className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+            className="btn font-normal"
           >
             ダッシュボードに戻る
           </Link>
         }
       />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        {exam.description && <p className="mb-4 text-mp-muted">{exam.description}</p>}
-        <p className="mb-4 text-sm text-mp-muted">
+        {exam.description && <p className="mb-4 text-muted">{exam.description}</p>}
+        <p className="mb-4 text-sm text-muted">
           時間制限はありません。何度でも実行・提出できます。合計 {exam.totalPoints}点 ・ 問題数{' '}
           {exam.tasks.length}
         </p>
 
-        <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+        <ul className="card card--flush card--divided">
           {exam.tasks.map((task) => (
             <li key={task.id}>
               <Link
                 to={`/student/practice/exams/${exam.id}/tasks/${task.id}`}
-                className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-mp-surface-hover"
+                className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-raised"
               >
                 <span>
                   {task.order + 1}. {task.title}
                 </span>
-                <span className="flex items-center gap-3 text-sm text-mp-muted">
+                <span className="flex items-center gap-3 text-sm text-muted">
                   {task.progress === 'solved' ? (
-                    <span className="font-bold text-mp-green">✓ 正解済み</span>
+                    <span className="font-bold text-success">✓ 正解済み</span>
                   ) : task.progress === 'attempted' ? (
-                    <span className="text-mp-orange">挑戦中</span>
+                    <span className="text-warning">挑戦中</span>
                   ) : null}
                   <span>
                     {LANGUAGE_LABEL[task.language]} ・ {task.points}点

@@ -48,27 +48,27 @@ export function SignupPage() {
     <div className="auth-bg flex min-h-screen items-center justify-center px-4 py-12">
       <form
         onSubmit={handleSubmit}
-        className="relative w-full max-w-sm rounded-2xl border border-mp-border/60 bg-mp-surface/85 p-8 shadow-2xl backdrop-blur-sm"
+        className="auth-card max-w-sm"
       >
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-mp-cyan/15 text-xl font-bold text-mp-cyan">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-tint text-xl font-bold text-accent">
             {'</>'}
           </div>
-          <h1 className="text-xl font-bold text-mp-cyan">新規登録</h1>
+          <h1 className="page-title">新規登録</h1>
         </div>
 
         {!signupOpen && (
-          <p className="mb-4 rounded-lg border border-mp-yellow/50 bg-mp-yellow/10 p-3 text-sm text-mp-fg">
+          <p className="callout callout--caution mb-4 rounded-lg p-3 text-sm text-default">
             新規登録は現在受け付けていません。アカウントの発行は担当の教員に依頼してください。
           </p>
         )}
 
-        <label className="mb-1 block text-sm text-mp-muted" htmlFor="studentId">
+        <label className="field-label" htmlFor="studentId">
           学籍番号
         </label>
         <input
           id="studentId"
-          className="mb-4 w-full rounded-lg border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg transition focus:border-mp-cyan"
+          className="input input--lg mb-4 w-full"
           value={studentId}
           onChange={(e) => setStudentId(e.target.value)}
           autoComplete="username"
@@ -102,7 +102,7 @@ export function SignupPage() {
         />
 
         {error && (
-          <p id="signup-error" role="alert" className="mb-4 text-sm text-mp-red">
+          <p id="signup-error" role="alert" className="mb-4 text-sm text-danger">
             {error}
           </p>
         )}
@@ -110,14 +110,14 @@ export function SignupPage() {
         <button
           type="submit"
           disabled={submitting || !signupOpen}
-          className="w-full rounded-lg bg-mp-cyan py-2.5 font-bold text-mp-btn-fg transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
+          className="btn btn--primary btn--xl btn--block"
         >
           {submitting ? '登録中...' : '登録する'}
         </button>
 
-        <p className="mt-4 text-center text-sm text-mp-muted">
+        <p className="mt-4 text-center text-sm text-muted">
           既にアカウントをお持ちの方は{' '}
-          <Link to="/login" className="font-semibold text-mp-cyan hover:underline">
+          <Link to="/login" className="link font-semibold">
             ログイン
           </Link>
         </p>

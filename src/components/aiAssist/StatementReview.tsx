@@ -9,22 +9,22 @@ export function StatementReview({
   onClear: () => void;
 }) {
   return (
-    <div className="rounded border border-mp-border bg-mp-bg p-3">
+    <div className="well p-3">
       <div className="mb-1 flex items-center justify-between">
-        <p className="text-xs font-bold text-mp-cyan">
+        <p className="text-xs font-bold text-accent">
           問題文チェック結果{streaming ? '（生成中）' : ''}
         </p>
         {!streaming && (
           <button
             type="button"
             onClick={onClear}
-            className="text-xs text-mp-muted hover:underline"
+            className="text-xs text-muted hover:underline"
           >
             クリア
           </button>
         )}
       </div>
-      <p className="whitespace-pre-wrap text-xs text-mp-fg">{text}</p>
+      <p className="whitespace-pre-wrap text-xs text-default">{text}</p>
     </div>
   );
 }

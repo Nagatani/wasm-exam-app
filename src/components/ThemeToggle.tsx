@@ -11,7 +11,7 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       title={label}
       aria-label={label}
-      className="whitespace-nowrap rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+      className="btn whitespace-nowrap font-normal"
     >
       {theme === 'dark' ? (
         <>

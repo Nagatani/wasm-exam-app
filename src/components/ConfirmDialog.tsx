@@ -37,13 +37,13 @@ export function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="dialog-backdrop">
       <button
         type="button"
         tabIndex={-1}
         aria-label="キャンセル"
         onClick={onCancel}
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 bg-scrim"
       />
       <div
         ref={dialogRef}
@@ -51,12 +51,12 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-message"
-        className="relative w-full max-w-sm rounded-lg border border-mp-border bg-mp-surface p-4 shadow-xl"
+        className="card relative w-full max-w-sm shadow-xl"
       >
-        <h2 id="confirm-dialog-title" className="mb-2 text-sm font-bold text-mp-fg">
+        <h2 id="confirm-dialog-title" className="mb-2 text-sm font-bold text-default">
           {title}
         </h2>
-        <p id="confirm-dialog-message" className="mb-4 text-sm text-mp-muted">
+        <p id="confirm-dialog-message" className="mb-4 text-sm text-muted">
           {message}
         </p>
         <div className="flex items-center justify-end gap-2">
@@ -64,14 +64,14 @@ export function ConfirmDialog({
             ref={cancelButtonRef}
             type="button"
             onClick={onCancel}
-            className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+            className="btn btn--sunken font-normal"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="rounded bg-mp-red px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+            className="btn btn--danger-solid"
           >
             {confirmLabel}
           </button>

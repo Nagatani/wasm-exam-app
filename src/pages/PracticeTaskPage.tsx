@@ -66,19 +66,19 @@ const STATUS_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
 };
 
 const STATUS_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: 'bg-mp-green text-mp-btn-fg',
-  WA: 'bg-mp-red text-mp-btn-fg',
-  CE: 'bg-mp-yellow text-mp-btn-fg',
-  TLE: 'bg-mp-orange text-mp-btn-fg',
-  MLE: 'bg-mp-orange text-mp-btn-fg',
+  AC: 'bg-success text-on-accent',
+  WA: 'bg-danger text-on-accent',
+  CE: 'bg-caution text-on-accent',
+  TLE: 'bg-warning text-on-accent',
+  MLE: 'bg-warning text-on-accent',
 };
 
 const STATUS_TEXT_COLOR: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  CE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
+  AC: 'text-success',
+  WA: 'text-danger',
+  CE: 'text-caution',
+  TLE: 'text-warning',
+  MLE: 'text-warning',
 };
 
 interface ExecutionResult {
@@ -333,7 +333,7 @@ export function PracticeTaskPage() {
 
   if (!task) {
     return (
-      <div role="alert" className="min-h-screen bg-mp-bg p-6 text-mp-red">
+      <div role="alert" className="min-h-screen bg-base p-6 text-danger">
         {error ?? '問題が見つかりません。'}
       </div>
     );
@@ -365,26 +365,26 @@ export function PracticeTaskPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-mp-bg text-mp-fg">
-      <header className="flex flex-col gap-2 border-b border-mp-border bg-mp-surface px-4 py-2">
+    <div className="flex min-h-screen flex-col bg-base text-default">
+      <header className="flex flex-col gap-2 border-b border-default bg-surface px-4 py-2">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-mp-cyan focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-mp-btn-fg"
+          className="skip-link"
         >
           本文へスキップ
         </a>
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-sm font-bold text-mp-cyan">
+          <h1 className="text-sm font-bold text-accent">
             演習 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
           <div className="flex items-center gap-3">
             <Link
               to={`/student/practice/exams/${examId}`}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+              className="btn font-normal"
             >
               演習セットに戻る
             </Link>
-            <div className="border-l border-mp-border pl-3">
+            <div className="border-l border-default pl-3">
               <UserDrawer beforeNavigate={confirmLeaveIfDirty(dirty)} />
             </div>
           </div>
@@ -406,16 +406,16 @@ export function PracticeTaskPage() {
                   title={`問題 ${t.order + 1}: ${t.title}${progressLabel}`}
                   className={`rounded px-2 py-0.5 text-xs font-bold disabled:cursor-default ${
                     isCurrent
-                      ? 'bg-mp-cyan text-mp-btn-fg'
+                      ? 'bg-accent text-on-accent'
                       : t.progress === 'solved'
-                        ? 'bg-mp-green/10 text-mp-green hover:bg-mp-green/15'
-                        : 'border border-mp-border text-mp-muted hover:bg-mp-surface-hover'
+                        ? 'bg-success-soft text-success hover:bg-success-tint'
+                        : 'border border-default text-muted hover:bg-raised'
                   }`}
                 >
                   {t.progress === 'solved' && <span aria-hidden="true">✓ </span>}
                   問題 {t.order + 1}
                   {t.progress === 'attempted' && (
-                    <span aria-hidden="true" className="ml-1 text-mp-orange">
+                    <span aria-hidden="true" className="ml-1 text-warning">
                       •
                     </span>
                   )}
@@ -446,31 +446,31 @@ export function PracticeTaskPage() {
         className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row md:gap-0"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="flex w-full flex-col overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-left) md:shrink-0">
-          <h2 className="mb-2 text-sm font-bold text-mp-muted">問題文</h2>
+        <div className="card flex w-full flex-col overflow-y-auto md:w-(--task-col-left) md:shrink-0">
+          <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
           <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
-          <h2 className="mb-2 text-sm font-bold text-mp-muted">サンプルテストケース</h2>
+          <h2 className="mb-2 text-sm font-bold text-muted">サンプルテストケース</h2>
           <SampleCaseList
             samples={sampleTestCases}
             onTryInput={customRunAvailable ? tryInCustomRunner : undefined}
           />
 
-          <h2 className="mb-2 mt-4 text-sm font-bold text-mp-muted">提出履歴</h2>
+          <h2 className="mb-2 mt-4 text-sm font-bold text-muted">提出履歴</h2>
           {submissions.length === 0 ? (
-            <p className="text-sm text-mp-muted">まだ提出していません。</p>
+            <p className="text-sm text-muted">まだ提出していません。</p>
           ) : (
             <ul className="space-y-1">
               {submissions.map((s) => (
                 <li key={s.id}>
                   <button
                     onClick={() => loadSubmissionCode(s)}
-                    className="flex w-full items-center justify-between gap-2 rounded bg-mp-bg px-2 py-1.5 text-left text-xs hover:bg-mp-surface-hover"
+                    className="flex w-full items-center justify-between gap-2 rounded bg-base px-2 py-1.5 text-left text-xs hover:bg-raised"
                   >
-                    <span className="text-mp-muted">{formatDateTime(s.submittedAt)}</span>
+                    <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
                     <span className={`font-bold ${STATUS_TEXT_COLOR[s.overallStatus]}`}>
                       {s.overallStatus}（{s.score}点）
                     </span>
@@ -495,7 +495,7 @@ export function PracticeTaskPage() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
-              <span className="text-xs text-mp-muted">{LANGUAGE_FILENAME[task.language]}</span>
+              <span className="text-xs text-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
             <div className="flex items-center gap-2">
               {canReset && (
@@ -503,12 +503,12 @@ export function PracticeTaskPage() {
                   type="button"
                   onClick={() => setConfirmReset(true)}
                   disabled={busy}
-                  className="rounded border border-mp-border px-2 py-0.5 text-xs hover:bg-mp-surface-hover disabled:opacity-50"
+                  className="btn btn--outline btn--xs text-xs font-normal"
                 >
                   初期コードに戻す
                 </button>
               )}
-              <span className="text-xs text-mp-muted">Ctrl / ⌘ + Enter で実行</span>
+              <span className="text-xs text-muted">Ctrl / ⌘ + Enter で実行</span>
             </div>
           </div>
           <div className="flex-1">
@@ -524,7 +524,7 @@ export function PracticeTaskPage() {
               onCmdEnter={handleCmdEnter}
             />
           </div>
-          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-mp-orange' : 'sr-only'}>
+          <p role="status" aria-live="polite" className={fullwidthSummary ? 'mt-1 text-xs font-bold text-warning' : 'sr-only'}>
             {fullwidthSummary ? `⚠ ${fullwidthSummary}` : ''}
           </p>
         </div>
@@ -539,19 +539,19 @@ export function PracticeTaskPage() {
         />
 
         {/* 右カラム: 実行結果 */}
-        <div className="flex w-full flex-col gap-3 overflow-y-auto rounded-lg border border-mp-border bg-mp-surface p-4 md:w-(--task-col-right) md:shrink-0">
+        <div className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0">
           <div className="flex gap-2">
             <button
               onClick={handleRun}
               disabled={busy || !languageRunnable}
-              className="flex-1 rounded bg-mp-cyan px-3 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary btn--lg flex-1 text-sm px-3"
             >
               {running ? '実行中...' : '▶ 実行（お試し）'}
             </button>
             <button
               onClick={handleSubmit}
               disabled={busy || !languageRunnable}
-              className="flex-1 rounded bg-mp-purple px-3 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--highlight btn--lg flex-1 text-sm px-3"
             >
               {submitting ? '提出中...' : '提出する'}
             </button>
@@ -561,17 +561,17 @@ export function PracticeTaskPage() {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className={lastSubmitFlash ? 'text-xs font-bold text-mp-green' : 'sr-only'}
+            className={lastSubmitFlash ? 'text-xs font-bold text-success' : 'sr-only'}
           >
             {lastSubmitFlash ? '提出しました（履歴に記録されました）' : ''}
           </div>
 
-          <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
+          <p className="well p-2 text-xs text-muted">
             演習モードには時間制限がなく、何度でも提出できます。「実行」は採点のみで記録されません。「提出する」は全テストケースで判定し、提出履歴に記録されます。コードはこのページを離れると保存されません。
           </p>
 
           {!languageRunnable && (
-            <p className="rounded border border-mp-border bg-mp-bg p-2 text-xs text-mp-muted">
+            <p className="well p-2 text-xs text-muted">
               {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
             </p>
           )}
@@ -589,7 +589,7 @@ export function PracticeTaskPage() {
           )}
 
           {error && (
-            <p role="alert" className="text-sm text-mp-red">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
@@ -607,11 +607,11 @@ export function PracticeTaskPage() {
                   aria-valuemin={progress.phase === 'running' ? 0 : undefined}
                   aria-valuenow={progress.phase === 'running' ? progress.current : undefined}
                   aria-valuemax={progress.phase === 'running' ? progress.total : undefined}
-                  className="h-1.5 w-full overflow-hidden rounded bg-mp-bg"
+                  className="h-1.5 w-full overflow-hidden rounded bg-base"
                 >
                   <div
-                    className={`h-full bg-mp-cyan transition-[width] duration-300 ${
-                      progress.phase === 'running' ? '' : 'mp-progress-indeterminate'
+                    className={`h-full bg-accent transition-[width] duration-300 ${
+                      progress.phase === 'running' ? '' : 'progress-indeterminate'
                     }`}
                     style={
                       progress.phase === 'running'
@@ -620,7 +620,7 @@ export function PracticeTaskPage() {
                     }
                   />
                 </div>
-                <p className="text-xs text-mp-muted">
+                <p className="text-xs text-muted">
                   {progress.phase === 'compiling'
                     ? compilingMessage
                     : progress.phase === 'server'
@@ -647,7 +647,7 @@ export function PracticeTaskPage() {
               <>
                 <pre
                   role="alert"
-                  className="whitespace-pre-wrap rounded bg-mp-bg p-3 text-xs text-mp-red"
+                  className="whitespace-pre-wrap rounded bg-base p-3 text-xs text-danger"
                 >
                   {compileError}
                 </pre>
@@ -658,7 +658,7 @@ export function PracticeTaskPage() {
 
           {task.aiHintEnabled && aiHintOptedIn && (
             <Suspense
-              fallback={<p className="text-xs text-mp-muted">読み込み中...</p>}
+              fallback={<p className="text-xs text-muted">読み込み中...</p>}
             >
               <HintPanel
                 key={task.id}

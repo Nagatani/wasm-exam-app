@@ -17,7 +17,7 @@ export function SubmissionDetailView({
     <div className="mt-2 space-y-4">
       {detail.attempts.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="受験回">
-          <span className="mr-1 text-mp-muted">受験回:</span>
+          <span className="mr-1 text-muted">受験回:</span>
           {detail.attempts.map((a) => {
             const selected = a.attemptNumber === detail.attemptNumber;
             return (
@@ -28,22 +28,22 @@ export function SubmissionDetailView({
                 aria-pressed={selected}
                 onClick={() => onSelectAttempt(a.attemptNumber)}
                 title={`提出: ${formatDateTime(a.submittedAt)}`}
-                className={`rounded border px-2 py-0.5 ${
+                className={`btn btn--outline btn--xs ${
                   selected
-                    ? 'border-mp-cyan bg-mp-cyan/15 font-bold text-mp-cyan'
-                    : 'border-mp-border bg-mp-surface hover:bg-mp-surface-hover disabled:opacity-50'
-                }`}
+                    ? 'border-accent bg-accent-tint font-bold text-accent'
+                    : 'border-default bg-surface hover:bg-raised disabled:opacity-50'
+                } font-normal`}
               >
                 {a.attemptNumber}回目（{a.score}点）
                 {a.attemptNumber === detail.latestAttemptNumber ? ' ★' : ''}
               </button>
             );
           })}
-          <span className="text-mp-muted">★ = 成績に採用（最後に提出した回）</span>
+          <span className="text-muted">★ = 成績に採用（最後に提出した回）</span>
         </div>
       )}
       {detail.attemptNumber !== null && (
-        <p className="text-xs text-mp-muted">
+        <p className="text-xs text-muted">
           {detail.attemptNumber} 回目の受験の提出
           {detail.attempts.length > 1 &&
             (isLatest ? '（成績に採用されている回）' : '（過去の回 — 成績には反映されていません）')}
@@ -54,24 +54,24 @@ export function SubmissionDetailView({
         </p>
       )}
       {detail.tasks.map((t) => (
-        <div key={t.taskId} className="rounded-lg border border-mp-border bg-mp-surface p-3">
+        <div key={t.taskId} className="card card--compact">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
             <span className="font-bold">
               {t.order + 1}. {t.title}
             </span>
-            <span className="text-mp-muted">{t.language}</span>
+            <span className="text-muted">{t.language}</span>
             {t.submitted ? (
               <span className={`font-bold ${t.overallStatus ? STATUS_COLOR[t.overallStatus] : ''}`}>
                 {t.overallStatus ? `${statusGlyph(t.overallStatus)} ${t.overallStatus}` : ''}
               </span>
             ) : (
-              <span className="text-mp-muted">未提出</span>
+              <span className="text-muted">未提出</span>
             )}
-            <span className="text-mp-muted">
+            <span className="text-muted">
               {t.score} / {t.points} 点
             </span>
             {t.submitted && (
-              <span className="text-mp-muted">
+              <span className="text-muted">
                 打鍵 {t.keystrokeCount ?? '-'} ・ 貼り付け {t.pasteCount ?? '-'}回 ・ 解答時間{' '}
                 {formatDuration(t.timeSpentSeconds)}
               </span>
@@ -79,7 +79,7 @@ export function SubmissionDetailView({
           </div>
 
           {t.submitted && t.code !== null && (
-            <pre className="mb-2 max-h-64 overflow-auto rounded bg-mp-bg p-2 text-xs">
+            <pre className="mb-2 max-h-64 overflow-auto rounded bg-base p-2 text-xs">
               {t.code || '(空)'}
             </pre>
           )}
@@ -88,7 +88,7 @@ export function SubmissionDetailView({
             <div className="overflow-x-auto">
               <table className="w-full min-w-max text-xs">
                 <caption className="sr-only">{t.title}のテストケース別判定結果</caption>
-                <thead className="text-mp-muted">
+                <thead className="text-muted">
                   <tr>
                     <th scope="col" className="px-2 py-1 text-left">#</th>
                     <th scope="col" className="px-2 py-1 text-left">入力</th>
@@ -104,7 +104,7 @@ export function SubmissionDetailView({
                   {t.testCases.map((tc, i) => {
                     const r = t.results.find((x) => x.testCaseId === tc.id);
                     return (
-                      <tr key={tc.id} className="border-t border-mp-border/50 align-top">
+                      <tr key={tc.id} className="border-t border-faint align-top">
                         <th scope="row" className="px-2 py-1 text-left font-normal">
                           {i + 1}
                           {tc.isSample ? '' : '*'}
@@ -131,7 +131,7 @@ export function SubmissionDetailView({
                             '-'
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-1 text-mp-muted">
+                        <td className="whitespace-nowrap px-2 py-1 text-muted">
                           {r?.timeMs !== undefined ? `${r.timeMs}ms` : '-'}
                         </td>
                       </tr>
@@ -139,7 +139,7 @@ export function SubmissionDetailView({
                   })}
                 </tbody>
               </table>
-              <p className="mt-1 text-xs text-mp-muted">* は非公開テストケース</p>
+              <p className="mt-1 text-xs text-muted">* は非公開テストケース</p>
             </div>
           )}
         </div>

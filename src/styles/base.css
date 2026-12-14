@@ -1,0 +1,42 @@
+/*
+ * Base: document-wide element defaults and accessibility rules.
+ */
+
+@layer base {
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* ExamPrintPage: always print in light colors, whatever the screen theme.
+     Semantic colors are resolved where they are declared, so override them
+     here too (not only the palette). */
+  @media print {
+    .print-sheet {
+      --color-bg: #ffffff;
+      --color-surface: #ffffff;
+      --color-surface-hover: #ffffff;
+      --color-border: #bbbbbb;
+      --color-border-strong: #888888;
+      --color-text-muted: #444444;
+      --color-text: #000000;
+    }
+  }
+}

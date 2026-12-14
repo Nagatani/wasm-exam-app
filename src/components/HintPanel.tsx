@@ -299,21 +299,21 @@ export function HintPanel({
   }
 
   return (
-    <div className="rounded border border-mp-border bg-mp-bg p-3">
-      <p className="mb-2 text-xs font-bold text-mp-muted">
+    <div className="well p-3">
+      <p className="mb-2 text-xs font-bold text-muted">
         <span aria-hidden="true">🤖</span> AI学習サポート
       </p>
 
       <WebLlmDownloadBanner presetId={selectedModelPresetId} disabled={busy} />
 
       {ac && (
-        <div className="mb-3 border-b border-mp-border pb-3">
+        <div className="mb-3 border-b border-default pb-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleCodeReview()}
               disabled={busy}
-              className="flex-1 rounded border border-mp-green/60 bg-mp-surface px-3 py-1.5 text-left text-xs font-bold text-mp-fg hover:bg-mp-surface-hover disabled:opacity-40"
+              className="btn flex-1 text-left text-xs border-success-soft"
             >
               {reviewingCode ? (
                 'レビューを生成中...'
@@ -327,38 +327,38 @@ export function HintPanel({
               <button
                 type="button"
                 onClick={handleAbort}
-                className="rounded border border-mp-red/50 bg-mp-surface px-2.5 py-1.5 text-xs font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                className="btn btn--danger text-xs px-2.5"
               >
                 中断
               </button>
             )}
           </div>
           {reviewingCode && progressText && (
-            <p className="mt-1 text-xs text-mp-muted">{progressText}</p>
+            <p className="mt-1 text-xs text-muted">{progressText}</p>
           )}
           {reviewingCode && codeReviewStreamText && (
-            <div className="mt-2 rounded border border-mp-green/40 bg-mp-green/5 p-2 text-xs">
-              <p className="mb-1 font-bold text-mp-green">AC 後のコードレビュー（生成中）</p>
-              <p className="whitespace-pre-wrap text-mp-fg">{codeReviewStreamText}</p>
+            <div className="callout callout--success mt-2 p-2 text-xs">
+              <p className="mb-1 font-bold text-success">AC 後のコードレビュー（生成中）</p>
+              <p className="whitespace-pre-wrap text-default">{codeReviewStreamText}</p>
             </div>
           )}
           {!reviewingCode && codeReview && (
-            <div className="mt-2 rounded border border-mp-green/40 bg-mp-green/5 p-2 text-xs">
-              <p className="mb-1 font-bold text-mp-green">AC 後のコードレビュー</p>
-              <p className="whitespace-pre-wrap text-mp-fg">{codeReview}</p>
+            <div className="callout callout--success mt-2 p-2 text-xs">
+              <p className="mb-1 font-bold text-success">AC 後のコードレビュー</p>
+              <p className="whitespace-pre-wrap text-default">{codeReview}</p>
             </div>
           )}
         </div>
       )}
 
       {showErrorExplain && (
-        <div className="mb-3 border-b border-mp-border pb-3">
+        <div className="mb-3 border-b border-default pb-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleExplainError()}
               disabled={busy}
-              className="flex-1 rounded border border-mp-yellow/60 bg-mp-surface px-3 py-1.5 text-left text-xs font-bold text-mp-fg hover:bg-mp-surface-hover disabled:opacity-40"
+              className="btn flex-1 text-left text-xs border-caution-soft"
             >
               {explainingError ? (
                 '解説を生成中...'
@@ -372,32 +372,32 @@ export function HintPanel({
               <button
                 type="button"
                 onClick={handleAbort}
-                className="rounded border border-mp-red/50 bg-mp-surface px-2.5 py-1.5 text-xs font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                className="btn btn--danger text-xs px-2.5"
               >
                 中断
               </button>
             )}
           </div>
           {explainingError && progressText && (
-            <p className="mt-1 text-xs text-mp-muted">{progressText}</p>
+            <p className="mt-1 text-xs text-muted">{progressText}</p>
           )}
           {explainingError && errorExplainStreamText && (
-            <div className="mt-2 rounded border border-mp-yellow/40 bg-mp-yellow/5 p-2 text-xs">
-              <p className="mb-1 font-bold text-mp-yellow">エラー解説（生成中）</p>
-              <p className="whitespace-pre-wrap text-mp-fg">{errorExplainStreamText}</p>
+            <div className="callout callout--caution mt-2 p-2 text-xs">
+              <p className="mb-1 font-bold text-caution">エラー解説（生成中）</p>
+              <p className="whitespace-pre-wrap text-default">{errorExplainStreamText}</p>
             </div>
           )}
           {!explainingError && errorExplanation && (
-            <div className="mt-2 rounded border border-mp-yellow/40 bg-mp-yellow/5 p-2 text-xs">
-              <p className="mb-1 font-bold text-mp-yellow">エラー解説</p>
-              <p className="whitespace-pre-wrap text-mp-fg">{errorExplanation}</p>
+            <div className="callout callout--caution mt-2 p-2 text-xs">
+              <p className="mb-1 font-bold text-caution">エラー解説</p>
+              <p className="whitespace-pre-wrap text-default">{errorExplanation}</p>
             </div>
           )}
         </div>
       )}
 
       {!hasFailedRun && !ac && (
-        <p className="mb-2 text-xs text-mp-muted">
+        <p className="mb-2 text-xs text-muted">
           まずは「実行」して結果を確認してから、ヒントを利用できます。
         </p>
       )}
@@ -415,7 +415,7 @@ export function HintPanel({
                     onClick={() => void handleGenerate(stage)}
                     disabled={!available || busy}
                     title={!available ? '前の段階のヒントを先に確認してください。' : undefined}
-                    className="flex-1 rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-left text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-40"
+                    className="btn flex-1 text-left text-xs"
                   >
                     {isCurrentLoading ? '生成中...' : HINT_STAGE_LABEL[stage]}
                   </button>
@@ -423,7 +423,7 @@ export function HintPanel({
                     <button
                       type="button"
                       onClick={handleAbort}
-                      className="rounded border border-mp-red/50 bg-mp-surface px-2.5 py-1.5 text-xs font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                      className="btn btn--danger text-xs px-2.5"
                     >
                       中断
                     </button>
@@ -431,18 +431,18 @@ export function HintPanel({
                 </div>
               )}
               {isCurrentLoading && progressText && (
-                <p className="mt-1 text-xs text-mp-muted">{progressText}</p>
+                <p className="mt-1 text-xs text-muted">{progressText}</p>
               )}
               {isCurrentLoading && streamingText && (
-                <div className="mt-1 rounded border border-mp-cyan/30 bg-mp-cyan/5 p-2 text-xs">
-                  <p className="mb-1 font-bold text-mp-cyan">{HINT_STAGE_LABEL[stage]}（生成中）</p>
-                  <p className="whitespace-pre-wrap text-mp-fg">{streamingText}</p>
+                <div className="callout callout--accent mt-1 p-2 text-xs">
+                  <p className="mb-1 font-bold text-accent">{HINT_STAGE_LABEL[stage]}（生成中）</p>
+                  <p className="whitespace-pre-wrap text-default">{streamingText}</p>
                 </div>
               )}
               {revealed && (
-                <div className="rounded border border-mp-cyan/30 bg-mp-cyan/5 p-2 text-xs">
-                  <p className="mb-1 font-bold text-mp-cyan">{HINT_STAGE_LABEL[stage]}</p>
-                  <p className="whitespace-pre-wrap text-mp-fg">{hints[stage]}</p>
+                <div className="callout callout--accent p-2 text-xs">
+                  <p className="mb-1 font-bold text-accent">{HINT_STAGE_LABEL[stage]}</p>
+                  <p className="whitespace-pre-wrap text-default">{hints[stage]}</p>
                 </div>
               )}
             </div>
@@ -451,12 +451,12 @@ export function HintPanel({
       </div>
 
       {unlockedStage > 0 && verdict !== null && (
-        <div className="mt-3 border-t border-mp-border pt-3">
+        <div className="mt-3 border-t border-default pt-3">
           <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-mp-muted">
+            <span className="font-bold text-muted">
               このヒントについて質問する（最大 {MAX_FOLLOW_UP_TURNS} 往復・{MAX_FOLLOW_UP_QUESTION_CHARS} 文字以内）
             </span>
-            <span className="shrink-0 text-mp-muted">残り {remainingFollowUps} 往復</span>
+            <span className="shrink-0 text-muted">残り {remainingFollowUps} 往復</span>
           </div>
 
           {followUpHistory.length > 0 && (
@@ -464,22 +464,22 @@ export function HintPanel({
               {followUpHistory.map((turn, idx) => (
                 <div
                   key={idx}
-                  className="rounded border border-mp-border bg-mp-surface p-2 text-xs"
+                  className="well well--surface p-2 text-xs"
                 >
-                  <p className="mb-1 font-bold text-mp-fg">Q: {turn.question}</p>
-                  <p className="whitespace-pre-wrap text-mp-fg">A: {turn.answer}</p>
+                  <p className="mb-1 font-bold text-default">Q: {turn.question}</p>
+                  <p className="whitespace-pre-wrap text-default">A: {turn.answer}</p>
                 </div>
               ))}
             </div>
           )}
 
           {askingFollowUp && progressText && (
-            <p className="mb-1 text-xs text-mp-muted">{progressText}</p>
+            <p className="mb-1 text-xs text-muted">{progressText}</p>
           )}
           {askingFollowUp && followUpStreamText && (
-            <div className="mb-2 rounded border border-mp-cyan/30 bg-mp-cyan/5 p-2 text-xs">
-              <p className="mb-1 font-bold text-mp-cyan">回答（生成中）</p>
-              <p className="whitespace-pre-wrap text-mp-fg">{followUpStreamText}</p>
+            <div className="callout callout--accent mb-2 p-2 text-xs">
+              <p className="mb-1 font-bold text-accent">回答（生成中）</p>
+              <p className="whitespace-pre-wrap text-default">{followUpStreamText}</p>
             </div>
           )}
 
@@ -499,16 +499,16 @@ export function HintPanel({
                 disabled={busy}
                 aria-label="このヒントについての質問"
                 placeholder="例: 境界条件とは具体的にどういう意味ですか？"
-                className="min-w-0 flex-1 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs text-mp-fg disabled:opacity-50"
+                className="input input--sm input--surface min-w-0 flex-1 text-xs"
               />
-              <span className="shrink-0 text-[11px] text-mp-muted">
+              <span className="shrink-0 text-2xs text-muted">
                 {followUpInput.length}/{MAX_FOLLOW_UP_QUESTION_CHARS}
               </span>
               {askingFollowUp ? (
                 <button
                   type="button"
                   onClick={handleAbort}
-                  className="shrink-0 rounded border border-mp-red/50 bg-mp-surface px-2 py-1 text-xs font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                  className="btn btn--danger btn--sm shrink-0 px-2"
                 >
                   中断
                 </button>
@@ -516,22 +516,22 @@ export function HintPanel({
                 <button
                   type="submit"
                   disabled={busy || followUpInput.trim() === ''}
-                  className="shrink-0 rounded bg-mp-cyan px-2.5 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-40"
+                  className="btn btn--primary btn--sm shrink-0 px-2.5"
                 >
                   質問する
                 </button>
               )}
             </form>
           ) : (
-            <p className="text-xs text-mp-muted">
+            <p className="text-xs text-muted">
               質問の上限（{MAX_FOLLOW_UP_TURNS}往復）に達しました。
             </p>
           )}
         </div>
       )}
 
-      {abortedMessage && <p className="mt-2 text-xs text-mp-muted">{abortedMessage}</p>}
-      {error && <p className="mt-2 text-xs text-mp-red">{error}</p>}
+      {abortedMessage && <p className="mt-2 text-xs text-muted">{abortedMessage}</p>}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
     </div>
   );
 }

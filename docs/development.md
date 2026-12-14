@@ -6,7 +6,7 @@
 
 ```
 .
-├── src/                    # フロントエンド（React + Vite + TypeScript + Tailwind CSS v4）
+├── src/                    # フロントエンド（React + Vite + TypeScript + 素の CSS。設計は frontend-css.md）
 │   ├── runner/             # ブラウザ内の言語別ランナー（C / JS / TS / Python）
 │   └── ai/                 # ブラウザ内LLM（AI作問サポート・AIヒント）
 ├── server/                 # バックエンド（Node.js の node:http + TypeScript + PostgreSQL（postgres ドライバで SQL を直接書く））

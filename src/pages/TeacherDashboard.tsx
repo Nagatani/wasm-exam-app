@@ -160,11 +160,11 @@ export function TeacherDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <AppHeader title="教師ダッシュボード" />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <p className="mb-4 text-mp-muted">ようこそ、{profile?.displayName} さん。</p>
+        <p className="mb-4 text-muted">ようこそ、{profile?.displayName} さん。</p>
 
         {dashboard && (
           <section aria-label="概要統計" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -219,8 +219,8 @@ export function TeacherDashboard() {
                       onClick={() => setSelectedCourseKey(key)}
                       className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
                         active
-                          ? 'border-mp-cyan bg-mp-cyan text-mp-btn-fg'
-                          : 'border-mp-border bg-mp-surface text-mp-fg hover:bg-mp-surface-hover'
+                          ? 'border-accent bg-accent text-on-accent'
+                          : 'border-default bg-surface text-default hover:bg-raised'
                       }`}
                     >
                       {c.name}
@@ -234,12 +234,12 @@ export function TeacherDashboard() {
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* 左: 講義ごとの試験成績グラフ */}
-              <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+              <div className="card">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-mp-fg">
+                  <h3 className="text-sm font-bold text-default">
                     試験の成績・提出率（{selectedCourse.name}）
                   </h3>
-                  <span className="text-xs text-mp-muted">
+                  <span className="text-xs text-muted">
                     対象生徒 {selectedCourse.studentCount}人
                   </span>
                 </div>
@@ -265,17 +265,17 @@ export function TeacherDashboard() {
               </div>
 
               {/* 右: 講義ごとの演習の進行状況 */}
-              <div className="rounded-lg border border-mp-border bg-mp-surface p-4">
+              <div className="card">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-mp-fg">
+                  <h3 className="text-sm font-bold text-default">
                     演習の進行状況（{selectedCourse.name}）
                   </h3>
-                  <span className="text-xs text-mp-muted">
+                  <span className="text-xs text-muted">
                     {selectedCourse.practices.length}セット
                   </span>
                 </div>
                 {selectedCourse.practices.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-mp-muted">
+                  <p className="py-6 text-center text-sm text-muted">
                     この講義には公開中の演習がありません。
                   </p>
                 ) : (
@@ -283,25 +283,25 @@ export function TeacherDashboard() {
                     {selectedCourse.practices.map((p) => (
                       <li
                         key={p.id}
-                        className="rounded-md border border-mp-border bg-mp-bg p-3"
+                        className="rounded-md border border-default bg-base p-3"
                       >
                         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/teacher/exams/${p.id}/practice-stats`}
-                            className="text-sm font-bold text-mp-cyan hover:underline"
+                            className="link text-sm font-bold"
                           >
                             {p.title}
                           </Link>
-                          <span className="text-xs font-bold tabular-nums text-mp-green">
+                          <span className="text-xs font-bold tabular-nums text-success">
                             平均進捗 {p.avgProgressRate}%
                           </span>
                         </div>
                         <ProgressBar
                           value={p.avgProgressRate}
                           label={`${p.title} の平均進捗率 ${p.avgProgressRate}%`}
-                          colorClass="bg-mp-green"
+                          colorClass="bg-success"
                         />
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-mp-muted">
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                           <span>
                             取り組み中 {p.activeStudentCount}/{selectedCourse.studentCount}人 ・
                             全問正解 {p.completedStudentCount}人
@@ -323,7 +323,7 @@ export function TeacherDashboard() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">試験一覧</h2>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
+              <label className="btn cursor-pointer focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2">
                 {importing ? 'インポート中...' : 'JSONから試験をインポート'}
                 <input
                   type="file"
@@ -344,7 +344,7 @@ export function TeacherDashboard() {
                   setShowCreateForm(false);
                 }}
                 aria-expanded={showSampleForm}
-                className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+                className="btn"
               >
                 {showSampleForm ? 'キャンセル' : 'サンプルから作成'}
               </button>
@@ -354,7 +354,7 @@ export function TeacherDashboard() {
                   setShowCreateForm((v) => !v);
                   setShowSampleForm(false);
                 }}
-                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+                className="btn btn--primary"
               >
                 {showCreateForm ? 'キャンセル' : '+ 新規試験作成'}
               </button>
@@ -369,7 +369,7 @@ export function TeacherDashboard() {
               <div
                 role="group"
                 aria-label="種別で絞り込み"
-                className="flex overflow-hidden rounded border border-mp-border text-xs"
+                className="flex overflow-hidden rounded border border-default text-xs"
               >
                 {(
                   [
@@ -385,8 +385,8 @@ export function TeacherDashboard() {
                     onClick={() => setListModeFilter(val)}
                     className={`px-3 py-1.5 font-bold ${
                       listModeFilter === val
-                        ? 'bg-mp-cyan text-mp-btn-fg'
-                        : 'bg-mp-surface text-mp-muted hover:bg-mp-surface-hover'
+                        ? 'bg-accent text-on-accent'
+                        : 'bg-surface text-muted hover:bg-raised'
                     }`}
                   >
                     {label}
@@ -398,7 +398,7 @@ export function TeacherDashboard() {
                   aria-label="講義で絞り込み"
                   value={listCourseFilter}
                   onChange={(e) => setListCourseFilter(e.target.value)}
-                  className="rounded border border-mp-border bg-mp-surface px-2.5 py-1.5 text-xs text-mp-fg"
+                  className="input input--sm input--surface text-xs px-2.5 py-1.5"
                 >
                   <option value="ALL">すべての講義</option>
                   {listCourseOptions.entries.map(([id, name]) => (
@@ -411,24 +411,24 @@ export function TeacherDashboard() {
                   )}
                 </select>
               )}
-              <span className="text-xs text-mp-muted">
+              <span className="text-xs text-muted">
                 表示 {filteredExams.length} / {exams.length} 件
               </span>
             </search>
           )}
 
           {importMsg && (
-            <p role="status" className="mb-2 text-sm font-bold text-mp-green">
+            <p role="status" className="mb-2 text-sm font-bold text-success">
               {importMsg}
             </p>
           )}
           {importWarn && (
-            <p role="status" className="mb-2 text-sm text-mp-yellow">
+            <p role="status" className="mb-2 text-sm text-caution">
               {importWarn}
             </p>
           )}
           {importError && (
-            <p role="alert" className="mb-2 text-sm text-mp-red">
+            <p role="alert" className="mb-2 text-sm text-danger">
               {importError}
             </p>
           )}
@@ -445,7 +445,7 @@ export function TeacherDashboard() {
           )}
 
           {error && (
-            <p role="alert" className="mb-4 text-sm text-mp-red">
+            <p role="alert" className="mb-4 text-sm text-danger">
               {error}
             </p>
           )}
@@ -458,7 +458,7 @@ export function TeacherDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowCreateForm(true)}
-                  className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+                  className="btn btn--primary"
                 >
                   + 新規試験作成
                 </button>
@@ -467,16 +467,16 @@ export function TeacherDashboard() {
           ) : filteredExams.length === 0 ? (
             <EmptyState message="条件に一致する試験・演習はありません。" />
           ) : (
-            <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+            <ul className="card card--flush card--divided">
               {filteredExams.map((exam) => (
-            <li key={exam.id} className="flex items-center gap-2 px-4 py-3 hover:bg-mp-surface-hover">
+            <li key={exam.id} className="flex items-center gap-2 px-4 py-3 hover:bg-raised">
               <Link
                 to={`/teacher/exams/${exam.id}`}
                 className="flex flex-1 items-center justify-between gap-2"
               >
                 <div>
                   <p className="font-bold">{exam.title}</p>
-                  <p className="text-sm text-mp-muted">
+                  <p className="text-sm text-muted">
                     問題数: {exam.taskCount} ・{' '}
                     {exam.mode === 'PRACTICE' ? '演習（時間制限なし）' : `制限時間: ${exam.timeLimitMinutes}分`}
                     {exam.courseName && ` ・ クラス: ${exam.courseName}`}
@@ -485,22 +485,22 @@ export function TeacherDashboard() {
                 <div className="flex shrink-0 items-center gap-2">
                   {!exam.canEdit && (
                     <span
-                      className="rounded border border-mp-orange/60 px-2 py-1 text-xs font-bold text-mp-orange"
+                      className="rounded border border-warning-soft px-2 py-1 text-xs font-bold text-warning"
                       title="ほかの教員の試験です。編集できるのは作成者・共同担当者・管理者です。"
                     >
                       閲覧のみ
                     </span>
                   )}
                   {exam.mode === 'PRACTICE' && (
-                    <span className="rounded border border-mp-cyan/50 px-2 py-1 text-xs font-bold text-mp-cyan">
+                    <span className="rounded border border-accent-soft px-2 py-1 text-xs font-bold text-accent">
                       演習
                     </span>
                   )}
                   <span
                     className={
                       exam.status === 'PUBLISHED'
-                        ? 'rounded bg-mp-green px-2 py-1 text-xs font-bold text-mp-btn-fg'
-                        : 'rounded border border-mp-border bg-mp-surface-hover px-2 py-1 text-xs text-mp-muted'
+                        ? 'rounded bg-success px-2 py-1 text-xs font-bold text-on-accent'
+                        : 'rounded border border-default bg-raised px-2 py-1 text-xs text-muted'
                     }
                   >
                     {STATUS_LABEL[exam.status]}
@@ -511,7 +511,7 @@ export function TeacherDashboard() {
                 type="button"
                 onClick={() => handleDuplicate(exam.id)}
                 disabled={duplicatingId === exam.id}
-                className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                className="btn btn--sm shrink-0 px-2"
               >
                 {duplicatingId === exam.id ? '複製中...' : '複製'}
               </button>
@@ -521,7 +521,7 @@ export function TeacherDashboard() {
                   onClick={() => handleDuplicate(exam.id, true)}
                   disabled={duplicatingId === exam.id}
                   title="時間制限なしの演習セットとして、非公開でコピーします（復習用に過去の試験を開放するときなど）"
-                  className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                  className="btn btn--sm shrink-0 px-2"
                 >
                   演習として複製
                 </button>
@@ -568,19 +568,19 @@ function CreateSampleForm() {
     <form
       onSubmit={handleSubmit}
       aria-label="サンプルから作成"
-      className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+      className="card mb-6"
     >
-      <p className="mb-3 text-sm text-mp-muted">
+      <p className="mb-3 text-sm text-muted">
         問題文・テストケース・解答例がそろったサンプルを下書きとして作成します。作成後に自由に編集できます。
       </p>
       <div className="mb-3 flex flex-wrap gap-4">
         <div>
-          <label className="mb-1 block text-sm text-mp-muted" htmlFor="sample-mode">
+          <label className="field-label" htmlFor="sample-mode">
             種類
           </label>
           <select
             id="sample-mode"
-            className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+            className="input"
             value={mode}
             onChange={(e) => setMode(e.target.value as ExamMode)}
           >
@@ -589,12 +589,12 @@ function CreateSampleForm() {
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-sm text-mp-muted" htmlFor="sample-language">
+          <label className="field-label" htmlFor="sample-language">
             解答言語
           </label>
           <select
             id="sample-language"
-            className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+            className="input"
             value={language}
             onChange={(e) => setLanguage(e.target.value as Language)}
           >
@@ -609,7 +609,7 @@ function CreateSampleForm() {
       <p className="mb-3 text-sm">{SAMPLE_CONTENTS[mode]}</p>
 
       {error && (
-        <p role="alert" className="mb-3 text-sm text-mp-red">
+        <p role="alert" className="mb-3 text-sm text-danger">
           {error}
         </p>
       )}
@@ -617,7 +617,7 @@ function CreateSampleForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary btn--lg"
       >
         {submitting ? '作成中...' : 'サンプルを作成する'}
       </button>
@@ -673,37 +673,37 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+      className="card mb-6"
     >
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-title">
+      <label className="field-label" htmlFor="exam-title">
         タイトル
       </label>
       <input
         id="exam-title"
-        className="mb-3 w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-3 w-full"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         required
       />
 
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-description">
+      <label className="field-label" htmlFor="exam-description">
         説明（任意）
       </label>
       <textarea
         id="exam-description"
-        className="mb-3 w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-3 w-full"
         rows={2}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
       />
 
-      <label className="mb-1 flex items-center text-sm text-mp-muted" htmlFor="exam-mode">
+      <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-mode">
         モード
         <HelpPopover text={EXAM_MODE_HELP_TEXT} />
       </label>
       <select
         id="exam-mode"
-        className="mb-3 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-3"
         value={mode}
         onChange={(e) => setMode(e.target.value as ExamMode)}
       >
@@ -713,7 +713,7 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
 
       {mode === 'EXAM' && (
         <>
-          <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-time-limit">
+          <label className="field-label" htmlFor="exam-time-limit">
             制限時間（分）
           </label>
           <NumberInput
@@ -721,13 +721,13 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
             integer
             min={1}
             max={10080}
-            className="mb-3 w-32 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+            className="well mb-3 w-32 px-3 py-2 text-default"
             value={timeLimitMinutes}
             onValueChange={setTimeLimitMinutes}
             required
           />
 
-          <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-max-attempts">
+          <label className="field-label" htmlFor="exam-max-attempts">
             受験可能回数
           </label>
           <div className="mb-3 flex items-center gap-3">
@@ -737,11 +737,11 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
               min={1}
               max={100}
               disabled={unlimitedAttempts}
-              className="w-24 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg disabled:opacity-50"
+              className="well w-24 px-3 py-2 text-default disabled:opacity-50"
               value={maxAttempts}
               onValueChange={setMaxAttempts}
             />
-            <label className="flex items-center gap-1.5 text-sm text-mp-muted">
+            <label className="flex items-center gap-1.5 text-sm text-muted">
               <input
                 type="checkbox"
                 checked={unlimitedAttempts}
@@ -750,18 +750,18 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
               無制限
             </label>
           </div>
-          <p className="mb-3 text-xs text-mp-muted">
+          <p className="mb-3 text-xs text-muted">
             複数回受験できる場合、最後に提出した回の点数が成績になります。
           </p>
         </>
       )}
 
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-default-language">
+      <label className="field-label" htmlFor="exam-default-language">
         既定の解答言語
       </label>
       <select
         id="exam-default-language"
-        className="mb-1 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-1"
         value={defaultLanguage}
         onChange={(e) => setDefaultLanguage(e.target.value as Language)}
       >
@@ -771,16 +771,16 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
           </option>
         ))}
       </select>
-      <p className="mb-3 text-xs text-mp-muted">
+      <p className="mb-3 text-xs text-muted">
         新しく追加する問題の初期値として使われます（問題ごとに個別に変更できます）。
       </p>
 
-      <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-course">
+      <label className="field-label" htmlFor="exam-course">
         クラス（任意）
       </label>
       <select
         id="exam-course"
-        className="mb-3 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+        className="input mb-3"
         value={courseId}
         onChange={(e) => setCourseId(e.target.value)}
       >
@@ -796,25 +796,25 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
       {mode === 'EXAM' && (
         <div className="mb-3 flex flex-wrap gap-4">
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-opens-at">
+            <label className="field-label" htmlFor="exam-opens-at">
               公開開始日時（任意）
             </label>
             <input
               id="exam-opens-at"
               type="datetime-local"
-              className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+              className="input"
               value={opensAt}
               onChange={(e) => setOpensAt(e.target.value)}
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-closes-at">
+            <label className="field-label" htmlFor="exam-closes-at">
               受付終了日時（任意）
             </label>
             <input
               id="exam-closes-at"
               type="datetime-local"
-              className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+              className="input"
               value={closesAt}
               onChange={(e) => setClosesAt(e.target.value)}
             />
@@ -822,12 +822,12 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
         </div>
       )}
 
-      {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
+      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
 
       <button
         type="submit"
         disabled={submitting}
-        className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+        className="btn btn--primary btn--lg"
       >
         {submitting ? '作成中...' : '作成する'}
       </button>

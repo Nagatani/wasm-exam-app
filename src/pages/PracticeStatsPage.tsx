@@ -15,11 +15,11 @@ import { statusGlyph } from '../lib/status';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
 
 const STATUS_COLOR: Record<SubmissionOverallStatus, string> = {
-  AC: 'text-mp-green',
-  WA: 'text-mp-red',
-  CE: 'text-mp-yellow',
-  TLE: 'text-mp-orange',
-  MLE: 'text-mp-orange',
+  AC: 'text-success',
+  WA: 'text-danger',
+  CE: 'text-caution',
+  TLE: 'text-warning',
+  MLE: 'text-warning',
 };
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
@@ -30,8 +30,8 @@ function formatDateTime(iso: string | null): string {
 
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-mp-border bg-mp-surface p-3">
-      <p className="text-xs text-mp-muted">{label}</p>
+    <div className="card card--compact">
+      <p className="text-xs text-muted">{label}</p>
       <p className="text-lg font-bold">{value}</p>
     </div>
   );
@@ -48,7 +48,7 @@ function CellButton({
   onClick: () => void;
 }) {
   if (cell.submissionCount === 0) {
-    return <span className="text-mp-muted">-</span>;
+    return <span className="text-muted">-</span>;
   }
   const struggling = isStruggling(cell);
   return (
@@ -60,8 +60,8 @@ function CellButton({
         struggling ? ' ・ つまずき（未正解のまま複数回提出）' : ''
       }`}
       className={`rounded px-1.5 py-0.5 text-xs font-bold ${
-        cell.solved ? 'text-mp-green' : 'text-mp-red'
-      } ${struggling ? 'bg-mp-orange/15' : ''} ${selected ? 'bg-mp-cyan/20 ring-1 ring-mp-cyan' : 'hover:bg-mp-surface-hover'}`}
+        cell.solved ? 'text-success' : 'text-danger'
+      } ${struggling ? 'bg-warning-tint' : ''} ${selected ? 'bg-accent-tint ring-1 ring-accent' : 'hover:bg-raised'}`}
     >
       {cell.solved ? '✓' : '✗'} {cell.submissionCount}回{struggling && <span aria-hidden="true"> ⚑</span>}
     </button>
@@ -104,7 +104,7 @@ function HistoryPanel({
   }, [examId, student.id, taskId]);
 
   return (
-    <section className="mt-4 rounded-lg border border-mp-cyan/60 bg-mp-surface p-4" aria-label="提出履歴">
+    <section className="mt-4 rounded-lg border border-accent-soft bg-surface p-4" aria-label="提出履歴">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-bold">
           {student.studentNumber} {student.displayName} の提出履歴
@@ -114,35 +114,35 @@ function HistoryPanel({
           type="button"
           onClick={onClose}
           aria-label="提出履歴を閉じる"
-          className="rounded px-2 py-1 text-mp-muted hover:bg-mp-surface-hover hover:text-mp-fg"
+          className="rounded px-2 py-1 text-muted hover:bg-raised hover:text-default"
         >
           ✕
         </button>
       </div>
-      {error && <p className="text-sm text-mp-red">{error}</p>}
-      {!history && !error && <p className="text-sm text-mp-muted">読み込み中...</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {!history && !error && <p className="text-sm text-muted">読み込み中...</p>}
       {history && (
         <ol className="space-y-2">
           {history.submissions.map((s, i) => (
-            <li key={s.id} className="rounded border border-mp-border bg-mp-bg">
+            <li key={s.id} className="well">
               <button
                 type="button"
                 onClick={() => setOpenId(openId === s.id ? null : s.id)}
                 aria-expanded={openId === s.id}
-                className="flex w-full flex-wrap items-center gap-3 px-3 py-2 text-left text-xs hover:bg-mp-surface-hover"
+                className="flex w-full flex-wrap items-center gap-3 px-3 py-2 text-left text-xs hover:bg-raised"
               >
-                <span className="text-mp-muted">#{history.submissions.length - i}</span>
+                <span className="text-muted">#{history.submissions.length - i}</span>
                 <span className={`font-bold ${STATUS_COLOR[s.overallStatus]}`}>
                   {statusGlyph(s.overallStatus)} {s.overallStatus}
                 </span>
-                <span className="text-mp-muted">
+                <span className="text-muted">
                   {s.score} / {history.task.points} 点
                 </span>
-                <span className="text-mp-muted">{formatDateTime(s.submittedAt)}</span>
-                <span className="ml-auto text-mp-muted">{openId === s.id ? '▼' : '▶'} コード</span>
+                <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
+                <span className="ml-auto text-muted">{openId === s.id ? '▼' : '▶'} コード</span>
               </button>
               {openId === s.id && (
-                <pre className="max-h-72 overflow-auto border-t border-mp-border p-2 text-xs">
+                <pre className="max-h-72 overflow-auto border-t border-default p-2 text-xs">
                   {s.code || '(空)'}
                 </pre>
               )}
@@ -189,10 +189,10 @@ export function PracticeStatsPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+      <div className="page">
         <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
         <main id="main-content" tabIndex={-1} className="outline-none">
-          <p role="alert" className="text-mp-red">
+          <p role="alert" className="text-danger">
             {error}
           </p>
         </main>
@@ -207,10 +207,10 @@ export function PracticeStatsPage() {
   const selectedStudent = selected ? stats.students.find((s) => s.id === selected.studentId) : undefined;
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <h1 className="mb-4 text-xl font-bold text-mp-cyan">演習の状況: {stats.exam.title}</h1>
+        <h1 className="page-title mb-4">演習の状況: {stats.exam.title}</h1>
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         <StatTile label="取り組んだ生徒" value={`${activeCount} / ${stats.students.length}`} />
@@ -225,8 +225,8 @@ export function PracticeStatsPage() {
         <StatTile label={`つまずいている生徒（⚑）`} value={String(strugglingCount)} />
       </div>
 
-      <section className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-3" aria-label="問題別の状況">
-        <p className="mb-2 text-xs font-bold text-mp-muted">問題別（正解した生徒 / 取り組んだ生徒）</p>
+      <section className="card card--compact mb-4" aria-label="問題別の状況">
+        <p className="mb-2 text-xs font-bold text-muted">問題別（正解した生徒 / 取り組んだ生徒）</p>
         <ul className="space-y-1.5">
           {stats.tasks.map((t) => {
             const rate = t.submitterCount === 0 ? 0 : t.solvedCount / t.submitterCount;
@@ -235,10 +235,10 @@ export function PracticeStatsPage() {
                 <span className="w-48 shrink-0 truncate font-bold" title={t.title}>
                   {t.order + 1}. {t.title}
                 </span>
-                <span className="h-2 flex-1 overflow-hidden rounded bg-mp-bg">
-                  <span className="block h-full bg-mp-green" style={{ width: `${Math.round(rate * 100)}%` }} />
+                <span className="h-2 flex-1 overflow-hidden rounded bg-base">
+                  <span className="block h-full bg-success" style={{ width: `${Math.round(rate * 100)}%` }} />
                 </span>
-                <span className="w-44 shrink-0 text-right text-mp-muted">
+                <span className="w-44 shrink-0 text-right text-muted">
                   {t.solvedCount} / {t.submitterCount} 人（提出 {t.submissionCount} 回）
                 </span>
               </li>
@@ -254,9 +254,9 @@ export function PracticeStatsPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="学籍番号・氏名で検索"
           aria-label="学籍番号・氏名で検索"
-          className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm"
+          className="input input--sm px-3 py-1.5"
         />
-        <div className="flex overflow-hidden rounded border border-mp-border text-xs" role="group" aria-label="絞り込み">
+        <div className="flex overflow-hidden rounded border border-default text-xs" role="group" aria-label="絞り込み">
           {(
             [
               ['all', 'すべて'],
@@ -270,22 +270,22 @@ export function PracticeStatsPage() {
               type="button"
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 ${filter === key ? 'bg-mp-cyan font-bold text-mp-btn-fg' : 'bg-mp-surface hover:bg-mp-surface-hover'}`}
+              className={`px-3 py-1.5 ${filter === key ? 'bg-accent font-bold text-on-accent' : 'bg-surface hover:bg-raised'}`}
             >
               {label}
             </button>
           ))}
         </div>
-        <span className="text-xs text-mp-muted">
+        <span className="text-xs text-muted">
           表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示 ・ ⚑ ={' '}
           {STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題
         </span>
       </search>
 
-      <div className="overflow-x-auto rounded-lg border border-mp-border">
+      <div className="overflow-x-auto rounded-lg border border-default">
         <table className="w-full min-w-max text-sm">
           <caption className="sr-only">生徒別演習状況一覧</caption>
-          <thead className="bg-mp-surface text-mp-muted">
+          <thead className="bg-surface text-muted">
             <tr>
               <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">学籍番号</th>
               <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">氏名</th>
@@ -301,7 +301,7 @@ export function PracticeStatsPage() {
           </thead>
           <tbody>
             {rows.map((s) => (
-              <tr key={s.id} className="border-t border-mp-border even:bg-mp-surface/50">
+              <tr key={s.id} className="border-t border-default row-striped">
                 <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
                   {s.studentNumber}
                 </th>
@@ -309,7 +309,7 @@ export function PracticeStatsPage() {
                 <td className="whitespace-nowrap px-3 py-2 font-bold">
                   {s.solvedCount} / {stats.tasks.length}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-mp-muted">{s.submissionCount}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted">{s.submissionCount}</td>
                 {s.tasks.map((cell) => (
                   <td key={cell.taskId} className="whitespace-nowrap px-3 py-2">
                     <CellButton
@@ -319,7 +319,7 @@ export function PracticeStatsPage() {
                     />
                   </td>
                 ))}
-                <td className="whitespace-nowrap px-3 py-2 text-mp-muted">{formatDateTime(s.lastSubmittedAt)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted">{formatDateTime(s.lastSubmittedAt)}</td>
               </tr>
             ))}
           </tbody>

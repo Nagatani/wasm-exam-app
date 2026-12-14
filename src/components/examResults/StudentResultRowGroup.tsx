@@ -59,10 +59,10 @@ function NumberSettingCell({
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         }}
-        className="w-14 rounded border border-mp-border bg-mp-bg px-1 py-0.5 text-xs text-mp-fg"
+        className="input input--xs w-14"
         title={title}
       />
-      <span className={`text-xs ${failed ? 'text-mp-red' : 'text-mp-muted'}`}>
+      <span className={`text-xs ${failed ? 'text-danger' : 'text-muted'}`}>
         {unit}
         {flash ? ' ✓' : failed ? ' 保存失敗' : ''}
       </span>
@@ -117,7 +117,7 @@ export function StudentResultRowGroup({
     <Fragment>
       <tr
         onClick={onToggle}
-        className="cursor-pointer border-t border-mp-border even:bg-mp-surface/50 hover:bg-mp-surface-hover"
+        className="cursor-pointer border-t border-default row-striped hover:bg-raised"
       >
         <td className="px-1 py-2 text-center">
           <button
@@ -128,7 +128,7 @@ export function StudentResultRowGroup({
             }}
             aria-expanded={expanded}
             aria-label={`${student.displayName}の設問別の詳細を${expanded ? '閉じる' : '開く'}`}
-            className="px-2 text-mp-muted hover:text-mp-fg"
+            className="px-2 text-muted hover:text-default"
           >
             {expanded ? '▼' : '▶'}
           </button>
@@ -141,14 +141,14 @@ export function StudentResultRowGroup({
           {student.totalScore}
           {student.grading && (
             <span
-              className="ml-1 rounded bg-mp-purple px-1.5 py-0.5 text-xs font-bold text-mp-btn-fg"
+              className="badge badge--highlight badge--solid ml-1 text-xs"
               title="最新の提出をサーバーで採点中です（通常は数秒）。完了するまでは前回までの結果を表示しています。再読み込みで更新されます。"
             >
               採点中
             </span>
           )}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 text-mp-muted">
+        <td className="whitespace-nowrap px-3 py-2 text-muted">
           {student.attemptCount > 0 ? `${student.attemptCount}回` : '-'}
           {maxAttempts !== null && (
             <span title="この生徒の受験可能回数（追加分を含む）"> / {maxAttempts + extraAttempts}</span>
@@ -156,7 +156,7 @@ export function StudentResultRowGroup({
         </td>
         <td className="whitespace-nowrap px-3 py-2" onClick={(e) => e.stopPropagation()}>
           {readOnly ? (
-            <span className="text-mp-muted">{student.extraMinutes > 0 ? `${student.extraMinutes}分` : '—'}</span>
+            <span className="text-muted">{student.extraMinutes > 0 ? `${student.extraMinutes}分` : '—'}</span>
           ) : (
           <NumberSettingCell
             value={student.extraMinutes}
@@ -169,11 +169,11 @@ export function StudentResultRowGroup({
         </td>
         <td className="whitespace-nowrap px-3 py-2" onClick={(e) => e.stopPropagation()}>
           {maxAttempts === null ? (
-            <span className="text-xs text-mp-muted" title="この試験は受験回数が無制限です">
+            <span className="text-xs text-muted" title="この試験は受験回数が無制限です">
               無制限
             </span>
           ) : readOnly ? (
-            <span className="text-mp-muted">{student.extraAttempts > 0 ? `${student.extraAttempts}回` : '—'}</span>
+            <span className="text-muted">{student.extraAttempts > 0 ? `${student.extraAttempts}回` : '—'}</span>
           ) : (
             <NumberSettingCell
               value={student.extraAttempts}
@@ -188,17 +188,17 @@ export function StudentResultRowGroup({
           )}
         </td>
         <td
-          className="whitespace-nowrap px-3 py-2 text-mp-muted"
+          className="whitespace-nowrap px-3 py-2 text-muted"
           title={student.startedAt ? `開始: ${formatDateTime(student.startedAt)}` : undefined}
         >
           {formatDuration(student.elapsedSeconds)}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 text-mp-muted">
+        <td className="whitespace-nowrap px-3 py-2 text-muted">
           {formatDateTime(student.lastSubmittedAt)}
         </td>
         <td className="whitespace-nowrap px-3 py-2">
           {readOnly ? (
-            <span className="text-xs text-mp-muted">閲覧のみ</span>
+            <span className="text-xs text-muted">閲覧のみ</span>
           ) : (
           <button
             onClick={(e) => {
@@ -207,7 +207,7 @@ export function StudentResultRowGroup({
             }}
             disabled={!student.lastSubmittedAt || reverting}
             title="この生徒の受験結果をすべて削除し、受験をなかったことにします。"
-            className="rounded border border-mp-red/50 px-3 py-1 text-sm text-mp-red hover:bg-mp-red hover:text-mp-btn-fg disabled:opacity-50"
+            className="btn btn--danger btn--outline btn--sm text-sm font-normal"
           >
             {reverting ? '削除中...' : '差し戻し'}
           </button>
@@ -215,11 +215,11 @@ export function StudentResultRowGroup({
         </td>
       </tr>
       {expanded && (
-        <tr className="border-t border-mp-border bg-mp-bg">
+        <tr className="border-t border-default bg-base">
           <td colSpan={10} className="px-3 py-3">
             <table className="w-full min-w-max text-xs">
               <caption className="sr-only">{student.displayName}の設問別結果</caption>
-              <thead className="text-mp-muted">
+              <thead className="text-muted">
                 <tr>
                   <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">設問</th>
                   <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">結果</th>
@@ -231,7 +231,7 @@ export function StudentResultRowGroup({
                 {tasks.map((task) => {
                   const cell = student.results.find((r) => r.taskId === task.id);
                   return (
-                    <tr key={task.id} className="border-t border-mp-border/50">
+                    <tr key={task.id} className="border-t border-faint">
                       <th scope="row" className="whitespace-nowrap px-2 py-1.5 text-left font-normal">
                         {task.title}（{task.points}点）
                       </th>
@@ -241,13 +241,13 @@ export function StudentResultRowGroup({
                             {statusGlyph(cell.status)} {cell.status}
                           </span>
                         ) : (
-                          <span className="text-mp-muted">未提出</span>
+                          <span className="text-muted">未提出</span>
                         )}{' '}
-                        <span className="text-mp-muted">({cell?.score ?? 0})</span>
+                        <span className="text-muted">({cell?.score ?? 0})</span>
                         {cell?.pasteCount !== null && cell?.pasteCount !== undefined && cell.pasteCount > 0 && (
                           <span
                             title={`打鍵数: ${cell.keystrokeCount} / 貼り付け回数: ${cell.pasteCount} / 貼り付け文字数: ${cell.pastedCharCount}`}
-                            className="ml-1 rounded border border-mp-orange/40 bg-mp-orange/15 px-1 text-xs font-bold text-mp-fg"
+                            className="callout callout--warning ml-1 px-1 text-xs font-bold text-default"
                           >
                             <span aria-hidden="true">📋</span>
                             <span className="sr-only">貼り付け </span>
@@ -255,10 +255,10 @@ export function StudentResultRowGroup({
                           </span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-mp-muted">
+                      <td className="whitespace-nowrap px-2 py-1.5 text-muted">
                         {cell?.keystrokeCount ?? '-'}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-mp-muted">
+                      <td className="whitespace-nowrap px-2 py-1.5 text-muted">
                         {formatDuration(cell?.timeSpentSeconds ?? null)}
                       </td>
                     </tr>
@@ -273,12 +273,12 @@ export function StudentResultRowGroup({
                   <button
                     onClick={() => void loadDetail()}
                     disabled={loadingDetail}
-                    className="rounded border border-mp-border bg-mp-surface px-3 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                    className="btn btn--sm"
                   >
                     {loadingDetail ? '読み込み中...' : '提出コードと結果を表示'}
                   </button>
                 )}
-                {detailError && <p className="mt-1 text-xs text-mp-red">{detailError}</p>}
+                {detailError && <p className="mt-1 text-xs text-danger">{detailError}</p>}
                 {detail && (
                   <SubmissionDetailView
                     detail={detail}

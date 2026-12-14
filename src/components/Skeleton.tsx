@@ -2,16 +2,16 @@
  * Loading placeholders. `Skeleton` is a single shimmer block sized by
  * `className`; `SkeletonRows` mimics a list card (dashboards); `PageSkeleton`
  * is a generic full-page stand-in for the "still fetching" early returns.
- * The fill uses --mp-border so it reads on both --mp-bg and --mp-surface.
+ * The fill uses --color-border so it reads on both --color-bg and --color-surface.
  */
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse motion-reduce:animate-none rounded bg-mp-border ${className}`} />;
+  return <div className={`animate-pulse motion-reduce:animate-none rounded bg-border ${className}`} />;
 }
 
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   return (
     <div
-      className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface"
+      className="card card--flush card--divided"
       aria-busy="true"
       aria-live="polite"
     >
@@ -31,7 +31,7 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
 
 export function PageSkeleton() {
   return (
-    <div className="min-h-screen bg-mp-bg p-6" aria-busy="true">
+    <div className="min-h-screen bg-base p-6" aria-busy="true">
       <div className="mb-6 flex items-center justify-between">
         <Skeleton className="h-7 w-56" />
         <Skeleton className="h-8 w-24" />

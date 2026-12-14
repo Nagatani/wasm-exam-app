@@ -51,7 +51,7 @@ function TaskUsage({ stats }: { stats: TaskBankEntry['stats'] }) {
     parts.push(`演習: ${stats.practiceStudents} 人中 ${stats.practiceSolvedStudents} 人が正解`);
   }
   return (
-    <p className="mt-0.5 text-xs text-mp-muted" title="この問題そのものの、これまでの利用状況（集計のみ）">
+    <p className="mt-0.5 text-xs text-muted" title="この問題そのものの、これまでの利用状況（集計のみ）">
       {parts.length > 0 ? parts.join(' ・ ') : '利用実績なし'}
     </p>
   );
@@ -251,20 +251,20 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="dialog-backdrop">
       <button
         type="button"
         tabIndex={-1}
         aria-label="閉じる"
         onClick={onClose}
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 bg-scrim"
       />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="問題バンクから追加"
-        className="relative flex max-h-[85vh] w-full max-w-4xl flex-col rounded-lg border border-mp-border bg-mp-surface p-4 shadow-xl"
+        className="card relative flex max-h-[85vh] w-full max-w-4xl flex-col shadow-xl"
       >
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-bold">問題バンクから追加</h2>
@@ -273,7 +273,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="rounded px-2 py-1 text-mp-muted hover:bg-mp-surface-hover hover:text-mp-fg"
+            className="rounded px-2 py-1 text-muted hover:bg-raised hover:text-default"
           >
             ✕
           </button>
@@ -282,7 +282,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
         <search aria-label="問題バンクの検索">
           <form onSubmit={handleSearchSubmit} className="mb-3 flex flex-wrap items-end gap-2">
             <div className="min-w-40 flex-1">
-              <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-q">
+              <label className="field-label field-label--sm" htmlFor="bank-q">
                 キーワード検索
               </label>
               <input
@@ -291,18 +291,18 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="タイトル・問題文"
-                className="w-full rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
+                className="input input--sm w-full py-1.5"
               />
             </div>
           <div>
-            <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-lang">
+            <label className="field-label field-label--sm" htmlFor="bank-lang">
               言語
             </label>
             <select
               id="bank-lang"
               value={language}
               onChange={(e) => setLanguage(e.target.value as Language | '')}
-              className="rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
+              className="input input--sm py-1.5"
             >
               <option value="">すべて</option>
               {ALL_LANGUAGES.map((l) => (
@@ -313,7 +313,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             </select>
           </div>
           <div className="min-w-32">
-            <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-tags">
+            <label className="field-label field-label--sm" htmlFor="bank-tags">
               タグ
             </label>
             <input
@@ -322,7 +322,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               placeholder="カンマ区切り"
-              className="w-full rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
+              className="input input--sm w-full py-1.5"
             />
             <datalist id="bank-tags-datalist">
               {availableTags.map((tag) => (
@@ -331,14 +331,14 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             </datalist>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-scope">
+            <label className="field-label field-label--sm" htmlFor="bank-scope">
               範囲
             </label>
             <select
               id="bank-scope"
               value={scope}
               onChange={(e) => setScope(e.target.value as TaskBankScope)}
-              className="rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
+              className="input input--sm py-1.5"
             >
               {(Object.keys(SCOPE_LABEL) as TaskBankScope[]).map((s) => (
                 <option key={s} value={s}>
@@ -348,7 +348,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-mp-muted" htmlFor="bank-sort">
+            <label className="field-label field-label--sm" htmlFor="bank-sort">
               並び替え
             </label>
             <select
@@ -359,7 +359,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                 setSort(next);
                 void search(next);
               }}
-              className="rounded border border-mp-border bg-mp-bg px-2 py-1.5 text-sm text-mp-fg"
+              className="input input--sm py-1.5"
             >
               {(Object.keys(SORT_LABEL) as TaskBankSort[]).map((s) => (
                 <option key={s} value={s}>
@@ -371,7 +371,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           <button
             type="submit"
             disabled={loading}
-            className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+            className="btn btn--primary"
           >
             {loading ? '検索中...' : '検索'}
           </button>
@@ -379,19 +379,19 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
         </search>
 
         {error && (
-          <p role="alert" className="mb-2 text-sm text-mp-red">
+          <p role="alert" className="mb-2 text-sm text-danger">
             {error}
           </p>
         )}
         {addedFlash && (
-          <p role="status" className="mb-2 text-sm font-bold text-mp-green">
+          <p role="status" className="mb-2 text-sm font-bold text-success">
             {addedFlash}
           </p>
         )}
 
         {tasks && tasks.length > 0 && (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label className="flex cursor-pointer items-center gap-1.5 text-mp-muted">
+            <label className="flex cursor-pointer items-center gap-1.5 text-muted">
               <input
                 type="checkbox"
                 checked={selectedIds.size === tasks.length}
@@ -403,7 +403,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
               type="button"
               onClick={() => void handleBulkAdd()}
               disabled={selectedIds.size === 0 || bulkAdding || addingId !== null}
-              className="rounded bg-mp-cyan px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary btn--sm"
             >
               {bulkAdding
                 ? '追加中...'
@@ -412,13 +412,13 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto rounded border border-mp-border">
+        <div className="min-h-0 flex-1 overflow-y-auto rounded border border-default">
           {loading ? (
-            <p className="p-4 text-sm text-mp-muted">検索中...</p>
+            <p className="p-4 text-sm text-muted">検索中...</p>
           ) : !tasks || tasks.length === 0 ? (
-            <p className="p-4 text-sm text-mp-muted">条件に一致する問題がありません。</p>
+            <p className="p-4 text-sm text-muted">条件に一致する問題がありません。</p>
           ) : (
-            <ul className="divide-y divide-mp-border">
+            <ul className="divide-y">
               {tasks.map((t) => {
                 const isExpanded = expandedIds.has(t.id);
                 const detail = previewCache[t.id];
@@ -438,16 +438,16 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                         />
                         <div className="min-w-0 flex-1">
                           <p className="font-bold">{t.title}</p>
-                          <p className="text-xs text-mp-muted">
+                          <p className="text-xs text-muted">
                             {LANGUAGE_LABEL[t.language]} ・ {t.points}点 ・ テスト{t.testCaseCount}件 ・{' '}
                             {t.mine ? '自分' : t.ownerName}（{t.examTitle}）
                             {t.isPublic && (
-                              <span className="ml-1 rounded bg-mp-cyan/10 px-1 text-mp-cyan">公開</span>
+                              <span className="ml-1 rounded bg-accent-soft px-1 text-accent">公開</span>
                             )}
                           </p>
                           <TaskUsage stats={t.stats} />
                           {!isExpanded && t.statementPreview && (
-                            <p className="mt-1 truncate text-xs text-mp-muted">
+                            <p className="mt-1 truncate text-xs text-muted">
                               {t.statementPreview}
                             </p>
                           )}
@@ -456,7 +456,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                               {t.tags.map((tag) => (
                                 <span
                                   key={tag}
-                                  className="rounded border border-mp-border bg-mp-bg px-1.5 py-0.5 text-xs text-mp-muted"
+                                  className="well px-1.5 py-0.5 text-xs text-muted"
                                 >
                                   {tag}
                                 </span>
@@ -470,7 +470,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                           type="button"
                           onClick={() => void togglePreview(t.id)}
                           aria-expanded={isExpanded}
-                          className="rounded border border-mp-border bg-mp-bg px-2.5 py-1.5 text-xs font-bold hover:bg-mp-surface-hover"
+                          className="btn btn--sunken text-xs px-2.5"
                         >
                           {isExpanded ? 'プレビューを閉じる' : 'プレビュー'}
                         </button>
@@ -478,7 +478,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                           type="button"
                           onClick={() => void handleAdd(t)}
                           disabled={addingId === t.id || bulkAdding}
-                          className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                          className="btn btn--sunken"
                         >
                           {addingId === t.id ? '追加中...' : 'この試験に追加'}
                         </button>
@@ -486,37 +486,37 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                     </div>
 
                     {isExpanded && (
-                      <div className="mt-3 rounded border border-mp-border bg-mp-bg p-3 text-xs">
+                      <div className="well mt-3 p-3 text-xs">
                         {isPreviewLoading ? (
-                          <p className="text-mp-muted">プレビューを読み込み中...</p>
+                          <p className="text-muted">プレビューを読み込み中...</p>
                         ) : rowPreviewError ? (
-                          <p className="text-mp-red">{rowPreviewError}</p>
+                          <p className="text-danger">{rowPreviewError}</p>
                         ) : detail ? (
                           <div className="space-y-3">
                             <div>
-                              <p className="mb-1 font-bold text-mp-muted">問題文</p>
+                              <p className="mb-1 font-bold text-muted">問題文</p>
                               {detail.statementMarkdown.trim() ? (
                                 <div className="markdown-body text-sm">
                                   <MarkdownBody headingOffset={2}>{detail.statementMarkdown}</MarkdownBody>
                                 </div>
                               ) : (
-                                <p className="text-mp-muted">（問題文は未入力です）</p>
+                                <p className="text-muted">（問題文は未入力です）</p>
                               )}
                             </div>
 
                             {sampleCases.length > 0 && (
                               <div>
-                                <p className="mb-1 font-bold text-mp-muted">
+                                <p className="mb-1 font-bold text-muted">
                                   サンプルテストケース（{sampleCases.length}件）
                                 </p>
                                 <div className="space-y-2">
                                   {sampleCases.map((tc, idx) => (
                                     <div
                                       key={tc.id}
-                                      className="grid gap-2 rounded border border-mp-border bg-mp-surface p-2 sm:grid-cols-2"
+                                      className="well well--surface grid gap-2 p-2 sm:grid-cols-2"
                                     >
                                       <div>
-                                        <p className="mb-0.5 text-[11px] text-mp-muted">
+                                        <p className="mb-0.5 text-2xs text-muted">
                                           入力 {idx + 1}
                                         </p>
                                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs">
@@ -524,7 +524,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                                         </pre>
                                       </div>
                                       <div>
-                                        <p className="mb-0.5 text-[11px] text-mp-muted">
+                                        <p className="mb-0.5 text-2xs text-muted">
                                           期待出力 {idx + 1}
                                         </p>
                                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs">
@@ -539,8 +539,8 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
 
                             {detail.starterCode && detail.starterCode.trim() !== '' && (
                               <div>
-                                <p className="mb-1 font-bold text-mp-muted">初期テンプレート</p>
-                                <pre className="max-h-36 overflow-auto whitespace-pre rounded border border-mp-border bg-mp-surface p-2 font-mono text-xs">
+                                <p className="mb-1 font-bold text-muted">初期テンプレート</p>
+                                <pre className="well well--surface max-h-36 overflow-auto whitespace-pre p-2 font-mono text-xs">
                                   {detail.starterCode}
                                 </pre>
                               </div>
@@ -556,8 +556,8 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           )}
         </div>
 
-        <div className="mt-3 border-t border-mp-border pt-3">
-          <label className="inline-block cursor-pointer rounded text-sm font-bold text-mp-cyan hover:opacity-80 focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
+        <div className="mt-3 border-t border-default pt-3">
+          <label className="inline-block cursor-pointer rounded text-sm font-bold text-accent hover:opacity-80 focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2">
             {importing ? 'インポート中...' : 'JSONファイルからインポート'}
             <input
               type="file"
@@ -571,11 +571,11 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
               }}
             />
           </label>
-          <p className="text-xs text-mp-muted">
+          <p className="text-xs text-muted">
             問題編集画面の「エクスポート」で書き出したJSONファイルをこの試験に取り込みます。
           </p>
-          {importMsg && <p className="mt-1 text-sm font-bold text-mp-green">{importMsg}</p>}
-          {importError && <p className="mt-1 text-sm text-mp-red">{importError}</p>}
+          {importMsg && <p className="mt-1 text-sm font-bold text-success">{importMsg}</p>}
+          {importError && <p className="mt-1 text-sm text-danger">{importError}</p>}
         </div>
       </div>
     </div>

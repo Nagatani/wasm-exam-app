@@ -16,7 +16,7 @@ const AiHintSettings = lazy(() => import('../components/AiHintSettings'));
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mb-4 rounded-lg border border-mp-border bg-mp-surface p-4">
+    <section className="card mb-4">
       <h2 className="mb-3 text-sm font-bold">{title}</h2>
       {children}
     </section>
@@ -66,16 +66,16 @@ function RecoveryCodesSection() {
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-xs text-mp-muted">
+      <p className="text-xs text-muted">
         パスワードを忘れたときに自分で再設定できる使い捨てコード（5個）を発行できます。発行時のみ表示されるため、安全な場所に控えてください。再発行すると以前のコードはすべて無効になります。
       </p>
       {status && (
-        <p className="text-xs text-mp-fg">
+        <p className="text-xs text-default">
           現在の状態：
           {status.total === 0 ? (
-            <span className="font-bold text-mp-orange">未発行</span>
+            <span className="font-bold text-warning">未発行</span>
           ) : (
-            <span className="font-bold text-mp-cyan">
+            <span className="font-bold text-accent">
               残り {status.remaining} / {status.total} 個
             </span>
           )}
@@ -94,14 +94,14 @@ function RecoveryCodesSection() {
           required
         />
         {error && (
-          <p id="recovery-regen-error" role="alert" className="text-xs text-mp-red">
+          <p id="recovery-regen-error" role="alert" className="text-xs text-danger">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={busy || !currentPassword}
-          className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+          className="btn btn--sunken"
         >
           {busy
             ? '発行中...'
@@ -115,14 +115,14 @@ function RecoveryCodesSection() {
         <div
           role="status"
           aria-live="polite"
-          className="rounded border border-mp-yellow/40 bg-mp-yellow/10 p-3"
+          className="callout callout--caution p-3"
         >
-          <p className="mb-2 text-xs font-bold text-mp-fg">
+          <p className="mb-2 text-xs font-bold text-default">
             以下のリカバリーコードを控えてください（この画面を閉じると再表示できません）：
           </p>
           <ul className="mb-2 grid grid-cols-1 gap-1 font-mono text-sm sm:grid-cols-2">
             {codes.map((c) => (
-              <li key={c} className="rounded bg-mp-bg px-2 py-1 text-center">
+              <li key={c} className="rounded bg-base px-2 py-1 text-center">
                 {c}
               </li>
             ))}
@@ -130,7 +130,7 @@ function RecoveryCodesSection() {
           <button
             type="button"
             onClick={handleCopyAll}
-            className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs hover:bg-mp-surface-hover"
+            className="btn btn--sunken btn--sm font-normal px-2.5"
           >
             {copied ? 'コピーしました' : 'すべてコピー'}
           </button>
@@ -152,11 +152,11 @@ export function SettingsPage() {
   const home = profile.role === 'TEACHER' ? '/teacher' : '/student';
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <div className="mx-auto max-w-2xl">
         <BackHeader to={home} label="ダッシュボードに戻る" />
         <main id="main-content" tabIndex={-1} className="outline-none">
-          <h1 className="mb-4 text-xl font-bold text-mp-cyan">設定</h1>
+          <h1 className="page-title mb-4">設定</h1>
 
         <Section title="表示">
           <div className="flex items-center justify-between">
@@ -170,10 +170,10 @@ export function SettingsPage() {
         </Section>
 
         <Section title="AI機能（このブラウザのみ）">
-          <p className="mb-3 text-xs text-mp-muted">
+          <p className="mb-3 text-xs text-muted">
             AI機能はブラウザごとのオプトインです。有効にしたブラウザにだけAIモデルがダウンロードされ、他の端末やアカウントには引き継がれません。
           </p>
-          <Suspense fallback={<p className="text-xs text-mp-muted">読み込み中...</p>}>
+          <Suspense fallback={<p className="text-xs text-muted">読み込み中...</p>}>
             {profile.role === 'TEACHER' ? <AiAssistSettings /> : <AiHintSettings />}
           </Suspense>
         </Section>
@@ -188,7 +188,7 @@ export function SettingsPage() {
           </p>
           <Link
             to="/change-password"
-            className="inline-block rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm hover:bg-mp-surface-hover"
+            className="btn btn--sunken inline-block font-normal"
           >
             パスワードを変更
           </Link>

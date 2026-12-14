@@ -1,0 +1,91 @@
+/*
+ * Page-level pieces: the page shell, titles, links, the skip link and dialogs.
+ */
+
+@layer components {
+  .page {
+    min-height: 100vh;
+    padding: var(--space-6);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .page-title {
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line);
+    font-weight: var(--weight-bold);
+    color: var(--color-accent);
+  }
+
+  .link {
+    color: var(--color-accent);
+  }
+  @media (hover: hover) {
+    .link:hover {
+      text-decoration-line: underline;
+    }
+  }
+
+  /* "本文へスキップ": hidden until focused. */
+  .skip-link:not(:focus) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  .skip-link:focus {
+    position: fixed;
+    top: var(--space-2);
+    left: var(--space-2);
+    z-index: 50;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius);
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+    font-weight: var(--weight-bold);
+  }
+
+  /* Modal: .dialog-backdrop (fixed, centers its child) > scrim + panel. */
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+  }
+
+  /* Table rows: zebra stripes. */
+  .row-striped:nth-child(even) {
+    background-color: color-mix(in oklab, var(--color-surface) 50%, transparent);
+  }
+
+  /* Indeterminate progress bar (first C compile pulls a ~100MB toolchain). */
+  @keyframes indeterminate {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(400%);
+    }
+  }
+  .progress-indeterminate {
+    width: 25%;
+    animation: indeterminate 1.4s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress-indeterminate {
+      width: 100%;
+      animation: none;
+      opacity: 0.65;
+    }
+  }
+}

@@ -172,7 +172,7 @@ export function ExamResultsPage() {
 
   if (!results) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
         <p role="alert">{error ?? '試験が見つかりません。'}</p>
       </main>
     );
@@ -181,19 +181,19 @@ export function ExamResultsPage() {
   const filterActive = query.trim() !== '' || rowFilter !== 'all';
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h1 className="text-xl font-bold text-mp-cyan">
+          <h1 className="page-title">
             成績ダッシュボード: {results.exam.title}
           </h1>
           <button
             type="button"
             onClick={handleDownload}
             disabled={downloading}
-            className="shrink-0 rounded bg-mp-cyan px-4 py-2 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+            className="btn btn--primary btn--lg shrink-0 text-sm"
           >
             {downloading ? (
               'ダウンロード中...'
@@ -206,13 +206,13 @@ export function ExamResultsPage() {
         </div>
 
         {error && (
-          <p role="alert" className="mb-4 text-sm text-mp-red">
+          <p role="alert" className="mb-4 text-sm text-danger">
             {error}
           </p>
         )}
 
       {results.students.length === 0 ? (
-        <p className="text-mp-muted">生徒が登録されていません。</p>
+        <p className="text-muted">生徒が登録されていません。</p>
       ) : (
         <>
           {stats && (
@@ -233,8 +233,8 @@ export function ExamResultsPage() {
                 <StatTile label="最高点" value={`${stats.maxScore} / ${stats.totalPoints}`} />
               </div>
 
-              <div className="rounded-lg border border-mp-border bg-mp-surface p-3">
-                <p className="mb-2 text-xs font-bold text-mp-muted">問題別 正答率（AC / 提出）</p>
+              <div className="card card--compact">
+                <p className="mb-2 text-xs font-bold text-muted">問題別 正答率（AC / 提出）</p>
                 <div className="space-y-2">
                   {stats.perTask.map(({ task, submittedCount, acCount }) => {
                     const rate = submittedCount ? (acCount / submittedCount) * 100 : 0;
@@ -243,10 +243,10 @@ export function ExamResultsPage() {
                         <span className="w-40 shrink-0 truncate" title={task.title}>
                           {task.order + 1}. {task.title}
                         </span>
-                        <div className="h-1.5 flex-1 overflow-hidden rounded bg-mp-bg">
-                          <div className="h-full bg-mp-green" style={{ width: `${rate}%` }} />
+                        <div className="h-1.5 flex-1 overflow-hidden rounded bg-base">
+                          <div className="h-full bg-success" style={{ width: `${rate}%` }} />
                         </div>
-                        <span className="w-24 shrink-0 text-right text-mp-muted">
+                        <span className="w-24 shrink-0 text-right text-muted">
                           {acCount}/{submittedCount}（{Math.round(rate)}%）
                         </span>
                       </div>
@@ -274,12 +274,12 @@ export function ExamResultsPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="学籍番号・氏名で検索"
               aria-label="学籍番号・氏名で検索"
-              className="w-56 rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm text-mp-fg"
+              className="input input--sm w-56 px-3 py-1.5"
             />
             <div
               role="group"
               aria-label="提出状況で絞り込み"
-              className="flex overflow-hidden rounded border border-mp-border text-sm"
+              className="flex overflow-hidden rounded border border-default text-sm"
             >
               {(
                 [
@@ -295,28 +295,28 @@ export function ExamResultsPage() {
                   onClick={() => setRowFilter(value)}
                   className={`px-3 py-1.5 font-bold ${
                     rowFilter === value
-                      ? 'bg-mp-cyan text-mp-btn-fg'
-                      : 'bg-mp-surface text-mp-muted hover:bg-mp-surface-hover'
+                      ? 'bg-accent text-on-accent'
+                      : 'bg-surface text-muted hover:bg-raised'
                   }`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-mp-muted">
+            <span className="text-xs text-muted">
               表示 {visibleStudents.length} / {results.students.length} 人
             </span>
           </search>
 
           {visibleStudents.length === 0 ? (
-            <p className="text-mp-muted">
+            <p className="text-muted">
               {filterActive ? '条件に一致する生徒がいません。' : '生徒が登録されていません。'}
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-mp-border">
+            <div className="overflow-x-auto rounded-lg border border-default">
               <table className="w-full min-w-max text-sm">
                 <caption className="sr-only">生徒別成績一覧</caption>
-                <thead className="bg-mp-surface text-mp-muted">
+                <thead className="bg-surface text-muted">
                   <tr>
                     <th scope="col" className="w-8 px-3 py-2">
                       <span className="sr-only">詳細</span>

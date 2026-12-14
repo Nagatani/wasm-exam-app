@@ -20,11 +20,11 @@ export function BackHeader({
     <header className="mb-4 flex items-center justify-between gap-3">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-mp-cyan focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-mp-btn-fg"
+        className="skip-link"
       >
         本文へスキップ
       </a>
-      <Link to={to} className="inline-block text-sm font-semibold text-mp-cyan hover:underline">
+      <Link to={to} className="link inline-block text-sm font-semibold">
         ← {label}
       </Link>
       <UserDrawer beforeNavigate={beforeNavigate} />

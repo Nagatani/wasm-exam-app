@@ -69,7 +69,7 @@ export function ColumnDivider({ side, label, layout, containerRef, onChange, onR
       onKeyDown={handleKeyDown}
       className="group hidden w-4 shrink-0 cursor-col-resize touch-none items-stretch justify-center outline-none md:flex"
     >
-      <div className="my-2 w-1 rounded bg-mp-border transition-colors group-hover:bg-mp-cyan group-focus-visible:bg-mp-cyan" />
+      <div className="my-2 w-1 rounded bg-border transition-colors group-hover:bg-accent group-focus-visible:bg-accent" />
     </div>
   );
 }

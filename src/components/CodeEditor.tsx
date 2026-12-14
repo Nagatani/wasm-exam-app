@@ -330,20 +330,20 @@ export function CodeEditor({
       role="region"
       aria-label={resolvedAriaLabel}
       aria-describedby={hintId}
-      className="overflow-hidden rounded border border-mp-border"
+      className="overflow-hidden rounded border border-default"
     >
       {loadError ? (
         <div
           role="alert"
           style={{ height: heightStyle }}
-          className="flex items-center justify-center bg-mp-bg p-4 text-sm text-mp-red"
+          className="flex items-center justify-center bg-base p-4 text-sm text-danger"
         >
           {loadError}
         </div>
       ) : (
         <div ref={containerRef} style={{ height: heightStyle }} />
       )}
-      <div className="flex items-center justify-between gap-2 border-t border-mp-border bg-mp-surface px-2 py-1 text-[11px] text-mp-muted">
+      <div className="flex items-center justify-between gap-2 border-t border-default bg-surface px-2 py-1 text-2xs text-muted">
         <p id={hintId}>
           キーボード操作: <kbd className="font-mono">Ctrl+M</kbd>（macOS:{' '}
           <kbd className="font-mono">Control+Shift+M</kbd>）で Tab キーによるフォーカス移動を切り替え
@@ -355,7 +355,7 @@ export function CodeEditor({
             disabled={settings.fontSize <= EDITOR_FONT_SIZE_MIN}
             aria-label="文字を小さくする"
             title="文字を小さくする"
-            className="rounded border border-mp-border px-1.5 leading-5 hover:bg-mp-surface-hover disabled:opacity-40"
+            className="btn btn--outline btn--xs leading-5 font-normal px-1.5 py-0"
           >
             A−
           </button>
@@ -368,7 +368,7 @@ export function CodeEditor({
             disabled={settings.fontSize >= EDITOR_FONT_SIZE_MAX}
             aria-label="文字を大きくする"
             title="文字を大きくする"
-            className="rounded border border-mp-border px-1.5 leading-5 hover:bg-mp-surface-hover disabled:opacity-40"
+            className="btn btn--outline btn--xs leading-5 font-normal px-1.5 py-0"
           >
             A+
           </button>

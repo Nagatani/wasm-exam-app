@@ -45,21 +45,21 @@ export function LoginPage() {
     <div className="auth-bg flex min-h-screen items-center justify-center px-4 py-12">
       <form
         onSubmit={handleSubmit}
-        className="relative w-full max-w-sm rounded-2xl border border-mp-border/60 bg-mp-surface/85 p-8 shadow-2xl backdrop-blur-sm"
+        className="auth-card max-w-sm"
       >
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-mp-cyan/15 text-xl font-bold text-mp-cyan">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-tint text-xl font-bold text-accent">
             {'</>'}
           </div>
-          <h1 className="text-xl font-bold text-mp-cyan">プログラミング演習システム</h1>
+          <h1 className="page-title">プログラミング演習システム</h1>
         </div>
 
-        <label className="mb-1 block text-sm text-mp-muted" htmlFor="studentId">
+        <label className="field-label" htmlFor="studentId">
           学籍番号
         </label>
         <input
           id="studentId"
-          className="mb-4 w-full rounded-lg border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg transition focus:border-mp-cyan"
+          className="input input--lg mb-4 w-full"
           value={studentId}
           onChange={(e) => setStudentId(e.target.value)}
           autoComplete="username"
@@ -80,7 +80,7 @@ export function LoginPage() {
         />
 
         {error && (
-          <p id="login-error" role="alert" className="mb-4 text-sm text-mp-red">
+          <p id="login-error" role="alert" className="mb-4 text-sm text-danger">
             {error}
           </p>
         )}
@@ -88,26 +88,26 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-lg bg-mp-cyan py-2.5 font-bold text-mp-btn-fg transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
+          className="btn btn--primary btn--xl btn--block"
         >
           {submitting ? 'ログイン中...' : 'ログイン'}
         </button>
 
-        <p className="mt-3 text-center text-xs text-mp-muted">
-          <Link to="/forgot-password" className="font-semibold text-mp-cyan hover:underline">
+        <p className="mt-3 text-center text-xs text-muted">
+          <Link to="/forgot-password" className="link font-semibold">
             パスワードを忘れた場合
           </Link>
         </p>
 
         {signupOpen ? (
-          <p className="mt-4 text-center text-sm text-mp-muted">
+          <p className="mt-4 text-center text-sm text-muted">
             アカウントをお持ちでない方は{' '}
-            <Link to="/signup" className="font-semibold text-mp-cyan hover:underline">
+            <Link to="/signup" className="link font-semibold">
               新規登録
             </Link>
           </p>
         ) : (
-          <p className="mt-4 text-center text-xs text-mp-muted">
+          <p className="mt-4 text-center text-xs text-muted">
             アカウントやパスワードが分からない場合は、担当の教員に問い合わせてください。
           </p>
         )}

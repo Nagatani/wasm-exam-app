@@ -3,8 +3,8 @@ import type { SortKey, SortState } from './sorting';
 // Small building blocks of ExamResultsPage's summary and table header.
 export function StatTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-mp-border bg-mp-surface p-3">
-      <p className="text-xs text-mp-muted">{label}</p>
+    <div className="card card--compact">
+      <p className="text-xs text-muted">{label}</p>
       <p className="mt-1 text-lg font-bold">{value}</p>
     </div>
   );
@@ -28,7 +28,7 @@ export function SortHeader({
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        className="flex items-center gap-1 font-bold hover:text-mp-fg"
+        className="flex items-center gap-1 font-bold hover:text-default"
         aria-label={`${label}で並べ替え`}
       >
         {label}

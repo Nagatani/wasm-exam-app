@@ -35,9 +35,9 @@ export function ExamPrintPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+      <div className="page">
         <BackHeader to={`/teacher/exams/${examId}`} label="試験詳細に戻る" />
-        <p role="alert" className="text-mp-red">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       </div>
@@ -48,11 +48,11 @@ export function ExamPrintPage() {
   const totalPoints = tasks.reduce((n, t) => n + t.points, 0);
 
   return (
-    <div className="print-sheet min-h-screen bg-mp-bg p-6 text-mp-fg print:p-0">
+    <div className="page print-sheet print:p-0">
       <div className="print:hidden">
         <BackHeader to={`/teacher/exams/${exam.id}`} label="試験詳細に戻る" />
-        <div className="mx-auto mb-6 flex max-w-3xl flex-wrap items-center gap-4 rounded-lg border border-mp-border bg-mp-surface p-3">
-          <p className="text-sm text-mp-muted">
+        <div className="card card--compact mx-auto mb-6 flex max-w-3xl flex-wrap items-center gap-4">
+          <p className="text-sm text-muted">
             全問題の問題文とサンプルを、1問1ページで印刷します（非公開のテストケースは含みません）。
           </p>
           <label className="flex items-center gap-2 text-sm">
@@ -62,7 +62,7 @@ export function ExamPrintPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="ml-auto rounded bg-mp-cyan px-4 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90"
+            className="btn btn--primary ml-auto px-4"
           >
             印刷する
           </button>
@@ -70,9 +70,9 @@ export function ExamPrintPage() {
       </div>
 
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl outline-none">
-        <header className="mb-6 border-b border-mp-border pb-3">
+        <header className="mb-6 border-b border-default pb-3">
           <h1 className="text-xl font-bold">{exam.title}</h1>
-          <p className="text-sm text-mp-muted">
+          <p className="text-sm text-muted">
             {exam.mode === 'EXAM' && exam.timeLimitMinutes !== null ? `制限時間 ${exam.timeLimitMinutes}分 ・ ` : ''}
             全{tasks.length}問 ・ 合計 {totalPoints}点
           </p>
@@ -99,18 +99,18 @@ export function ExamPrintPage() {
                 <div key={tc.id} className="mb-3 grid grid-cols-2 gap-3 text-xs print:break-inside-avoid">
                   <div>
                     <p className="mb-0.5 font-bold">入力例 {i + 1}</p>
-                    <pre className="whitespace-pre-wrap rounded border border-mp-border p-2 font-mono">{tc.input || '(なし)'}</pre>
+                    <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono">{tc.input || '(なし)'}</pre>
                   </div>
                   <div>
                     <p className="mb-0.5 font-bold">出力例 {i + 1}</p>
-                    <pre className="whitespace-pre-wrap rounded border border-mp-border p-2 font-mono">{tc.expectedOutput || '(なし)'}</pre>
+                    <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono">{tc.expectedOutput || '(なし)'}</pre>
                   </div>
                 </div>
               ))}
               {withSolutions && (
                 <div className="mt-4 print:break-inside-avoid">
                   <p className="mb-0.5 text-xs font-bold">解答例（{LANGUAGE_LABEL[task.language]}・講師用）</p>
-                  <pre className="whitespace-pre-wrap rounded border border-mp-border p-2 font-mono text-xs">
+                  <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono text-xs">
                     {solution?.code ?? '（解答例は登録されていません）'}
                   </pre>
                 </div>

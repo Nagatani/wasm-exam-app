@@ -22,7 +22,7 @@ export interface TestCaseDuplicatePayload {
 }
 
 const fieldClass =
-  'w-full rounded border border-mp-border bg-mp-bg px-2 py-1 font-mono text-sm text-mp-fg';
+  'well w-full px-2 py-1 font-mono text-sm text-default';
 
 // Java's per-test limit ranges, shared with the judge (which caps at the max).
 const { min: TIME_LIMIT_MIN_MS, max: TIME_LIMIT_MAX_MS } = JAVA_TIME_LIMIT_MS;
@@ -149,14 +149,14 @@ export function TestCaseRow({
   }
 
   return (
-    <div className="rounded-lg border border-mp-border bg-mp-surface p-3">
+    <div className="card card--compact">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
             aria-expanded={!collapsed}
-            className="rounded border border-mp-border bg-mp-bg px-2 py-0.5 text-xs font-semibold text-mp-muted hover:bg-mp-surface-hover hover:text-mp-fg"
+            className="btn btn--sunken btn--xs text-muted text-xs"
           >
             <span aria-hidden="true">{collapsed ? '▶' : '▼'}</span>{' '}
             {collapsed ? '展開' : '折りたたむ'}
@@ -164,15 +164,15 @@ export function TestCaseRow({
           <span
             className={`rounded px-1.5 py-0.5 text-xs font-bold ${
               isSample
-                ? 'bg-mp-cyan/15 text-mp-cyan'
-                : 'border border-mp-border bg-mp-bg text-mp-muted'
+                ? 'bg-accent-tint text-accent'
+                : 'border border-default bg-base text-muted'
             }`}
           >
             {isSample ? 'サンプル' : '非公開'}
           </span>
-          {dirty && <span className="text-xs font-bold text-mp-orange">● 未保存</span>}
+          {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
           {collapsed && (
-            <span className="min-w-0 truncate font-mono text-xs text-mp-muted">
+            <span className="min-w-0 truncate font-mono text-xs text-muted">
               入力: {summarizeValue(input)} ／ 期待: {summarizeValue(expectedOutput)}
             </span>
           )}
@@ -183,7 +183,7 @@ export function TestCaseRow({
               type="button"
               onClick={() => void handleDuplicate()}
               disabled={duplicating}
-              className="rounded border border-mp-border bg-mp-bg px-2 py-1 text-xs font-semibold hover:bg-mp-surface-hover disabled:opacity-50"
+              className="btn btn--sunken btn--sm px-2"
             >
               {duplicating ? '複製中...' : '複製'}
             </button>
@@ -192,7 +192,7 @@ export function TestCaseRow({
             type="button"
             onClick={() => setDeleteConfirmOpen(true)}
             aria-label="このテストケースを削除"
-            className="rounded border border-mp-red/50 px-2 py-1 text-xs text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+            className="btn btn--danger btn--outline btn--sm font-normal px-2"
           >
             削除
           </button>
@@ -203,7 +203,7 @@ export function TestCaseRow({
         <>
           <div className="mb-2 grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
-              <label htmlFor={`${idPrefix}-input`} className="mb-1 block text-xs text-mp-muted">
+              <label htmlFor={`${idPrefix}-input`} className="field-label field-label--sm">
                 入力（stdin）
               </label>
               <textarea
@@ -215,7 +215,7 @@ export function TestCaseRow({
               />
             </div>
             <div>
-              <label htmlFor={`${idPrefix}-expected`} className="mb-1 block text-xs text-mp-muted">
+              <label htmlFor={`${idPrefix}-expected`} className="field-label field-label--sm">
                 期待される出力（stdout）
               </label>
               <textarea
@@ -230,7 +230,7 @@ export function TestCaseRow({
           {showLimits && (
             <div className="mb-2 flex flex-wrap items-end gap-4">
               <div>
-                <label htmlFor={`${idPrefix}-time`} className="mb-1 block text-xs text-mp-muted">
+                <label htmlFor={`${idPrefix}-time`} className="field-label field-label--sm">
                   時間制限（ms、{TIME_LIMIT_MIN_MS}〜{TIME_LIMIT_MAX_MS}）
                 </label>
                 <NumberInput
@@ -244,7 +244,7 @@ export function TestCaseRow({
                 />
               </div>
               <div>
-                <label htmlFor={`${idPrefix}-memory`} className="mb-1 block text-xs text-mp-muted">
+                <label htmlFor={`${idPrefix}-memory`} className="field-label field-label--sm">
                   メモリ制限（MB、{MEMORY_LIMIT_MIN_MB}〜{MEMORY_LIMIT_MAX_MB}）
                 </label>
                 <NumberInput
@@ -257,11 +257,11 @@ export function TestCaseRow({
                   onValueChange={setMemoryLimitMb}
                 />
               </div>
-              <p className="text-xs text-mp-muted">Java にのみ適用されます。</p>
+              <p className="text-xs text-muted">Java にのみ適用されます。</p>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-sm text-mp-muted">
+            <label className="flex items-center gap-2 text-sm text-muted">
               <input
                 type="checkbox"
                 checked={isSample}
@@ -274,7 +274,7 @@ export function TestCaseRow({
                 type="button"
                 onClick={handleSave}
                 disabled={saving || !dirty}
-                className="rounded border border-mp-border bg-mp-surface-hover px-3 py-1 text-sm hover:opacity-90 disabled:opacity-50"
+                className="btn btn--quiet btn--sm text-sm font-normal"
               >
                 {saving ? '保存中...' : 'このテストケースを保存'}
               </button>
@@ -284,7 +284,7 @@ export function TestCaseRow({
       )}
 
       {saveError && (
-        <p role="alert" className="mt-2 text-xs text-mp-red">
+        <p role="alert" className="mt-2 text-xs text-danger">
           {saveError}
         </p>
       )}

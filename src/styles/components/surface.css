@@ -1,0 +1,90 @@
+/*
+ * Boxes.
+ *
+ *   .card     a raised panel (surface color, rounded-lg, 1rem padding)
+ *             --compact (0.75rem) · --tight (0.5rem) · --flush (no padding)
+ *             · --divided (a rule between direct children, for lists)
+ *   .well     an inset box (page background inside a card; or --surface)
+ *   .callout  a tinted notice: --accent · --success · --warning · --caution
+ *             · --danger · --highlight (text color stays a utility)
+ *   .badge    a small label: same tones, soft by default, --solid for a fill
+ */
+
+@layer components {
+  .card {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+  }
+  .card--compact {
+    padding: var(--space-3);
+  }
+  .card--tight {
+    padding: var(--space-2);
+  }
+  .card--flush {
+    padding: 0;
+  }
+  .card--divided > :not(:last-child) {
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .well {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background-color: var(--color-bg);
+  }
+  .well--surface {
+    background-color: var(--color-surface);
+  }
+
+  .callout,
+  .badge {
+    --tone: var(--color-accent);
+  }
+  .callout {
+    border: 1px solid color-mix(in oklab, var(--tone) 60%, transparent);
+    border-radius: var(--radius);
+    background-color: color-mix(in oklab, var(--tone) var(--tint-soft), transparent);
+  }
+
+  .badge {
+    padding: var(--space-0-5) var(--space-1-5);
+    border-radius: var(--radius);
+    background-color: color-mix(in oklab, var(--tone) var(--tint-medium), transparent);
+    color: var(--tone);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+  }
+  .badge--solid {
+    background-color: var(--tone);
+    color: var(--color-on-accent);
+    font-weight: var(--weight-bold);
+  }
+
+  .callout--accent,
+  .badge--accent {
+    --tone: var(--color-accent);
+  }
+  .callout--success,
+  .badge--success {
+    --tone: var(--color-success);
+  }
+  .callout--warning,
+  .badge--warning {
+    --tone: var(--color-warning);
+  }
+  .callout--caution,
+  .badge--caution {
+    --tone: var(--color-caution);
+  }
+  .callout--danger,
+  .badge--danger {
+    --tone: var(--color-danger);
+  }
+  .callout--highlight,
+  .badge--highlight {
+    --tone: var(--color-highlight);
+  }
+}

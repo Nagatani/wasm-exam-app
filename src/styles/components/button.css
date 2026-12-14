@@ -1,0 +1,165 @@
+/*
+ * Button: `.btn` + one look + optional size.
+ *
+ *   look (bordered):  default (surface) · --sunken (page background, for use
+ *                     on a card) · --outline (transparent) · --quiet (raised)
+ *                     — combine with --danger / --accent for a colored outline
+ *   look (solid):     --primary · --success · --highlight · --warning · --danger-solid
+ *   size:             --xs · --sm · (default) · --lg · --xl (auth pages)
+ *   width:            --block
+ *
+ * Also used on <a>/<Link>/<label> that act as buttons.
+ */
+
+@layer components {
+  .btn {
+    --btn-bg: var(--color-surface);
+    --btn-bg-hover: var(--color-surface-hover);
+    --btn-border: var(--color-border);
+    padding: var(--space-1-5) var(--space-3);
+    border: 1px solid var(--btn-border);
+    border-radius: var(--radius);
+    background-color: var(--btn-bg);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+    font-weight: var(--weight-bold);
+  }
+  @media (hover: hover) {
+    .btn:hover {
+      background-color: var(--btn-bg-hover);
+    }
+  }
+  .btn:disabled {
+    opacity: 0.5;
+  }
+
+  /* Bordered looks */
+  .btn--sunken {
+    --btn-bg: var(--color-bg);
+  }
+  .btn--outline {
+    --btn-bg: transparent;
+  }
+  .btn--quiet {
+    --btn-bg: var(--color-surface-hover);
+  }
+  @media (hover: hover) {
+    .btn--quiet:hover {
+      opacity: 0.9;
+    }
+  }
+  .btn--danger,
+  .btn--accent {
+    color: var(--btn-tone);
+    --btn-border: color-mix(in oklab, var(--btn-tone) var(--tint-border), transparent);
+  }
+  .btn--danger {
+    --btn-tone: var(--color-danger);
+  }
+  .btn--accent {
+    --btn-tone: var(--color-accent);
+  }
+  @media (hover: hover) {
+    .btn--danger:hover:not(:disabled) {
+      --btn-bg-hover: var(--btn-tone);
+      color: var(--color-on-accent);
+    }
+    .btn--accent:hover {
+      --btn-bg-hover: color-mix(in oklab, var(--btn-tone) var(--tint-soft), transparent);
+    }
+  }
+
+  /* Solid looks: no border (as tall as the original solid buttons). */
+  .btn--primary,
+  .btn--success,
+  .btn--highlight,
+  .btn--warning,
+  .btn--danger-solid {
+    --btn-bg-hover: var(--btn-bg);
+    border-width: 0;
+    color: var(--color-on-accent);
+  }
+  .btn--primary {
+    --btn-bg: var(--color-accent);
+  }
+  .btn--success {
+    --btn-bg: var(--color-success);
+  }
+  .btn--highlight {
+    --btn-bg: var(--color-highlight);
+  }
+  .btn--warning {
+    --btn-bg: var(--color-warning);
+  }
+  .btn--danger-solid {
+    --btn-bg: var(--color-danger);
+  }
+  @media (hover: hover) {
+    :is(.btn--primary, .btn--success, .btn--highlight, .btn--warning, .btn--danger-solid):hover {
+      opacity: 0.9;
+    }
+  }
+  :is(.btn--primary, .btn--success, .btn--highlight, .btn--warning, .btn--danger-solid):disabled {
+    opacity: 0.5;
+  }
+
+  /* Sizes */
+  .btn--xs {
+    padding: var(--space-0-5) var(--space-2);
+    font-size: var(--text-2xs);
+    line-height: inherit;
+  }
+  .btn--sm {
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line);
+  }
+  .btn--lg {
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line);
+  }
+  .btn--xl {
+    padding: var(--space-2-5) var(--space-4);
+    border-radius: var(--radius-lg);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line);
+    transition: opacity var(--duration) var(--ease);
+  }
+  .btn--xl:active:not(:disabled) {
+    scale: 0.99;
+  }
+  .btn--block {
+    width: 100%;
+  }
+
+  /* Small square icon button (↑ ↓ ✕ …) */
+  .icon-btn {
+    display: inline-flex;
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    color: var(--color-text-muted);
+  }
+  @media (hover: hover) {
+    .icon-btn:hover {
+      color: var(--color-text);
+    }
+  }
+  .icon-btn:disabled {
+    opacity: 0.3;
+  }
+  .icon-btn--boxed {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background-color: var(--color-surface);
+    color: inherit;
+  }
+  @media (hover: hover) {
+    .icon-btn--boxed:hover {
+      background-color: var(--color-surface-hover);
+    }
+  }
+}

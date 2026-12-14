@@ -15,9 +15,9 @@ interface SampleCaseListProps {
 function Block({ label, text }: { label: string; text: string }) {
   return (
     <div>
-      <p className="mb-0.5 font-sans text-[11px] font-semibold text-mp-muted">{label}</p>
-      <pre className="overflow-x-auto whitespace-pre rounded border border-mp-border bg-mp-surface px-2 py-1">
-        {text === '' ? <span className="text-mp-muted">(なし)</span> : text}
+      <p className="mb-0.5 font-sans text-2xs font-semibold text-muted">{label}</p>
+      <pre className="well well--surface overflow-x-auto whitespace-pre px-2 py-1">
+        {text === '' ? <span className="text-muted">(なし)</span> : text}
       </pre>
     </div>
   );
@@ -25,19 +25,19 @@ function Block({ label, text }: { label: string; text: string }) {
 
 export function SampleCaseList({ samples, onTryInput }: SampleCaseListProps) {
   if (samples.length === 0) {
-    return <p className="text-sm text-mp-muted">サンプルはありません。</p>;
+    return <p className="text-sm text-muted">サンプルはありません。</p>;
   }
   return (
     <div className="space-y-3">
       {samples.map((tc, index) => (
-        <div key={tc.id} className="space-y-1.5 rounded bg-mp-bg p-2.5 font-mono text-xs">
+        <div key={tc.id} className="space-y-1.5 rounded bg-base p-2.5 font-mono text-xs">
           <div className="flex items-center justify-between gap-2 font-sans">
             <span className="text-xs font-bold">サンプル {index + 1}</span>
             {onTryInput && (
               <button
                 type="button"
                 onClick={() => onTryInput(tc.input)}
-                className="rounded border border-mp-border px-2 py-0.5 text-[11px] hover:bg-mp-surface-hover"
+                className="btn btn--outline btn--xs font-normal"
               >
                 この入力で試す
               </button>

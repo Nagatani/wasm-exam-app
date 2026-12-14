@@ -248,14 +248,14 @@ export function ExamDetailPage() {
 
   if (!exam) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
         <p role="alert">{error ?? '試験が見つかりません。'}</p>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <BackHeader
         to="/teacher"
         label="試験一覧に戻る"
@@ -263,45 +263,45 @@ export function ExamDetailPage() {
       />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <h1 className="mb-4 text-xl font-bold text-mp-cyan">{exam.title || '試験詳細'}</h1>
+        <h1 className="page-title mb-4">{exam.title || '試験詳細'}</h1>
         {readOnly && <ReadOnlyNotice createdBy={exam.createdBy} />}
 
         <form
           onSubmit={handleSave}
-          className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+          className="card mb-6"
         >
         <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
-        <label className="mb-1 block text-sm text-mp-muted" htmlFor="title">
+        <label className="field-label" htmlFor="title">
           タイトル
         </label>
         <input
           id="title"
-          className="mb-3 w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+          className="input mb-3 w-full"
           value={exam.title}
           onChange={(e) => setExam({ ...exam, title: e.target.value })}
           required
         />
 
-        <label className="mb-1 block text-sm text-mp-muted" htmlFor="description">
+        <label className="field-label" htmlFor="description">
           説明
         </label>
         <textarea
           id="description"
           rows={2}
-          className="mb-3 w-full rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+          className="input mb-3 w-full"
           value={exam.description ?? ''}
           onChange={(e) => setExam({ ...exam, description: e.target.value })}
         />
 
         <div className="mb-3 flex flex-wrap gap-4">
           <div>
-            <label className="mb-1 flex items-center text-sm text-mp-muted" htmlFor="exam-mode">
+            <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-mode">
               モード
               <HelpPopover text={EXAM_MODE_HELP_TEXT} />
             </label>
             <select
               id="exam-mode"
-              className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+              className="input"
               value={exam.mode}
               onChange={(e) => {
                 const mode = e.target.value as ExamMode;
@@ -321,7 +321,7 @@ export function ExamDetailPage() {
           {exam.mode === 'EXAM' && (
             <>
               <div>
-                <label className="mb-1 block text-sm text-mp-muted" htmlFor="time-limit">
+                <label className="field-label" htmlFor="time-limit">
                   制限時間（分）
                 </label>
                 <NumberInput
@@ -329,14 +329,14 @@ export function ExamDetailPage() {
                   integer
                   min={1}
                   max={10080}
-                  className="w-32 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+                  className="well w-32 px-3 py-2 text-default"
                   value={exam.timeLimitMinutes ?? 60}
                   onValueChange={(timeLimitMinutes) => setExam({ ...exam, timeLimitMinutes })}
                   required
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm text-mp-muted" htmlFor="max-attempts">
+                <label className="field-label" htmlFor="max-attempts">
                   受験可能回数
                 </label>
                 <div className="flex items-center gap-2">
@@ -346,11 +346,11 @@ export function ExamDetailPage() {
                     min={1}
                     max={100}
                     disabled={exam.maxAttempts === null}
-                    className="w-20 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg disabled:opacity-50"
+                    className="well w-20 px-3 py-2 text-default disabled:opacity-50"
                     value={exam.maxAttempts ?? 1}
                     onValueChange={(maxAttempts) => setExam({ ...exam, maxAttempts })}
                   />
-                  <label className="flex items-center gap-1 text-sm text-mp-muted">
+                  <label className="flex items-center gap-1 text-sm text-muted">
                     <input
                       type="checkbox"
                       checked={exam.maxAttempts === null}
@@ -365,12 +365,12 @@ export function ExamDetailPage() {
             </>
           )}
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="status">
+            <label className="field-label" htmlFor="status">
               公開ステータス
             </label>
             <select
               id="status"
-              className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+              className="input"
               value={exam.status}
               onChange={(e) => setExam({ ...exam, status: e.target.value as ExamStatus })}
             >
@@ -379,12 +379,12 @@ export function ExamDetailPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-default-language">
+            <label className="field-label" htmlFor="exam-default-language">
               既定の解答言語
             </label>
             <select
               id="exam-default-language"
-              className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+              className="input"
               value={exam.defaultLanguage}
               onChange={(e) =>
                 setExam({ ...exam, defaultLanguage: e.target.value as Language })
@@ -398,18 +398,18 @@ export function ExamDetailPage() {
             </select>
           </div>
         </div>
-        <p className="mb-3 text-xs text-mp-muted">
+        <p className="mb-3 text-xs text-muted">
           {exam.mode === 'EXAM' &&
             '複数回受験できる場合、最後に提出した回の点数が成績になります。各回とも制限時間は受験開始からのカウントダウンです。'}
           新しく追加する問題は既定の解答言語で作成されます（既存の問題の言語には影響しません。問題ごとに個別に変更できます）。
         </p>
 
-        <label className="mb-1 block text-sm text-mp-muted" htmlFor="exam-course">
+        <label className="field-label" htmlFor="exam-course">
           クラス（任意）
         </label>
         <select
           id="exam-course"
-          className="mb-3 rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+          className="input mb-3"
           value={exam.courseId ?? ''}
           onChange={(e) => setExam({ ...exam, courseId: e.target.value || null })}
         >
@@ -426,13 +426,13 @@ export function ExamDetailPage() {
           <>
             <div className="mb-3 flex flex-wrap gap-4">
               <div>
-                <label className="mb-1 block text-sm text-mp-muted" htmlFor="opens-at">
+                <label className="field-label" htmlFor="opens-at">
                   公開開始日時（任意）
                 </label>
                 <input
                   id="opens-at"
                   type="datetime-local"
-                  className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+                  className="input"
                   value={toDatetimeLocalValue(exam.opensAt)}
                   onChange={(e) =>
                     setExam({ ...exam, opensAt: datetimeLocalToIso(e.target.value) })
@@ -440,13 +440,13 @@ export function ExamDetailPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm text-mp-muted" htmlFor="closes-at">
+                <label className="field-label" htmlFor="closes-at">
                   受付終了日時（任意）
                 </label>
                 <input
                   id="closes-at"
                   type="datetime-local"
-                  className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+                  className="input"
                   value={toDatetimeLocalValue(exam.closesAt)}
                   onChange={(e) =>
                     setExam({ ...exam, closesAt: datetimeLocalToIso(e.target.value) })
@@ -454,7 +454,7 @@ export function ExamDetailPage() {
                 />
               </div>
             </div>
-            <p className="mb-3 text-xs text-mp-muted">
+            <p className="mb-3 text-xs text-muted">
               公開開始前は一覧に表示されても受験を開始できません。受付終了後は新しい受験を開始できず、受験中の回は終了時刻で自動提出されます。
             </p>
           </>
@@ -462,20 +462,20 @@ export function ExamDetailPage() {
 
         </fieldset>
 
-        {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
+        {error && <p className="mb-3 text-sm text-danger">{error}</p>}
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {readOnly ? null : dirty ? (
-              <span className="text-xs font-bold text-mp-orange">● 未保存の変更があります</span>
+              <span className="text-xs font-bold text-warning">● 未保存の変更があります</span>
             ) : savedFlash ? (
-              <span className="text-xs font-bold text-mp-green">保存しました</span>
+              <span className="text-xs font-bold text-success">保存しました</span>
             ) : null}
             {!readOnly && (
               <button
                 type="submit"
                 disabled={saving || !dirty}
-                className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--lg"
               >
                 {saving ? '保存中...' : '保存'}
               </button>
@@ -486,7 +486,7 @@ export function ExamDetailPage() {
               type="button"
               onClick={() => void handleExportExam()}
               disabled={exporting}
-              className="rounded border border-mp-border bg-mp-bg px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+              className="btn btn--sunken"
             >
               {exporting ? 'エクスポート中...' : '試験をJSONエクスポート'}
             </button>
@@ -494,7 +494,7 @@ export function ExamDetailPage() {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="rounded border border-mp-red/50 px-3 py-1.5 text-sm text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                className="btn btn--danger btn--outline font-normal"
               >
                 試験を削除
               </button>
@@ -524,16 +524,16 @@ export function ExamDetailPage() {
       />
 
       {publishIssues !== null && (
-        <div className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-3 text-sm">
-          <p className="mb-1 font-bold text-mp-muted">公開前チェック</p>
+        <div className="card card--compact mb-6 text-sm">
+          <p className="mb-1 font-bold text-muted">公開前チェック</p>
           {publishIssues.length === 0 ? (
-            <p className="text-mp-green">✓ 問題は見つかりませんでした。</p>
+            <p className="text-success">✓ 問題は見つかりませんでした。</p>
           ) : (
             <ul className="space-y-1">
               {publishIssues.map((issue, i) => (
                 <li
                   key={i}
-                  className={issue.level === 'error' ? 'text-mp-red' : 'text-mp-yellow'}
+                  className={issue.level === 'error' ? 'text-danger' : 'text-caution'}
                 >
                   {issue.level === 'error' ? '⚠ ' : '△ '}
                   {issue.message}
@@ -541,7 +541,7 @@ export function ExamDetailPage() {
                     <Link
                       to={`/teacher/exams/${exam.id}/tasks/${issue.taskId}`}
                       onClick={leaveGuard}
-                      className="ml-2 text-xs font-semibold text-mp-cyan underline hover:opacity-80"
+                      className="ml-2 text-xs font-semibold text-accent underline hover:opacity-80"
                     >
                       編集する
                     </Link>
@@ -551,7 +551,7 @@ export function ExamDetailPage() {
             </ul>
           )}
           {publishIssues.some((i) => i.level === 'error') && (
-            <p className="mt-1 text-xs text-mp-muted">
+            <p className="mt-1 text-xs text-muted">
               エラーがある状態でも公開はできますが、生徒が正しく受験できない可能性があります。
             </p>
           )}
@@ -561,7 +561,7 @@ export function ExamDetailPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-3">
           <h2 className="text-lg font-bold">問題一覧</h2>
-          <span className="text-sm font-semibold text-mp-muted">
+          <span className="text-sm font-semibold text-muted">
             合計 {exam.tasks.reduce((sum, t) => sum + t.points, 0)} 点
           </span>
         </div>
@@ -571,7 +571,7 @@ export function ExamDetailPage() {
               type="button"
               onClick={() => void batchVerify.verifyAll(exam.id)}
               disabled={batchVerify.running}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+              className="btn"
             >
               {batchVerify.running ? '一括検証中...' : '全問題の解答例を一括検証'}
             </button>
@@ -580,7 +580,7 @@ export function ExamDetailPage() {
             <Link
               to={`/teacher/exams/${exam.id}/results`}
               onClick={leaveGuard}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+              className="btn"
             >
               成績を見る
             </Link>
@@ -589,7 +589,7 @@ export function ExamDetailPage() {
             <Link
               to={`/teacher/exams/${exam.id}/practice-stats`}
               onClick={leaveGuard}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+              className="btn"
             >
               演習の状況を見る
             </Link>
@@ -598,7 +598,7 @@ export function ExamDetailPage() {
             <Link
               to={`/teacher/exams/${exam.id}/print`}
               onClick={leaveGuard}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+              className="btn"
             >
               印刷用
             </Link>
@@ -607,14 +607,14 @@ export function ExamDetailPage() {
             <>
               <button
                 onClick={() => setBankPickerOpen(true)}
-                className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+                className="btn"
               >
                 問題バンクから追加
               </button>
               <button
                 onClick={handleAddTask}
                 disabled={addingTask}
-                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary"
               >
                 + 問題を追加
               </button>
@@ -641,14 +641,14 @@ export function ExamDetailPage() {
             readOnly ? undefined : <div className="flex flex-wrap justify-center gap-2">
               <button
                 onClick={() => setBankPickerOpen(true)}
-                className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+                className="btn"
               >
                 問題バンクから追加
               </button>
               <button
                 onClick={handleAddTask}
                 disabled={addingTask}
-                className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary"
               >
                 + 問題を追加
               </button>
@@ -657,8 +657,8 @@ export function ExamDetailPage() {
         />
       ) : (
         <>
-          {reorderError && <p className="mb-2 text-sm text-mp-red">{reorderError}</p>}
-          <ul className="divide-y divide-mp-border rounded-lg border border-mp-border bg-mp-surface">
+          {reorderError && <p className="mb-2 text-sm text-danger">{reorderError}</p>}
+          <ul className="card card--flush card--divided">
             {exam.tasks.map((task, i) => (
               <li
                 key={task.id}
@@ -671,7 +671,7 @@ export function ExamDetailPage() {
                   setDragIndex(null);
                 }}
                 onDragEnd={() => setDragIndex(null)}
-                className={`flex items-center gap-2 px-4 py-3 hover:bg-mp-surface-hover ${
+                className={`flex items-center gap-2 px-4 py-3 hover:bg-raised ${
                   dragIndex === i ? 'opacity-50' : ''
                 }`}
               >
@@ -679,7 +679,7 @@ export function ExamDetailPage() {
                 <>
                 <span
                   aria-hidden="true"
-                  className="shrink-0 cursor-grab select-none text-mp-muted active:cursor-grabbing"
+                  className="shrink-0 cursor-grab select-none text-muted active:cursor-grabbing"
                   title="ドラッグして並び替え"
                 >
                   ⠿
@@ -690,7 +690,7 @@ export function ExamDetailPage() {
                     onClick={() => reorderTasks(i, i - 1)}
                     disabled={i === 0}
                     aria-label={`問題 ${task.order + 1}「${task.title}」を上に移動`}
-                    className="inline-flex min-h-6 min-w-6 items-center justify-center leading-none text-mp-muted hover:text-mp-fg disabled:opacity-30"
+                    className="icon-btn"
                   >
                     ▲
                   </button>
@@ -699,7 +699,7 @@ export function ExamDetailPage() {
                     onClick={() => reorderTasks(i, i + 1)}
                     disabled={i === exam.tasks.length - 1}
                     aria-label={`問題 ${task.order + 1}「${task.title}」を下に移動`}
-                    className="inline-flex min-h-6 min-w-6 items-center justify-center leading-none text-mp-muted hover:text-mp-fg disabled:opacity-30"
+                    className="icon-btn"
                   >
                     ▼
                   </button>
@@ -715,29 +715,29 @@ export function ExamDetailPage() {
                     <span>
                       {task.order + 1}. {task.title}
                     </span>
-                    <span className="rounded border border-mp-border bg-mp-bg px-1.5 py-0.5 text-xs text-mp-muted">
+                    <span className="well px-1.5 py-0.5 text-xs text-muted">
                       {LANGUAGE_LABEL[task.language]}
                     </span>
-                    <span className="text-xs text-mp-muted">
+                    <span className="text-xs text-muted">
                       テスト {task._count.testCases} 件
                     </span>
                     {task._count.solutions > 0 ? (
-                      <span className="rounded bg-mp-green/10 px-1.5 py-0.5 text-xs font-semibold text-mp-green">
+                      <span className="rounded bg-success-soft px-1.5 py-0.5 text-xs font-semibold text-success">
                         解答例あり
                       </span>
                     ) : (
-                      <span className="rounded border border-mp-border px-1.5 py-0.5 text-xs text-mp-muted">
+                      <span className="rounded border border-default px-1.5 py-0.5 text-xs text-muted">
                         解答例なし
                       </span>
                     )}
                   </div>
-                  <span className="text-sm text-mp-muted">{task.points}点</span>
+                  <span className="text-sm text-muted">{task.points}点</span>
                 </Link>
                 {!readOnly && (
                   <button
                     onClick={() => handleDuplicateTask(task.id)}
                     disabled={duplicatingId === task.id}
-                    className="shrink-0 rounded border border-mp-border bg-mp-surface px-2 py-1 text-xs font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+                    className="btn btn--sm shrink-0 px-2"
                   >
                     {duplicatingId === task.id ? '複製中...' : '複製'}
                   </button>

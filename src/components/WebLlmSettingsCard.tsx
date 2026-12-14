@@ -247,8 +247,8 @@ export function WebLlmSettingsCard({
         key={entry.id}
         className={`flex flex-col justify-between rounded border px-2.5 py-2 text-left text-xs transition-colors ${
           isSelected
-            ? 'border-mp-cyan bg-mp-cyan/10 text-mp-fg'
-            : 'border-mp-border bg-mp-bg text-mp-muted hover:bg-mp-surface-hover'
+            ? 'border-accent bg-accent-soft text-default'
+            : 'border-default bg-base text-muted hover:bg-raised'
         }`}
       >
         <button
@@ -259,32 +259,32 @@ export function WebLlmSettingsCard({
           className="w-full text-left disabled:opacity-60"
         >
           <div className="flex items-start justify-between gap-1">
-            <span className="font-bold text-mp-fg">{entry.label}</span>
-            <span className="shrink-0 text-[11px] text-mp-muted">{entry.approxSizeLabel}</span>
+            <span className="font-bold text-default">{entry.label}</span>
+            <span className="shrink-0 text-2xs text-muted">{entry.approxSizeLabel}</span>
           </div>
           {entry.badge && (
-            <span className="mt-1 inline-block rounded bg-mp-cyan/15 px-1.5 py-0.5 text-[10px] font-semibold text-mp-cyan">
+            <span className="badge badge--accent mt-1 inline-block text-3xs">
               {entry.badge}
             </span>
           )}
-          <p className="mt-1 text-[11px] text-mp-muted">{entry.description}</p>
+          <p className="mt-1 text-2xs text-muted">{entry.description}</p>
         </button>
-        <div className="mt-1.5 flex items-center justify-between gap-1 pt-1 text-[11px]">
+        <div className="mt-1.5 flex items-center justify-between gap-1 pt-1 text-2xs">
           {isCached ? (
-            <span className="font-semibold text-mp-green">● ダウンロード済み</span>
+            <span className="font-semibold text-success">● ダウンロード済み</span>
           ) : isDownloadingThis ? (
-            <span className="font-semibold text-mp-cyan">
+            <span className="font-semibold text-accent">
               ↓ 取得中 ({Math.round(downloadProgress * 100)}%)
             </span>
           ) : (
-            <span className="text-mp-orange">○ 未ダウンロード</span>
+            <span className="text-warning">○ 未ダウンロード</span>
           )}
           {isCached ? (
             <button
               type="button"
               disabled={busyAny}
               onClick={() => void handleClearSinglePresetCache(entry.id)}
-              className="rounded border border-mp-border px-1.5 py-0.5 text-[10px] text-mp-muted hover:border-mp-red/50 hover:text-mp-red disabled:opacity-50"
+              className="btn btn--outline btn--xs text-muted text-3xs font-normal px-1.5"
             >
               {isClearingThis ? '削除中...' : '削除'}
             </button>
@@ -293,7 +293,7 @@ export function WebLlmSettingsCard({
               type="button"
               disabled={busyAny || diagnostics?.hasAdapter === false}
               onClick={() => void handlePrefetchPreset(entry.id)}
-              className="rounded border border-mp-cyan/50 px-1.5 py-0.5 text-[10px] font-semibold text-mp-cyan hover:bg-mp-cyan hover:text-mp-btn-fg disabled:opacity-50"
+              className="btn btn--accent btn--outline btn--xs text-3xs px-1.5"
             >
               {isDownloadingThis ? '取得中...' : '事前DL'}
             </button>
@@ -305,10 +305,10 @@ export function WebLlmSettingsCard({
 
   return (
     <div className="mb-4">
-      <p className="mb-1 text-xs font-bold text-mp-muted">{sectionTitle}</p>
+      <p className="mb-1 text-xs font-bold text-muted">{sectionTitle}</p>
 
       {!supported ? (
-        <p className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-xs text-mp-muted">
+        <p className="well px-3 py-2 text-xs text-muted">
           {unsupportedMessage}
         </p>
       ) : (
@@ -316,30 +316,30 @@ export function WebLlmSettingsCard({
           <button
             type="button"
             onClick={enabled ? handleDisable : () => setShowCaution(true)}
-            className={`w-full rounded border px-3 py-1.5 text-left text-sm ${
+            className={`btn btn--outline btn--block text-left ${
               enabled
-                ? 'border-mp-green/50 bg-mp-green/10 text-mp-green'
-                : 'border-mp-border bg-mp-bg hover:bg-mp-surface-hover'
-            }`}
+                ? 'border-success-soft bg-success-soft text-success'
+                : 'border-default bg-base hover:bg-raised'
+            } font-normal`}
           >
             {enabled ? '✓ 有効（クリックでオフ）' : enableButtonLabel}
           </button>
 
           {showCaution && (
-            <div className="mt-2 rounded border border-mp-orange bg-mp-orange/10 px-3 py-2 text-xs text-mp-orange">
+            <div className="callout callout--warning mt-2 px-3 py-2 text-xs text-warning">
               <p className="mb-2">{cautionMessage(activePreset.approxSizeLabel)}</p>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={handleEnable}
-                  className="rounded bg-mp-cyan px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90"
+                  className="btn btn--primary btn--sm"
                 >
                   有効にする
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCaution(false)}
-                  className="rounded border border-mp-border bg-mp-bg px-3 py-1 text-xs hover:bg-mp-surface-hover"
+                  className="btn btn--sunken btn--sm font-normal"
                 >
                   キャンセル
                 </button>
@@ -349,19 +349,19 @@ export function WebLlmSettingsCard({
 
           {/* Selected model not-downloaded banner & quick pre-download */}
           {diagnostics !== null && !isSelectedCached && downloadingPresetId === null && (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-mp-orange/60 bg-mp-orange/10 px-3 py-2 text-xs text-mp-orange">
+            <div className="callout callout--warning mt-2 flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-warning">
               <div>
                 <p className="font-bold">
                   選択中のモデル（{activePreset.label} / {activePreset.approxSizeLabel}
                   ）は未ダウンロードです
                 </p>
-                <p className="mt-0.5 text-[11px] opacity-90">{notDownloadedMessage}</p>
+                <p className="mt-0.5 text-2xs opacity-90">{notDownloadedMessage}</p>
               </div>
               <button
                 type="button"
                 disabled={busyAny || !diagnostics.hasAdapter}
                 onClick={() => void handlePrefetchPreset(selectedPresetId)}
-                className="shrink-0 rounded bg-mp-cyan px-2.5 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--sm shrink-0 px-2.5"
               >
                 今すぐ事前ダウンロード
               </button>
@@ -370,39 +370,39 @@ export function WebLlmSettingsCard({
 
           {/* Active pre-download progress */}
           {downloadingPresetId !== null && (
-            <div className="mt-2 rounded border border-mp-cyan/60 bg-mp-cyan/10 px-3 py-2 text-xs">
+            <div className="callout callout--accent mt-2 px-3 py-2 text-xs">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="font-bold text-mp-fg">
+                <span className="font-bold text-default">
                   事前ダウンロード中: {getModelCatalogEntry(downloadingPresetId).label}（
                   {Math.round(downloadProgress * 100)}%）
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleCancelPrefetch()}
-                  className="rounded border border-mp-red/50 bg-mp-bg px-2 py-0.5 text-[11px] font-semibold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                  className="btn btn--danger btn--sunken btn--xs"
                 >
                   中断
                 </button>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded bg-mp-border">
+              <div className="h-1.5 w-full overflow-hidden rounded bg-border">
                 <div
-                  className="h-full bg-mp-cyan transition-all"
+                  className="h-full bg-accent transition-all"
                   style={{ width: `${Math.round(downloadProgress * 100)}%` }}
                 />
               </div>
-              {downloadText && <p className="mt-1 text-[11px] text-mp-muted">{downloadText}</p>}
+              {downloadText && <p className="mt-1 text-2xs text-muted">{downloadText}</p>}
             </div>
           )}
 
           {downloadError && (
-            <p className="mt-2 text-xs text-mp-red" role="alert">
+            <p className="mt-2 text-xs text-danger" role="alert">
               {downloadError}
             </p>
           )}
 
           {/* Recommended model selector */}
           <div className="mt-3">
-            <p className="mb-1.5 text-xs font-bold text-mp-muted">
+            <p className="mb-1.5 text-xs font-bold text-muted">
               使用モデル（推奨：Qwen3.5 シリーズ）
             </p>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
@@ -415,7 +415,7 @@ export function WebLlmSettingsCard({
                 type="button"
                 aria-expanded={showAlternatives}
                 onClick={() => setShowAlternatives((v) => !v)}
-                className="text-xs font-semibold text-mp-cyan hover:underline"
+                className="link text-xs font-semibold"
               >
                 {showAlternatives
                   ? '▾ その他のモデルを隠す'
@@ -432,7 +432,7 @@ export function WebLlmSettingsCard({
           </div>
 
           {previousCachedPresetId && (
-            <div className="mt-2 rounded border border-mp-orange bg-mp-orange/10 px-3 py-2 text-xs text-mp-orange">
+            <div className="callout callout--warning mt-2 px-3 py-2 text-xs text-warning">
               <p className="mb-2">
                 前に選択していたモデル（{getModelCatalogEntry(previousCachedPresetId).label}
                 ）のキャッシュがこのブラウザに残っています。空き容量を確保するために削除しますか？
@@ -442,7 +442,7 @@ export function WebLlmSettingsCard({
                   type="button"
                   disabled={busyAny}
                   onClick={() => void handleClearSinglePresetCache(previousCachedPresetId)}
-                  className="rounded bg-mp-orange px-2.5 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                  className="btn btn--warning btn--sm px-2.5"
                 >
                   {clearingPresetId === previousCachedPresetId ? '削除中...' : '旧キャッシュを削除'}
                 </button>
@@ -450,7 +450,7 @@ export function WebLlmSettingsCard({
                   type="button"
                   disabled={busyAny}
                   onClick={() => setPreviousCachedPresetId(null)}
-                  className="rounded border border-mp-border bg-mp-bg px-2.5 py-1 text-xs text-mp-fg hover:bg-mp-surface-hover"
+                  className="btn btn--sunken btn--sm font-normal px-2.5"
                 >
                   残しておく
                 </button>
@@ -460,21 +460,21 @@ export function WebLlmSettingsCard({
 
           {/* Downloaded models summary & individual deletion */}
           {cachedModels.length > 0 && (
-            <div className="mt-3 rounded border border-mp-border bg-mp-bg px-3 py-2 text-xs">
-              <p className="mb-1.5 font-bold text-mp-fg">
+            <div className="well mt-3 px-3 py-2 text-xs">
+              <p className="mb-1.5 font-bold text-default">
                 ダウンロード済みモデル（{cachedModels.length}件）
               </p>
-              <p className="mb-1.5 text-[11px] text-mp-muted">
+              <p className="mb-1.5 text-2xs text-muted">
                 モデルはこのブラウザ全体で共有されます。削除すると、同じブラウザを使うほかのアカウント（AI作問サポート・AIヒント）からも消えます。
               </p>
               <ul className="space-y-1">
                 {cachedModels.map((entry) => (
                   <li key={entry.id} className="flex items-center justify-between gap-2">
-                    <span className="text-mp-fg">
+                    <span className="text-default">
                       {entry.label}{' '}
-                      <span className="text-[11px] text-mp-muted">({entry.approxSizeLabel})</span>
+                      <span className="text-2xs text-muted">({entry.approxSizeLabel})</span>
                       {entry.id === selectedPresetId && (
-                        <span className="ml-1.5 rounded bg-mp-cyan/15 px-1 py-0.5 text-[10px] font-semibold text-mp-cyan">
+                        <span className="badge badge--accent ml-1.5 text-3xs">
                           使用中
                         </span>
                       )}
@@ -483,7 +483,7 @@ export function WebLlmSettingsCard({
                       type="button"
                       disabled={busyAny}
                       onClick={() => void handleClearSinglePresetCache(entry.id)}
-                      className="shrink-0 rounded border border-mp-red/50 px-2 py-0.5 text-[11px] font-semibold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg disabled:opacity-50"
+                      className="btn btn--danger btn--outline btn--xs shrink-0"
                     >
                       {clearingPresetId === entry.id ? '削除中...' : '削除'}
                     </button>
@@ -494,14 +494,14 @@ export function WebLlmSettingsCard({
           )}
 
           {/* WebGPU & storage diagnostics */}
-          <div className="mt-3 rounded border border-mp-border bg-mp-bg px-3 py-2 text-xs text-mp-muted">
+          <div className="well mt-3 px-3 py-2 text-xs text-muted">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="font-bold text-mp-fg">WebGPU・キャッシュ診断</span>
+              <span className="font-bold text-default">WebGPU・キャッシュ診断</span>
               <button
                 type="button"
                 disabled={diagnosing}
                 onClick={() => void runDiagnostics(selectedPresetId)}
-                className="rounded border border-mp-border bg-mp-surface px-2 py-0.5 text-[11px] text-mp-fg hover:bg-mp-surface-hover disabled:opacity-50"
+                className="btn btn--xs font-normal"
               >
                 {diagnosing ? '診断中...' : '再診断'}
               </button>
@@ -510,13 +510,13 @@ export function WebLlmSettingsCard({
               <dl className="space-y-1">
                 <div className="flex justify-between gap-2">
                   <dt>WebGPU アダプタ</dt>
-                  <dd className={diagnostics.hasAdapter ? 'text-mp-green' : 'text-mp-red'}>
+                  <dd className={diagnostics.hasAdapter ? 'text-success' : 'text-danger'}>
                     {diagnostics.hasAdapter ? '利用可能' : '取得できませんでした'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt>shader-f16</dt>
-                  <dd className={diagnostics.supportsShaderF16 ? 'text-mp-green' : 'text-mp-orange'}>
+                  <dd className={diagnostics.supportsShaderF16 ? 'text-success' : 'text-warning'}>
                     {diagnostics.supportsShaderF16
                       ? '対応（q4f16_1）'
                       : '非対応（q4f32_1 へ自動フォールバック）'}
@@ -524,7 +524,7 @@ export function WebLlmSettingsCard({
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt>最大ストレージバッファ</dt>
-                  <dd className="text-mp-fg">
+                  <dd className="text-default">
                     {diagnostics.maxStorageBufferBindingSize !== null
                       ? formatByteSize(diagnostics.maxStorageBufferBindingSize)
                       : '不明'}
@@ -532,7 +532,7 @@ export function WebLlmSettingsCard({
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt>ブラウザ空き容量（概算）</dt>
-                  <dd className={lowStorageWarning ? 'font-semibold text-mp-orange' : 'text-mp-fg'}>
+                  <dd className={lowStorageWarning ? 'font-semibold text-warning' : 'text-default'}>
                     {diagnostics.storageAvailableBytes !== null
                       ? `${formatByteSize(diagnostics.storageAvailableBytes)}（使用量: ${
                           diagnostics.storageUsageBytes !== null
@@ -545,7 +545,7 @@ export function WebLlmSettingsCard({
                 <div className="flex justify-between gap-2">
                   <dt>選択中モデル</dt>
                   <dd
-                    className="truncate font-mono text-[11px] text-mp-fg"
+                    className="truncate font-mono text-2xs text-default"
                     title={diagnostics.resolvedModelId}
                   >
                     {diagnostics.resolvedModelId}
@@ -553,7 +553,7 @@ export function WebLlmSettingsCard({
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt>キャッシュ状態</dt>
-                  <dd className={isSelectedCached ? 'text-mp-green' : 'text-mp-orange'}>
+                  <dd className={isSelectedCached ? 'text-success' : 'text-warning'}>
                     {isSelectedCached ? 'ダウンロード済み' : '未ダウンロード'}
                   </dd>
                 </div>
@@ -562,7 +562,7 @@ export function WebLlmSettingsCard({
               <p>診断情報を取得しています...</p>
             )}
             {lowStorageWarning && (
-              <p className="mt-1.5 text-mp-orange">
+              <p className="mt-1.5 text-warning">
                 ⚠️ 空き容量が選択中モデル（{activePreset.approxSizeLabel}
                 ）より少ない可能性があります。より軽量なモデル（Qwen3.5 2B や Qwen2.5-Coder
                 1.5B）の利用をご検討ください。
@@ -571,12 +571,12 @@ export function WebLlmSettingsCard({
           </div>
 
           {enabled && !showCaution && cachedModels.length > 0 && (
-            <div className="mt-2 space-y-1 text-xs text-mp-muted">
+            <div className="mt-2 space-y-1 text-xs text-muted">
               <button
                 type="button"
                 disabled={busyAny}
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="rounded border border-mp-red/50 px-2 py-1 font-semibold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg disabled:opacity-50"
+                className="btn btn--danger btn--outline btn--sm px-2"
               >
                 ダウンロード済みモデルをすべて削除してオフにする
               </button>

@@ -564,14 +564,14 @@ export function AiAssistPanel({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+        className="btn"
       >
         {open ? 'AI作問サポートを閉じる' : '🤖 AI作問サポート'}
       </button>
 
       {open && (
-        <div className="mt-2 rounded-lg border border-mp-border bg-mp-surface p-3">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-mp-border pb-2">
+        <div className="card card--compact mt-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-default pb-2">
             <div className="flex flex-wrap gap-1" role="tablist" aria-label="AI作問サポートモード">
               {MODE_TABS.map((tab) => {
                 const active = mode === tab.id;
@@ -585,8 +585,8 @@ export function AiAssistPanel({
                     onClick={() => handleSwitchMode(tab.id)}
                     className={`rounded px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-50 ${
                       active
-                        ? 'bg-mp-cyan text-mp-btn-fg'
-                        : 'border border-mp-border bg-mp-bg text-mp-muted hover:bg-mp-surface-hover'
+                        ? 'bg-accent text-on-accent'
+                        : 'border border-default bg-base text-muted hover:bg-raised'
                     }`}
                   >
                     {tab.label}
@@ -594,14 +594,14 @@ export function AiAssistPanel({
                 );
               })}
             </div>
-            <label className="flex items-center gap-1.5 text-xs text-mp-muted">
+            <label className="flex items-center gap-1.5 text-xs text-muted">
               <span className="shrink-0 font-semibold">モデル:</span>
               <select
                 aria-label="作問サポートに使用するAIモデル"
                 disabled={busy}
                 value={selectedModelPresetId}
                 onChange={(e) => handleSelectModelPreset(e.target.value as ModelPresetId)}
-                className="rounded border border-mp-border bg-mp-bg px-2 py-1 text-xs text-mp-fg disabled:opacity-50"
+                className="input input--sm text-xs"
               >
                 <optgroup label="推奨（Qwen3.5）">
                   {RECOMMENDED_MODELS.map((m) => (
@@ -627,20 +627,20 @@ export function AiAssistPanel({
 
           {mode === 'draft' && (
             <div>
-              <p className="mb-2 text-xs text-mp-muted">
+              <p className="mb-2 text-xs text-muted">
                 どんな問題を作りたいか（トピック・難易度・条件など）を書いて生成してください。生成される内容は問題文・初期テンプレート・テストケース・解答例（{LANGUAGE_LABEL[language]}）の下書きで、そのまま保存されることはありません。必ず内容を確認してから「反映する」を押してください。
               </p>
               <textarea
                 rows={3}
                 aria-label="作りたい問題の説明"
-                className="mb-2 w-full rounded border border-mp-border bg-mp-bg px-2 py-1 text-sm text-mp-fg"
+                className="input input--sm mb-2 w-full"
                 placeholder="例: 配列の中から最大値を求める問題。入力は整数の個数Nと続くN個の整数。"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={busy}
               />
               <div className="mb-2 flex items-center gap-2 text-sm">
-                <label htmlFor="ai-testcase-count" className="text-mp-muted">
+                <label htmlFor="ai-testcase-count" className="text-muted">
                   テストケース数
                 </label>
                 <input
@@ -653,14 +653,14 @@ export function AiAssistPanel({
                     setTestCaseCount(Math.min(10, Math.max(1, Number(e.target.value) || 1)))
                   }
                   disabled={busy}
-                  className="w-16 rounded border border-mp-border bg-mp-bg px-2 py-1 text-sm text-mp-fg"
+                  className="input input--sm w-16"
                 />
                 <div className="ml-auto flex items-center gap-2">
                   {canAbort && (
                     <button
                       type="button"
                       onClick={handleAbort}
-                      className="rounded border border-mp-red/50 bg-mp-bg px-3 py-1.5 text-sm font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                      className="btn btn--danger btn--sunken"
                     >
                       中断
                     </button>
@@ -669,7 +669,7 @@ export function AiAssistPanel({
                     type="button"
                     onClick={() => void handleGenerateDraft()}
                     disabled={busy || prompt.trim() === ''}
-                    className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                    className="btn btn--primary"
                   >
                     {busy ? '生成中...' : '生成する'}
                   </button>
@@ -680,20 +680,20 @@ export function AiAssistPanel({
 
           {mode === 'variation' && (
             <div>
-              <p className="mb-2 text-xs text-mp-muted">
+              <p className="mb-2 text-xs text-muted">
                 現在の問題文・解答例（{LANGUAGE_LABEL[language]}）をもとに、アルゴリズムや難易度を保ちながら題材・条件を変えた類題（問題文・初期テンプレート・検証済みテストケース・解答例）を生成します。元の問題を上書きしないよう、先に問題を複製してから利用することをおすすめします。
               </p>
               <textarea
                 rows={3}
                 aria-label="類題の変更方針（任意）"
-                className="mb-2 w-full rounded border border-mp-border bg-mp-bg px-2 py-1 text-sm text-mp-fg"
+                className="input input--sm mb-2 w-full"
                 placeholder="例: 題材を買い物の合計金額に変え、最小値ではなく平均値を求めるようにする（空欄のままでも生成できます）"
                 value={variationInstruction}
                 onChange={(e) => setVariationInstruction(e.target.value)}
                 disabled={busy}
               />
               <div className="mb-2 flex items-center gap-2 text-sm">
-                <label htmlFor="ai-variation-testcase-count" className="text-mp-muted">
+                <label htmlFor="ai-variation-testcase-count" className="text-muted">
                   テストケース数
                 </label>
                 <input
@@ -708,14 +708,14 @@ export function AiAssistPanel({
                     )
                   }
                   disabled={busy}
-                  className="w-16 rounded border border-mp-border bg-mp-bg px-2 py-1 text-sm text-mp-fg"
+                  className="input input--sm w-16"
                 />
                 <div className="ml-auto flex items-center gap-2">
                   {canAbort && (
                     <button
                       type="button"
                       onClick={handleAbort}
-                      className="rounded border border-mp-red/50 bg-mp-bg px-3 py-1.5 text-sm font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                      className="btn btn--danger btn--sunken"
                     >
                       中断
                     </button>
@@ -724,7 +724,7 @@ export function AiAssistPanel({
                     type="button"
                     onClick={() => void handleGenerateVariation()}
                     disabled={busy || existingTask.statementMarkdown.trim() === ''}
-                    className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                    className="btn btn--primary"
                   >
                     {busy ? '生成中...' : '類題を生成する'}
                   </button>
@@ -735,11 +735,11 @@ export function AiAssistPanel({
 
           {mode === 'edge-cases' && (
             <div>
-              <p className="mb-2 text-xs text-mp-muted">
+              <p className="mb-2 text-xs text-muted">
                 現在の問題文と既存テストケースをもとに、未カバーの境界値・コーナーケースの<strong>入力のみ</strong>をAIが提案します。期待される出力は現在の解答例（{LANGUAGE_LABEL[language]}）を実際に実行して確定するため、先に解答例コードを入力してください。
               </p>
               <div className="mb-2 flex items-center gap-2 text-sm">
-                <label htmlFor="ai-edgecase-count" className="text-mp-muted">
+                <label htmlFor="ai-edgecase-count" className="text-muted">
                   追加候補数
                 </label>
                 <input
@@ -752,14 +752,14 @@ export function AiAssistPanel({
                     setEdgeCaseCount(Math.min(10, Math.max(1, Number(e.target.value) || 1)))
                   }
                   disabled={busy}
-                  className="w-16 rounded border border-mp-border bg-mp-bg px-2 py-1 text-sm text-mp-fg"
+                  className="input input--sm w-16"
                 />
                 <div className="ml-auto flex items-center gap-2">
                   {canAbort && (
                     <button
                       type="button"
                       onClick={handleAbort}
-                      className="rounded border border-mp-red/50 bg-mp-bg px-3 py-1.5 text-sm font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                      className="btn btn--danger btn--sunken"
                     >
                       中断
                     </button>
@@ -768,7 +768,7 @@ export function AiAssistPanel({
                     type="button"
                     onClick={() => void handleGenerateEdgeCases()}
                     disabled={busy}
-                    className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                    className="btn btn--primary"
                   >
                     {busy ? '生成・検証中...' : 'エッジケース入力を生成して検証'}
                   </button>
@@ -779,7 +779,7 @@ export function AiAssistPanel({
 
           {mode === 'review' && (
             <div>
-              <p className="mb-2 text-xs text-mp-muted">
+              <p className="mb-2 text-xs text-muted">
                 現在の問題文・テストケース・出力の比較方法・解答例を突合し、曖昧な表現や制約の抜け漏れ・仕様の矛盾を箇条書きで指摘します（問題文は自動変更されません）。
               </p>
               <div className="mb-2 flex items-center justify-end gap-2">
@@ -787,7 +787,7 @@ export function AiAssistPanel({
                   <button
                     type="button"
                     onClick={handleAbort}
-                    className="rounded border border-mp-red/50 bg-mp-bg px-3 py-1.5 text-sm font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                    className="btn btn--danger btn--sunken"
                   >
                     中断
                   </button>
@@ -796,7 +796,7 @@ export function AiAssistPanel({
                   type="button"
                   onClick={() => void handleReviewStatement()}
                   disabled={busy || existingTask.statementMarkdown.trim() === ''}
-                  className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                  className="btn btn--primary"
                 >
                   {busy ? 'チェック中...' : '問題文をチェック'}
                 </button>
@@ -806,7 +806,7 @@ export function AiAssistPanel({
 
           {mode === 'starter' && (
             <div>
-              <p className="mb-2 text-xs text-mp-muted">
+              <p className="mb-2 text-xs text-muted">
                 現在の解答例コード（{LANGUAGE_LABEL[language]}）から解答本体を取り除き、生徒に配布する初期テンプレートコードの骨組みを生成します。
               </p>
               <div className="mb-2 flex items-center justify-end gap-2">
@@ -814,7 +814,7 @@ export function AiAssistPanel({
                   <button
                     type="button"
                     onClick={handleAbort}
-                    className="rounded border border-mp-red/50 bg-mp-bg px-3 py-1.5 text-sm font-bold text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+                    className="btn btn--danger btn--sunken"
                   >
                     中断
                   </button>
@@ -823,7 +823,7 @@ export function AiAssistPanel({
                   type="button"
                   onClick={() => void handleGenerateStarter()}
                   disabled={busy}
-                  className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                  className="btn btn--primary"
                 >
                   {busy ? '生成中...' : '解答例からスターターを生成'}
                 </button>
@@ -831,9 +831,9 @@ export function AiAssistPanel({
             </div>
           )}
 
-          {busy && progressText && <p className="mb-2 text-xs text-mp-muted">{progressText}</p>}
-          {abortedMessage && <p className="mb-2 text-xs text-mp-muted">{abortedMessage}</p>}
-          {error && <p className="mb-2 text-sm text-mp-red">{error}</p>}
+          {busy && progressText && <p className="mb-2 text-xs text-muted">{progressText}</p>}
+          {abortedMessage && <p className="mb-2 text-xs text-muted">{abortedMessage}</p>}
+          {error && <p className="mb-2 text-sm text-danger">{error}</p>}
 
           {(mode === 'draft' || mode === 'variation') && draft && (
             <DraftPreview

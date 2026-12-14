@@ -600,14 +600,14 @@ export function TaskEditorPage() {
 
   if (!task) {
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-mp-bg p-6 text-mp-red outline-none">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-base p-6 text-danger outline-none">
         <p role="alert">{error ?? '問題が見つかりません。'}</p>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-mp-bg p-6 text-mp-fg">
+    <div className="page">
       <BackHeader
         to={`/teacher/exams/${examId}`}
         label="試験詳細に戻る"
@@ -624,7 +624,7 @@ export function TaskEditorPage() {
               navigate(`/teacher/tasks/${task.id}/preview`);
             }
           }}
-          className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold text-mp-cyan hover:bg-mp-surface-hover"
+          className="btn text-accent"
         >
           生徒画面でプレビュー
         </button>
@@ -635,13 +635,13 @@ export function TaskEditorPage() {
           in one section is never mistaken for saving another. */}
       {(unsavedSections.length > 0 || saveAllError || saveAllFlash) && (
         <div
-          className={`sticky top-0 z-20 mb-4 rounded border bg-mp-bg px-3 py-2 text-sm shadow-sm ${
-            unsavedSections.length > 0 || saveAllError ? 'border-mp-orange' : 'border-mp-green'
+          className={`sticky top-0 z-20 mb-4 rounded border bg-base px-3 py-2 text-sm shadow-sm ${
+            unsavedSections.length > 0 || saveAllError ? 'border-warning' : 'border-success'
           }`}
         >
           {unsavedSections.length > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-mp-orange">
+              <span className="font-bold text-warning">
                 ● 未保存の変更があります： {unsavedSections.join('、')}
               </span>
               <button
@@ -649,15 +649,15 @@ export function TaskEditorPage() {
                 onClick={() => void handleSaveAll()}
                 disabled={savingAll}
                 title="すべての未保存セクションを一括保存します (Ctrl+S / Cmd+S)"
-                className="rounded bg-mp-cyan px-3 py-1 text-xs font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+                className="btn btn--primary btn--sm"
               >
                 {savingAll ? 'すべて保存中...' : 'すべて保存'}
               </button>
             </div>
           ) : saveAllFlash ? (
-            <span className="font-bold text-mp-green">✓ すべての変更を保存しました</span>
+            <span className="font-bold text-success">✓ すべての変更を保存しました</span>
           ) : null}
-          {saveAllError && <p className="mt-1 text-xs text-mp-red">{saveAllError}</p>}
+          {saveAllError && <p className="mt-1 text-xs text-danger">{saveAllError}</p>}
         </div>
       )}
 
@@ -668,13 +668,13 @@ export function TaskEditorPage() {
       <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
       <form
         onSubmit={handleSave}
-        className="mb-6 rounded-lg border border-mp-border bg-mp-surface p-4"
+        className="card mb-6"
       >
-        <h2 className="mb-3 text-sm font-bold text-mp-muted">
+        <h2 className="mb-3 text-sm font-bold text-muted">
           基本情報（タイトル・配点・言語・問題文・初期テンプレート）
         </h2>
 
-        <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-title">
+        <label className="field-label" htmlFor="task-title">
           タイトル
         </label>
         <input
@@ -687,7 +687,7 @@ export function TaskEditorPage() {
 
         <div className="mb-3 flex gap-4">
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-order">
+            <label className="field-label" htmlFor="task-order">
               表示順
             </label>
             <NumberInput
@@ -701,7 +701,7 @@ export function TaskEditorPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-points">
+            <label className="field-label" htmlFor="task-points">
               配点
             </label>
             <NumberInput
@@ -715,7 +715,7 @@ export function TaskEditorPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-language">
+            <label className="field-label" htmlFor="task-language">
               解答言語
             </label>
             <select
@@ -741,13 +741,13 @@ export function TaskEditorPage() {
             </select>
           </div>
         </div>
-        <p className="mb-3 text-xs text-mp-muted">
+        <p className="mb-3 text-xs text-muted">
           生徒はこの問題をここで指定した言語のみで解答します（生徒側に言語の選択肢はありません）。
         </p>
 
         <div className="mb-3 flex flex-wrap items-end gap-4">
           <div>
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-comparison">
+            <label className="field-label" htmlFor="task-comparison">
               出力の比較方法
             </label>
             <select
@@ -767,7 +767,7 @@ export function TaskEditorPage() {
           </div>
           {task.comparisonMode === 'FLOAT' && (
             <div>
-              <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-float-tol">
+              <label className="field-label" htmlFor="task-float-tol">
                 許容誤差
               </label>
               <NumberInput
@@ -781,7 +781,7 @@ export function TaskEditorPage() {
             </div>
           )}
           <div>
-            <label className="mb-1 flex items-center gap-2 text-sm text-mp-muted">
+            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
               <input
                 type="checkbox"
                 checked={task.allowPartialCredit}
@@ -789,12 +789,12 @@ export function TaskEditorPage() {
               />
               部分点を認める
             </label>
-            <p className="text-xs text-mp-muted">
+            <p className="text-xs text-muted">
               通過したテストケース数に比例した点数（四捨五入）。既定は全テストAC以外0点。
             </p>
           </div>
           <div>
-            <label className="mb-1 flex items-center gap-2 text-sm text-mp-muted">
+            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
               <input
                 type="checkbox"
                 checked={task.aiHintEnabled}
@@ -806,7 +806,7 @@ export function TaskEditorPage() {
             {task.aiHintEnabled && (
               <div className="mt-2">
                 <label
-                  className="mb-1 flex items-center text-sm text-mp-muted"
+                  className="mb-1 flex items-center text-sm text-muted"
                   htmlFor="task-ai-hint-max-stage"
                 >
                   公開する最大段階
@@ -814,7 +814,7 @@ export function TaskEditorPage() {
                 </label>
                 <select
                   id="task-ai-hint-max-stage"
-                  className="rounded border border-mp-border bg-mp-bg px-3 py-2 text-mp-fg"
+                  className="input"
                   value={task.aiHintMaxStage}
                   onChange={(e) =>
                     setTask({ ...task, aiHintMaxStage: Number(e.target.value) })
@@ -831,7 +831,7 @@ export function TaskEditorPage() {
 
         <div className="mb-3 flex flex-wrap items-end gap-4">
           <div className="min-w-64 flex-1">
-            <label className="mb-1 block text-sm text-mp-muted" htmlFor="task-tags">
+            <label className="field-label" htmlFor="task-tags">
               タグ（カンマ区切り）
             </label>
             <input
@@ -853,7 +853,7 @@ export function TaskEditorPage() {
             </datalist>
           </div>
           <div>
-            <label className="mb-1 flex items-center gap-2 text-sm text-mp-muted">
+            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
               <input
                 type="checkbox"
                 checked={task.isPublic}
@@ -861,14 +861,14 @@ export function TaskEditorPage() {
               />
               問題バンクで公開する
             </label>
-            <p className="text-xs text-mp-muted">
+            <p className="text-xs text-muted">
               オンにすると他の教師の問題バンク検索にも表示されます（既定は自分だけに表示）。
             </p>
           </div>
         </div>
 
         {aiAssistEnabled ? (
-          <Suspense fallback={<p className="mb-3 text-xs text-mp-muted">読み込み中...</p>}>
+          <Suspense fallback={<p className="mb-3 text-xs text-muted">読み込み中...</p>}>
             <AiAssistPanel
               taskId={task.id}
               language={task.language}
@@ -898,14 +898,14 @@ export function TaskEditorPage() {
             />
           </Suspense>
         ) : (
-          <p className="mb-3 text-xs text-mp-muted">
+          <p className="mb-3 text-xs text-muted">
             AI作問サポートは無効です。⚙️メニューから有効にできます。
           </p>
         )}
 
-        <div className="mb-3 rounded border border-mp-border bg-mp-bg p-3">
+        <div className="well mb-3 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-mp-muted">
+            <span className="text-xs font-bold text-muted">
               定型テンプレートを適用（AI不要・{LANGUAGE_LABEL[task.language]}）
             </span>
             {task.statementMarkdown.trim() !== '' && (
@@ -913,7 +913,7 @@ export function TaskEditorPage() {
                 type="button"
                 onClick={() => setShowTemplatePicker((v) => !v)}
                 aria-expanded={showTemplatePicker}
-                className="rounded border border-mp-border bg-mp-surface px-2.5 py-1 text-xs font-semibold hover:bg-mp-surface-hover"
+                className="btn btn--sm px-2.5"
               >
                 {showTemplatePicker ? 'テンプレート一覧を閉じる' : '定型テンプレートを適用'}
               </button>
@@ -923,10 +923,10 @@ export function TaskEditorPage() {
           {(task.statementMarkdown.trim() === '' || showTemplatePicker) && (
             <div className="mt-2">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-mp-muted">
+                <p className="text-xs text-muted">
                   問題文の骨子（【問題】【入力形式】【出力形式】【制約】）と {LANGUAGE_LABEL[task.language]} の入力読み取り済み初期コードを即時挿入します。
                 </p>
-                <label className="flex items-center gap-1.5 text-xs text-mp-muted">
+                <label className="flex items-center gap-1.5 text-xs text-muted">
                   <input
                     type="checkbox"
                     checked={includeTemplateCases}
@@ -942,17 +942,17 @@ export function TaskEditorPage() {
                     type="button"
                     disabled={applyingTemplate}
                     onClick={() => requestApplyTaskTemplate(tpl)}
-                    className="rounded border border-mp-border bg-mp-surface p-2.5 text-left transition-colors hover:border-mp-cyan hover:bg-mp-surface-hover disabled:opacity-50"
+                    className="btn p-2.5 text-left font-normal"
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-mp-fg">{tpl.name}</span>
+                      <span className="text-xs font-bold text-default">{tpl.name}</span>
                       {tpl.comparisonMode === 'FLOAT' && (
-                        <span className="rounded bg-mp-cyan/15 px-1.5 py-0.5 text-[10px] font-semibold text-mp-cyan">
+                        <span className="badge badge--accent text-3xs">
                           FLOAT
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-mp-muted">{tpl.description}</p>
+                    <p className="mt-1 text-xs text-muted">{tpl.description}</p>
                   </button>
                 ))}
               </div>
@@ -960,23 +960,23 @@ export function TaskEditorPage() {
           )}
 
           {templateMsg && (
-            <p className="mt-2 text-xs font-semibold text-mp-green" role="status" aria-live="polite">
+            <p className="mt-2 text-xs font-semibold text-success" role="status" aria-live="polite">
               {templateMsg}
             </p>
           )}
           {templateError && (
-            <p className="mt-2 text-xs text-mp-red" role="alert">
+            <p className="mt-2 text-xs text-danger" role="alert">
               {templateError}
             </p>
           )}
         </div>
 
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <label className="block text-sm text-mp-muted" htmlFor="task-statement">
+          <label className="block text-sm text-muted" htmlFor="task-statement">
             問題文（Markdown）
           </label>
           <div className="flex items-center gap-2">
-            <label className="cursor-pointer rounded border border-mp-border bg-mp-surface px-2 py-0.5 text-xs font-semibold hover:bg-mp-surface-hover focus-within:outline-2 focus-within:outline-mp-cyan focus-within:outline-offset-2">
+            <label className="btn btn--xs cursor-pointer focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2 text-xs">
               {images.uploading ? 'アップロード中...' : '画像を挿入'}
               <input
                 type="file"
@@ -993,7 +993,7 @@ export function TaskEditorPage() {
             <div
               role="group"
               aria-label="問題文の表示モード"
-              className="flex overflow-hidden rounded border border-mp-border text-xs"
+              className="flex overflow-hidden rounded border border-default text-xs"
             >
               {(
                 [
@@ -1009,8 +1009,8 @@ export function TaskEditorPage() {
                   onClick={() => setStatementView(value)}
                   className={`px-2 py-0.5 font-semibold ${
                     statementView === value
-                      ? 'bg-mp-cyan text-mp-btn-fg'
-                      : 'bg-mp-surface text-mp-muted hover:bg-mp-surface-hover'
+                      ? 'bg-accent text-on-accent'
+                      : 'bg-surface text-muted hover:bg-raised'
                   }`}
                 >
                   {label}
@@ -1020,17 +1020,17 @@ export function TaskEditorPage() {
           </div>
         </div>
         {images.uploading && (
-          <p className="mb-1 text-xs font-semibold text-mp-cyan" role="status" aria-live="polite">
+          <p className="mb-1 text-xs font-semibold text-accent" role="status" aria-live="polite">
             画像をアップロード中...
           </p>
         )}
         {images.error && (
-          <p className="mb-1 text-xs text-mp-red" role="alert">
+          <p className="mb-1 text-xs text-danger" role="alert">
             {images.error}
           </p>
         )}
         {statementView === 'preview' ? (
-          <div className="markdown-body mb-3 rounded border border-mp-border bg-mp-bg p-3">
+          <div className="well markdown-body mb-3 p-3">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
         ) : statementView === 'split' ? (
@@ -1039,7 +1039,7 @@ export function TaskEditorPage() {
               id="task-statement"
               ref={images.textareaRef}
               rows={16}
-              className={`${codeClass}${images.dragOver ? ' border-mp-cyan ring-2 ring-mp-cyan/40' : ''}`}
+              className={`${codeClass}${images.dragOver ? ' is-drop-target' : ''}`}
               value={task.statementMarkdown}
               onChange={(e) => setTask({ ...task, statementMarkdown: e.target.value })}
               onPaste={images.onPaste}
@@ -1047,7 +1047,7 @@ export function TaskEditorPage() {
               onDragLeave={images.onDragLeave}
               onDrop={images.onDrop}
             />
-            <div className="markdown-body max-h-[26rem] overflow-y-auto rounded border border-mp-border bg-mp-bg p-3">
+            <div className="well markdown-body max-h-[26rem] overflow-y-auto p-3">
               <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
             </div>
           </div>
@@ -1056,7 +1056,7 @@ export function TaskEditorPage() {
             ref={images.textareaRef}
             id="task-statement"
             rows={14}
-            className={`mb-3 ${codeClass}${images.dragOver ? ' border-mp-cyan ring-2 ring-mp-cyan/40' : ''}`}
+            className={`mb-3 ${codeClass}${images.dragOver ? ' is-drop-target' : ''}`}
             value={task.statementMarkdown}
             onChange={(e) => setTask({ ...task, statementMarkdown: e.target.value })}
             onPaste={images.onPaste}
@@ -1065,11 +1065,11 @@ export function TaskEditorPage() {
             onDrop={images.onDrop}
           />
         )}
-        <p className="mb-3 -mt-2 text-xs text-mp-muted">
+        <p className="mb-3 -mt-2 text-xs text-muted">
           画像はクリップボードからの貼り付け（Ctrl+V / Cmd+V）やドラッグ＆ドロップでも挿入できます（PNG / JPEG / GIF / WebP）。
         </p>
 
-        <label className="mb-1 block text-sm text-mp-muted">
+        <label className="field-label">
           初期テンプレートコード（{LANGUAGE_LABEL[task.language]}）
         </label>
         <div className="mb-3">
@@ -1082,20 +1082,20 @@ export function TaskEditorPage() {
           />
         </div>
 
-        {error && <p className="mb-3 text-sm text-mp-red">{error}</p>}
-        {exportError && <p className="mb-3 text-sm text-mp-red">{exportError}</p>}
+        {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+        {exportError && <p className="mb-3 text-sm text-danger">{exportError}</p>}
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {basicInfoDirty ? (
-              <span className="text-xs font-bold text-mp-orange">● 未保存</span>
+              <span className="text-xs font-bold text-warning">● 未保存</span>
             ) : savedFlash ? (
-              <span className="text-xs font-bold text-mp-green">保存しました</span>
+              <span className="text-xs font-bold text-success">保存しました</span>
             ) : null}
             <button
               type="submit"
               disabled={saving || !basicInfoDirty}
-              className="rounded bg-mp-cyan px-4 py-2 font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary btn--lg"
             >
               {saving ? '保存中...' : '基本情報を保存'}
             </button>
@@ -1103,7 +1103,7 @@ export function TaskEditorPage() {
               type="button"
               onClick={handleExport}
               disabled={exporting}
-              className="rounded border border-mp-border bg-mp-surface px-4 py-2 font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+              className="btn btn--lg"
             >
               {exporting ? 'エクスポート中...' : 'エクスポート'}
             </button>
@@ -1111,7 +1111,7 @@ export function TaskEditorPage() {
           <button
             type="button"
             onClick={() => setDeleteConfirmOpen(true)}
-            className="rounded border border-mp-red/50 px-3 py-1.5 text-sm text-mp-red hover:bg-mp-red hover:text-mp-btn-fg"
+            className="btn btn--danger btn--outline font-normal"
           >
             問題を削除
           </button>
@@ -1163,7 +1163,7 @@ export function TaskEditorPage() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold">テストケース</h2>
-            <p className="text-xs text-mp-muted">
+            <p className="text-xs text-muted">
               各行は「このテストケースを保存」で個別に保存されます（基本情報とは別）。
             </p>
           </div>
@@ -1177,34 +1177,34 @@ export function TaskEditorPage() {
               type="button"
               onClick={() => setRegradeConfirmOpen(true)}
               disabled={regrading}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover disabled:opacity-50"
+              className="btn"
               title="現在のテストケース・比較設定で既存の提出を judge で再採点します（全言語。judge が必要）"
             >
               {regrading ? '再採点中...' : '既存の提出を再採点'}
             </button>
             <button
               onClick={() => setShowBulk((v) => !v)}
-              className="rounded border border-mp-border bg-mp-surface px-3 py-1.5 text-sm font-bold hover:bg-mp-surface-hover"
+              className="btn"
             >
               {showBulk ? '一括追加を閉じる' : '一括追加'}
             </button>
             <button
               onClick={handleAddTestCase}
               disabled={addingTestCase}
-              className="rounded bg-mp-cyan px-3 py-1.5 text-sm font-bold text-mp-btn-fg hover:opacity-90 disabled:opacity-50"
+              className="btn btn--primary"
             >
               + テストケースを追加
             </button>
           </div>
         </div>
         {boundaryFeedback && (
-          <p className="mb-2 text-xs text-mp-cyan" role="status" aria-live="polite">
+          <p className="mb-2 text-xs text-accent" role="status" aria-live="polite">
             {boundaryFeedback}
           </p>
         )}
-        {regradeMsg && <p className="mb-2 text-sm text-mp-cyan">{regradeMsg}</p>}
+        {regradeMsg && <p className="mb-2 text-sm text-accent">{regradeMsg}</p>}
         {testCaseListError && (
-          <p className="mb-2 text-sm text-mp-red">{testCaseListError}</p>
+          <p className="mb-2 text-sm text-danger">{testCaseListError}</p>
         )}
 
         {showBulk && (
@@ -1235,7 +1235,7 @@ export function TaskEditorPage() {
               onDragEnd={() => setTcDragIndex(null)}
               className={tcDragIndex === i ? 'opacity-50' : ''}
             >
-              <div className="mb-1 flex items-center gap-2 text-xs text-mp-muted">
+              <div className="mb-1 flex items-center gap-2 text-xs text-muted">
                 <span
                   aria-hidden="true"
                   className="cursor-grab select-none active:cursor-grabbing"
@@ -1248,7 +1248,7 @@ export function TaskEditorPage() {
                   onClick={() => reorderTestCases(i, i - 1)}
                   disabled={i === 0}
                   aria-label={`テストケース ${i + 1} を上に移動`}
-                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded border border-mp-border bg-mp-surface leading-none hover:bg-mp-surface-hover hover:text-mp-fg disabled:opacity-30"
+                  className="icon-btn icon-btn--boxed"
                 >
                   ▲
                 </button>
@@ -1257,7 +1257,7 @@ export function TaskEditorPage() {
                   onClick={() => reorderTestCases(i, i + 1)}
                   disabled={i === task.testCases.length - 1}
                   aria-label={`テストケース ${i + 1} を下に移動`}
-                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded border border-mp-border bg-mp-surface leading-none hover:bg-mp-surface-hover hover:text-mp-fg disabled:opacity-30"
+                  className="icon-btn icon-btn--boxed"
                 >
                   ▼
                 </button>
