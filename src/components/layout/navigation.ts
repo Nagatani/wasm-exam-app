@@ -1,0 +1,57 @@
+/**
+ * The app shell's destinations, in one place: the main navigation (left
+ * drawer, by role) and the account links (right drawer). Add a destination
+ * here rather than as a header button. Icons are named, not imported, so this
+ * module exports no components (Fast Refresh).
+ */
+
+import type { UserProfile } from '../../types/user';
+
+export type Role = UserProfile['role'];
+
+export type NavIconName = 'home' | 'people' | 'shield' | 'gear' | 'key';
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: NavIconName;
+  // Exact match only — otherwise "/teacher" would be current on every
+  // /teacher/... page too.
+  end?: boolean;
+}
+
+export const ROLE_LABEL: Record<Role, string> = {
+  STUDENT: '学生',
+  TEACHER: '教師',
+};
+
+export const MAIN_NAV: Record<Role, NavItem[]> = {
+  TEACHER: [
+    { to: '/teacher', label: 'ダッシュボード', icon: 'home', end: true },
+    { to: '/teacher/courses', label: 'クラス管理', icon: 'people' },
+    { to: '/teacher/admin', label: '管理者メニュー', icon: 'shield' },
+  ],
+  STUDENT: [{ to: '/student', label: 'ダッシュボード', icon: 'home', end: true }],
+};
+
+export const ACCOUNT_NAV: NavItem[] = [
+  { to: '/settings', label: '設定', icon: 'gear' },
+  { to: '/change-password', label: 'パスワードを変更', icon: 'key' },
+];
+
+export function homePath(role: Role): string {
+  return role === 'TEACHER' ? '/teacher' : '/student';
+}
+
+// The first crumb of every breadcrumb trail.
+export function homeCrumb(role: Role): { label: string; to: string } {
+  return { label: 'ダッシュボード', to: homePath(role) };
+}
+
+export function initialOf(profile: UserProfile): string {
+  return profile.displayName.slice(0, 1).toUpperCase() || '?';
+}
+
+export function roleLabel(profile: UserProfile): string {
+  return profile.role === 'TEACHER' && profile.isAdmin ? '教師・管理者' : ROLE_LABEL[profile.role];
+}

@@ -1,0 +1,95 @@
+import type { ReactNode } from 'react';
+
+/**
+ * The few line icons the app shell uses (16px, stroke = currentColor, so they
+ * take the surrounding text color). Drawn here rather than pulled from an
+ * icon package: the set is small and fixed.
+ */
+function Svg({ children, size = 16 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function MenuIcon() {
+  return (
+    <Svg>
+      <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+    </Svg>
+  );
+}
+
+export function CloseIcon() {
+  return (
+    <Svg>
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </Svg>
+  );
+}
+
+export function HomeIcon() {
+  return (
+    <Svg>
+      <path d="M2.5 7.5L8 3l5.5 4.5" />
+      <path d="M4 6.5V13h3V9.5h2V13h3V6.5" />
+    </Svg>
+  );
+}
+
+export function PeopleIcon() {
+  return (
+    <Svg>
+      <circle cx="6" cy="5.5" r="2.25" />
+      <path d="M1.75 13c.4-2.2 2.1-3.5 4.25-3.5s3.85 1.3 4.25 3.5" />
+      <path d="M10.5 3.4a2.25 2.25 0 010 4.2M11.75 9.7c1.3.4 2.2 1.6 2.5 3.3" />
+    </Svg>
+  );
+}
+
+export function ShieldIcon() {
+  return (
+    <Svg>
+      <path d="M8 1.75l5 2v4c0 3.1-2.1 5.4-5 6.5-2.9-1.1-5-3.4-5-6.5v-4l5-2z" />
+    </Svg>
+  );
+}
+
+export function GearIcon() {
+  return (
+    <Svg>
+      <circle cx="8" cy="8" r="2" />
+      <path d="M8 1.75v1.5M8 12.75v1.5M14.25 8h-1.5M3.25 8h-1.5M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4M12.4 12.4l-1.05-1.05M4.65 4.65L3.6 3.6" />
+    </Svg>
+  );
+}
+
+export function KeyIcon() {
+  return (
+    <Svg>
+      <circle cx="5.5" cy="10.5" r="2.75" />
+      <path d="M7.5 8.5l5.75-5.75M11 5l1.75 1.75M9.5 6.5l1.25 1.25" />
+    </Svg>
+  );
+}
+
+export function SignOutIcon() {
+  return (
+    <Svg>
+      <path d="M6 2.75H3.75a1 1 0 00-1 1v8.5a1 1 0 001 1H6" />
+      <path d="M10.5 5L13.5 8l-3 3M13.25 8H6.5" />
+    </Svg>
+  );
+}
