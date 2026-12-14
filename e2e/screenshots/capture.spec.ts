@@ -384,8 +384,8 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await settle(page);
   await snap(page, 'teacher-practice-stats.png');
 
-  // Admin menu (service health + password reset request queue)
-  await page.goto('/teacher/admin');
+  // Admin menu: アカウント対応 (password reset request queue)
+  await page.goto('/teacher/admin/accounts');
   await expect(page.getByRole('heading', { name: '管理者メニュー' })).toBeVisible();
   await expect(page.getByText('佐藤 健太').first()).toBeVisible();
   await settle(page);
