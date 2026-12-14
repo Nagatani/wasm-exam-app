@@ -9,6 +9,7 @@ import type {
   PracticeStudentTaskCell,
 } from '../types/exam';
 import { TopBar } from '../components/layout/TopBar';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { PageError } from '../components/layout/PageError';
 import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { PageSkeleton } from '../components/Skeleton';
@@ -245,26 +246,17 @@ export function PracticeStatsPage() {
           aria-label="学籍番号・氏名で検索"
           className="input input--sm px-3 py-1.5"
         />
-        <div className="flex overflow-hidden rounded border border-default text-xs" role="group" aria-label="絞り込み">
-          {(
-            [
-              ['all', 'すべて'],
-              ['active', '取り組んだ'],
-              ['inactive', '未着手'],
-              ['struggling', 'つまずき ⚑'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 ${filter === key ? 'bg-accent font-bold text-on-accent' : 'bg-surface hover:bg-raised'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="絞り込み"
+          options={[
+            ['all', 'すべて'],
+            ['active', '取り組んだ'],
+            ['inactive', '未着手'],
+            ['struggling', 'つまずき ⚑'],
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
         <span className="text-xs text-muted">
           表示 {rows.length} / {stats.students.length} 人 ・ セルを押すと提出履歴（コード）を表示 ・ ⚑ ={' '}
           {STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題

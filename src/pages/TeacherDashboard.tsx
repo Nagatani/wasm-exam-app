@@ -7,6 +7,7 @@ import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { HelpPopover } from '../components/HelpPopover';
 import { KpiCard, ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
 import { EXAM_MODE_HELP_TEXT } from '../lib/examModeHelp';
@@ -367,25 +368,16 @@ export function TeacherDashboard() {
               aria-label="試験一覧の絞り込み"
               className="mb-3 flex flex-wrap items-center gap-2"
             >
-              <div role="group" aria-label="種別で絞り込み" className="segmented">
-                {(
-                  [
-                    ['ALL', 'すべて'],
-                    ['EXAM', '試験'],
-                    ['PRACTICE', '演習'],
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    aria-pressed={listModeFilter === val}
-                    onClick={() => setListModeFilter(val)}
-                    className="segmented__button"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="種別で絞り込み"
+                options={[
+                  ['ALL', 'すべて'],
+                  ['EXAM', '試験'],
+                  ['PRACTICE', '演習'],
+                ]}
+                value={listModeFilter}
+                onChange={setListModeFilter}
+              />
               {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped) && (
                 <select
                   aria-label="講義で絞り込み"

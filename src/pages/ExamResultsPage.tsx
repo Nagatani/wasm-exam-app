@@ -4,6 +4,7 @@ import { deleteStudentExamResults, downloadExamResultsCsv, getExamResults } from
 import { ApiError } from '../api/client';
 import type { ExamResults, StudentResultRow } from '../types/exam';
 import { TopBar } from '../components/layout/TopBar';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { PageError } from '../components/layout/PageError';
 import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -288,33 +289,16 @@ export function ExamResultsPage() {
               aria-label="学籍番号・氏名で検索"
               className="input input--sm w-56 px-3 py-1.5"
             />
-            <div
-              role="group"
-              aria-label="提出状況で絞り込み"
-              className="flex overflow-hidden rounded border border-default text-sm"
-            >
-              {(
-                [
-                  ['all', 'すべて'],
-                  ['submitted', '提出済み'],
-                  ['not-submitted', '未提出'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={rowFilter === value}
-                  onClick={() => setRowFilter(value)}
-                  className={`px-3 py-1.5 font-bold ${
-                    rowFilter === value
-                      ? 'bg-accent text-on-accent'
-                      : 'bg-surface text-muted hover:bg-raised'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="提出状況で絞り込み"
+              options={[
+                ['all', 'すべて'],
+                ['submitted', '提出済み'],
+                ['not-submitted', '未提出'],
+              ]}
+              value={rowFilter}
+              onChange={setRowFilter}
+            />
             <span className="text-xs text-muted">
               表示 {visibleStudents.length} / {results.students.length} 人
             </span>

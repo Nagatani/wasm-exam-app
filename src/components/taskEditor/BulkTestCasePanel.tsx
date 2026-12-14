@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TestCase } from '../../types/exam';
 import { FileLoadButton } from '../FileLoadButton';
+import { SegmentedControl } from '../SegmentedControl';
 import {
   exportCasesToCsv,
   exportCasesToJson,
@@ -84,33 +85,16 @@ export function BulkTestCasePanel({
   return (
     <div className="card card--compact mb-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="group"
-          aria-label="一括追加の入力形式"
-          className="flex overflow-hidden rounded border border-default text-xs"
-        >
-          {(
-            [
-              ['standard', '標準書式'],
-              ['csv', 'CSV・TSV'],
-              ['json', 'JSON'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={format === value}
-              onClick={() => setFormat(value)}
-              className={`px-2.5 py-1 font-semibold ${
-                format === value
-                  ? 'bg-accent text-on-accent'
-                  : 'bg-base text-muted hover:bg-raised'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="一括追加の入力形式"
+          options={[
+            ['standard', '標準書式'],
+            ['csv', 'CSV・TSV'],
+            ['json', 'JSON'],
+          ]}
+          value={format}
+          onChange={setFormat}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <button
