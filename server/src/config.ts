@@ -84,7 +84,18 @@ export const config = {
   loginMaxFailuresPerIp: () => i('LOGIN_MAX_FAILURES_PER_IP', 300),
   loginLockoutMinutes: () => i('LOGIN_LOCKOUT_MINUTES', 15),
   allowSignup: () => (raw('ALLOW_SIGNUP') ?? 'true').toLowerCase() !== 'false',
+  // Reverse-proxy hops in front of the server whose X-Forwarded-For is
+  // trusted for the client IP (lib/web.ts clientIp): 0 = none (the socket's
+  // address), `true` = every hop. The login rate limit keys on that IP.
+  trustProxy: () => trustProxyHops() ?? 0,
 };
+
+function trustProxyHops(): number | null {
+  const v = raw('TRUST_PROXY')?.toLowerCase();
+  if (v === undefined || v === 'false') return 0;
+  if (v === 'true') return Infinity;
+  return /^\d+$/.test(v) ? Number(v) : null;
+}
 
 /** Problems with the current environment, as messages for the operator. */
 export function validateConfig(): string[] {
@@ -96,6 +107,9 @@ export function validateConfig(): string[] {
   const judgeUrl = config.judgeUrl();
   if (judgeUrl && !/^https?:\/\/[^/]+/.test(judgeUrl)) {
     problems.push(`JUDGE_URL=${judgeUrl} は http:// または https:// で始まる URL にしてください`);
+  }
+  if (trustProxyHops() === null) {
+    problems.push(`TRUST_PROXY=${raw('TRUST_PROXY')} は無効です（プロキシの段数の整数、または true / false）`);
   }
   if (raw('JUDGE_URLS')) {
     problems.push('JUDGE_URLS は廃止しました。judge は1台（JUDGE_URL）にし、処理能力は JUDGE_CPUS で調整してください');

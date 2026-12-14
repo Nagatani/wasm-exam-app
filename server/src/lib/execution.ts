@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { Request, Response } from './web.ts';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge.ts';

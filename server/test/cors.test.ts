@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import { expect, fn } from './expect.ts';
-import type { Request, Response } from 'express';
+import type { Request, Response } from '../src/lib/web.ts';
 import { corsMiddleware } from '../src/lib/cors.ts';
 
 function createMockRes(initialHeaders: Record<string, string> = {}) {
@@ -30,7 +30,7 @@ describe('corsMiddleware', () => {
   it('sets CORS headers and Vary: Origin on normal requests and calls next()', () => {
     const { res, headers, isEnded } = createMockRes();
     const next = fn();
-    mw({ method: 'GET', headers: {} } as Request, res, next);
+    mw({ method: 'GET', headers: {} } as unknown as Request, res, next);
 
     expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
     expect(headers['Access-Control-Allow-Credentials']).toBe('true');
@@ -61,7 +61,7 @@ describe('corsMiddleware', () => {
   it('falls back to standard Access-Control-Allow-Headers when request headers are absent', () => {
     const { res, headers, getStatus, isEnded } = createMockRes();
     const next = fn();
-    mw({ method: 'OPTIONS', headers: {} } as Request, res, next);
+    mw({ method: 'OPTIONS', headers: {} } as unknown as Request, res, next);
 
     expect(getStatus()).toBe(204);
     expect(isEnded()).toBe(true);
@@ -72,7 +72,7 @@ describe('corsMiddleware', () => {
   it('appends to an existing Vary header without duplicating Origin', () => {
     const { res, headers } = createMockRes({ vary: 'Accept-Encoding' });
     const next = fn();
-    mw({ method: 'GET', headers: {} } as Request, res, next);
+    mw({ method: 'GET', headers: {} } as unknown as Request, res, next);
     expect(headers['Vary']).toBe('Accept-Encoding, Origin');
   });
 
@@ -80,7 +80,7 @@ describe('corsMiddleware', () => {
     const noCreds = corsMiddleware({ origin: 'https://example.com', credentials: false });
     const { res, headers } = createMockRes();
     const next = fn();
-    noCreds({ method: 'GET', headers: {} } as Request, res, next);
+    noCreds({ method: 'GET', headers: {} } as unknown as Request, res, next);
     expect(headers['Access-Control-Allow-Origin']).toBe('https://example.com');
     expect(headers['Access-Control-Allow-Credentials']).toBeUndefined();
     expect(next).toHaveBeenCalledTimes(1);

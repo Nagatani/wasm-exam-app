@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { Handler } from './web.ts';
 
 // Content-Security-Policy for everything this server serves (2026-09-26).
 //
@@ -61,7 +61,7 @@ export function buildCsp(extraSources: string[] = []): string {
     .join('; ');
 }
 
-export function cspMiddleware(mode: CspMode, extraSources: string[] = []): RequestHandler {
+export function cspMiddleware(mode: CspMode, extraSources: string[] = []): Handler {
   const header =
     mode === 'enforce' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
   const value = buildCsp(extraSources);
@@ -78,7 +78,7 @@ const REPORT_LOG_LIMIT = 30;
 let windowStart = 0;
 let loggedInWindow = 0;
 
-export const cspReportHandler: RequestHandler = (req, res) => {
+export const cspReportHandler: Handler = (req, res) => {
   const now = Date.now();
   if (now - windowStart > 60_000) {
     windowStart = now;

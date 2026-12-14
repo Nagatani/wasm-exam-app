@@ -1,16 +1,7 @@
-import type { Request, Response, NextFunction } from 'express';
-import type { Role, User } from '@prisma/client';
+import type { Role } from '@prisma/client';
+import type { NextFunction, Request, Response } from '../lib/web.ts';
 import { getCookie } from '../lib/cookies.ts';
 import { SESSION_COOKIE_NAME, getUserForSessionToken } from '../lib/session.ts';
-
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Express {
-    interface Request {
-      user?: User;
-    }
-  }
-}
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const token = getCookie(req, SESSION_COOKIE_NAME);

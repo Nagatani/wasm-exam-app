@@ -1,4 +1,4 @@
-import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { Handler, NextFunction, Request, Response } from './web.ts';
 
 export interface CorsOptions {
   origin: string;
@@ -24,7 +24,7 @@ function appendVary(res: Response, field: string): void {
   }
 }
 
-export function corsMiddleware(options: CorsOptions): RequestHandler {
+export function corsMiddleware(options: CorsOptions): Handler {
   const { origin, credentials = false } = options;
 
   return (req: Request, res: Response, next: NextFunction) => {
