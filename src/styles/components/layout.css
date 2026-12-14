@@ -1,0 +1,125 @@
+/*
+ * Page content structure (inside <main>, below the PageHeader).
+ *
+ *   .page > main     capped at --content-wide and centered (a utility max-w-*
+ *                    on <main> narrows it further)
+ *   .page-section    a titled block of a page; 2rem between sections
+ *   .section-header  the block's title row: __title (+ __meta) · __actions
+ *   .card__header    a card's own title row: .card__title · .card__meta
+ *   .stat-strip      a row of figures in one box (wraps on narrow screens);
+ *                    __value[data-tone] colors a figure only when it means
+ *                    something (a problem, a success)
+ *
+ * Spacing scale used here: sections 2rem apart, 1rem between a header and
+ * its content, 0.5rem between related items.
+ */
+
+@layer components {
+  .page > main {
+    width: 100%;
+    max-width: var(--content-wide);
+    margin-inline: auto;
+  }
+
+  .page-section + .page-section {
+    margin-top: var(--space-8);
+  }
+
+  .section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  .section-header__titles {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+  }
+  .section-header__title {
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line);
+    font-weight: var(--weight-bold);
+  }
+  .section-header__meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+  }
+  .section-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .card__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+  .card__title {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+    font-weight: var(--weight-bold);
+  }
+  .card__meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line);
+  }
+
+  .stat-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+  }
+  /* Rules between cells; the ones on the outer edge are clipped. */
+  .stat-strip__item {
+    padding: var(--space-3) var(--space-4);
+    box-shadow:
+      1px 0 0 var(--color-border),
+      0 1px 0 var(--color-border);
+  }
+  .stat-strip__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line);
+    font-weight: var(--weight-bold);
+  }
+  .stat-strip__value {
+    margin-top: var(--space-0-5);
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-strip__value[data-tone='success'] {
+    color: var(--color-success);
+  }
+  .stat-strip__value[data-tone='warning'] {
+    color: var(--color-warning);
+  }
+  .stat-strip__value[data-tone='danger'] {
+    color: var(--color-danger);
+  }
+  .stat-strip__value[data-tone='accent'] {
+    color: var(--color-accent);
+  }
+  .stat-strip__sub {
+    margin-top: var(--space-0-5);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line);
+  }
+}

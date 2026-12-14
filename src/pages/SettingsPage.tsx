@@ -161,7 +161,7 @@ export function SettingsPage() {
       <TopBar
         breadcrumbs={[homeCrumb(profile.role), { label: '設定', to: '/settings' }, { label: current.label }]}
       />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl outline-none">
+      <main id="main-content" tabIndex={-1} className="max-w-5xl outline-none">
         <PageHeader title="設定" description={`${profile.displayName}（${profile.studentNumber}）の設定`} />
         <SideNavLayout
           label="設定の項目"

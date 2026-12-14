@@ -804,7 +804,7 @@ export function AdminPage() {
           { label: current.label },
         ]}
       />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl outline-none">
+      <main id="main-content" tabIndex={-1} className="max-w-5xl outline-none">
         <PageHeader title="管理者メニュー" description="サービスの状態確認と、アカウント・権限の管理です。" />
         <SideNavLayout label="管理者メニューの項目" groups={groups}>
           {current.id === 'overview' && (
