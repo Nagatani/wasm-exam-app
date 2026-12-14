@@ -509,15 +509,6 @@ export function ExamDetailPage() {
             >
               {exporting ? 'エクスポート中...' : '試験をJSONエクスポート'}
             </button>
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={() => setDeleteConfirmOpen(true)}
-                className="btn btn--danger btn--outline font-normal"
-              >
-                試験を削除
-              </button>
-            )}
           </div>
         </div>
       </form>
@@ -738,6 +729,31 @@ export function ExamDetailPage() {
             ))}
           </ul>
         </>
+      )}
+
+      {!readOnly && (
+        <section aria-labelledby="danger-zone-heading" className="mt-10">
+          <div className="subhead subhead--danger">
+            <h2 id="danger-zone-heading" className="subhead__title">
+              危険な操作
+            </h2>
+          </div>
+          <div className="danger-zone">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold">この試験を削除する</p>
+                <p className="text-xs text-muted">問題・テストケースのほか、生徒の受験記録と提出もすべて削除します。この操作は取り消せません。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="btn btn--danger"
+              >
+                試験を削除
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       {bankPickerOpen && (
