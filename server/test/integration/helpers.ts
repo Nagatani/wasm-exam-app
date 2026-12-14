@@ -1,15 +1,15 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { createApp } from '../../src/app';
-import { prisma } from '../../src/lib/prisma';
-import { resetLoginRateLimit } from '../../src/lib/loginRateLimit';
-import { clearSessionCache } from '../../src/lib/session';
-import { resetGradingQueue, waitForGradingIdle } from '../../src/lib/grading';
-import { clearHealthCache } from '../../src/lib/health';
-import { FakeJudge } from './fakeJudge';
+import { createApp } from '../../src/app.ts';
+import { prisma } from '../../src/lib/prisma.ts';
+import { resetLoginRateLimit } from '../../src/lib/loginRateLimit.ts';
+import { clearSessionCache } from '../../src/lib/session.ts';
+import { resetGradingQueue, waitForGradingIdle } from '../../src/lib/grading.ts';
+import { clearHealthCache } from '../../src/lib/health.ts';
+import { FakeJudge } from './fakeJudge.ts';
 
 export { prisma, waitForGradingIdle };
-export { fakeProgram } from './fakeJudge';
+export { fakeProgram } from './fakeJudge.ts';
 
 // Exams are always graded on a judge; this suite uses an in-process stand-in
 // (fakeJudge.ts) so it runs the real grading path without Docker.

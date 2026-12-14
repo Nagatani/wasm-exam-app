@@ -1,10 +1,10 @@
 // Prepares the browser E2E suite's database (see playwright.config.ts):
-// creates + migrates it via the same `_test`-name-guarded helper the vitest
-// suites use, then empties every application table so each run starts from a
+// creates + migrates it via the same `_test`-name-guarded helper the server's
+// test suites use, then empties every application table so each run starts from a
 // blank system (the first signup becomes the teacher, like a fresh deploy).
-// Run with `npx tsx scripts/e2e-prepare-db.ts` from server/.
+// Run with `node scripts/e2e-prepare-db.ts` from server/.
 import { PrismaClient } from '@prisma/client';
-import { prepareTestDatabase } from '../test/integration/prepareTestDatabase';
+import { prepareTestDatabase } from '../test/integration/prepareTestDatabase.ts';
 
 async function main() {
   const url = process.env.DATABASE_URL;

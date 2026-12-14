@@ -3,7 +3,7 @@
 //   1. `docker compose up -d db judge` (docker-compose.yml). Idempotent: services
 //      that are already running are left as they are. Then waits until
 //      PostgreSQL (:5433) accepts connections and the judge answers /health.
-//   2. The API server (`server/`, tsx watch on :4000) and the Vite dev server
+//   2. The API server (`server/`, `node --watch` on :4000) and the Vite dev server
 //      (:5173) in this terminal, each line prefixed with its source.
 // Ctrl+C stops server + Vite (and if either exits, the other is stopped too).
 // The containers are left running — they may have been up before, and they
@@ -128,7 +128,7 @@ function stopAll(signal = 'SIGTERM') {
   for (const child of running) {
     try {
       // Each child leads its own process group (detached), so this reaches
-      // npm and everything it started (tsx, vite, esbuild...).
+      // npm and everything it started (node --watch, vite, esbuild...).
       if (isWindows) child.kill(signal);
       else process.kill(-child.pid, signal);
     } catch {

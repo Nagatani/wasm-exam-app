@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createExam, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
+import { createExam, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers.ts';
 
 // Per-exam edit rights (lib/examAccess.ts): the creator, co-editors and
 // administrators edit; every other teacher only views.
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 // teacher01 = bootstrap teacher (admin). t-owner / t-other are promoted,

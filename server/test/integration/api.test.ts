@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createExam, getBaseUrl, prisma, resetDb, signupTeacher, startServer, stopServer } from './helpers';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
+import { createExam, getBaseUrl, prisma, resetDb, signupTeacher, startServer, stopServer } from './helpers.ts';
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 // Request handling shared by every route: body size and parse errors, unknown

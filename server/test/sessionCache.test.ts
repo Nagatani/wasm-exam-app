@@ -1,21 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { expect, fn } from './expect.ts';
 import type { User } from '@prisma/client';
 
-const mockFindUnique = vi.fn();
-const mockUpdateMany = vi.fn();
-const mockDeleteMany = vi.fn();
+const mockFindUnique = fn();
+const mockUpdateMany = fn();
+const mockDeleteMany = fn();
 
-vi.mock('../src/lib/prisma', () => ({
-  prisma: {
-    session: {
-      findUnique: (...args: unknown[]) => mockFindUnique(...args),
-      updateMany: (...args: unknown[]) => mockUpdateMany(...args),
-      deleteMany: (...args: unknown[]) => mockDeleteMany(...args),
+// Module mock must be in place before session.ts is imported (below).
+mock.module(import.meta.resolve('../src/lib/prisma.ts'), {
+  namedExports: {
+    prisma: {
+      session: {
+        findUnique: (...args: unknown[]) => mockFindUnique(...args),
+        updateMany: (...args: unknown[]) => mockUpdateMany(...args),
+        deleteMany: (...args: unknown[]) => mockDeleteMany(...args),
+      },
     },
   },
-}));
+});
 
-import {
+const {
   clearSessionCache,
   getUserForSessionToken,
   invalidateSessionCacheForUser,
@@ -23,7 +27,7 @@ import {
   revokeSessionByToken,
   SESSION_CACHE_MAX_ENTRIES,
   SESSION_CACHE_TTL_MS,
-} from '../src/lib/session';
+} = await import('../src/lib/session.ts');
 
 function makeUser(id: string): User {
   return {
@@ -41,15 +45,14 @@ function makeUser(id: string): User {
 
 describe('session short-lived LRU/TTL cache (P5)', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-28T00:00:00Z'));
+    mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date('2026-11-28T00:00:00Z') });
     clearSessionCache();
-    vi.clearAllMocks();
+    for (const m of [mockFindUnique, mockUpdateMany, mockDeleteMany]) m.mockClear();
   });
 
   afterEach(() => {
     clearSessionCache();
-    vi.useRealTimers();
+    mock.timers.reset();
   });
 
   it('serves repeated lookups within TTL from cache without hitting the DB again', async () => {
@@ -86,12 +89,12 @@ describe('session short-lived LRU/TTL cache (P5)', () => {
     expect(mockFindUnique).toHaveBeenCalledTimes(1);
 
     // Just before TTL: still cached.
-    vi.advanceTimersByTime(SESSION_CACHE_TTL_MS - 1);
+    mock.timers.tick(SESSION_CACHE_TTL_MS - 1);
     await getUserForSessionToken('token-1');
     expect(mockFindUnique).toHaveBeenCalledTimes(1);
 
     // At/past TTL: must re-query DB.
-    vi.advanceTimersByTime(2);
+    mock.timers.tick(2);
     await getUserForSessionToken('token-1');
     expect(mockFindUnique).toHaveBeenCalledTimes(2);
   });
@@ -111,7 +114,7 @@ describe('session short-lived LRU/TTL cache (P5)', () => {
     expect(await getUserForSessionToken('short-token')).toEqual(user);
     expect(mockFindUnique).toHaveBeenCalledTimes(1);
 
-    vi.advanceTimersByTime(5_001);
+    mock.timers.tick(5_001);
     expect(await getUserForSessionToken('short-token')).toBeNull();
     expect(mockFindUnique).toHaveBeenCalledTimes(2);
   });

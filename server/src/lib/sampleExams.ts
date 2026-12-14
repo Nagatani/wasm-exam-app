@@ -1,6 +1,6 @@
 import type { Language } from '@prisma/client';
-import { LANGUAGE_NAME } from './language';
-import { PORTABLE_EXAM_SCHEMA, type PortableExam, type PortableTask } from './taskPortable';
+import { LANGUAGE_NAME } from './language.ts';
+import { PORTABLE_EXAM_SCHEMA, type PortableExam, type PortableTask } from './taskPortable.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 // 作問サポート: ready-made sample exam / practice sets a teacher can create in

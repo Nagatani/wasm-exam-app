@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { resetLoginRateLimit } from '../../src/lib/loginRateLimit';
-import { Client, resetDb, startServer, stopServer } from './helpers';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
+import { resetLoginRateLimit } from '../../src/lib/loginRateLimit.ts';
+import { Client, resetDb, startServer, stopServer } from './helpers.ts';
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 describe('recovery codes (self-service password reset)', () => {

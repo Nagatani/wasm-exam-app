@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { hashPassword } from '../lib/password';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { generateInitialPassword } from '../lib/provisioning';
-import { clearLoginFailuresFor } from '../lib/loginRateLimit';
-import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session';
-import { isUniqueViolation } from '../lib/prismaErrors';
-import { assertCourseExists } from '../lib/fields';
-import { createRouter } from '../lib/http';
+import { prisma } from '../lib/prisma.ts';
+import { hashPassword } from '../lib/password.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { generateInitialPassword } from '../lib/provisioning.ts';
+import { clearLoginFailuresFor } from '../lib/loginRateLimit.ts';
+import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session.ts';
+import { isUniqueViolation } from '../lib/prismaErrors.ts';
+import { assertCourseExists } from '../lib/fields.ts';
+import { createRouter } from '../lib/http.ts';
 
 export const studentsRouter = createRouter();
 

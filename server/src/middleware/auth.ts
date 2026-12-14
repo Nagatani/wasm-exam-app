@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { Role, User } from '@prisma/client';
-import { getCookie } from '../lib/cookies';
-import { SESSION_COOKIE_NAME, getUserForSessionToken } from '../lib/session';
+import { getCookie } from '../lib/cookies.ts';
+import { SESSION_COOKIE_NAME, getUserForSessionToken } from '../lib/session.ts';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace

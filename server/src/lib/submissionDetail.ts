@@ -1,5 +1,5 @@
-import { prisma } from './prisma';
-import { notFound } from './http';
+import { prisma } from './prisma.ts';
+import { notFound } from './http.ts';
 
 // The submitted code + per-test-case outcomes of one student's *latest
 // submitted attempt* — so a teacher can see why a submission got its verdict

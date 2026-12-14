@@ -1,33 +1,39 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, it, mock } from 'node:test';
+import { expect, fn } from './expect.ts';
 
 // maybeSettleAttempt's two branches are covered end to end by the
 // integration suite (examFlow.test.ts, "auto-finalize at the deadline");
 // what's left here is the batch settler's concurrency and failure handling,
 // which needs a controllable beginGrading.
-const mockAttemptFindMany = vi.fn();
-const mockExtensionFindUnique = vi.fn();
-const mockBeginGrading = vi.fn();
+const mockAttemptFindMany = fn();
+const mockExtensionFindUnique = fn();
+const mockBeginGrading = fn();
 
-vi.mock('../src/lib/prisma', () => ({
-  prisma: {
-    examAttempt: {
-      findMany: (...args: unknown[]) => mockAttemptFindMany(...args),
-    },
-    examTimeExtension: {
-      findUnique: (...args: unknown[]) => mockExtensionFindUnique(...args),
+// Module mocks must be in place before attempts.ts is imported (below).
+mock.module(import.meta.resolve('../src/lib/prisma.ts'), {
+  namedExports: {
+    prisma: {
+      examAttempt: {
+        findMany: (...args: unknown[]) => mockAttemptFindMany(...args),
+      },
+      examTimeExtension: {
+        findUnique: (...args: unknown[]) => mockExtensionFindUnique(...args),
+      },
     },
   },
-}));
+});
 
-vi.mock('../src/lib/grading', () => ({
-  beginGrading: (...args: unknown[]) => mockBeginGrading(...args),
-}));
+mock.module(import.meta.resolve('../src/lib/grading.ts'), {
+  namedExports: {
+    beginGrading: (...args: unknown[]) => mockBeginGrading(...args),
+  },
+});
 
-import { settleExpiredAttemptsForExam } from '../src/lib/attempts';
+const { settleExpiredAttemptsForExam } = await import('../src/lib/attempts.ts');
 
 describe('settleExpiredAttemptsForExam', () => {
   afterEach(() => {
-    vi.clearAllMocks();
+    for (const m of [mockAttemptFindMany, mockExtensionFindUnique, mockBeginGrading]) m.mockClear();
   });
 
   it('settles only expired attempts using preloaded extensions and respects bounded concurrency', async () => {

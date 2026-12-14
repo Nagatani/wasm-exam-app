@@ -1,10 +1,10 @@
 import type { Prisma } from '@prisma/client';
-import { prisma } from './prisma';
-import { HttpError, notFound } from './http';
-import { judgeInputFromContainer } from './attempts';
-import { runOnJudge } from './judgeClient';
-import { withJudgeCapacity } from './executionQueue';
-import { judgeSubmission } from './judge';
+import { prisma } from './prisma.ts';
+import { HttpError, notFound } from './http.ts';
+import { judgeInputFromContainer } from './attempts.ts';
+import { runOnJudge } from './judgeClient.ts';
+import { withJudgeCapacity } from './executionQueue.ts';
+import { judgeSubmission } from './judge.ts';
 
 // Tasks whose regrade is running: a second click would run the same work
 // concurrently.

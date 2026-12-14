@@ -1,17 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getBaseUrl, startServer, stopServer } from './helpers';
-import { RUNTIMES_DIR } from '../../src/lib/runtimes';
+import { after, before, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
+import { getBaseUrl, startServer, stopServer } from './helpers.ts';
+import { RUNTIMES_DIR } from '../../src/lib/runtimes.ts';
 
 // /runtimes serves the self-hosted browser runtimes (scripts/fetch-runtimes.mjs).
-beforeAll(async () => {
+before(async () => {
   fs.rmSync(RUNTIMES_DIR, { recursive: true, force: true });
   fs.mkdirSync(path.join(RUNTIMES_DIR, 'pyodide', '9.9.9'), { recursive: true });
   fs.writeFileSync(path.join(RUNTIMES_DIR, 'pyodide', '9.9.9', 'pyodide.asm.wasm'), Buffer.from([0, 0x61, 0x73, 0x6d]));
   await startServer();
 });
-afterAll(async () => {
+after(async () => {
   await stopServer();
   fs.rmSync(RUNTIMES_DIR, { recursive: true, force: true });
 });

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   JUDGE_COMPILE_TIMEOUT_MS,
   JUDGE_NODE_RUNNER_BASE_MS,
@@ -9,7 +10,7 @@ import {
   JudgeError,
   runOnJudge,
   type JudgeRunRequest,
-} from '../src/lib/judgeClient';
+} from '../src/lib/judgeClient.ts';
 
 function makeTests(count: number, timeLimitMs = 2_000): JudgeRunRequest['tests'] {
   return Array.from({ length: count }, (_, i) => ({ id: `tc-${i}`, stdin: '', timeLimitMs, memoryLimitMb: 128 }));

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { prisma } from './prisma';
+import { prisma } from './prisma.ts';
 
 // Unambiguous uppercase alphanumeric alphabet (32 chars = 5 bits per char).
 // 12 chars formatted as XXXX-XXXX-XXXX yields 60 bits of cryptographic entropy.

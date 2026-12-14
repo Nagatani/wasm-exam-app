@@ -34,7 +34,7 @@
 
 - Docker（judge 用。構成B では `server` もコンテナで動かします）
 - PostgreSQL（本番は管理された PostgreSQL を推奨。`docker-compose.yml` の `db` は開発用）
-- Node.js **22.12 以降**（構成A のみ。構成B ではホストに不要）
+- Node.js **26 以降**（LTS。構成A のみ。構成B ではホストに不要）
 
 ## デプロイ手順（構成B・推奨）
 
@@ -366,7 +366,7 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 | Java の実行が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
 | 429（前の実行がまだ処理中）が頻発する | 同じ生徒が連続で「実行」している。受験者数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
 | DB に繋がらない / `P1010` | 接続先のポート違い（開発環境は 5433）。`DATABASE_URL` を確認 |
-| `npm install` 後に `build` / `lint` が失敗する | Node が 22.11 以下。22.12 以降に上げる |
+| `npm install` 後に `build` / `lint` / テストが失敗する | Node が古い（`engines` は 26 以降）。`node -v` を確認し、26 以降に上げる |
 | マイグレーションのずれの警告 | 構成A：`server/` で `npx prisma migrate status` → `prisma:deploy`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |
 | 構成B の `server` コンテナがすぐ終了する | 起動時のマイグレーションに失敗している（DB に到達できない・権限不足など）。`docker compose -f docker-compose.prod.yml logs server` の `Error: P...` を確認 |
 | 構成B で画像のアップロードが失敗する（`EACCES`） | 以前のイメージで作られた `uploads` ボリュームが root 所有のまま。`docker compose -f docker-compose.prod.yml run --rm -u root server chown node:node /app/server/uploads` で所有者を直す |

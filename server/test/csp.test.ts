@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect, fn } from './expect.ts';
 import type { Request, Response } from 'express';
-import { buildCsp, cspMiddleware, cspMode } from '../src/lib/csp';
+import { buildCsp, cspMiddleware, cspMode } from '../src/lib/csp.ts';
 
 function directives(csp: string): Record<string, string[]> {
   return Object.fromEntries(
@@ -42,7 +43,7 @@ describe('CSP', () => {
     const run = (mode: 'report' | 'enforce' | 'off') => {
       const headers: Record<string, string> = {};
       const res = { setHeader: (k: string, v: string) => (headers[k] = v) } as unknown as Response;
-      const next = vi.fn();
+      const next = fn();
       cspMiddleware(mode)({} as Request, res, next);
       expect(next).toHaveBeenCalled();
       return Object.keys(headers);

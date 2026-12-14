@@ -9,10 +9,10 @@
 //
 // If [newPassword] is omitted, a random initial password is generated and
 // printed once.
-import '../lib/loadEnv';
-import { prisma } from '../lib/prisma';
-import { hashPassword } from '../lib/password';
-import { generateInitialPassword } from '../lib/provisioning';
+import '../lib/loadEnv.ts';
+import { prisma } from '../lib/prisma.ts';
+import { hashPassword } from '../lib/password.ts';
+import { generateInitialPassword } from '../lib/provisioning.ts';
 
 async function main() {
   const args = process.argv.slice(2);

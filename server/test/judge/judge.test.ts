@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
 import {
   createExam,
   draftBody,
@@ -9,14 +10,14 @@ import {
   startServer,
   stopServer,
   submitAndGrade,
-} from '../integration/helpers';
+} from '../integration/helpers.ts';
 import {
   gradeCodeOnJudge,
   resetGradingQueue,
   resumePendingGrading,
   waitForGradingIdle,
-} from '../../src/lib/grading';
-import { LANGUAGES } from '../../src/lib/language';
+} from '../../src/lib/grading.ts';
+import { LANGUAGES } from '../../src/lib/language.ts';
 
 // Real compile + run through the sandboxed judge container: Java for the
 // preview/practice flow and check-solution, and — since 2026-09-26 — the
@@ -24,8 +25,8 @@ import { LANGUAGES } from '../../src/lib/language';
 // regrade) with the browser's runtimes. Needs `docker compose up -d judge` —
 // see test/judge/globalSetup.ts.
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(async () => {
   resetGradingQueue();
   await resetDb();
@@ -65,19 +66,22 @@ async function javaSetup(opts: Parameters<typeof createExam>[1] = {}) {
 }
 
 describe('Java: preview run', () => {
-  it.each([
+  const cases: [string, string, string][] = [
     ['classic Main', JAVA_SUM, 'AC'],
     ['compact source file (JEP 512)', JAVA_COMPACT_SUM, 'AC'],
     ['wrong answer', JAVA_WRONG, 'WA'],
     ['compile error', JAVA_BROKEN, 'CE'],
-  ])('%s → %s', async (_name, code, expected) => {
-    const { student, tasks } = await javaSetup();
-    const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, { code });
-    expect(res.status).toBe(200);
-    expect(res.body.verdict.overallStatus).toBe(expected);
-    if (expected === 'CE') expect(res.body.compileStderr).toContain('Main.java');
-    expect(await prisma.submission.count()).toBe(0);
-  });
+  ];
+  for (const [name, code, expected] of cases) {
+    it(`${name} → ${expected}`, async () => {
+      const { student, tasks } = await javaSetup();
+      const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, { code });
+      expect(res.status).toBe(200);
+      expect(res.body.verdict.overallStatus).toBe(expected);
+      if (expected === 'CE') expect(res.body.compileStderr).toContain('Main.java');
+      expect(await prisma.submission.count()).toBe(0);
+    });
+  }
 
   it('IO.readln() reads a last line that has no trailing newline (the judge appends one for Java)', async () => {
     // DEFAULT_CASES inputs ('1 2', '10 20') end without a newline; on JDK 24

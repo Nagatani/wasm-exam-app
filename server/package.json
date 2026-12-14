@@ -1,27 +1,27 @@
 {
   "name": "wasm-exam-server",
   "private": true,
-  "type": "commonjs",
+  "type": "module",
   "version": "0.0.0",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=26"
   },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "node --watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "vitest run --project unit",
-    "test:watch": "vitest --project unit",
-    "test:integration": "vitest run --project integration",
-    "test:judge": "vitest run --project judge",
-    "test:all": "vitest run",
+    "test": "node test/run.ts unit",
+    "test:watch": "node test/run.ts unit --watch",
+    "test:integration": "node test/run.ts integration",
+    "test:judge": "node test/run.ts judge",
+    "test:all": "node test/run.ts unit && node test/run.ts integration && node test/run.ts judge",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "backup": "bash scripts/backup-db.sh",
     "restore": "bash scripts/restore-db.sh",
-    "reset-password": "tsx src/cli/resetPassword.ts"
+    "reset-password": "node src/cli/resetPassword.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",
@@ -31,9 +31,7 @@
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
-    "@types/node": "^22.10.5",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vitest": "^5.0.1"
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.2"
   }
 }

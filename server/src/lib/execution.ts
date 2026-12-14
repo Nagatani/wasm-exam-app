@@ -1,11 +1,11 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
-import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge';
-import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient';
-import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue';
-import { isServerExec, judgeInputFromContainer } from './attempts';
-import { HttpError } from './http';
+import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge.ts';
+import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';
+import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue.ts';
+import { isServerExec, judgeInputFromContainer } from './attempts.ts';
+import { HttpError } from './http.ts';
 
 /**
  * Creates an AbortController tied to an Express request/response lifecycle so

@@ -8,6 +8,6 @@ import path from 'node:path';
 // UPLOADS_DIR (server/src and server/dist are at the same depth).
 export const RUNTIMES_DIR = process.env.RUNTIMES_DIR
   ? path.resolve(process.env.RUNTIMES_DIR)
-  : path.resolve(__dirname, '../../runtimes');
+  : path.resolve(import.meta.dirname, '../../runtimes');
 
 export const RUNTIMES_URL_PREFIX = '/runtimes';

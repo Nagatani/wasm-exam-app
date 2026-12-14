@@ -1,4 +1,4 @@
-import { prisma } from './prisma';
+import { prisma } from './prisma.ts';
 
 // Teacher dashboard overview: aggregates per-course exam scores/submission rates
 // and practice completion progress in a fixed number of queries (no N+1).

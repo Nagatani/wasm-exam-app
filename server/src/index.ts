@@ -1,10 +1,10 @@
-import './lib/loadEnv';
-import { config, describeConfig, validateConfig } from './config';
-import { createApp } from './app';
-import { prisma } from './lib/prisma';
-import { startSessionCleanup } from './lib/session';
-import { resumePendingGrading } from './lib/grading';
-import { startGradingSweeper } from './lib/gradingSweeper';
+import './lib/loadEnv.ts';
+import { config, describeConfig, validateConfig } from './config.ts';
+import { createApp } from './app.ts';
+import { prisma } from './lib/prisma.ts';
+import { startSessionCleanup } from './lib/session.ts';
+import { resumePendingGrading } from './lib/grading.ts';
+import { startGradingSweeper } from './lib/gradingSweeper.ts';
 
 // A typo in a tuning knob must stop the server, not silently run on the
 // default (config.ts).

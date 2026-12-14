@@ -1,4 +1,4 @@
-import { prisma } from './prisma';
+import { prisma } from './prisma.ts';
 
 // Course scoping for the student-facing routes (exams and practice sets): a
 // course-bound exam is visible only to the course's enrolled students; one

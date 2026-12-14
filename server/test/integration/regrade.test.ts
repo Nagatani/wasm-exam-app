@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { expect } from '../expect.ts';
 import {
   createExam,
   draftBody,
@@ -11,10 +12,10 @@ import {
   startServer,
   stopServer,
   submitAndGrade,
-} from './helpers';
+} from './helpers.ts';
 
-beforeAll(startServer);
-afterAll(stopServer);
+before(startServer);
+after(stopServer);
 beforeEach(resetDb);
 
 // One student's graded attempt on a 2-task exam: task 0 prints 3 / 30 (AC on

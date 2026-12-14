@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   generateRecoveryCode,
   generateRecoveryCodes,
   hashRecoveryCode,
   normalizeRecoveryCode,
   RECOVERY_CODE_COUNT,
-} from '../src/lib/recoveryCodes';
+} from '../src/lib/recoveryCodes.ts';
 
 describe('recoveryCodes helpers', () => {
   it('generates XXXX-XXXX-XXXX codes from the unambiguous alphabet', () => {

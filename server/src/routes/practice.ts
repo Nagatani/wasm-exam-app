@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../lib/prisma';
-import { requireAuth } from '../middleware/auth';
-import { runAndJudge } from '../lib/execution';
-import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility';
-import { createRouter } from '../lib/http';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth } from '../middleware/auth.ts';
+import { runAndJudge } from '../lib/execution.ts';
+import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
+import { createRouter } from '../lib/http.ts';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
 // support. Deliberately routes around every ExamAttempt/TaskDraft concept —

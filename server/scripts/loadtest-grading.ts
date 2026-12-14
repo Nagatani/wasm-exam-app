@@ -9,10 +9,10 @@
 // Usage:
 //   1. Start a server against a throwaway *_test DB with JUDGE_URL set, e.g.:
 //        DATABASE_URL=postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_load_test \
-//        npx tsx scripts/e2e-prepare-db.ts
+//        node scripts/e2e-prepare-db.ts
 //        PORT=4300 JUDGE_URL=http://localhost:4001 DATABASE_URL=... node dist/index.js
 //   2. BASE_URL=http://localhost:4300 STUDENTS=100 LOADTEST_FAULT_RATIO=0.1 \
-//      npx tsx scripts/loadtest-grading.ts
+//      node scripts/loadtest-grading.ts
 //   Fails after LOADTEST_TIMEOUT_MINUTES (default 30) if grading never finishes.
 const BASE = process.env.BASE_URL ?? 'http://localhost:4300';
 const STUDENTS = Math.max(1, Number(process.env.STUDENTS ?? 100));

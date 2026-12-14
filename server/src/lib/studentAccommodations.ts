@@ -1,5 +1,5 @@
-import { prisma } from './prisma';
-import { HttpError, notFound } from './http';
+import { prisma } from './prisma.ts';
+import { HttpError, notFound } from './http.ts';
 
 // Per-student adjustments a teacher makes from the results page.
 

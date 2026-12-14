@@ -1,7 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createRouter, errorHandler, HttpError, INTERNAL_ERROR_MESSAGE } from '../src/lib/http';
+import { after, before, describe, it } from 'node:test';
+import { expect, spyOn } from './expect.ts';
+import { createRouter, errorHandler, HttpError, INTERNAL_ERROR_MESSAGE } from '../src/lib/http.ts';
 
 // Express 4 leaves a rejected async handler unhandled — on Node >= 15 that
 // terminates the process. createRouter() must hand every error to
@@ -10,7 +11,7 @@ import { createRouter, errorHandler, HttpError, INTERNAL_ERROR_MESSAGE } from '.
 let base = '';
 let close: () => void = () => {};
 
-beforeAll(async () => {
+before(async () => {
   const router = createRouter();
   router.use(async (req, _res, next) => {
     if (req.path === '/middleware-rejects') throw new Error('middleware boom');
@@ -45,11 +46,11 @@ beforeAll(async () => {
   close = () => server.close();
 });
 
-afterAll(() => close());
+after(() => close());
 
 describe('createRouter + errorHandler', () => {
   it('answers a rejected async handler with a logged 500, and keeps serving', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = spyOn(console, 'error').mockImplementation(() => {});
     const res = await fetch(`${base}/async-throws`);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: INTERNAL_ERROR_MESSAGE });
@@ -59,14 +60,14 @@ describe('createRouter + errorHandler', () => {
   });
 
   it('answers a synchronous throw and an async middleware rejection the same way', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = spyOn(console, 'error').mockImplementation(() => {});
     expect((await fetch(`${base}/sync-throws`)).status).toBe(500);
     expect((await fetch(`${base}/middleware-rejects`)).status).toBe(500);
     log.mockRestore();
   });
 
   it('answers an HttpError with its status and message, without logging', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = spyOn(console, 'error').mockImplementation(() => {});
     const res = await fetch(`${base}/http-error`);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: '既に提出済みです。' });

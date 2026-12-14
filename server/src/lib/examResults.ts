@@ -1,7 +1,7 @@
-import { toCsv, UTF8_BOM } from './csv';
-import { prisma } from './prisma';
+import { toCsv, UTF8_BOM } from './csv.ts';
+import { prisma } from './prisma.ts';
 import type { SubmissionStatus } from '@prisma/client';
-import { settleExpiredAttemptsForExam } from './attempts';
+import { settleExpiredAttemptsForExam } from './attempts.ts';
 
 export interface TaskColumn {
   id: string;

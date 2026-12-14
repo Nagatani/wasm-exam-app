@@ -14,8 +14,8 @@ runners, `run.mjs`, `Judge.java` (`MAX_STREAM_BYTES`, checked by
 `judgeInputFromContainer`, publish-check) all treat an output past it as a
 runtime error.
 
-`limits.js` is also read by the app server (`server/src`, CommonJS, via
-Node's `require(esm)`, hence `package.json`'s `"type": "module"` here) and by
+`limits.js` is also read by the app server (`server/src`, an ES module like
+this directory) and by
 `judge/Judge.java` at startup (through Node), so every limit has one
 definition.
 

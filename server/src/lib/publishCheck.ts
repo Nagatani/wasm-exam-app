@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { prisma } from './prisma';
-import { notFound } from './http';
-import { isServerExec } from './attempts';
-import { isJudgeConfigured } from './judgeClient';
-import { LANGUAGE_NAME } from './language';
-import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads';
+import { prisma } from './prisma.ts';
+import { notFound } from './http.ts';
+import { isServerExec } from './attempts.ts';
+import { isJudgeConfigured } from './judgeClient.ts';
+import { LANGUAGE_NAME } from './language.ts';
+import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads.ts';
 import { OUTPUT_LIMIT_BYTES, outputBytes } from '../../../judge/runner/shared/output.js';
 
 export interface PublishIssue {

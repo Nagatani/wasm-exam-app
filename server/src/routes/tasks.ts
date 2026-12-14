@@ -1,23 +1,23 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { languageSchema, parseLanguageParam } from '../lib/language';
-import { isServerExec } from '../lib/attempts';
-import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient';
+import { prisma } from '../lib/prisma.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { languageSchema, parseLanguageParam } from '../lib/language.ts';
+import { isServerExec } from '../lib/attempts.ts';
+import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient.ts';
 import {
   withJudgeSlot,
   QueueAbortedError,
   QueueRejectedError,
-} from '../lib/executionQueue';
-import { attachRequestAbort } from '../lib/execution';
+} from '../lib/executionQueue.ts';
+import { attachRequestAbort } from '../lib/execution.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
-import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits';
-import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable';
-import { testCaseText } from '../lib/testCaseText';
-import { createRouter } from '../lib/http';
-import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess';
-import { orderField, pointsField } from '../lib/fields';
-import { regradeTask } from '../lib/regrade';
+import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
+import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
+import { testCaseText } from '../lib/testCaseText.ts';
+import { createRouter } from '../lib/http.ts';
+import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
+import { orderField, pointsField } from '../lib/fields.ts';
+import { regradeTask } from '../lib/regrade.ts';
 
 export const tasksRouter = createRouter();
 

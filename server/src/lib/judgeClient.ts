@@ -1,5 +1,5 @@
 import { JAVA_TIME_LIMIT_MS, RUN_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
-import { config } from '../config';
+import { config } from '../config.ts';
 
 // HTTP client for the sandboxed `judge` container (docker-compose `judge`
 // service). Only the server talks to it — never the browser — and it lives on
@@ -10,7 +10,7 @@ import { config } from '../config';
 // simpler and enough (docs/operations.md "採点の処理能力").
 
 // The per-test limits come from judge/runner/shared/limits.js, the file the
-// judge itself reads (loaded with require(esm), see shared/README.md).
+// judge itself reads (plain ESM, see shared/README.md).
 // What the judge itself may spend before and around the tests (judge/Judge.java;
 // runtimeParity.test checks the values): up to 30s waiting for a run slot,
 // then up to 25s compiling (Java / C) or a 95s start-up budget for the

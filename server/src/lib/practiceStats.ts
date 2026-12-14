@@ -1,4 +1,4 @@
-import { prisma } from './prisma';
+import { prisma } from './prisma.ts';
 
 // Teacher-facing overview of a PRACTICE-mode exam ("演習の状況"). Practice has
 // no attempts and unlimited resubmission (PracticeSubmission is append-only),

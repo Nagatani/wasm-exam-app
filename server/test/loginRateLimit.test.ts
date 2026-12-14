@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, it } from 'node:test';
+import { expect } from './expect.ts';
 import {
   clearIpRateLimit,
   loginBlockedForMs,
   recordLoginFailure,
   resetLoginRateLimit,
-} from '../src/lib/loginRateLimit';
+} from '../src/lib/loginRateLimit.ts';
 
 describe('loginRateLimit', () => {
   const originalPerIp = process.env.LOGIN_MAX_FAILURES_PER_IP;

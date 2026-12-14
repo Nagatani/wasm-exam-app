@@ -1,4 +1,4 @@
 {
-  "//": "Plain ES modules: the app server (CommonJS) loads them with require(esm), Node >= 22.12.",
+  "//": "Plain ES modules, imported by the frontend, the app server and (judge/runner/shared) the judge.",
   "type": "module"
 }

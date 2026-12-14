@@ -1,14 +1,14 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
-import { toPublicUser } from '../lib/publicUser';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { getHealth } from '../lib/health';
-import { runSelfTest } from '../lib/selfTest';
-import { getExecutionQueueStats } from '../lib/executionQueue';
-import { getGradingQueueStats } from '../lib/grading';
-import { clearIpRateLimit } from '../lib/loginRateLimit';
-import { invalidateSessionCacheForUser } from '../lib/session';
-import { createRouter } from '../lib/http';
+import { prisma } from '../lib/prisma.ts';
+import { toPublicUser } from '../lib/publicUser.ts';
+import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { getHealth } from '../lib/health.ts';
+import { runSelfTest } from '../lib/selfTest.ts';
+import { getExecutionQueueStats } from '../lib/executionQueue.ts';
+import { getGradingQueueStats } from '../lib/grading.ts';
+import { clearIpRateLimit } from '../lib/loginRateLimit.ts';
+import { invalidateSessionCacheForUser } from '../lib/session.ts';
+import { createRouter } from '../lib/http.ts';
 
 export const adminRouter = createRouter();
 

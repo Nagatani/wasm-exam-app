@@ -1,5 +1,5 @@
-import { prisma } from './prisma';
-import { checkJudgeHealth, type JudgeHealth } from './judgeClient';
+import { prisma } from './prisma.ts';
+import { checkJudgeHealth, type JudgeHealth } from './judgeClient.ts';
 
 // Backing-service health for GET /api/health (public: Docker healthcheck,
 // uptime monitors, `npm run smoke`) and the admin dashboard. Carries no

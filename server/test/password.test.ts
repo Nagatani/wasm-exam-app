@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword } from '../src/lib/password';
+import { describe, it } from 'node:test';
+import { expect } from './expect.ts';
+import { hashPassword, verifyPassword } from '../src/lib/password.ts';
 
 describe('password hashing (scrypt)', () => {
   it('hashes and verifies a password with a unique random salt per call', async () => {
