@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { NumberInput } from '../components/NumberInput';
 import { Link } from '../lib/router';
 import { useNavigate } from '../lib/routerContext';
@@ -8,6 +8,8 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { MenuButton } from '../components/MenuButton';
+import { MoreIcon } from '../components/layout/icons';
 import { HelpPopover } from '../components/HelpPopover';
 import { ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
 import { StatStrip } from '../components/layout/StatStrip';
@@ -60,6 +62,7 @@ export function TeacherDashboard() {
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [importWarn, setImportWarn] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   async function loadExams() {
     setLoading(true);
@@ -162,6 +165,15 @@ export function TeacherDashboard() {
     }
   }
 
+  const gradingCount = dashboard
+    ? dashboard.courses.reduce((n, c) => n + c.exams.reduce((m, ex) => m + ex.gradingCount, 0), 0)
+    : 0;
+
+  function openForm(which: 'create' | 'sample') {
+    setShowCreateForm(which === 'create');
+    setShowSampleForm(which === 'sample');
+  }
+
   return (
     <div className="page">
       <TopBar breadcrumbs={[{ label: 'ダッシュボード' }]} />
@@ -174,144 +186,46 @@ export function TeacherDashboard() {
             <StatStrip
               label="概要"
               items={[
-                { label: '講義（クラス）', value: `${dashboard.overview.totalCourses}件` },
-                { label: '登録生徒数', value: `${dashboard.overview.totalStudents}人`, sub: '全クラス合計' },
                 {
                   label: '公開中の試験',
                   value: `${dashboard.overview.publishedExams}件`,
-                  sub:
-                    dashboard.overview.draftCount > 0
-                      ? `非公開（下書き） ${dashboard.overview.draftCount}件`
-                      : undefined,
                 },
                 { label: '公開中の演習', value: `${dashboard.overview.publishedPractices}件` },
+                {
+                  label: '非公開（下書き）',
+                  value: `${dashboard.overview.draftCount}件`,
+                },
+                {
+                  label: '採点中',
+                  value: `${gradingCount}人`,
+                  sub: gradingCount > 0 ? '採点が終わるまでお待ちください' : undefined,
+                  tone: gradingCount > 0 ? 'warning' : undefined,
+                },
+                {
+                  label: '登録生徒数',
+                  value: `${dashboard.overview.totalStudents}人`,
+                  sub: `${dashboard.overview.totalCourses}クラス`,
+                },
               ]}
             />
           </section>
         )}
 
-        {dashboard && dashboard.courses.length > 0 && selectedCourse && (
-          <section className="page-section" aria-labelledby="course-overview-heading">
+        <div className="page-section main-aside">
+          <section aria-labelledby="exam-list-heading" className="main-aside__main">
             <div className="section-header">
-              <h2 id="course-overview-heading" className="section-header__title">講義ごとの成績・演習状況</h2>
-              <div
-                role="group"
-                aria-label="講義を選択"
-                className="flex flex-wrap gap-1.5"
-              >
-                {dashboard.courses.map((c) => {
-                  const key = courseKey(c.id);
-                  const active = key === courseKey(selectedCourse.id);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedCourseKey(key)}
-                      className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
-                        active
-                          ? 'border-accent bg-accent text-on-accent'
-                          : 'border-default bg-surface text-default hover:bg-raised'
-                      }`}
-                    >
-                      {c.name}
-                      {c.term ? `（${c.term}）` : ''}
-                      <span className="ml-1 opacity-80">{c.studentCount}人</span>
-                    </button>
-                  );
-                })}
+              <div className="section-header__titles">
+                <h2 id="exam-list-heading" className="section-header__title">試験・演習</h2>
+                {exams.length > 0 && <span className="section-header__meta">{exams.length}件</span>}
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {/* 左: 講義ごとの試験成績グラフ */}
-              <div className="card">
-                <div className="card__header">
-                  <h3 className="card__title">試験の成績・提出率</h3>
-                  <span className="card__meta">対象生徒 {selectedCourse.studentCount}人</span>
-                </div>
-                <ScoreBarChart
-                  caption={`${selectedCourse.name} の公開試験ごとの平均得点率と提出率`}
-                  primarySeriesName="平均得点率"
-                  secondarySeriesName="提出率"
-                  emptyMessage="この講義には公開中の試験がありません。"
-                  items={selectedCourse.exams.map((ex) => ({
-                    id: ex.id,
-                    label: ex.title,
-                    primaryValue: ex.avgRate,
-                    primaryLabel:
-                      ex.avgScore !== null && ex.avgRate !== null
-                        ? `${ex.avgRate}%（平均 ${ex.avgScore}/${ex.totalPoints}点）`
-                        : '提出者なし',
-                    secondaryValue: ex.submissionRate,
-                    secondaryLabel: `${ex.submissionRate}%（${ex.submittedCount}/${selectedCourse.studentCount}人${ex.gradingCount > 0 ? `・採点中 ${ex.gradingCount}人` : ''}）`,
-                    href: `/teacher/exams/${ex.id}/results`,
-                    statusBadge: ex.gradingCount > 0 ? `採点中 ${ex.gradingCount}` : undefined,
-                  }))}
-                />
-              </div>
-
-              {/* 右: 講義ごとの演習の進行状況 */}
-              <div className="card">
-                <div className="card__header">
-                  <h3 className="card__title">演習の進行状況</h3>
-                  <span className="card__meta">{selectedCourse.practices.length}セット</span>
-                </div>
-                {selectedCourse.practices.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted">
-                    この講義には公開中の演習がありません。
-                  </p>
-                ) : (
-                  <ul className="space-y-3">
-                    {selectedCourse.practices.map((p) => (
-                      <li
-                        key={p.id}
-                        className="rounded-md border border-default bg-base p-3"
-                      >
-                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                          <Link
-                            to={`/teacher/exams/${p.id}/practice-stats`}
-                            className="link text-sm font-bold"
-                          >
-                            {p.title}
-                          </Link>
-                          <span className="text-xs font-bold tabular-nums text-success">
-                            平均進捗 {p.avgProgressRate}%
-                          </span>
-                        </div>
-                        <ProgressBar
-                          value={p.avgProgressRate}
-                          label={`${p.title} の平均進捗率 ${p.avgProgressRate}%`}
-                          colorClass="bg-success"
-                        />
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                          <span>
-                            取り組み中 {p.activeStudentCount}/{selectedCourse.studentCount}人 ・
-                            全問正解 {p.completedStudentCount}人
-                          </span>
-                          <span>
-                            問題数 {p.taskCount} ・ 総提出 {p.totalSubmissions}回
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
-
-        <section className="page-section" aria-labelledby="exam-list-heading">
-          <div className="section-header">
-            <h2 id="exam-list-heading" className="section-header__title">試験一覧</h2>
-            <div className="section-header__actions">
-              <label className="btn cursor-pointer focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2">
-                {importing ? 'インポート中...' : 'JSONから試験をインポート'}
+              <div className="section-header__actions">
                 <input
+                  ref={importInputRef}
                   type="file"
                   accept="application/json"
+                  aria-label="試験のJSONファイル"
                   className="sr-only"
+                  tabIndex={-1}
                   disabled={importing}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -319,180 +233,272 @@ export function TeacherDashboard() {
                     if (file) void handleImportExamFile(file);
                   }}
                 />
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSampleForm((v) => !v);
-                  setShowCreateForm(false);
-                }}
-                aria-expanded={showSampleForm}
-                className="btn"
-              >
-                {showSampleForm ? 'キャンセル' : 'サンプルから作成'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCreateForm((v) => !v);
-                  setShowSampleForm(false);
-                }}
-                className="btn btn--primary"
-              >
-                {showCreateForm ? 'キャンセル' : '+ 新規試験作成'}
-              </button>
-            </div>
-          </div>
-
-          {exams.length > 0 && (
-            <search
-              aria-label="試験一覧の絞り込み"
-              className="mb-3 flex flex-wrap items-center gap-2"
-            >
-              <SegmentedControl
-                label="種別で絞り込み"
-                options={[
-                  ['ALL', 'すべて'],
-                  ['EXAM', '試験'],
-                  ['PRACTICE', '演習'],
-                ]}
-                value={listModeFilter}
-                onChange={setListModeFilter}
-              />
-              {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped) && (
-                <select
-                  aria-label="講義で絞り込み"
-                  value={listCourseFilter}
-                  onChange={(e) => setListCourseFilter(e.target.value)}
-                  className="input input--sm input--surface text-xs px-2.5 py-1.5"
-                >
-                  <option value="ALL">すべての講義</option>
-                  {listCourseOptions.entries.map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                  {listCourseOptions.hasUnscoped && (
-                    <option value={UNSCOPED_KEY}>共通（クラス未設定）</option>
-                  )}
-                </select>
-              )}
-              <span className="text-xs text-muted">
-                表示 {filteredExams.length} / {exams.length} 件
-              </span>
-            </search>
-          )}
-
-          {importMsg && (
-            <p role="status" className="mb-2 text-sm font-bold text-success">
-              {importMsg}
-            </p>
-          )}
-          {importWarn && (
-            <p role="status" className="mb-2 text-sm text-caution">
-              {importWarn}
-            </p>
-          )}
-          {importError && (
-            <p role="alert" className="mb-2 text-sm text-danger">
-              {importError}
-            </p>
-          )}
-
-          {showSampleForm && <CreateSampleForm />}
-
-          {showCreateForm && (
-            <CreateExamForm
-              onCreated={() => {
-                setShowCreateForm(false);
-                loadExams();
-              }}
-            />
-          )}
-
-          {error && (
-            <p role="alert" className="mb-4 text-sm text-danger">
-              {error}
-            </p>
-          )}
-          {loading ? (
-            <SkeletonRows />
-          ) : exams.length === 0 ? (
-            <EmptyState
-              message="まだ試験が登録されていません。"
-              action={
-                <button
-                  type="button"
-                  onClick={() => setShowCreateForm(true)}
+                <MenuButton
+                  label={importing ? 'インポート中...' : '+ 新規作成'}
                   className="btn btn--primary"
-                >
-                  + 新規試験作成
-                </button>
-              }
-            />
-          ) : filteredExams.length === 0 ? (
-            <EmptyState message="条件に一致する試験・演習はありません。" />
-          ) : (
-            <ul className="card card--flush card--divided">
-              {filteredExams.map((exam) => (
-            <li key={exam.id} className="flex items-center gap-2 px-4 py-3 hover:bg-raised">
-              <Link
-                to={`/teacher/exams/${exam.id}`}
-                className="flex flex-1 items-center justify-between gap-2"
-              >
-                <div>
-                  <p className="font-bold">{exam.title}</p>
-                  <p className="text-sm text-muted">
-                    問題数: {exam.taskCount} ・{' '}
-                    {exam.mode === 'PRACTICE' ? '演習（時間制限なし）' : `制限時間: ${exam.timeLimitMinutes}分`}
-                    {exam.courseName && ` ・ クラス: ${exam.courseName}`}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {!exam.canEdit && (
-                    <span
-                      className="badge badge--warning"
-                      title="ほかの教員の試験です。編集できるのは作成者・共同担当者・管理者です。"
-                    >
-                      閲覧のみ
-                    </span>
-                  )}
-                  {exam.mode === 'PRACTICE' && (
-                    <span className="badge badge--highlight">
-                      演習
-                    </span>
-                  )}
-                  <span
-                    className={exam.status === 'PUBLISHED' ? 'badge badge--success badge--solid' : 'badge badge--neutral'}
+                  items={[
+                    {
+                      label: '空の試験・演習を作成',
+                      description: 'タイトルと形式を決めて、問題を1つずつ追加します',
+                      onSelect: () => openForm('create'),
+                    },
+                    {
+                      label: 'サンプルから作成',
+                      description: '問題・テスト・解答例がそろった3問のサンプル',
+                      onSelect: () => openForm('sample'),
+                    },
+                    {
+                      label: 'JSONからインポート',
+                      description: 'エクスポートした試験ファイルを読み込みます',
+                      disabled: importing,
+                      onSelect: () => importInputRef.current?.click(),
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+
+            {showSampleForm && <CreateSampleForm onCancel={() => setShowSampleForm(false)} />}
+
+            {showCreateForm && (
+              <CreateExamForm
+                onCancel={() => setShowCreateForm(false)}
+                onCreated={() => {
+                  setShowCreateForm(false);
+                  loadExams();
+                }}
+              />
+            )}
+
+            {importMsg && (
+              <p role="status" className="mb-2 text-sm font-bold text-success">
+                {importMsg}
+              </p>
+            )}
+            {importWarn && (
+              <p role="status" className="mb-2 text-sm text-caution">
+                {importWarn}
+              </p>
+            )}
+            {importError && (
+              <p role="alert" className="mb-2 text-sm text-danger">
+                {importError}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mb-2 text-sm text-danger">
+                {error}
+              </p>
+            )}
+
+            {exams.length > 0 && (
+              <search aria-label="試験一覧の絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
+                <SegmentedControl
+                  label="種別で絞り込み"
+                  options={[
+                    ['ALL', 'すべて'],
+                    ['EXAM', '試験'],
+                    ['PRACTICE', '演習'],
+                  ]}
+                  value={listModeFilter}
+                  onChange={setListModeFilter}
+                />
+                {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped) && (
+                  <select
+                    aria-label="講義で絞り込み"
+                    value={listCourseFilter}
+                    onChange={(e) => setListCourseFilter(e.target.value)}
+                    className="input input--sm input--surface text-xs px-2.5 py-1.5"
                   >
-                    {STATUS_LABEL[exam.status]}
+                    <option value="ALL">すべての講義</option>
+                    {listCourseOptions.entries.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                    {listCourseOptions.hasUnscoped && <option value={UNSCOPED_KEY}>共通（クラス未設定）</option>}
+                  </select>
+                )}
+                {filteredExams.length !== exams.length && (
+                  <span className="text-xs text-muted">
+                    表示 {filteredExams.length} / {exams.length} 件
                   </span>
+                )}
+              </search>
+            )}
+
+            {loading ? (
+              <SkeletonRows />
+            ) : exams.length === 0 ? (
+              <EmptyState
+                message="まだ試験が登録されていません。"
+                action={
+                  <button type="button" onClick={() => openForm('create')} className="btn btn--primary">
+                    + 新規作成
+                  </button>
+                }
+              />
+            ) : filteredExams.length === 0 ? (
+              <EmptyState message="条件に一致する試験・演習はありません。" />
+            ) : (
+              <ul className="card card--flush card--divided">
+                {filteredExams.map((exam) => (
+                  <li key={exam.id} className="list-row">
+                    <Link to={`/teacher/exams/${exam.id}`} className="list-row__main">
+                      <span className="list-row__title">{exam.title}</span>
+                      <span className="list-row__meta">
+                        {exam.mode === 'PRACTICE' ? '演習（時間制限なし）' : `試験 ${exam.timeLimitMinutes}分`} ・ {exam.taskCount}問
+                        {exam.courseName ? ` ・ ${exam.courseName}` : ' ・ クラス未設定'}
+                      </span>
+                    </Link>
+                    <span className="list-row__badges">
+                      {!exam.canEdit && (
+                        <span
+                          className="badge badge--warning"
+                          title="ほかの教員の試験です。編集できるのは作成者・共同担当者・管理者です。"
+                        >
+                          閲覧のみ
+                        </span>
+                      )}
+                      <span
+                        className={
+                          exam.status === 'PUBLISHED' ? 'badge badge--success badge--solid' : 'badge badge--neutral'
+                        }
+                      >
+                        {STATUS_LABEL[exam.status]}
+                      </span>
+                    </span>
+                    <MenuButton
+                      label={<MoreIcon />}
+                      ariaLabel={`「${exam.title}」のその他の操作`}
+                      className="icon-btn icon-btn--boxed"
+                      items={[
+                        {
+                          label: duplicatingId === exam.id ? '複製中...' : '複製',
+                          description: '非公開のコピーを作ります',
+                          disabled: duplicatingId === exam.id,
+                          onSelect: () => void handleDuplicate(exam.id),
+                        },
+                        ...(exam.mode === 'EXAM'
+                          ? [
+                              {
+                                label: '演習として複製',
+                                description: '時間制限なしの演習セットとして非公開でコピーします（復習用など）',
+                                disabled: duplicatingId === exam.id,
+                                onSelect: () => void handleDuplicate(exam.id, true),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <aside aria-labelledby="course-overview-heading" className="main-aside__aside">
+            <div className="section-header">
+              <h2 id="course-overview-heading" className="section-header__title">クラスの状況</h2>
+            </div>
+            {!dashboard ? null : dashboard.courses.length === 0 || !selectedCourse ? (
+              <p className="text-sm text-muted">
+                クラスがまだありません。<Link to="/teacher/courses" className="link">クラス管理</Link>
+                から作成して生徒を登録すると、ここにクラスごとの状況が表示されます。
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {dashboard.courses.length > 1 && (
+                  <select
+                    aria-label="クラスを選択"
+                    value={courseKey(selectedCourse.id)}
+                    onChange={(e) => setSelectedCourseKey(e.target.value)}
+                    className="input input--sm w-full"
+                  >
+                    {dashboard.courses.map((c) => (
+                      <option key={courseKey(c.id)} value={courseKey(c.id)}>
+                        {c.name}
+                        {c.term ? `（${c.term}）` : ''}・{c.studentCount}人
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {dashboard.courses.length === 1 && (
+                  <p className="text-sm">
+                    <span className="font-bold">{selectedCourse.name}</span>
+                    {selectedCourse.term && <span className="text-muted">（{selectedCourse.term}）</span>}
+                    <span className="text-muted"> ・ {selectedCourse.studentCount}人</span>
+                  </p>
+                )}
+
+                <div className="main-aside__cards">
+                <div className="card">
+                  <div className="card__header">
+                    <h3 className="card__title">試験の成績・提出率</h3>
+                    <span className="card__meta">{selectedCourse.exams.length}件</span>
+                  </div>
+                  <ScoreBarChart
+                    caption={`${selectedCourse.name} の公開試験ごとの平均得点率と提出率`}
+                    primarySeriesName="平均得点率"
+                    secondarySeriesName="提出率"
+                    emptyMessage="公開中の試験はありません。"
+                    items={selectedCourse.exams.map((ex) => ({
+                      id: ex.id,
+                      label: ex.title,
+                      primaryValue: ex.avgRate,
+                      primaryLabel:
+                        ex.avgScore !== null && ex.avgRate !== null
+                          ? `${ex.avgRate}%（平均 ${ex.avgScore}/${ex.totalPoints}点）`
+                          : '提出者なし',
+                      secondaryValue: ex.submissionRate,
+                      secondaryLabel: `${ex.submissionRate}%（${ex.submittedCount}/${selectedCourse.studentCount}人${ex.gradingCount > 0 ? `・採点中 ${ex.gradingCount}人` : ''}）`,
+                      href: `/teacher/exams/${ex.id}/results`,
+                      statusBadge: ex.gradingCount > 0 ? `採点中 ${ex.gradingCount}` : undefined,
+                    }))}
+                  />
                 </div>
-              </Link>
-              <button
-                type="button"
-                onClick={() => handleDuplicate(exam.id)}
-                disabled={duplicatingId === exam.id}
-                className="btn btn--sm shrink-0 px-2"
-              >
-                {duplicatingId === exam.id ? '複製中...' : '複製'}
-              </button>
-              {exam.mode === 'EXAM' && (
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(exam.id, true)}
-                  disabled={duplicatingId === exam.id}
-                  title="時間制限なしの演習セットとして、非公開でコピーします（復習用に過去の試験を開放するときなど）"
-                  className="btn btn--sm shrink-0 px-2"
-                >
-                  演習として複製
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-        </section>
+
+                <div className="card">
+                  <div className="card__header">
+                    <h3 className="card__title">演習の進行状況</h3>
+                    <span className="card__meta">{selectedCourse.practices.length}セット</span>
+                  </div>
+                  {selectedCourse.practices.length === 0 ? (
+                    <p className="text-sm text-muted">公開中の演習はありません。</p>
+                  ) : (
+                    <ul className="space-y-4">
+                      {selectedCourse.practices.map((p) => (
+                        <li key={p.id}>
+                          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                            <Link
+                              to={`/teacher/exams/${p.id}/practice-stats`}
+                              className="link min-w-0 truncate text-sm font-bold"
+                              title={p.title}
+                            >
+                              {p.title}
+                            </Link>
+                            <span className="shrink-0 text-xs font-bold tabular-nums">{p.avgProgressRate}%</span>
+                          </div>
+                          <ProgressBar
+                            value={p.avgProgressRate}
+                            label={`${p.title} の平均進捗率 ${p.avgProgressRate}%`}
+                            colorClass="bg-success"
+                            size="sm"
+                          />
+                          <p className="mt-1.5 text-xs text-muted">
+                            取り組み {p.activeStudentCount}/{selectedCourse.studentCount}人 ・ 全問正解{' '}
+                            {p.completedStudentCount}人 ・ 提出 {p.totalSubmissions}回
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                </div>
+              </div>
+            )}
+          </aside>
+        </div>
       </main>
     </div>
   );
@@ -506,7 +512,18 @@ const SAMPLE_CONTENTS: Record<ExamMode, string> = {
 
 // 作問サポート: one-click sample exam / practice set (server-side fixed content),
 // created as DRAFT and opened for editing.
-function CreateSampleForm() {
+function FormHeader({ title, onCancel }: { title: string; onCancel: () => void }) {
+  return (
+    <div className="card__header">
+      <h3 className="card__title">{title}</h3>
+      <button type="button" onClick={onCancel} className="btn btn--sm">
+        キャンセル
+      </button>
+    </div>
+  );
+}
+
+function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
   const navigate = useNavigate();
   const [mode, setMode] = useState<ExamMode>('EXAM');
   const [language, setLanguage] = useState<Language>('C');
@@ -530,8 +547,9 @@ function CreateSampleForm() {
     <form
       onSubmit={handleSubmit}
       aria-label="サンプルから作成"
-      className="card mb-6"
+      className="card mb-4"
     >
+      <FormHeader title="サンプルから作成" onCancel={onCancel} />
       <p className="mb-3 text-sm text-muted">
         問題文・テストケース・解答例がそろったサンプルを下書きとして作成します。作成後に自由に編集できます。
       </p>
@@ -587,7 +605,7 @@ function CreateSampleForm() {
   );
 }
 
-function CreateExamForm({ onCreated }: { onCreated: () => void }) {
+function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [mode, setMode] = useState<ExamMode>('EXAM');
@@ -635,8 +653,10 @@ function CreateExamForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="card mb-6"
+      aria-label="新しい試験・演習"
+      className="card mb-4"
     >
+      <FormHeader title="新しい試験・演習" onCancel={onCancel} />
       <label className="field-label" htmlFor="exam-title">
         タイトル
       </label>
