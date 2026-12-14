@@ -176,6 +176,8 @@ export interface TaskDetail {
   solutions: Solution[];
   // Whether the caller may edit its exam (see ExamDetail.canEdit).
   canEdit: boolean;
+  // Its exam's title (GET /api/tasks/:taskId only; for the breadcrumbs).
+  examTitle?: string;
 }
 
 // One row in a GET /api/task-bank search result.
