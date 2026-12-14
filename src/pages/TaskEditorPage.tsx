@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ReadOnlyContext } from '../components/readOnlyContext';
+import { MenuButton } from '../components/MenuButton';
+import { MoreIcon } from '../components/layout/icons';
 import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
 import { NumberInput } from '../components/NumberInput';
 import { useNavigate, useParams } from '../lib/routerContext';
@@ -97,6 +99,8 @@ function parseTagsInput(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))];
 }
 
+const COLLAPSE_TEST_CASES_ABOVE = 5;
+
 export function TaskEditorPage() {
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
   const navigate = useNavigate();
@@ -136,6 +140,9 @@ export function TaskEditorPage() {
   const [regradeMsg, setRegradeMsg] = useState<string | null>(null);
   const [regradeConfirmOpen, setRegradeConfirmOpen] = useState(false);
   const [tcDragIndex, setTcDragIndex] = useState<number | null>(null);
+  // A task loaded with many test cases shows them folded to one line each;
+  // cases added afterwards open expanded.
+  const [collapseTestCasesByDefault, setCollapseTestCasesByDefault] = useState(false);
   const [testCaseListError, setTestCaseListError] = useState<string | null>(null);
   // This page has three independently-saved sections (basic info / each test
   // case row / the reference solution) — each aggregated here so one banner
@@ -210,6 +217,7 @@ export function TaskEditorPage() {
       savedSnapshotRef.current = taskFormKey(task);
       setSavedLanguage(task.language);
       setTagsText(task.tags.join(', '));
+      setCollapseTestCasesByDefault(task.testCases.length > COLLAPSE_TEST_CASES_ABOVE);
       // Pre-fill the starter-code field with the language's skeleton when the
       // task has none yet (leaves the form marked "未保存" so the teacher saves it).
       // Not for a teacher who can only view it: they couldn't save it anyway.
@@ -680,13 +688,11 @@ export function TaskEditorPage() {
           disabled, and the code editors are read-only (ReadOnlyContext). */}
       <ReadOnlyContext.Provider value={readOnly}>
       <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
-      <form
-        onSubmit={handleSave}
-        className="card mb-6"
-      >
-        <h2 className="mb-3 text-sm font-bold text-muted">
-          基本情報（タイトル・配点・言語・問題文・初期テンプレート）
-        </h2>
+      <form onSubmit={handleSave} aria-label="基本情報" className="editor-layout page-section">
+        <div className="editor-layout__main card">
+          <div className="card__header">
+            <h2 className="card__title">基本情報</h2>
+          </div>
 
         <label className="field-label" htmlFor="task-title">
           タイトル
@@ -699,189 +705,7 @@ export function TaskEditorPage() {
           required
         />
 
-        <div className="mb-3 flex gap-4">
-          <div>
-            <label className="field-label" htmlFor="task-order">
-              表示順
-            </label>
-            <NumberInput
-              id="task-order"
-              integer
-              min={0}
-              max={100000}
-              className={`w-24 ${inputClass}`}
-              value={task.order}
-              onValueChange={(order) => setTask({ ...task, order })}
-            />
-          </div>
-          <div>
-            <label className="field-label" htmlFor="task-points">
-              配点
-            </label>
-            <NumberInput
-              id="task-points"
-              integer
-              min={0}
-              max={10000}
-              className={`w-24 ${inputClass}`}
-              value={task.points}
-              onValueChange={(points) => setTask({ ...task, points })}
-            />
-          </div>
-          <div>
-            <label className="field-label" htmlFor="task-language">
-              解答言語
-            </label>
-            <select
-              id="task-language"
-              className={inputClass}
-              value={task.language}
-              onChange={(e) => {
-                const language = e.target.value as Language;
-                // Swap in the new language's template only if the field is
-                // still blank or an untouched template — never clobber code
-                // the teacher has written.
-                const starterCode = isUntouchedTemplate(task.starterCode ?? '')
-                  ? LANGUAGE_TEMPLATE[language]
-                  : task.starterCode;
-                setTask({ ...task, language, starterCode });
-              }}
-            >
-              {ALL_LANGUAGES.map((lang) => (
-                <option key={lang} value={lang}>
-                  {LANGUAGE_LABEL[lang]}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <p className="mb-3 text-xs text-muted">
-          生徒はこの問題をここで指定した言語のみで解答します（生徒側に言語の選択肢はありません）。
-        </p>
-
-        <div className="mb-3 flex flex-wrap items-end gap-4">
-          <div>
-            <label className="field-label" htmlFor="task-comparison">
-              出力の比較方法
-            </label>
-            <select
-              id="task-comparison"
-              className={inputClass}
-              value={task.comparisonMode}
-              onChange={(e) =>
-                setTask({ ...task, comparisonMode: e.target.value as ComparisonMode })
-              }
-            >
-              {(Object.keys(COMPARISON_MODE_LABEL) as ComparisonMode[]).map((m) => (
-                <option key={m} value={m}>
-                  {COMPARISON_MODE_LABEL[m]}
-                </option>
-              ))}
-            </select>
-          </div>
-          {task.comparisonMode === 'FLOAT' && (
-            <div>
-              <label className="field-label" htmlFor="task-float-tol">
-                許容誤差
-              </label>
-              <NumberInput
-                id="task-float-tol"
-                min={0}
-                exclusiveMin
-                className={`w-32 ${inputClass}`}
-                value={task.floatTolerance}
-                onValueChange={(floatTolerance) => setTask({ ...task, floatTolerance })}
-              />
-            </div>
-          )}
-          <div>
-            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
-              <input
-                type="checkbox"
-                checked={task.allowPartialCredit}
-                onChange={(e) => setTask({ ...task, allowPartialCredit: e.target.checked })}
-              />
-              部分点を認める
-            </label>
-            <p className="text-xs text-muted">
-              通過したテストケース数に比例した点数（四捨五入）。既定は全テストAC以外0点。
-            </p>
-          </div>
-          <div>
-            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
-              <input
-                type="checkbox"
-                checked={task.aiHintEnabled}
-                onChange={(e) => setTask({ ...task, aiHintEnabled: e.target.checked })}
-              />
-              AIヒントを許可する（演習モード）
-              <HelpPopover text={AI_HINT_ENABLED_HELP_TEXT} />
-            </label>
-            {task.aiHintEnabled && (
-              <div className="mt-2">
-                <label
-                  className="mb-1 flex items-center text-sm text-muted"
-                  htmlFor="task-ai-hint-max-stage"
-                >
-                  公開する最大段階
-                  <HelpPopover text={AI_HINT_MAX_STAGE_HELP_TEXT} />
-                </label>
-                <select
-                  id="task-ai-hint-max-stage"
-                  className="input"
-                  value={task.aiHintMaxStage}
-                  onChange={(e) =>
-                    setTask({ ...task, aiHintMaxStage: Number(e.target.value) })
-                  }
-                >
-                  <option value={1}>ヒント1まで（着眼点のみ）</option>
-                  <option value={2}>ヒント2まで（確かめ方まで）</option>
-                  <option value={3}>ヒント3まで（見直す場所まで）</option>
-                </select>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mb-3 flex flex-wrap items-end gap-4">
-          <div className="min-w-64 flex-1">
-            <label className="field-label" htmlFor="task-tags">
-              タグ（カンマ区切り）
-            </label>
-            <input
-              id="task-tags"
-              type="text"
-              list="task-bank-tag-suggestions"
-              className={inputClass}
-              value={tagsText}
-              placeholder="例: 再帰, 文字列"
-              onChange={(e) => {
-                setTagsText(e.target.value);
-                setTask({ ...task, tags: parseTagsInput(e.target.value) });
-              }}
-            />
-            <datalist id="task-bank-tag-suggestions">
-              {bankTags.map((tag) => (
-                <option key={tag} value={tag} />
-              ))}
-            </datalist>
-          </div>
-          <div>
-            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
-              <input
-                type="checkbox"
-                checked={task.isPublic}
-                onChange={(e) => setTask({ ...task, isPublic: e.target.checked })}
-              />
-              問題バンクで公開する
-            </label>
-            <p className="text-xs text-muted">
-              オンにすると他の教師の問題バンク検索にも表示されます（既定は自分だけに表示）。
-            </p>
-          </div>
-        </div>
-
-        {aiAssistEnabled ? (
+        {aiAssistEnabled && (
           <Suspense fallback={<p className="mb-3 text-xs text-muted">読み込み中...</p>}>
             <AiAssistPanel
               taskId={task.id}
@@ -911,38 +735,22 @@ export function TaskEditorPage() {
               onApplyStarterCode={handleApplyAiStarterCode}
             />
           </Suspense>
-        ) : (
-          <p className="mb-3 text-xs text-muted">
-            AI作問サポートは無効です。
-            <GuardedLink
-              to="/settings/ai"
-              beforeNavigate={confirmLeaveIfDirty(anyDirty)}
-              className="link"
-            >
-              設定の「AI機能」
-            </GuardedLink>
-            から有効にできます。
-          </p>
         )}
 
+        {(task.statementMarkdown.trim() === '' || showTemplatePicker) && (
         <div className="well mb-3 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-muted">
               定型テンプレートを適用（AI不要・{LANGUAGE_LABEL[task.language]}）
             </span>
             {task.statementMarkdown.trim() !== '' && (
-              <button
-                type="button"
-                onClick={() => setShowTemplatePicker((v) => !v)}
-                aria-expanded={showTemplatePicker}
-                className="btn btn--sm px-2.5"
-              >
-                {showTemplatePicker ? 'テンプレート一覧を閉じる' : '定型テンプレートを適用'}
+              <button type="button" onClick={() => setShowTemplatePicker(false)} className="btn btn--sm px-2.5">
+                閉じる
               </button>
             )}
           </div>
 
-          {(task.statementMarkdown.trim() === '' || showTemplatePicker) && (
+          {(
             <div className="mt-2">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted">
@@ -992,12 +800,27 @@ export function TaskEditorPage() {
             </p>
           )}
         </div>
+        )}
 
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <label className="block text-sm text-muted" htmlFor="task-statement">
-            問題文（Markdown）
-          </label>
+          <span className="flex items-center text-sm text-muted">
+            <label htmlFor="task-statement">問題文（Markdown）</label>
+            <HelpPopover
+              label="問題文の画像について"
+              text="画像は「画像を挿入」のほか、クリップボードからの貼り付け（Ctrl+V / Cmd+V）やドラッグ＆ドロップでも挿入できます（PNG / JPEG / GIF / WebP）。"
+            />
+          </span>
           <div className="flex items-center gap-2">
+            {task.statementMarkdown.trim() !== '' && (
+              <button
+                type="button"
+                onClick={() => setShowTemplatePicker((v) => !v)}
+                aria-expanded={showTemplatePicker}
+                className="btn btn--xs text-xs"
+              >
+                定型テンプレート
+              </button>
+            )}
             <label className="btn btn--xs cursor-pointer focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2 text-xs">
               {images.uploading ? 'アップロード中...' : '画像を挿入'}
               <input
@@ -1087,9 +910,6 @@ export function TaskEditorPage() {
             onDrop={images.onDrop}
           />
         )}
-        <p className="mb-3 -mt-2 text-xs text-muted">
-          画像はクリップボードからの貼り付け（Ctrl+V / Cmd+V）やドラッグ＆ドロップでも挿入できます（PNG / JPEG / GIF / WebP）。
-        </p>
 
         <label className="field-label">
           初期テンプレートコード（{LANGUAGE_LABEL[task.language]}）
@@ -1104,39 +924,225 @@ export function TaskEditorPage() {
           />
         </div>
 
-        {error && <p className="mb-3 text-sm text-danger">{error}</p>}
-        {exportError && <p className="mb-3 text-sm text-danger">{exportError}</p>}
+        </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {basicInfoDirty ? (
-              <span className="text-xs font-bold text-warning">● 未保存</span>
-            ) : savedFlash ? (
-              <span className="text-xs font-bold text-success">保存しました</span>
-            ) : null}
-            <button
-              type="submit"
-              disabled={saving || !basicInfoDirty}
-              className="btn btn--primary btn--lg"
+        <aside className="editor-layout__aside" aria-label="採点と公開の設定">
+          <div className="card space-y-3">
+            <h3 className="card__title">採点</h3>
+            <div className="flex flex-wrap gap-3">
+              <div>
+                <label className="field-label" htmlFor="task-points">
+                  配点
+                </label>
+                <NumberInput
+                  id="task-points"
+                  integer
+                  min={0}
+                  max={10000}
+                  className={`w-24 ${inputClass}`}
+                  value={task.points}
+                  onValueChange={(points) => setTask({ ...task, points })}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="task-order">
+                  表示順
+                </label>
+                <NumberInput
+                  id="task-order"
+                  integer
+                  min={0}
+                  max={100000}
+                  className={`w-24 ${inputClass}`}
+                  value={task.order}
+                  onValueChange={(order) => setTask({ ...task, order })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 flex items-center text-sm text-muted" htmlFor="task-language">
+                解答言語
+                <HelpPopover text="生徒はこの問題をここで指定した言語のみで解答します（生徒側に言語の選択肢はありません）。" />
+              </label>
+            <select
+              id="task-language"
+              className={`w-full ${inputClass}`}
+              value={task.language}
+              onChange={(e) => {
+                const language = e.target.value as Language;
+                // Swap in the new language's template only if the field is
+                // still blank or an untouched template — never clobber code
+                // the teacher has written.
+                const starterCode = isUntouchedTemplate(task.starterCode ?? '')
+                  ? LANGUAGE_TEMPLATE[language]
+                  : task.starterCode;
+                setTask({ ...task, language, starterCode });
+              }}
             >
-              {saving ? '保存中...' : '基本情報を保存'}
-            </button>
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={exporting}
-              className="btn btn--lg"
+              {ALL_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {LANGUAGE_LABEL[lang]}
+                </option>
+              ))}
+            </select>
+            </div>
+          <div>
+            <label className="field-label" htmlFor="task-comparison">
+              出力の比較方法
+            </label>
+            <select
+              id="task-comparison"
+              className={`w-full ${inputClass}`}
+              value={task.comparisonMode}
+              onChange={(e) =>
+                setTask({ ...task, comparisonMode: e.target.value as ComparisonMode })
+              }
             >
-              {exporting ? 'エクスポート中...' : 'エクスポート'}
-            </button>
+              {(Object.keys(COMPARISON_MODE_LABEL) as ComparisonMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {COMPARISON_MODE_LABEL[m]}
+                </option>
+              ))}
+            </select>
           </div>
-          <button
-            type="button"
-            onClick={() => setDeleteConfirmOpen(true)}
-            className="btn btn--danger btn--outline font-normal"
-          >
-            問題を削除
+          {task.comparisonMode === 'FLOAT' && (
+            <div>
+              <label className="field-label" htmlFor="task-float-tol">
+                許容誤差
+              </label>
+              <NumberInput
+                id="task-float-tol"
+                min={0}
+                exclusiveMin
+                className={`w-32 ${inputClass}`}
+                value={task.floatTolerance}
+                onValueChange={(floatTolerance) => setTask({ ...task, floatTolerance })}
+              />
+            </div>
+          )}
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={task.allowPartialCredit}
+                onChange={(e) => setTask({ ...task, allowPartialCredit: e.target.checked })}
+              />
+              部分点を認める
+              <HelpPopover text="通過したテストケース数に比例した点数（四捨五入）にします。既定は、全テストケースが AC のときだけ満点で、それ以外は0点です。" />
+            </label>
+          <div>
+            <label className="mb-1 flex items-center gap-2 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={task.aiHintEnabled}
+                onChange={(e) => setTask({ ...task, aiHintEnabled: e.target.checked })}
+              />
+              AIヒントを許可する（演習モード）
+              <HelpPopover text={AI_HINT_ENABLED_HELP_TEXT} />
+            </label>
+            {task.aiHintEnabled && (
+              <div className="mt-2">
+                <label
+                  className="mb-1 flex items-center text-sm text-muted"
+                  htmlFor="task-ai-hint-max-stage"
+                >
+                  公開する最大段階
+                  <HelpPopover text={AI_HINT_MAX_STAGE_HELP_TEXT} />
+                </label>
+                <select
+                  id="task-ai-hint-max-stage"
+                  className="input"
+                  value={task.aiHintMaxStage}
+                  onChange={(e) =>
+                    setTask({ ...task, aiHintMaxStage: Number(e.target.value) })
+                  }
+                >
+                  <option value={1}>ヒント1まで（着眼点のみ）</option>
+                  <option value={2}>ヒント2まで（確かめ方まで）</option>
+                  <option value={3}>ヒント3まで（見直す場所まで）</option>
+                </select>
+              </div>
+            )}
+          </div>
+          </div>
+
+          <div className="card space-y-3">
+            <h3 className="card__title">問題バンク</h3>
+            <div>
+            <label className="field-label" htmlFor="task-tags">
+              タグ（カンマ区切り）
+            </label>
+            <input
+              id="task-tags"
+              type="text"
+              list="task-bank-tag-suggestions"
+              className={`w-full ${inputClass}`}
+              value={tagsText}
+              placeholder="例: 再帰, 文字列"
+              onChange={(e) => {
+                setTagsText(e.target.value);
+                setTask({ ...task, tags: parseTagsInput(e.target.value) });
+              }}
+            />
+            <datalist id="task-bank-tag-suggestions">
+              {bankTags.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={task.isPublic}
+                onChange={(e) => setTask({ ...task, isPublic: e.target.checked })}
+              />
+              問題バンクで公開する
+              <HelpPopover text="オンにすると、他の教師の問題バンク検索にも表示されます（既定は自分だけに表示）。" />
+            </label>
+          </div>
+
+          {!aiAssistEnabled && (
+            <p className="text-xs text-muted">
+              AI作問サポートは無効です。
+              <GuardedLink to="/settings/ai" beforeNavigate={confirmLeaveIfDirty(anyDirty)} className="link">
+                設定の「AI機能」
+              </GuardedLink>
+              から有効にできます。
+            </p>
+          )}
+        </aside>
+
+        <div className="form-actions editor-layout__actions">
+          <button type="submit" disabled={saving || !basicInfoDirty} className="btn btn--primary">
+            {saving ? '保存中...' : '基本情報を保存'}
           </button>
+          {basicInfoDirty ? (
+            <span className="text-xs font-bold text-warning">● 未保存</span>
+          ) : savedFlash ? (
+            <span className="text-xs font-bold text-success">保存しました</span>
+          ) : null}
+          {error && <span className="text-sm text-danger">{error}</span>}
+          {exportError && <span className="text-sm text-danger">{exportError}</span>}
+          <span className="ml-auto">
+            <MenuButton
+              label={<MoreIcon />}
+              ariaLabel="問題のその他の操作"
+              className="btn px-2.5"
+              items={[
+                {
+                  label: exporting ? 'エクスポート中...' : 'エクスポート',
+                  description: 'この問題をファイルに書き出します（別の試験へのインポート用）',
+                  disabled: exporting,
+                  onSelect: handleExport,
+                },
+                {
+                  label: '問題を削除',
+                  danger: true,
+                  disabled: readOnly,
+                  onSelect: () => setDeleteConfirmOpen(true),
+                },
+              ]}
+            />
+          </span>
         </div>
       </form>
 
@@ -1181,42 +1187,50 @@ export function TaskEditorPage() {
         onCancel={() => setPendingTemplate(null)}
       />
 
-      <div className="mb-6">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-bold">テストケース</h2>
-            <p className="text-xs text-muted">
-              各行は「このテストケースを保存」で個別に保存されます（基本情報とは別）。
-            </p>
+      <section aria-labelledby="test-cases-heading" className="page-section">
+        <div className="section-header">
+          <div className="section-header__titles">
+            <h2 id="test-cases-heading" className="section-header__title flex items-center">
+              テストケース
+              <HelpPopover
+                label="テストケースの保存について"
+                text="各テストケースは、行ごとの「このテストケースを保存」で個別に保存されます（基本情報とは別）。上部の「すべて保存」でまとめて保存することもできます。"
+              />
+            </h2>
+            <span className="section-header__meta">
+              {task.testCases.length}件（サンプル {task.testCases.filter((tc) => tc.isSample).length}件）
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="section-header__actions">
             <BoundaryChecklistPopover
               busy={boundaryBusy}
               onAddCase={handleQuickAddBoundaryCase}
               onInsertBulk={handleInsertBoundaryToBulk}
             />
-            <button
-              type="button"
-              onClick={() => setRegradeConfirmOpen(true)}
-              disabled={regrading}
-              className="btn"
-              title="現在のテストケース・比較設定で既存の提出を judge で再採点します（全言語。judge が必要）"
-            >
-              {regrading ? '再採点中...' : '既存の提出を再採点'}
-            </button>
-            <button
-              onClick={() => setShowBulk((v) => !v)}
-              className="btn"
-            >
+            <button type="button" onClick={() => setShowBulk((v) => !v)} className="btn">
               {showBulk ? '一括追加を閉じる' : '一括追加'}
             </button>
             <button
+              type="button"
               onClick={handleAddTestCase}
               disabled={addingTestCase}
               className="btn btn--primary"
             >
               + テストケースを追加
             </button>
+            <MenuButton
+              label={<MoreIcon />}
+              ariaLabel="テストケースのその他の操作"
+              className="btn px-2.5"
+              items={[
+                {
+                  label: regrading ? '再採点中...' : '既存の提出を再採点',
+                  description: '現在のテストケース・比較設定で、この問題の既存の提出を judge で採点し直します',
+                  disabled: regrading,
+                  onSelect: () => setRegradeConfirmOpen(true),
+                },
+              ]}
+            />
           </div>
         </div>
         {boundaryFeedback && (
@@ -1240,7 +1254,8 @@ export function TaskEditorPage() {
           />
         )}
 
-        <div className="space-y-3">
+        {task.testCases.length > 0 && (
+        <div className="card card--flush card--divided">
           {task.testCases.map((tc, i) => (
             <div
               // Include expectedOutput in the key so a value written by
@@ -1257,34 +1272,6 @@ export function TaskEditorPage() {
               onDragEnd={() => setTcDragIndex(null)}
               className={tcDragIndex === i ? 'opacity-50' : ''}
             >
-              <div className="mb-1 flex items-center gap-2 text-xs text-muted">
-                <span
-                  aria-hidden="true"
-                  className="cursor-grab select-none active:cursor-grabbing"
-                  title="ドラッグして並び替え"
-                >
-                  ⠿
-                </span>
-                <button
-                  type="button"
-                  onClick={() => reorderTestCases(i, i - 1)}
-                  disabled={i === 0}
-                  aria-label={`テストケース ${i + 1} を上に移動`}
-                  className="icon-btn icon-btn--boxed"
-                >
-                  ▲
-                </button>
-                <button
-                  type="button"
-                  onClick={() => reorderTestCases(i, i + 1)}
-                  disabled={i === task.testCases.length - 1}
-                  aria-label={`テストケース ${i + 1} を下に移動`}
-                  className="icon-btn icon-btn--boxed"
-                >
-                  ▼
-                </button>
-                <span>テストケース {i + 1}</span>
-              </div>
               <TestCaseRow
                 ref={(handle) => {
                   if (handle) testCaseRefs.current.set(tc.id, handle);
@@ -1309,11 +1296,45 @@ export function TaskEditorPage() {
                 onDuplicate={handleDuplicateTestCase}
                 onDirtyChange={(dirty) => handleTestCaseDirtyChange(tc.id, dirty)}
                 showLimits={showTestCaseLimits}
+                label={`テストケース ${i + 1}`}
+                defaultCollapsed={collapseTestCasesByDefault}
+                leading={
+                  <span
+                    aria-hidden="true"
+                    className="cursor-grab select-none text-xs text-muted active:cursor-grabbing"
+                    title="ドラッグして並び替え"
+                  >
+                    ⠿
+                  </span>
+                }
+                reorder={
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+                    <button
+                      type="button"
+                      onClick={() => reorderTestCases(i, i - 1)}
+                      disabled={i === 0}
+                      aria-label={`テストケース ${i + 1} を上に移動`}
+                      className="icon-btn"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => reorderTestCases(i, i + 1)}
+                      disabled={i === task.testCases.length - 1}
+                      aria-label={`テストケース ${i + 1} を下に移動`}
+                      className="icon-btn"
+                    >
+                      ▼
+                    </button>
+                  </span>
+                }
               />
             </div>
           ))}
         </div>
-      </div>
+        )}
+      </section>
 
       <SolutionEditor
         ref={solutionEditorRef}

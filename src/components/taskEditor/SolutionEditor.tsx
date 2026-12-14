@@ -113,11 +113,12 @@ export function SolutionEditor({
   const trimmed = code.trim();
 
   return (
-    <div className="card mb-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-muted">
-          解答例コード（{LANGUAGE_LABEL[language]}） — 生徒には非公開
-        </h3>
+    <section aria-labelledby="solution-heading" className="card page-section">
+      <div className="card__header">
+        <h2 id="solution-heading" className="section-header__title flex items-center">
+          解答例コード（{LANGUAGE_LABEL[language]}）
+          <span className="badge badge--neutral ml-2">生徒には非公開</span>
+        </h2>
         <button
           type="button"
           onClick={handleRequestCopyStarter}
@@ -187,6 +188,6 @@ export function SolutionEditor({
           </span>
         )}
       </div>
-    </div>
+    </section>
   );
 }
