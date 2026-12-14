@@ -11,9 +11,9 @@
 // printed once.
 import '../lib/loadEnv.ts';
 import { sql } from '../lib/db.ts';
-import type { User } from '../lib/dbTypes.ts';
 import { hashPassword } from '../lib/password.ts';
 import { generateInitialPassword } from '../lib/provisioning.ts';
+import { findUserByStudentNumber } from '../lib/users.ts';
 
 async function main() {
   const args = process.argv.slice(2);
@@ -36,7 +36,7 @@ async function main() {
     return;
   }
 
-  const [user] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${studentNumber}`;
+  const user = await findUserByStudentNumber(studentNumber);
   if (!user) {
     console.error(`Error: user not found (${studentNumber})`);
     process.exitCode = 1;

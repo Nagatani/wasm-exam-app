@@ -3,14 +3,10 @@
 // transaction. Applied ones are recorded in "schema_migrations" with the
 // SHA-256 of the file, and a file changed after it was applied stops the run
 // (write a new migration instead).
-//
-// A database migrated by Prisma (before this) is taken over: the migrations
-// its "_prisma_migrations" table records as applied are recorded as applied
-// here too (Prisma's checksum is the same SHA-256).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ISql, Sql } from 'postgres';
+import type { Sql } from 'postgres';
 
 export const MIGRATIONS_DIR = path.resolve(import.meta.dirname, '../../db/migrations');
 
@@ -35,17 +31,6 @@ export function listMigrations(dir = MIGRATIONS_DIR): Migration[] {
     });
 }
 
-async function adoptPrismaHistory(db: ISql): Promise<void> {
-  const [{ exists }] = await db<{ exists: boolean }[]>`
-    SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS "exists"`;
-  if (!exists) return;
-  await db`
-    INSERT INTO schema_migrations (name, checksum, "appliedAt")
-    SELECT migration_name, checksum, finished_at FROM _prisma_migrations
-    WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
-    ON CONFLICT (name) DO NOTHING`;
-}
-
 // Applies every pending migration; returns the names applied. Runs on one
 // reserved connection holding an advisory lock, so two servers starting at
 // once apply each migration once. Each migration commits on its own: a later
@@ -63,9 +48,6 @@ export async function migrate(sql: Sql, dir = MIGRATIONS_DIR, log: (line: string
           checksum text NOT NULL,
           "appliedAt" timestamptz NOT NULL DEFAULT now()
         )`;
-      const [{ count }] = await conn<{ count: number }[]>`SELECT count(*)::int AS count FROM schema_migrations`;
-      if (count === 0) await adoptPrismaHistory(conn);
-
       const applied = new Map(
         (await conn<{ name: string; checksum: string }[]>`SELECT name, checksum FROM schema_migrations`).map((r) => [
           r.name,
@@ -105,21 +87,13 @@ export async function migrate(sql: Sql, dir = MIGRATIONS_DIR, log: (line: string
 }
 
 // Read-only: the migrations not yet applied, and applied ones whose file has
-// changed since (which would stop `migrate`). A database still on Prisma's
-// history is read from that.
+// changed since (which would stop `migrate`).
 export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{ pending: string[]; changed: string[] }> {
-  const [{ ours, prismas }] = await sql<{ ours: boolean; prismas: boolean }[]>`
-    SELECT to_regclass('public.schema_migrations') IS NOT NULL AS ours,
-           to_regclass('public._prisma_migrations') IS NOT NULL AS prismas`;
-  const rows = ours
+  const [{ exists }] = await sql<{ exists: boolean }[]>`
+    SELECT to_regclass('public.schema_migrations') IS NOT NULL AS "exists"`;
+  const history = exists
     ? await sql<{ name: string; checksum: string }[]>`SELECT name, checksum FROM schema_migrations`
     : [];
-  const history =
-    rows.length === 0 && prismas
-      ? await sql<{ name: string; checksum: string }[]>`
-          SELECT migration_name AS name, checksum FROM _prisma_migrations
-          WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`
-      : rows;
   const applied = new Map(history.map((r) => [r.name, r.checksum]));
   const migrations = listMigrations(dir);
   return {

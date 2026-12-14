@@ -8,6 +8,7 @@ import { clearLoginFailuresFor } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session.ts';
 import { assertCourseExists } from '../lib/fields.ts';
 import { createRouter } from '../lib/http.ts';
+import { findUserByStudentNumber } from '../lib/users.ts';
 
 export const studentsRouter = createRouter();
 
@@ -32,10 +33,6 @@ const bulkSchema = z.object({
 });
 
 const BULK_HASH_CONCURRENCY = 6;
-
-function findUser(studentNumber: string): Promise<User | undefined> {
-  return sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${studentNumber}`.then((rows) => rows[0]);
-}
 
 // A new random initial password + mustChangePassword, every session revoked
 // and the user's pending reset requests approved — one transaction. Returns
@@ -196,7 +193,7 @@ studentsRouter.post('/reset-password', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const target = await findUser(parsed.data.studentNumber);
+  const target = await findUserByStudentNumber(parsed.data.studentNumber);
   if (!target) {
     res.status(404).json({ error: 'その学籍番号のアカウントは見つかりません。' });
     return;
@@ -276,7 +273,7 @@ studentsRouter.post('/force-logout', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const target = await findUser(parsed.data.studentNumber);
+  const target = await findUserByStudentNumber(parsed.data.studentNumber);
   if (!target) {
     res.status(404).json({ error: 'その学籍番号のアカウントは見つかりません。' });
     return;

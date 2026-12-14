@@ -7,7 +7,7 @@ import type {
   StudentExamState,
   StudentExamSummary,
   StudentTaskResponse,
-  SubmitPayload,
+  AttemptReview,
   TaskDraftMetrics,
 } from '../types/student';
 
@@ -67,7 +67,7 @@ export function saveTaskDraft(taskId: string, code: string, metrics: TaskDraftMe
 
 // Everything the review page needs to grade the in-progress attempt.
 export function getSubmitPayload(examId: string) {
-  return apiFetch<SubmitPayload>(`/api/student/exams/${examId}/attempt`);
+  return apiFetch<AttemptReview>(`/api/student/exams/${examId}/attempt`);
 }
 
 // Finalize the current attempt: the server locks it (202, status GRADING)

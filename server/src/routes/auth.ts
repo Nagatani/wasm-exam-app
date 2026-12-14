@@ -11,7 +11,7 @@ import {
   revokeAllUserSessions,
   revokeSessionByToken,
 } from '../lib/session.ts';
-import { toPublicUser } from '../lib/publicUser.ts';
+import { findUserByStudentNumber, toPublicUser } from '../lib/users.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import {
   clearLoginFailuresFor,
@@ -63,10 +63,6 @@ async function userCount(): Promise<number> {
   return n;
 }
 
-function findUser(studentNumber: string): Promise<User | undefined> {
-  return sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${studentNumber}`.then((rows) => rows[0]);
-}
-
 // Lets the login/signup pages hide or explain the signup form.
 authRouter.get('/signup-status', async (_req, res) => {
   res.json({ signupOpen: await isSignupOpen() });
@@ -86,7 +82,7 @@ authRouter.post('/signup', async (req, res) => {
   }
   const { studentNumber, password } = parsed.data;
 
-  const existing = await findUser(studentNumber);
+  const existing = await findUserByStudentNumber(studentNumber);
   if (existing) {
     res.status(409).json({ error: 'この学籍番号は既に登録されています。' });
     return;
@@ -152,7 +148,7 @@ authRouter.post('/login', async (req, res) => {
     return;
   }
 
-  const user = await findUser(studentNumber);
+  const user = await findUserByStudentNumber(studentNumber);
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     recordLoginFailure(studentNumber, ip);
     res.status(401).json({ error: '学籍番号またはパスワードが正しくありません。' });
@@ -273,7 +269,7 @@ authRouter.post('/reset-with-recovery-code', async (req, res) => {
     return;
   }
 
-  const user = await findUser(studentNumber);
+  const user = await findUserByStudentNumber(studentNumber);
   if (!user || !(await consumeRecoveryCode(user.id, recoveryCode))) {
     recordLoginFailure(studentNumber, ip);
     res.status(401).json({ error: '学籍番号またはリカバリーコードが正しくありません。' });
@@ -329,7 +325,7 @@ authRouter.post('/request-password-reset', async (req, res) => {
   // every student number.
   recordLoginFailure(studentNumber, ip);
 
-  const user = await findUser(studentNumber);
+  const user = await findUserByStudentNumber(studentNumber);
   if (user && user.role === 'STUDENT') {
     const [existingPending] = await sql`
       SELECT 1 FROM password_reset_requests WHERE "userId" = ${user.id} AND status = 'PENDING'`;

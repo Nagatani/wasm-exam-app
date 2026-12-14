@@ -1,5 +1,12 @@
-// Helpers for <input type="datetime-local">, which works in the viewer's
-// local time zone and has the format `YYYY-MM-DDTHH:mm`.
+// Date/time helpers for the UI, in the viewer's local time zone.
+
+// An ISO timestamp as shown in lists and tooltips; `empty` when there is none.
+export function formatDateTime(iso: string | null | undefined, empty = '-'): string {
+  return iso ? new Date(iso).toLocaleString('ja-JP') : empty;
+}
+
+// <input type="datetime-local"> works in local time with the format
+// `YYYY-MM-DDTHH:mm`.
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');

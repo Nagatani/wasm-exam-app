@@ -1,7 +1,7 @@
 import { z } from '../lib/schema.ts';
 import { sql } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
-import { toPublicUser } from '../lib/publicUser.ts';
+import { findUserByStudentNumber, toPublicUser } from '../lib/users.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getHealth } from '../lib/health.ts';
 import { runSelfTest } from '../lib/selfTest.ts';
@@ -50,7 +50,7 @@ adminRouter.post(
       return;
     }
 
-    const [target] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${parsed.data.targetStudentNumber}`;
+    const target = await findUserByStudentNumber(parsed.data.targetStudentNumber);
     if (!target) {
       res.status(404).json({ error: '対象の学籍番号が見つかりません。' });
       return;
@@ -88,7 +88,7 @@ adminRouter.post('/set-admin', requireAuth, requireRole('TEACHER'), async (req, 
     res.status(400).json({ error: 'targetStudentNumber と isAdmin は必須です。' });
     return;
   }
-  const [target] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${parsed.data.targetStudentNumber}`;
+  const target = await findUserByStudentNumber(parsed.data.targetStudentNumber);
   if (!target || target.role !== 'TEACHER') {
     res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
     return;

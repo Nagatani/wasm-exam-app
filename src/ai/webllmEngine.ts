@@ -8,10 +8,8 @@ import {
   type MLCEngineInterface,
 } from '@mlc-ai/web-llm';
 import {
-  DEFAULT_MODEL_PRESET_ID,
   getAllCatalogModelIds,
   getCatalogPresetModelIds,
-  getModelCatalogEntry,
   getSelectedModelPresetId,
   isThinkingModelId,
   MODEL_CATALOG,
@@ -43,8 +41,6 @@ function buildWebLlmAppConfig(): AppConfig {
 }
 
 const webLlmAppConfig: AppConfig = buildWebLlmAppConfig();
-
-export const DEFAULT_WEBLLM_MODEL_ID = resolveModelIdForPreset(DEFAULT_MODEL_PRESET_ID, true);
 
 // Automatically unload the engine after 5 minutes of inactivity so the browser
 // does not hold multi-GB GPU VRAM indefinitely after a single generation.
@@ -107,7 +103,7 @@ async function requestWebGpuAdapter(): Promise<WebGpuAdapterLike | null> {
 
 let shaderF16Promise: Promise<boolean> | null = null;
 
-export function detectShaderF16Support(): Promise<boolean> {
+function detectShaderF16Support(): Promise<boolean> {
   if (!shaderF16Promise) {
     shaderF16Promise = requestWebGpuAdapter().then((adapter) =>
       adapter ? adapter.features.has('shader-f16') : false,
@@ -123,34 +119,6 @@ export async function resolveActiveModelId(options?: {
   const selectedPresetId = options?.presetId ?? getSelectedModelPresetId(options?.scope ?? 'default');
   const supportsF16 = await detectShaderF16Support();
   return resolveModelIdForPreset(selectedPresetId, supportsF16);
-}
-
-// The model record's own `vram_required_MB` as a rough stand-in for the
-// download size to expect — WebLLM doesn't separately expose "bytes on the
-// wire", and VRAM footprint of a q4-quantized model tracks its on-disk/cache
-// size closely enough for a "about how big" caption.
-export function getWebLlmModelSizeLabel(
-  modelId?: string,
-  scope: ModelScope = 'default',
-): string {
-  const selectedPresetId = getSelectedModelPresetId(scope);
-  const targetId = modelId ?? resolveModelIdForPreset(selectedPresetId, true);
-  const record = webLlmAppConfig.model_list.find((m) => m.model_id === targetId);
-  if (record?.vram_required_MB) {
-    return `約${(record.vram_required_MB / 1024).toFixed(1)}GB`;
-  }
-  return getModelCatalogEntry(selectedPresetId).approxSizeLabel;
-}
-
-// navigator.storage.estimate() is a browser-wide figure (every origin's
-// cached data, not just this model), but it's the only thing the platform
-// exposes without hand-rolling a Cache/IndexedDB walk — good enough for a
-// "here's roughly how much this browser is using" caption. `null` when the
-// API isn't available (e.g. private browsing in some browsers).
-export async function estimateStorageUsageBytes(): Promise<number | null> {
-  if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return null;
-  const { usage } = await navigator.storage.estimate();
-  return usage ?? null;
 }
 
 async function safeHasModelInCache(modelId: string): Promise<boolean> {
@@ -511,20 +479,6 @@ export async function prefetchWebLlmModel(
   if (options?.unloadAfter) {
     await unloadWebLlmEngine();
   }
-  notifyCacheChanged();
-}
-
-/**
- * Unloads the live engine if it matches and deletes cached WebLLM entries for
- * the specified model ID.
- */
-export async function clearWebLlmModelCache(
-  modelId: string = DEFAULT_WEBLLM_MODEL_ID,
-): Promise<void> {
-  if (loadedModelId === modelId || enginePromise) {
-    await unloadWebLlmEngine();
-  }
-  await deleteModelAllInfoInCache(modelId, webLlmAppConfig);
   notifyCacheChanged();
 }
 

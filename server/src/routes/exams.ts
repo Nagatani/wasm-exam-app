@@ -11,6 +11,7 @@ import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../li
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
 import { createRouter, notFound } from '../lib/http.ts';
+import { findUserByStudentNumber } from '../lib/users.ts';
 import {
   accessFor,
   assertCanEditExam,
@@ -297,7 +298,7 @@ examsRouter.post('/:examId/editors', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const [target] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${parsed.data.studentNumber}`;
+  const target = await findUserByStudentNumber(parsed.data.studentNumber);
   if (!target || target.role !== 'TEACHER') {
     res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
     return;

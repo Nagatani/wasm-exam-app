@@ -30,6 +30,7 @@ import { ColumnDivider } from '../components/ColumnDivider';
 import { TaskLimits } from '../components/TaskLimits';
 import { useTaskLayout } from '../hooks/useTaskLayout';
 import { QuestionTextCopy } from '../components/QuestionTextCopy';
+import { formatDateTime } from '../lib/datetime';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -92,10 +93,6 @@ type RunProgress =
   | { phase: 'running'; current: number; total: number }
   | { phase: 'server' }
   | null;
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('ja-JP');
-}
 
 export function PracticeTaskPage() {
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();

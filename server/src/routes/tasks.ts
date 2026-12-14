@@ -3,8 +3,7 @@ import { sql, updateById } from '../lib/db.ts';
 import type { Solution, Task, TestCase } from '../lib/dbTypes.ts';
 import { insertTask, taskContent, taskWithChildren, taskWithTestCases } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { languageSchema, parseLanguageParam } from '../lib/language.ts';
-import { isServerExec } from '../lib/attempts.ts';
+import { isServerExec, languageSchema, parseLanguageParam } from '../lib/language.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient.ts';
 import {
   withJudgeSlot,

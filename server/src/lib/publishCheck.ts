@@ -4,7 +4,7 @@ import { sql } from './db.ts';
 import type { Exam } from './dbTypes.ts';
 import { examTasks, withChildren } from './taskQueries.ts';
 import { notFound } from './http.ts';
-import { isServerExec } from './attempts.ts';
+import { isServerExec } from './language.ts';
 import { isJudgeConfigured } from './judgeClient.ts';
 import { LANGUAGE_NAME } from './language.ts';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads.ts';

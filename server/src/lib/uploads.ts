@@ -10,8 +10,8 @@ export const UPLOADS_DIR = process.env.UPLOADS_DIR
   ? path.resolve(process.env.UPLOADS_DIR)
   : path.resolve(import.meta.dirname, '../../uploads');
 
-// Where those files are served from — server/src/index.ts mounts
-// express.static(UPLOADS_DIR) at this path, publicly (no auth): a task
+// Where those files are served from — server/src/app.ts mounts
+// serveStatic(UPLOADS_DIR) at this path, publicly (no auth): a task
 // statement's illustrative images aren't the personal/graded data this app's
 // "self-hosted, institution-controlled infra" constraint is about, and a
 // student needs to load them from the exam page without a fetch-with-cookie

@@ -131,7 +131,7 @@ export interface JudgeOutcome {
 
 // ---- final submission / review ----
 
-export interface SubmitPayloadTask {
+interface AttemptReviewTask {
   id: string;
   order: number;
   title: string;
@@ -143,11 +143,11 @@ export interface SubmitPayloadTask {
 
 // GET /api/student/exams/:examId/attempt — the review page before the final
 // submit. The judge grades the saved drafts afterwards; nothing runs here.
-export interface SubmitPayload {
+export interface AttemptReview {
   attempt: { id: string; attemptNumber: number; startedAt: string; deadline: string };
   serverNow: string;
   exam: { id: string; title: string; totalPoints: number };
-  tasks: SubmitPayloadTask[];
+  tasks: AttemptReviewTask[];
 }
 
 export interface ExamResultPerTask {

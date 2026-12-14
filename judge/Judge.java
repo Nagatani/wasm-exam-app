@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
  * sandbox boundary (no caps, read-only rootfs, tmpfs workdir, pids/mem caps,
  * no outbound network via the `internal` compose network).
  *
- * Protocol (called only by the app's own Express server, never a browser):
+ * Protocol (called only by the app's own server, never a browser):
  *   POST /run
  *     { "language": "JAVA" | "C" | "JS" | "TS" | "PYTHON",   // default "JAVA"
  *       "code": "<Main.java or main.c source>",

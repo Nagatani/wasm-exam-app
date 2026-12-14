@@ -35,7 +35,7 @@ TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}.dump"
 
 echo "Backing up to $OUT_FILE ..."
-if ! pg_dump --format=custom ${PG_SCHEMA_ARGS[@]+"${PG_SCHEMA_ARGS[@]}"} --file="$OUT_FILE" "$PG_URL"; then
+if ! pg_dump --format=custom --file="$OUT_FILE" "$PG_URL"; then
   # pg_dump creates the output file before it can fail (e.g. a client/server
   # version mismatch aborts after opening it) — don't leave a 0-byte file
   # that looks like a successful backup sitting in the backup dir.

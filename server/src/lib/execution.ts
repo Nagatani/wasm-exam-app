@@ -4,11 +4,12 @@ import type { TaskWithTestCases } from './taskQueries.ts';
 import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue.ts';
-import { isServerExec, judgeInputFromContainer } from './attempts.ts';
+import { judgeInputFromContainer } from './attempts.ts';
+import { isServerExec } from './language.ts';
 import { HttpError } from './http.ts';
 
 /**
- * Creates an AbortController tied to an Express request/response lifecycle so
+ * Creates an AbortController tied to an HTTP request/response lifecycle so
  * a client disconnect before the response finishes aborts waiting judge jobs.
  * Uses `res.on('close')` guarded by `!res.writableEnded` (plus `req.on('aborted')`)
  * because Node >= 16 emits `req`'s `close` event as soon as the body is read.

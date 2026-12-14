@@ -1,19 +1,8 @@
-import type { Language } from './dbTypes.ts';
 import { sql } from './db.ts';
 import type { JudgeInput } from './judge.ts';
 import type { runOnJudge } from './judgeClient.ts';
 import { beginGrading } from './grading.ts';
 import { isOutputOverLimit } from '../../../judge/runner/shared/output.js';
-
-// Languages whose "実行" preview runs on the server: only Java — it can't run
-// in the browser. The others preview in the student's browser. Exam *grading*
-// (final submit, auto-finalize, regrade) runs on the judge for every language
-// — see lib/grading.ts.
-const SERVER_EXEC_LANGUAGES: ReadonlySet<Language> = new Set<Language>(['JAVA']);
-
-export function isServerExec(language: Language): boolean {
-  return SERVER_EXEC_LANGUAGES.has(language);
-}
 
 // The wall-clock deadline of an attempt: a fixed offset from when it started,
 // clamped to the exam's `closesAt` if one is set. `extraMinutes` is a

@@ -10,7 +10,7 @@ beforeEach(resetDb);
 // paths, and the bounds on numeric / reference fields.
 
 describe('request bodies', () => {
-  it('accepts a JSON body well past express’s 100kb default (a sizable exam import)', async () => {
+  it('accepts a JSON body well past 100kb (a sizable exam import)', async () => {
     const { client: teacher } = await signupTeacher();
     const exam = await createExam(teacher, { publish: false });
     const file = JSON.parse((await teacher.get(`/api/tasks/${exam.tasks[0].id}/export`)).text);
