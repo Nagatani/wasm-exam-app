@@ -78,11 +78,14 @@
 
   .stat-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
     overflow: hidden;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background-color: var(--color-surface);
+  }
+  .stat-strip--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   /* Rules between cells; the ones on the outer edge are clipped. */
   .stat-strip__item {
@@ -121,5 +124,146 @@
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     line-height: var(--text-xs--line);
+  }
+}
+
+/*
+ * Menu button (MenuButton.tsx): .menu wraps the trigger and the popup;
+ * __popup--start / --end aligns the popup with the trigger's left / right.
+ */
+@layer components {
+  .menu {
+    position: relative;
+    display: inline-block;
+  }
+  .menu__popup {
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    z-index: 30;
+    display: flex;
+    min-width: 12rem;
+    max-width: min(22rem, calc(100vw - 2rem));
+    flex-direction: column;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-xl);
+  }
+  .menu__popup--start {
+    left: 0;
+  }
+  .menu__popup--end {
+    right: 0;
+  }
+  .menu__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-0-5);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    text-align: left;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+  }
+  .menu__item:hover:not(:disabled),
+  .menu__item:focus-visible {
+    background-color: var(--color-surface-hover);
+    outline: none;
+  }
+  .menu__item:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .menu__item--danger {
+    color: var(--color-danger);
+  }
+  .menu__label {
+    font-weight: var(--weight-bold);
+  }
+  .menu__description {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line);
+    font-weight: var(--weight-normal);
+  }
+}
+
+/*
+ * Main column + side column (dashboards): one column below lg; from lg the
+ * aside takes a fixed width on the right. The aside comes after the main
+ * content in the DOM, so on narrow screens it simply follows it.
+ */
+@layer components {
+  .main-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+  /* Cards of the side column: side by side while the aside spans the page
+     (md…lg), stacked once it is a narrow column. */
+  .main-aside__cards {
+    display: grid;
+    align-items: start;
+    gap: var(--space-3);
+  }
+  @media (width >= 48rem) {
+    .main-aside__cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (width >= 64rem) {
+    .main-aside {
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      align-items: start;
+    }
+    .main-aside__cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /*
+   * A row of a list inside `.card.card--flush.card--divided`: the main link
+   * (__title + __meta) fills the row, then badges, then a "…" menu.
+   */
+  .list-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+  @media (hover: hover) {
+    .list-row:hover {
+      background-color: var(--color-surface-hover);
+    }
+  }
+  .list-row__main {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0%;
+    flex-direction: column;
+    gap: var(--space-0-5);
+  }
+  .list-row__title {
+    overflow: hidden;
+    font-weight: var(--weight-bold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .list-row__main:hover .list-row__title {
+    color: var(--color-accent);
+  }
+  .list-row__meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+  }
+  .list-row__badges {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-1-5);
   }
 }

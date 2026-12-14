@@ -95,3 +95,13 @@ export function SignOutIcon() {
     </Svg>
   );
 }
+
+export function MoreIcon() {
+  return (
+    <Svg>
+      <circle cx="3.5" cy="8" r="0.75" fill="currentColor" />
+      <circle cx="8" cy="8" r="0.75" fill="currentColor" />
+      <circle cx="12.5" cy="8" r="0.75" fill="currentColor" />
+    </Svg>
+  );
+}
