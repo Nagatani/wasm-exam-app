@@ -355,7 +355,7 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   // Courses & roster (expand the demo course)
   await page.goto('/teacher/courses');
   await expect(page.getByRole('heading', { name: 'クラス管理' })).toBeVisible();
-  await page.getByRole('button', { name: /情報処理基礎A/ }).click();
+  await page.getByRole('navigation', { name: 'クラス一覧' }).getByRole('button', { name: /情報処理基礎A/ }).click();
   await expect(page.getByText('山田 太郎')).toBeVisible();
   await expect(page.getByText('佐藤 健太')).toBeVisible();
   await settle(page);
