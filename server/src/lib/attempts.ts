@@ -1,5 +1,5 @@
-import type { Language } from '@prisma/client';
-import { prisma } from './prisma.ts';
+import type { Language } from './dbTypes.ts';
+import { sql } from './db.ts';
 import type { JudgeInput } from './judge.ts';
 import type { runOnJudge } from './judgeClient.ts';
 import { beginGrading } from './grading.ts';
@@ -35,17 +35,15 @@ export function attemptDeadline(
 
 // Per-student time accommodation for an exam, in minutes (0 if none).
 export async function extraMinutesFor(examId: string, studentId: string): Promise<number> {
-  const row = await prisma.examTimeExtension.findUnique({
-    where: { examId_studentId: { examId, studentId } },
-  });
+  const [row] = await sql<{ extraMinutes: number }[]>`
+    SELECT "extraMinutes" FROM exam_time_extensions WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
   return row?.extraMinutes ?? 0;
 }
 
 // Per-student extra attempts for an exam (0 if none) — "もう1回受けさせる".
 export async function extraAttemptsFor(examId: string, studentId: string): Promise<number> {
-  const row = await prisma.examAttemptGrant.findUnique({
-    where: { examId_studentId: { examId, studentId } },
-  });
+  const [row] = await sql<{ extraAttempts: number }[]>`
+    SELECT "extraAttempts" FROM exam_attempt_grants WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
   return row?.extraAttempts ?? 0;
 }
 
@@ -89,25 +87,20 @@ export function judgeInputFromContainer(jr: Awaited<ReturnType<typeof runOnJudge
 // `graceMs` delays the settle past the deadline (the draft save the client
 // sends at time-up may arrive a moment late).
 export async function maybeSettleAttempt(attemptId: string, graceMs = 0): Promise<boolean> {
-  const attempt = await prisma.examAttempt.findUnique({
-    where: { id: attemptId },
-    select: {
-      id: true,
-      examId: true,
-      studentId: true,
-      status: true,
-      startedAt: true,
-      exam: { select: { timeLimitMinutes: true, closesAt: true } },
-    },
-  });
+  const [attempt] = await sql<
+    { id: string; examId: string; studentId: string; status: string; startedAt: Date; timeLimitMinutes: number | null; closesAt: Date | null }[]
+  >`
+    SELECT a.id, a."examId", a."studentId", a.status, a."startedAt", e."timeLimitMinutes", e."closesAt"
+    FROM exam_attempts a JOIN exams e ON e.id = a."examId"
+    WHERE a.id = ${attemptId}`;
   if (!attempt || attempt.status !== 'IN_PROGRESS') return false;
 
   const deadline = attemptDeadline(
     attempt.startedAt,
     // Non-null: an ExamAttempt only ever exists for a mode:EXAM exam, which
     // requires timeLimitMinutes at creation (server/src/routes/exams.ts).
-    attempt.exam.timeLimitMinutes!,
-    attempt.exam.closesAt,
+    attempt.timeLimitMinutes!,
+    attempt.closesAt,
     await extraMinutesFor(attempt.examId, attempt.studentId),
   );
   if (Date.now() < deadline.getTime() + graceMs) return false;
@@ -128,10 +121,8 @@ export async function settleExpiredAttemptsForExam(
 ): Promise<number> {
   if (exam.timeLimitMinutes === null) return 0;
 
-  const inProgress = await prisma.examAttempt.findMany({
-    where: { examId: exam.id, status: 'IN_PROGRESS' },
-    select: { id: true, studentId: true, startedAt: true },
-  });
+  const inProgress = await sql<{ id: string; studentId: string; startedAt: Date }[]>`
+    SELECT id, "studentId", "startedAt" FROM exam_attempts WHERE "examId" = ${exam.id} AND status = 'IN_PROGRESS'`;
 
   const expired: Array<{ id: string; deadline: Date }> = [];
   for (const a of inProgress) {

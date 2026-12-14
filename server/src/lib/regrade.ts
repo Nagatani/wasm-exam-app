@@ -1,5 +1,6 @@
-import type { Prisma } from '@prisma/client';
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
+import type { Submission } from './dbTypes.ts';
+import { taskWithTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { judgeInputFromContainer } from './attempts.ts';
 import { runOnJudge } from './judgeClient.ts';
@@ -18,17 +19,14 @@ const inFlight = new Set<string>();
 // meanwhile (差し戻し) is skipped, not an error. Runs through the judge queue
 // at background priority, so students' Java previews come first.
 export async function regradeTask(taskId: string) {
-  const task = await prisma.task.findUnique({
-    where: { id: taskId },
-    include: { testCases: { orderBy: { order: 'asc' } } },
-  });
+  const task = await taskWithTestCases(sql, taskId);
   if (!task) throw notFound('問題が見つかりません。');
   if (inFlight.has(task.id)) {
     throw new HttpError(409, 'この問題の再採点は実行中です。終わってからもう一度お試しください。');
   }
   inFlight.add(task.id);
   try {
-    const submissions = await prisma.submission.findMany({ where: { taskId: task.id } });
+    const submissions = await sql<Submission[]>`SELECT * FROM submissions WHERE "taskId" = ${task.id}`;
     const tests = task.testCases.map((tc) => ({
       id: tc.id,
       stdin: tc.input,
@@ -56,14 +54,10 @@ export async function regradeTask(taskId: string) {
         { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
         task.allowPartialCredit,
       );
-      const { count } = await prisma.submission.updateMany({
-        where: { id: sub.id },
-        data: {
-          overallStatus: verdict.overallStatus,
-          score: verdict.score,
-          results: verdict.results as unknown as Prisma.InputJsonValue,
-        },
-      });
+      const { count } = await sql`
+        UPDATE submissions
+        SET "overallStatus" = ${verdict.overallStatus}, score = ${verdict.score}, results = ${verdict.results as never}
+        WHERE id = ${sub.id}`;
       if (count === 0) continue; // removed by a 差し戻し meanwhile
       regraded += 1;
       if (verdict.overallStatus !== sub.overallStatus || verdict.score !== sub.score) changed += 1;
@@ -71,11 +65,10 @@ export async function regradeTask(taskId: string) {
     }
 
     for (const attemptId of affectedAttemptIds) {
-      const subs = await prisma.submission.findMany({ where: { attemptId }, select: { score: true } });
-      await prisma.examAttempt.updateMany({
-        where: { id: attemptId, status: 'SUBMITTED' },
-        data: { score: subs.reduce((s, x) => s + x.score, 0) },
-      });
+      await sql`
+        UPDATE exam_attempts
+        SET score = (SELECT COALESCE(sum(score), 0)::int FROM submissions WHERE "attemptId" = ${attemptId})
+        WHERE id = ${attemptId} AND status = 'SUBMITTED'`;
     }
 
     return { regraded, changed, failed };

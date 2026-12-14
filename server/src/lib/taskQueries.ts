@@ -1,0 +1,112 @@
+// Loading tasks together with their test cases / solutions — what several
+// modules need at once. Related rows come from a second query and are joined
+// here (not with json_agg: a timestamp inside JSON loses its time zone).
+import type { Db } from './db.ts';
+import type { Solution, Task, TestCase } from './dbTypes.ts';
+
+export type TaskWithTestCases = Task & { testCases: TestCase[] };
+export type TaskWithChildren = TaskWithTestCases & { solutions: Solution[] };
+
+// Rows grouped by a key, keeping their order.
+export function groupBy<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    const list = groups.get(k);
+    if (list) list.push(row);
+    else groups.set(k, [row]);
+  }
+  return groups;
+}
+
+// `tasks` with their test cases, each list in "order".
+export async function withTestCases(db: Db, tasks: Task[]): Promise<TaskWithTestCases[]> {
+  if (tasks.length === 0) return [];
+  const testCases = await db<TestCase[]>`
+    SELECT * FROM test_cases WHERE "taskId" IN ${db(tasks.map((t) => t.id))} ORDER BY "order", id`;
+  const byTask = groupBy(testCases, (tc) => tc.taskId);
+  return tasks.map((t) => ({ ...t, testCases: byTask.get(t.id) ?? [] }));
+}
+
+// …and their solutions too.
+export async function withChildren(db: Db, tasks: Task[]): Promise<TaskWithChildren[]> {
+  if (tasks.length === 0) return [];
+  const withCases = await withTestCases(db, tasks);
+  const solutions = await db<Solution[]>`
+    SELECT * FROM solutions WHERE "taskId" IN ${db(tasks.map((t) => t.id))} ORDER BY language`;
+  const byTask = groupBy(solutions, (s) => s.taskId);
+  return withCases.map((t) => ({ ...t, solutions: byTask.get(t.id) ?? [] }));
+}
+
+// An exam's tasks in "order".
+export function examTasks(db: Db, examId: string): Promise<Task[]> {
+  return db<Task[]>`SELECT * FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
+}
+
+export async function examTasksWithTestCases(db: Db, examId: string): Promise<TaskWithTestCases[]> {
+  return withTestCases(db, await examTasks(db, examId));
+}
+
+export async function taskWithTestCases(db: Db, taskId: string): Promise<TaskWithTestCases | null> {
+  const [task] = await db<Task[]>`SELECT * FROM tasks WHERE id = ${taskId}`;
+  return task ? (await withTestCases(db, [task]))[0] : null;
+}
+
+// A task's content as it is copied (duplicate, import, samples): everything
+// but the ids and the exam.
+export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt'> & {
+  testCases: Omit<TestCase, 'id' | 'taskId'>[];
+  solutions: Omit<Solution, 'id' | 'taskId'>[];
+};
+
+// The copyable content of a loaded task.
+export function taskContent(task: TaskWithChildren): TaskContent {
+  return {
+    order: task.order,
+    title: task.title,
+    statementMarkdown: task.statementMarkdown,
+    language: task.language,
+    starterCode: task.starterCode,
+    points: task.points,
+    comparisonMode: task.comparisonMode,
+    floatTolerance: task.floatTolerance,
+    allowPartialCredit: task.allowPartialCredit,
+    isPublic: task.isPublic,
+    tags: task.tags,
+    aiHintEnabled: task.aiHintEnabled,
+    aiHintMaxStage: task.aiHintMaxStage,
+    testCases: task.testCases.map((tc) => ({
+      input: tc.input,
+      expectedOutput: tc.expectedOutput,
+      isSample: tc.isSample,
+      order: tc.order,
+      timeLimitMs: tc.timeLimitMs,
+      memoryLimitMb: tc.memoryLimitMb,
+    })),
+    solutions: task.solutions.map((s) => ({ language: s.language, code: s.code })),
+  };
+}
+
+// Inserts a task with its test cases and solutions into `examId`. Run it in
+// a transaction (`db` = the transaction) so a failure leaves nothing behind.
+export async function insertTask(db: Db, examId: string, content: TaskContent): Promise<TaskWithChildren> {
+  const { testCases, solutions, ...fields } = content;
+  const [task] = await db<Task[]>`INSERT INTO tasks ${db({ ...fields, examId })} RETURNING *`;
+  const taskId = task!.id;
+  const insertedCases = testCases.length
+    ? await db<TestCase[]>`INSERT INTO test_cases ${db(testCases.map((tc) => ({ ...tc, taskId })))} RETURNING *`
+    : [];
+  const insertedSolutions = solutions.length
+    ? await db<Solution[]>`INSERT INTO solutions ${db(solutions.map((s) => ({ ...s, taskId })))} RETURNING *`
+    : [];
+  return {
+    ...task!,
+    testCases: [...insertedCases].sort((a, b) => a.order - b.order),
+    solutions: [...insertedSolutions],
+  };
+}
+
+export async function taskWithChildren(db: Db, taskId: string): Promise<TaskWithChildren | null> {
+  const [task] = await db<Task[]>`SELECT * FROM tasks WHERE id = ${taskId}`;
+  return task ? (await withChildren(db, [task]))[0]! : null;
+}

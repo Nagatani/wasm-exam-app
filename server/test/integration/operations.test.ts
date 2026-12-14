@@ -6,7 +6,9 @@ import {
   draftBody,
   fakeJudge,
   fakeProgram,
-  prisma,
+  count,
+  one,
+  update,
   resetDb,
   signup,
   signupTeacher,
@@ -77,10 +79,7 @@ describe('grading sweeper', () => {
     const { examId, tasks } = await createExam(teacher, { timeLimitMinutes: 30 });
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
-    await prisma.examAttempt.updateMany({
-      where: { studentId },
-      data: { startedAt: new Date(Date.now() - minutesAgo * 60_000) },
-    });
+    await update('exam_attempts', { studentId }, { startedAt: new Date(Date.now() - minutesAgo * 60_000) });
     return { studentId };
   }
 
@@ -88,7 +87,7 @@ describe('grading sweeper', () => {
     const { studentId } = await inProgressAttempt(31);
     expect(await sweepGrading()).toEqual({ settled: 1, requeued: 0 });
     await waitForGradingIdle();
-    expect(await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).toMatchObject({
+    expect(await one('exam_attempts', { studentId })).toMatchObject({
       status: 'SUBMITTED',
       score: 10,
     });
@@ -97,13 +96,13 @@ describe('grading sweeper', () => {
   it('leaves an unexpired attempt alone', async () => {
     const { studentId } = await inProgressAttempt(10);
     expect(await sweepGrading()).toEqual({ settled: 0, requeued: 0 });
-    expect((await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).status).toBe('IN_PROGRESS');
+    expect((await one('exam_attempts', { studentId })).status).toBe('IN_PROGRESS');
   });
 
   it('re-queues a GRADING attempt that fell out of the queue, but only once the judge answers', async () => {
     const { studentId } = await inProgressAttempt(10);
     // As if it had used up its retries during an outage.
-    await prisma.examAttempt.updateMany({ where: { studentId }, data: { status: 'GRADING', submittedAt: new Date() } });
+    await update('exam_attempts', { studentId }, { status: 'GRADING', submittedAt: new Date() });
 
     fakeJudge.down = true;
     expect(await sweepGrading()).toEqual({ settled: 0, requeued: 0 });
@@ -111,7 +110,7 @@ describe('grading sweeper', () => {
     fakeJudge.down = false;
     expect(await sweepGrading()).toEqual({ settled: 0, requeued: 1 });
     await waitForGradingIdle();
-    expect((await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).status).toBe('SUBMITTED');
+    expect((await one('exam_attempts', { studentId })).status).toBe('SUBMITTED');
   });
 });
 
@@ -147,8 +146,8 @@ describe('without a judge', () => {
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('x'));
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
-    expect((await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).status).toBe('GRADING');
-    expect(await prisma.taskDraft.count()).toBe(1);
+    expect((await one('exam_attempts', { studentId })).status).toBe('GRADING');
+    expect(await count('task_drafts')).toBe(1);
     expect((await new Client().get('/api/health')).body).toEqual({ ok: false, db: 'ok', judge: 'disabled' });
   });
 

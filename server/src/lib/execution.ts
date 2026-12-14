@@ -1,6 +1,6 @@
 import type { Request, Response } from './web.ts';
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
+import type { TaskWithTestCases } from './taskQueries.ts';
 import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue.ts';
@@ -59,7 +59,7 @@ export const serverExecSchema = z.object({
 // unavailable / busy, canceled). An HttpError, so errorHandler answers it.
 export class RunRequestError extends HttpError {}
 
-export type TaskWithTestCases = Prisma.TaskGetPayload<{ include: { testCases: true } }>;
+export type { TaskWithTestCases };
 
 export interface ResolvedOutcomes {
   judgeInput: JudgeInput;

@@ -15,7 +15,7 @@
 // next layer); paths match case-insensitively, with an optional trailing
 // slash; HEAD runs the GET route.
 import http from 'node:http';
-import type { User } from '@prisma/client';
+import type { User } from './dbTypes.ts';
 import { config } from '../config.ts';
 import { HttpError } from './http.ts';
 

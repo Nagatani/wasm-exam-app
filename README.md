@@ -16,7 +16,7 @@ npm --prefix server install
 cp .env.example .env
 cp server/.env.example server/.env     # 開発用の既定値のままで動きます
 docker compose up -d db judge          # PostgreSQL（ホストの 5433番）と judge（127.0.0.1:4001）
-npm --prefix server run prisma:migrate
+npm --prefix server run db:migrate     # DB のテーブルを作成（以後はマイグレーションが増えたときに実行）
 npm run dev:all                        # バックエンド（:4000）とフロントエンド（:5173）を起動
 ```
 

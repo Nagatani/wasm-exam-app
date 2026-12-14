@@ -16,16 +16,15 @@
     "test:judge": "node test/run.ts judge",
     "test:all": "node test/run.ts unit && node test/run.ts integration && node test/run.ts judge",
     "typecheck:test": "tsc -p tsconfig.test.json",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "prisma:deploy": "prisma migrate deploy",
+    "db:migrate": "node src/cli/migrate.ts",
+    "db:status": "node src/cli/migrate.ts status",
+    "db:new": "node src/cli/migrate.ts new",
     "backup": "bash scripts/backup-db.sh",
     "restore": "bash scripts/restore-db.sh",
     "reset-password": "node src/cli/resetPassword.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.2.1",
-    "prisma": "^6.2.1",
+    "postgres": "^4.3.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {

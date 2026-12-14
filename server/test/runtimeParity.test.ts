@@ -50,10 +50,8 @@ describe('browser ↔ judge runtime parity', () => {
     expect(read('judge/runner/pyWorker.mjs')).toContain("from './shared/pyodideProgram.js'");
   });
 
-  it("Java's per-test limits: the DB defaults equal the shared defaults", () => {
-    const schema = read('server/prisma/schema.prisma');
-    expect(schema).toMatch(new RegExp(`timeLimitMs\\s+Int\\s+@default\\(${JAVA_TIME_LIMIT_MS.default}\\)`));
-    expect(schema).toMatch(new RegExp(`memoryLimitMb\\s+Int\\s+@default\\(${JAVA_MEMORY_LIMIT_MB.default}\\)`));
+  // The column defaults are checked against these by test/integration/schema.test.ts.
+  it("Java's per-test limits: each default lies within its range", () => {
     for (const r of [JAVA_TIME_LIMIT_MS, JAVA_MEMORY_LIMIT_MB]) {
       expect(r.min).toBeLessThanOrEqual(r.default);
       expect(r.default).toBeLessThanOrEqual(r.max);

@@ -1,4 +1,4 @@
-import type { Role } from '@prisma/client';
+import type { Role } from '../lib/dbTypes.ts';
 import type { NextFunction, Request, Response } from '../lib/web.ts';
 import { getCookie } from '../lib/cookies.ts';
 import { SESSION_COOKIE_NAME, getUserForSessionToken } from '../lib/session.ts';

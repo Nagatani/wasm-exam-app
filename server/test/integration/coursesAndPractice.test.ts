@@ -5,12 +5,14 @@ import {
   createExam,
   draftBody,
   outcomes,
-  prisma,
   resetDb,
   signup,
   signupTeacher,
   startServer,
   stopServer,
+  sql,
+  count,
+  one,
 } from './helpers.ts';
 
 before(startServer);
@@ -66,7 +68,7 @@ describe('course (roster) scoping', () => {
   it('a student promoted to teacher stays enrolled but drops out of the results and practice stats', async () => {
     const { teacher, enrolledId, courseId, scoped } = await setup();
     expect((await teacher.post('/api/admin/promote-to-teacher', { targetStudentNumber: 's001' })).status).toBe(200);
-    expect(await prisma.enrollment.count({ where: { courseId, userId: enrolledId } })).toBe(1);
+    expect(await count('enrollments', { courseId, userId: enrolledId })).toBe(1);
     expect((await teacher.get(`/api/exams/${scoped.examId}/results`)).body.students).toEqual([]);
     const practice = await createExam(teacher, { mode: 'PRACTICE', courseId });
     expect((await teacher.get(`/api/exams/${practice.examId}/practice-stats`)).body.students).toEqual([]);
@@ -79,7 +81,8 @@ describe('course (roster) scoping', () => {
       [0, 1].map(() => teacher.post(`/api/courses/${courseId}/enrollments`, { studentNumbers: ['s003'] })),
     );
     expect(results.map((r) => r.status)).toEqual([201, 201]);
-    expect(await prisma.enrollment.count({ where: { courseId, user: { studentNumber: 's003' } } })).toBe(1);
+    const s003 = await one('users', { studentNumber: 's003' });
+    expect(await count('enrollments', { courseId, userId: s003.id })).toBe(1);
   });
 
   it('unenrolling removes access', async () => {
@@ -104,8 +107,9 @@ describe('bulk student provisioning', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body.enrolled).toBe(2);
-    const enrolled = await prisma.enrollment.findMany({ where: { courseId }, include: { user: true } });
-    expect(enrolled.map((e) => e.user.studentNumber).sort()).toEqual(['s001', 's100']);
+    const enrolled = await sql<{ studentNumber: string }[]>`
+      SELECT u."studentNumber" FROM enrollments e JOIN users u ON u.id = e."userId" WHERE e."courseId" = ${courseId}`;
+    expect(enrolled.map((e) => e.studentNumber).sort()).toEqual(['s001', 's100']);
   });
 
   it('two simultaneous bulk requests with the same new numbers: no 500, no duplicate accounts', async () => {
@@ -113,7 +117,7 @@ describe('bulk student provisioning', () => {
     const body = { students: [{ studentNumber: 's200', displayName: '同時' }] };
     const statuses = (await Promise.all([0, 1].map(() => teacher.post('/api/students/bulk', body)))).map((r) => r.status);
     for (const s of statuses) expect([201, 409]).toContain(s);
-    expect(await prisma.user.count({ where: { studentNumber: 's200' } })).toBe(1);
+    expect(await count('users', { studentNumber: 's200' })).toBe(1);
   });
 
   it('creates accounts with a one-time initial password and forces a change', async () => {
@@ -127,10 +131,10 @@ describe('bulk student provisioning', () => {
     });
     expect(res.status).toBe(201);
     expect(res.text).toContain('s100');
-    const created = await prisma.user.findUniqueOrThrow({ where: { studentNumber: 's100' } });
+    const created = await one('users', { studentNumber: 's100' });
     expect(created).toMatchObject({ role: 'STUDENT', mustChangePassword: true, displayName: '新規 太郎' });
     expect(created.initialPassword).toBeTruthy();
-    const existing = await prisma.user.findUniqueOrThrow({ where: { studentNumber: 's001' } });
+    const existing = await one('users', { studentNumber: 's001' });
     expect(existing.mustChangePassword).toBe(false);
 
     const c = new Client();
@@ -161,7 +165,7 @@ describe('practice mode', () => {
     expect(examTitles).toEqual(['本試験']);
     expect((await student.get(`/api/student/exams/${practice.examId}`)).status).toBe(404);
     expect((await student.post(`/api/student/exams/${practice.examId}/attempts`)).status).toBe(404);
-    expect(await prisma.examAttempt.count()).toBe(0);
+    expect(await count('exam_attempts')).toBe(0);
   });
 
   it('the practice list shows only practice sets, and exam tasks aren’t reachable through it', async () => {
@@ -233,7 +237,7 @@ describe('practice mode', () => {
       });
       expect(submit.status).toBe(404);
     }
-    expect(await prisma.practiceSubmission.count()).toBe(0);
+    expect(await count('practice_submissions')).toBe(0);
   });
 
   it('run never persists; every submit is kept as history, newest first', async () => {
@@ -244,7 +248,7 @@ describe('practice mode', () => {
       outcomes: outcomes(t.testCaseIds, 'x'),
     });
     expect(run.status).toBe(200);
-    expect(await prisma.practiceSubmission.count()).toBe(0);
+    expect(await count('practice_submissions')).toBe(0);
 
     const s1 = await student.post(`/api/student/practice/tasks/${t.id}/submit`, {
       code: 'first',
@@ -272,7 +276,7 @@ describe('practice mode', () => {
     const otherTasks = (await other.get(`/api/student/practice/exams/${practice.examId}`)).body.exam.tasks;
     expect(otherTasks.map((x: { progress: string }) => x.progress)).toEqual(['none']);
     // Practice submissions never touch the exam flow's tables.
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('submissions')).toBe(0);
   });
 
   it('submit requires code', async () => {

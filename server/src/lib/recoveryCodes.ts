@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
 
 // Unambiguous uppercase alphanumeric alphabet (32 chars = 5 bits per char).
 // 12 chars formatted as XXXX-XXXX-XXXX yields 60 bits of cryptographic entropy.
@@ -54,25 +54,17 @@ export async function issueRecoveryCodesForUser(
   count = RECOVERY_CODE_COUNT,
 ): Promise<string[]> {
   const codes = generateRecoveryCodes(count);
-  await prisma.$transaction([
-    prisma.recoveryCode.deleteMany({ where: { userId } }),
-    prisma.recoveryCode.createMany({
-      data: codes.map((code) => ({
-        userId,
-        codeHash: hashRecoveryCode(code),
-      })),
-    }),
-  ]);
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM recovery_codes WHERE "userId" = ${userId}`;
+    await tx`INSERT INTO recovery_codes ${tx(codes.map((code) => ({ userId, codeHash: hashRecoveryCode(code) })))}`;
+  });
   return codes;
 }
 
 export async function getRecoveryCodeStatus(
   userId: string,
 ): Promise<{ remaining: number; total: number }> {
-  const rows = await prisma.recoveryCode.findMany({
-    where: { userId },
-    select: { usedAt: true },
-  });
+  const rows = await sql<{ usedAt: Date | null }[]>`SELECT "usedAt" FROM recovery_codes WHERE "userId" = ${userId}`;
   const total = rows.length;
   const remaining = rows.filter((r) => r.usedAt === null).length;
   return { remaining, total };
@@ -87,10 +79,8 @@ export async function consumeRecoveryCode(userId: string, rawCode: string): Prom
   if (normalized.length < 8) return false;
   const candidateHash = createHash('sha256').update(normalized).digest('hex');
 
-  const unused = await prisma.recoveryCode.findMany({
-    where: { userId, usedAt: null },
-    select: { id: true, codeHash: true },
-  });
+  const unused = await sql<{ id: string; codeHash: string }[]>`
+    SELECT id, "codeHash" FROM recovery_codes WHERE "userId" = ${userId} AND "usedAt" IS NULL`;
 
   let matchedId: string | null = null;
   for (const row of unused) {
@@ -100,9 +90,6 @@ export async function consumeRecoveryCode(userId: string, rawCode: string): Prom
   }
   if (!matchedId) return false;
 
-  const updated = await prisma.recoveryCode.updateMany({
-    where: { id: matchedId, usedAt: null },
-    data: { usedAt: new Date() },
-  });
+  const updated = await sql`UPDATE recovery_codes SET "usedAt" = ${new Date()} WHERE id = ${matchedId} AND "usedAt" IS NULL`;
   return updated.count === 1;
 }

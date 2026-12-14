@@ -3,13 +3,18 @@ import { expect } from '../expect.ts';
 import {
   createExam,
   draftBody,
-  prisma,
   resetDb,
   signup,
   signupTeacher,
   startServer,
   stopServer,
   submitAndGrade,
+  sql,
+  count,
+  one,
+  all,
+  update,
+  examWithTasks,
 } from '../integration/helpers.ts';
 import {
   gradeCodeOnJudge,
@@ -18,6 +23,15 @@ import {
   waitForGradingIdle,
 } from '../../src/lib/grading.ts';
 import { LANGUAGES } from '../../src/lib/language.ts';
+import type { Submission, Task } from '../../src/lib/dbTypes.ts';
+import { taskWithTestCases, withTestCases } from '../../src/lib/taskQueries.ts';
+
+// A student's submissions, each with its task's position in the exam.
+function submissionsWithTaskOrder(studentId: string) {
+  return sql<(Submission & { taskOrder: number })[]>`
+    SELECT s.*, t."order" AS "taskOrder" FROM submissions s JOIN tasks t ON t.id = s."taskId"
+    WHERE s."studentId" = ${studentId}`;
+}
 
 // Real compile + run through the sandboxed judge container: Java for the
 // preview/practice flow and check-solution, and — since 2026-09-26 — the
@@ -79,7 +93,7 @@ describe('Java: preview run', () => {
       expect(res.status).toBe(200);
       expect(res.body.verdict.overallStatus).toBe(expected);
       if (expected === 'CE') expect(res.body.compileStderr).toContain('Main.java');
-      expect(await prisma.submission.count()).toBe(0);
+      expect(await count('submissions')).toBe(0);
     });
   }
 
@@ -134,7 +148,7 @@ describe('Java: final submit and auto-finalize', () => {
     const result = await submitAndGrade(student, examId);
     expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'WA']);
     expect(result.attempt.score).toBe(10);
-    const subs = await prisma.submission.findMany({ where: { studentId }, orderBy: { score: 'desc' } });
+    const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "studentId" = ${studentId} ORDER BY score DESC`;
     expect(subs.map((s) => [s.language, s.code === JAVA_SUM])).toEqual([
       ['JAVA', true],
       ['JAVA', false],
@@ -145,13 +159,10 @@ describe('Java: final submit and auto-finalize', () => {
     const { student, studentId, examId, tasks } = await javaSetup({ timeLimitMinutes: 30 });
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(JAVA_SUM));
-    await prisma.examAttempt.updateMany({
-      where: { studentId },
-      data: { startedAt: new Date(Date.now() - 31 * 60_000) },
-    });
+    await update('exam_attempts', { studentId }, { startedAt: new Date(Date.now() - 31 * 60_000) });
     expect((await student.get(`/api/student/exams/${examId}/attempt`)).status).toBe(409);
     await waitForGradingIdle();
-    const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
+    const attempt = await one('exam_attempts', { studentId });
     expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
   });
 });
@@ -180,12 +191,12 @@ describe('teacher: check-solution (Java)', () => {
     ]);
     const broken = await teacher.post(`/api/tasks/${tasks[0].id}/check-solution`, { code: JAVA_BROKEN });
     expect(broken.body.compileFailed).toBe(true);
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('submissions')).toBe(0);
   });
 
   it('runs against ad-hoc inputs (AI作問サポート draft) even with no saved test cases', async () => {
     const { teacher, tasks } = await javaSetup({ publish: false });
-    await prisma.testCase.deleteMany();
+    await sql`DELETE FROM test_cases`;
     const url = `/api/tasks/${tasks[0].id}/check-solution`;
     expect((await teacher.post(url, { code: JAVA_SUM })).status).toBe(400); // no test cases, no inputs
     const res = await teacher.post(url, { code: JAVA_SUM, inputs: ['2 5', '100 -1'] });
@@ -194,7 +205,7 @@ describe('teacher: check-solution (Java)', () => {
       ['0', '7'],
       ['1', '99'],
     ]);
-    expect(await prisma.testCase.count()).toBe(0);
+    expect(await count('test_cases')).toBe(0);
   });
 });
 
@@ -211,18 +222,18 @@ describe('teacher: regrade', () => {
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${t.id}/draft`, draftBody(JAVA_SUM));
     await submitAndGrade(student, examId);
-    expect((await prisma.submission.findFirstOrThrow({ where: { studentId } })).overallStatus).toBe('WA');
+    expect((await one('submissions', { studentId })).overallStatus).toBe('WA');
 
     await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '30' });
     const res = await teacher.post(`/api/tasks/${t.id}/regrade`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ regraded: 1, changed: 1, failed: 0 });
-    expect(await prisma.submission.findFirstOrThrow({ where: { studentId } })).toMatchObject({
+    expect(await one('submissions', { studentId })).toMatchObject({
       overallStatus: 'AC',
       score: 10,
     });
     // The attempt total is recomputed too.
-    expect((await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).score).toBe(10);
+    expect((await one('exam_attempts', { studentId })).score).toBe(10);
     // Regrading again with nothing changed reports no changes.
     expect((await teacher.post(`/api/tasks/${t.id}/regrade`)).body).toEqual({ regraded: 1, changed: 0, failed: 0 });
   });
@@ -251,7 +262,7 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     const submit = await student.post(`/api/student/exams/${examId}/submit`);
     expect(submit.status).toBe(202);
     // Locked immediately (submit time = the click), result pending.
-    const attempt = await prisma.examAttempt.findFirstOrThrow({ where: { studentId } });
+    const attempt = await one('exam_attempts', { studentId });
     expect(attempt.status).toBe('GRADING');
     expect(attempt.submittedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
     await waitForGradingIdle();
@@ -259,7 +270,7 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     expect(result.perTask.map((p: { status: string | null }) => p.status)).toEqual(['AC', 'AC', 'AC', 'AC', 'WA', null]);
     expect(result.attempt.score).toBe(40);
     // The browser never reported anything; the teacher sees the judge's output.
-    const subs = await prisma.submission.findMany({ where: { studentId } });
+    const subs = await all('submissions', { studentId });
     expect(subs).toHaveLength(5);
   });
 
@@ -297,8 +308,8 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     const result = await submitAndGrade(student, examId);
     // Per-test RE rolls into an overall WA (as in the browser flow).
     expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['TLE', 'WA', 'MLE', 'WA']);
-    const subs = await prisma.submission.findMany({ where: { studentId }, include: { task: true } });
-    const byOrder = new Map(subs.map((s) => [s.task.order, s.results as Array<{ status: string; timeMs?: number }>]));
+    const subs = await submissionsWithTaskOrder(studentId);
+    const byOrder = new Map(subs.map((s) => [s.taskOrder, s.results as Array<{ status: string; timeMs?: number }>]));
     expect(byOrder.get(0)![0].status).toBe('TLE');
     expect(byOrder.get(0)![0].timeMs).toBeGreaterThanOrEqual(10_000); // the browser's 10s JS limit
     expect(byOrder.get(1)![0].status).toBe('RE');
@@ -334,8 +345,8 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     }
     const result = await submitAndGrade(student, examId);
     expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'AC', 'WA', 'WA', 'WA', 'WA']);
-    const subs = await prisma.submission.findMany({ where: { studentId }, include: { task: true } });
-    for (const s of subs.filter((x) => x.task.order >= 2)) {
+    const subs = await submissionsWithTaskOrder(studentId);
+    for (const s of subs.filter((x) => x.taskOrder >= 2)) {
       expect((s.results as Array<{ status: string }>)[0].status).toBe('RE');
     }
   });
@@ -358,8 +369,8 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     }
     const result = await submitAndGrade(student, examId);
     expect(result.perTask.map((p: { status: string }) => p.status)).toEqual(['AC', 'AC', 'WA', 'WA']);
-    const subs = await prisma.submission.findMany({ where: { studentId }, include: { task: true } });
-    const byOrder = new Map(subs.map((s) => [s.task.order, s.results as Array<{ status: string; actualOutput?: string }>]));
+    const subs = await submissionsWithTaskOrder(studentId);
+    const byOrder = new Map(subs.map((s) => [s.taskOrder, s.results as Array<{ status: string; actualOutput?: string }>]));
     expect(byOrder.get(2)![0].status).toBe('RE');
     expect(byOrder.get(3)![0].status).toBe('RE');
   });
@@ -371,10 +382,10 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
     await student.post(`/api/student/exams/${examId}/attempts`);
     await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(JS_SUM));
     // Simulate a crash right after the submit locked the attempt.
-    await prisma.examAttempt.updateMany({ where: { studentId }, data: { status: 'GRADING', submittedAt: new Date() } });
+    await update('exam_attempts', { studentId }, { status: 'GRADING', submittedAt: new Date() });
     expect(await resumePendingGrading()).toBe(1);
     await waitForGradingIdle();
-    expect(await prisma.examAttempt.findFirstOrThrow({ where: { studentId } })).toMatchObject({
+    expect(await one('exam_attempts', { studentId })).toMatchObject({
       status: 'SUBMITTED',
       score: 10,
     });
@@ -408,10 +419,7 @@ describe('processes a program leaves behind', () => {
         { language: 'JAVA', cases: [['', '0', true]] },
       ],
     });
-    const tasks = await prisma.task.findMany({
-      orderBy: { order: 'asc' },
-      include: { testCases: { orderBy: { order: 'asc' } } },
-    });
+    const tasks = await withTestCases(sql, await sql<Task[]>`SELECT * FROM tasks ORDER BY "order"`);
     const left = await gradeCodeOnJudge(tasks[0], tasks[0].testCases, JAVA_LEAVES_SLEEP);
     expect(left.results[0].actualOutput.trim()).toBe('started');
     const next = await gradeCodeOnJudge(tasks[1], tasks[1].testCases, JAVA_COUNTS_SLEEP);
@@ -426,10 +434,7 @@ describe('stdin is passed through unchanged for C (browser parity)', () => {
       publish: false,
       tasks: [{ language: 'C', cases: [['1 2', '3', true]] }],
     });
-    const task = await prisma.task.findUniqueOrThrow({
-      where: { id: exam.tasks[0].id },
-      include: { testCases: true },
-    });
+    const task = (await taskWithTestCases(sql, exam.tasks[0].id))!;
     const countBytes = '#include <stdio.h>\nint main(void) { int n = 0; while (getchar() != EOF) n++; printf("%d\\n", n); return 0; }';
     const verdict = await gradeCodeOnJudge(task, task.testCases, countBytes);
     expect(verdict.overallStatus).toBe('AC');
@@ -445,11 +450,7 @@ describe('sample exam / practice sets: reference solutions', () => {
         const { client: teacher } = await signupTeacher();
         const res = await teacher.post('/api/exams/samples', { mode, language });
         expect(res.status).toBe(201);
-        const tasks = await prisma.task.findMany({
-          where: { examId: res.body.exam.id },
-          orderBy: { order: 'asc' },
-          include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-        });
+        const { tasks } = await examWithTasks(res.body.exam.id);
         for (const task of tasks) {
           const verdict = await gradeCodeOnJudge(task, task.testCases, task.solutions[0].code);
           expect({ task: task.title, status: verdict.overallStatus }).toEqual({ task: task.title, status: 'AC' });

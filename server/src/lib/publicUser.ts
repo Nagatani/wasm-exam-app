@@ -1,4 +1,4 @@
-import type { User } from '@prisma/client';
+import type { User } from './dbTypes.ts';
 
 export function toPublicUser(user: User) {
   return {

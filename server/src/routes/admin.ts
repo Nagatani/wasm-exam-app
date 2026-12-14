@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql } from '../lib/db.ts';
+import type { User } from '../lib/dbTypes.ts';
 import { toPublicUser } from '../lib/publicUser.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getHealth } from '../lib/health.ts';
@@ -49,18 +50,13 @@ adminRouter.post(
       return;
     }
 
-    const target = await prisma.user.findUnique({
-      where: { studentNumber: parsed.data.targetStudentNumber },
-    });
+    const [target] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${parsed.data.targetStudentNumber}`;
     if (!target) {
       res.status(404).json({ error: '対象の学籍番号が見つかりません。' });
       return;
     }
 
-    const updated = await prisma.user.update({
-      where: { id: target.id },
-      data: { role: 'TEACHER' },
-    });
+    const [updated] = await sql<User[]>`UPDATE users SET role = 'TEACHER' WHERE id = ${target.id} RETURNING *`;
     invalidateSessionCacheForUser(target.id);
 
     res.json({ user: toPublicUser(updated) });
@@ -72,11 +68,8 @@ adminRouter.post(
 // and the last one can't step down (someone must be able to reach every
 // exam).
 adminRouter.get('/teachers', requireAuth, requireRole('TEACHER'), async (_req, res) => {
-  const teachers = await prisma.user.findMany({
-    where: { role: 'TEACHER' },
-    orderBy: { studentNumber: 'asc' },
-    select: { id: true, studentNumber: true, displayName: true, isAdmin: true },
-  });
+  const teachers = await sql`
+    SELECT id, "studentNumber", "displayName", "isAdmin" FROM users WHERE role = 'TEACHER' ORDER BY "studentNumber"`;
   res.json({ teachers });
 });
 
@@ -95,17 +88,19 @@ adminRouter.post('/set-admin', requireAuth, requireRole('TEACHER'), async (req, 
     res.status(400).json({ error: 'targetStudentNumber と isAdmin は必須です。' });
     return;
   }
-  const target = await prisma.user.findUnique({ where: { studentNumber: parsed.data.targetStudentNumber } });
+  const [target] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${parsed.data.targetStudentNumber}`;
   if (!target || target.role !== 'TEACHER') {
     res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
     return;
   }
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await sql.begin(async (tx) => {
     if (!parsed.data.isAdmin && target.isAdmin) {
-      const admins = await tx.user.count({ where: { role: 'TEACHER', isAdmin: true } });
+      const [{ admins }] = await tx<{ admins: number }[]>`
+        SELECT count(*)::int AS admins FROM users WHERE role = 'TEACHER' AND "isAdmin"`;
       if (admins <= 1) return null;
     }
-    return tx.user.update({ where: { id: target.id }, data: { isAdmin: parsed.data.isAdmin } });
+    const [row] = await tx<User[]>`UPDATE users SET "isAdmin" = ${parsed.data.isAdmin} WHERE id = ${target.id} RETURNING *`;
+    return row;
   });
   if (!updated) {
     res.status(409).json({ error: '管理者が誰もいなくなるため、最後の管理者は外せません。' });

@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql, isUniqueViolation } from '../lib/db.ts';
+import type { User } from '../lib/dbTypes.ts';
 import { hashPassword } from '../lib/password.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { generateInitialPassword } from '../lib/provisioning.ts';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session.ts';
-import { isUniqueViolation } from '../lib/prismaErrors.ts';
 import { assertCourseExists } from '../lib/fields.ts';
 import { createRouter } from '../lib/http.ts';
 
@@ -32,6 +32,30 @@ const bulkSchema = z.object({
 });
 
 const BULK_HASH_CONCURRENCY = 6;
+
+function findUser(studentNumber: string): Promise<User | undefined> {
+  return sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${studentNumber}`.then((rows) => rows[0]);
+}
+
+// A new random initial password + mustChangePassword, every session revoked
+// and the user's pending reset requests approved — one transaction. Returns
+// the plaintext password for the slip.
+async function reissueInitialPassword(userId: string, resolvedById: string): Promise<string> {
+  const initialPassword = generateInitialPassword();
+  const passwordHash = await hashPassword(initialPassword);
+  await sql.begin(async (tx) => {
+    await tx`
+      UPDATE users SET "passwordHash" = ${passwordHash}, "mustChangePassword" = true, "initialPassword" = ${initialPassword}
+      WHERE id = ${userId}`;
+    await tx`UPDATE sessions SET revoked = true WHERE "userId" = ${userId} AND NOT revoked`;
+    await tx`
+      UPDATE password_reset_requests
+      SET status = 'APPROVED', "resolvedAt" = ${new Date()}, "resolvedById" = ${resolvedById}
+      WHERE "userId" = ${userId} AND status = 'PENDING'`;
+  });
+  invalidateSessionCacheForUser(userId);
+  return initialPassword;
+}
 
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -73,10 +97,8 @@ studentsRouter.post('/bulk', async (req, res) => {
     return true;
   });
 
-  const existing = await prisma.user.findMany({
-    where: { studentNumber: { in: rows.map((r) => r.studentNumber) } },
-    select: { id: true, studentNumber: true, role: true },
-  });
+  const existing = await sql<{ id: string; studentNumber: string; role: string }[]>`
+    SELECT id, "studentNumber", role FROM users WHERE "studentNumber" IN ${sql(rows.map((r) => r.studentNumber))}`;
   // A course's audience is students: an existing teacher account in the list
   // is skipped and never enrolled.
   const existingStudentIds = new Set(existing.filter((u) => u.role === 'STUDENT').map((u) => u.id));
@@ -111,32 +133,28 @@ studentsRouter.post('/bulk', async (req, res) => {
 
   if (prepared.length > 0) {
     try {
-      await prisma.user.createMany({
-        data: prepared.map((p) => ({
-          studentNumber: p.studentNumber,
-          displayName: p.displayName,
-          passwordHash: p.passwordHash,
-          role: 'STUDENT',
-          mustChangePassword: true,
-          initialPassword: p.initialPassword,
-        })),
-      });
+      const inserted = await sql<{ id: string }[]>`
+        INSERT INTO users ${sql(
+          prepared.map((p) => ({
+            studentNumber: p.studentNumber,
+            displayName: p.displayName,
+            passwordHash: p.passwordHash,
+            role: 'STUDENT',
+            mustChangePassword: true,
+            initialPassword: p.initialPassword,
+          })),
+        )}
+        RETURNING id`;
+      for (const u of inserted) targetUserIds.push(u.id);
     } catch (err) {
       // A concurrent request created one of these numbers since the check:
-      // nothing was created (createMany is one statement), so the teacher can
+      // nothing was created (one INSERT statement), so the teacher can
       // simply retry.
       if (isUniqueViolation(err)) {
         res.status(409).json({ error: '同じ学籍番号が同時に登録されました。もう一度お試しください。' });
         return;
       }
       throw err;
-    }
-    if (parsed.data.courseId) {
-      const inserted = await prisma.user.findMany({
-        where: { studentNumber: { in: prepared.map((p) => p.studentNumber) } },
-        select: { id: true },
-      });
-      for (const u of inserted) targetUserIds.push(u.id);
     }
   }
 
@@ -145,19 +163,15 @@ studentsRouter.post('/bulk', async (req, res) => {
   let enrolled = 0;
   const courseId = parsed.data.courseId;
   if (courseId) {
-    const course = await prisma.course.findUnique({ where: { id: courseId } });
-    if (course) {
-      const already = await prisma.enrollment.findMany({
-        where: { courseId, userId: { in: targetUserIds } },
-        select: { userId: true },
-      });
+    if (targetUserIds.length > 0) {
+      const already = await sql<{ userId: string }[]>`
+        SELECT "userId" FROM enrollments WHERE "courseId" = ${courseId} AND "userId" IN ${sql(targetUserIds)}`;
       const alreadyIds = new Set(already.map((e) => e.userId));
       const toEnroll = targetUserIds.filter((id) => !alreadyIds.has(id));
       if (toEnroll.length > 0) {
-        await prisma.enrollment.createMany({
-          data: toEnroll.map((userId) => ({ courseId, userId })),
-          skipDuplicates: true,
-        });
+        await sql`
+          INSERT INTO enrollments ${sql(toEnroll.map((userId) => ({ courseId, userId })))}
+          ON CONFLICT DO NOTHING`;
       }
       enrolled = toEnroll.length;
     }
@@ -182,7 +196,7 @@ studentsRouter.post('/reset-password', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const target = await prisma.user.findUnique({ where: { studentNumber: parsed.data.studentNumber } });
+  const target = await findUser(parsed.data.studentNumber);
   if (!target) {
     res.status(404).json({ error: 'その学籍番号のアカウントは見つかりません。' });
     return;
@@ -192,23 +206,7 @@ studentsRouter.post('/reset-password', async (req, res) => {
     return;
   }
 
-  const initialPassword = generateInitialPassword();
-  const passwordHash = await hashPassword(initialPassword);
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: target.id },
-      data: { passwordHash, mustChangePassword: true, initialPassword },
-    }),
-    prisma.session.updateMany({
-      where: { userId: target.id, revoked: false },
-      data: { revoked: true },
-    }),
-    prisma.passwordResetRequest.updateMany({
-      where: { userId: target.id, status: 'PENDING' },
-      data: { status: 'APPROVED', resolvedAt: new Date(), resolvedById: req.user!.id },
-    }),
-  ]);
-  invalidateSessionCacheForUser(target.id);
+  const initialPassword = await reissueInitialPassword(target.id, req.user!.id);
   clearLoginFailuresFor(target.studentNumber);
 
   res.json({
@@ -220,69 +218,47 @@ studentsRouter.post('/reset-password', async (req, res) => {
 
 // List pending student password-reset requests for one-click teacher approval.
 studentsRouter.get('/reset-requests', async (_req, res) => {
-  const requests = await prisma.passwordResetRequest.findMany({
-    where: { status: 'PENDING' },
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      createdAt: true,
-      user: {
-        select: {
-          id: true,
-          studentNumber: true,
-          displayName: true,
-        },
-      },
-    },
-  });
+  const rows = await sql<{ id: string; createdAt: Date; userId: string; studentNumber: string; displayName: string }[]>`
+    SELECT r.id, r."createdAt", u.id AS "userId", u."studentNumber", u."displayName"
+    FROM password_reset_requests r JOIN users u ON u.id = r."userId"
+    WHERE r.status = 'PENDING' ORDER BY r."createdAt"`;
+  const requests = rows.map((r) => ({
+    id: r.id,
+    createdAt: r.createdAt,
+    user: { id: r.userId, studentNumber: r.studentNumber, displayName: r.displayName },
+  }));
   res.json({ requests });
 });
 
 studentsRouter.post('/reset-requests/:id/approve', async (req, res) => {
-  const request = await prisma.passwordResetRequest.findUnique({
-    where: { id: req.params.id },
-    include: { user: true },
-  });
-  if (!request || request.status !== 'PENDING') {
+  const [request] = await sql<(User & { requestStatus: string })[]>`
+    SELECT u.*, r.status AS "requestStatus"
+    FROM password_reset_requests r JOIN users u ON u.id = r."userId"
+    WHERE r.id = ${req.params.id}`;
+  if (!request || request.requestStatus !== 'PENDING') {
     res.status(404).json({ error: '未処理の再発行申請が見つかりません。' });
     return;
   }
-  if (request.user.role !== 'STUDENT') {
+  if (request.role !== 'STUDENT') {
     res.status(400).json({ error: '教員アカウントのパスワードはこの操作では再発行できません。' });
     return;
   }
 
-  const initialPassword = generateInitialPassword();
-  const passwordHash = await hashPassword(initialPassword);
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: request.userId },
-      data: { passwordHash, mustChangePassword: true, initialPassword },
-    }),
-    prisma.session.updateMany({
-      where: { userId: request.userId, revoked: false },
-      data: { revoked: true },
-    }),
-    prisma.passwordResetRequest.updateMany({
-      where: { userId: request.userId, status: 'PENDING' },
-      data: { status: 'APPROVED', resolvedAt: new Date(), resolvedById: req.user!.id },
-    }),
-  ]);
-  invalidateSessionCacheForUser(request.userId);
-  clearLoginFailuresFor(request.user.studentNumber);
+  const initialPassword = await reissueInitialPassword(request.id, req.user!.id);
+  clearLoginFailuresFor(request.studentNumber);
 
   res.json({
-    studentNumber: request.user.studentNumber,
-    displayName: request.user.displayName,
+    studentNumber: request.studentNumber,
+    displayName: request.displayName,
     initialPassword,
   });
 });
 
 studentsRouter.post('/reset-requests/:id/reject', async (req, res) => {
-  const updated = await prisma.passwordResetRequest.updateMany({
-    where: { id: req.params.id, status: 'PENDING' },
-    data: { status: 'REJECTED', resolvedAt: new Date(), resolvedById: req.user!.id },
-  });
+  const updated = await sql`
+    UPDATE password_reset_requests
+    SET status = 'REJECTED', "resolvedAt" = ${new Date()}, "resolvedById" = ${req.user!.id}
+    WHERE id = ${req.params.id} AND status = 'PENDING'`;
   if (updated.count === 0) {
     res.status(404).json({ error: '未処理の再発行申請が見つかりません。' });
     return;
@@ -300,7 +276,7 @@ studentsRouter.post('/force-logout', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const target = await prisma.user.findUnique({ where: { studentNumber: parsed.data.studentNumber } });
+  const target = await findUser(parsed.data.studentNumber);
   if (!target) {
     res.status(404).json({ error: 'その学籍番号のアカウントは見つかりません。' });
     return;

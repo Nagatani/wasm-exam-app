@@ -1,4 +1,4 @@
-import type { Language } from '@prisma/client';
+import type { Language } from './dbTypes.ts';
 import { judgeSubmission, type OverallStatus } from './judge.ts';
 import { checkJudgeHealth, isJudgeConfigured, runOnJudge } from './judgeClient.ts';
 import { withJudgeSlot } from './executionQueue.ts';

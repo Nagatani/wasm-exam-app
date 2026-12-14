@@ -1,4 +1,4 @@
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
 import { checkJudgeHealth, type JudgeHealth } from './judgeClient.ts';
 
 // Backing-service health for GET /api/health (public: Docker healthcheck,
@@ -19,7 +19,7 @@ let cached: { at: number; value: Promise<Health> } | null = null;
 
 export async function checkDb(): Promise<'ok' | 'error'> {
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await sql`SELECT 1`;
     return 'ok';
   } catch {
     return 'error';

@@ -1,4 +1,6 @@
-import { prisma } from './prisma.ts';
+import { sql } from './db.ts';
+import type { Exam, SubmissionStatus } from './dbTypes.ts';
+import { audienceStudents } from './audience.ts';
 
 // Teacher-facing overview of a PRACTICE-mode exam ("演習の状況"). Practice has
 // no attempts and unlimited resubmission (PracticeSubmission is append-only),
@@ -46,34 +48,21 @@ export type PracticeStatsResult =
   | { ok: false; reason: 'not_found' | 'not_practice' };
 
 export async function getPracticeStats(examId: string): Promise<PracticeStatsResult> {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId },
-    include: {
-      tasks: { orderBy: { order: 'asc' }, select: { id: true, title: true, order: true, points: true } },
-    },
-  });
-  if (!exam) return { ok: false, reason: 'not_found' };
+  const [examRow] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
+  if (!examRow) return { ok: false, reason: 'not_found' };
+  const examTasks = await sql<{ id: string; title: string; order: number; points: number }[]>`
+    SELECT id, title, "order", points FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
+  const exam = { ...examRow, tasks: examTasks };
   if (exam.mode !== 'PRACTICE') return { ok: false, reason: 'not_practice' };
 
   // Same audience rule as the exam grade dashboard (getExamResults).
-  const audience = exam.courseId
-    ? (
-        await prisma.enrollment.findMany({
-          // Students only (a teacher enrolled, or promoted, isn't graded).
-          where: { courseId: exam.courseId, user: { role: 'STUDENT' } },
-          include: { user: true },
-          orderBy: { user: { studentNumber: 'asc' } },
-        })
-      ).map((e) => e.user)
-    : await prisma.user.findMany({ where: { role: 'STUDENT' }, orderBy: { studentNumber: 'asc' } });
+  const audience = await audienceStudents(sql, exam.courseId);
 
   const taskIds = exam.tasks.map((t) => t.id);
   const submissions = taskIds.length
-    ? await prisma.practiceSubmission.findMany({
-        where: { taskId: { in: taskIds } },
-        select: { taskId: true, studentId: true, overallStatus: true, score: true, submittedAt: true },
-        orderBy: { submittedAt: 'asc' },
-      })
+    ? await sql<{ taskId: string; studentId: string; overallStatus: SubmissionStatus; score: number; submittedAt: Date }[]>`
+        SELECT "taskId", "studentId", "overallStatus", score, "submittedAt" FROM practice_submissions
+        WHERE "taskId" IN ${sql(taskIds)} ORDER BY "submittedAt"`
     : [];
 
   // (studentId, taskId) → running aggregate; submissions are in time order, so

@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
-import type { User } from '@prisma/client';
-import { prisma } from './prisma.ts';
+import type { User } from './dbTypes.ts';
+import { sql } from './db.ts';
 import { config } from '../config.ts';
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -79,14 +79,15 @@ export function invalidateSessionCacheForUser(userId: string): void {
  */
 export async function createSession(userId: string): Promise<string> {
   const token = randomBytes(32).toString('hex');
-  await prisma.session.create({
-    data: {
-      userId,
-      tokenHash: hashToken(token),
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-    },
-  });
+  await sql`
+    INSERT INTO sessions ("userId", "tokenHash", "expiresAt")
+    VALUES (${userId}, ${hashToken(token)}, ${new Date(Date.now() + SESSION_TTL_MS)})`;
   return token;
+}
+
+function withoutSessionColumns(row: User & { sessionRevoked: boolean; sessionExpiresAt: Date }): User {
+  const { sessionRevoked: _revoked, sessionExpiresAt: _expiresAt, ...user } = row;
+  return user;
 }
 
 export async function getUserForSessionToken(token: string) {
@@ -97,10 +98,15 @@ export async function getUserForSessionToken(token: string) {
     return cached;
   }
 
-  const session = await prisma.session.findUnique({
-    where: { tokenHash },
-    include: { user: true },
-  });
+  const [row] = await sql<(User & { sessionRevoked: boolean; sessionExpiresAt: Date })[]>`
+    SELECT u.*, s.revoked AS "sessionRevoked", s."expiresAt" AS "sessionExpiresAt"
+    FROM sessions s JOIN users u ON u.id = s."userId"
+    WHERE s."tokenHash" = ${tokenHash}`;
+  const session = row && {
+    revoked: row.sessionRevoked,
+    expiresAt: row.sessionExpiresAt,
+    user: withoutSessionColumns(row),
+  };
 
   if (!session || session.revoked || session.expiresAt.getTime() < Date.now()) {
     sessionCache.delete(tokenHash);
@@ -114,10 +120,7 @@ export async function getUserForSessionToken(token: string) {
 export async function revokeSessionByToken(token: string): Promise<void> {
   const tokenHash = hashToken(token);
   sessionCache.delete(tokenHash);
-  await prisma.session.updateMany({
-    where: { tokenHash },
-    data: { revoked: true },
-  });
+  await sql`UPDATE sessions SET revoked = true WHERE "tokenHash" = ${tokenHash}`;
   sessionCache.delete(tokenHash);
 }
 
@@ -127,15 +130,11 @@ export async function revokeSessionByToken(token: string): Promise<void> {
  */
 export async function revokeAllUserSessions(userId: string, exceptToken?: string): Promise<number> {
   invalidateSessionCacheForUser(userId);
-  const { count } = await prisma.session.updateMany({
-    where: {
-      userId,
-      revoked: false,
-      expiresAt: { gt: new Date() },
-      ...(exceptToken ? { tokenHash: { not: hashToken(exceptToken) } } : {}),
-    },
-    data: { revoked: true },
-  });
+  const exceptHash = exceptToken ? hashToken(exceptToken) : null;
+  const { count } = await sql`
+    UPDATE sessions SET revoked = true
+    WHERE "userId" = ${userId} AND NOT revoked AND "expiresAt" > ${new Date()}
+      AND (${exceptHash}::text IS NULL OR "tokenHash" <> ${exceptHash})`;
   invalidateSessionCacheForUser(userId);
   return count;
 }
@@ -154,9 +153,7 @@ export async function purgeStaleSessions(now: Date = new Date()): Promise<number
       sessionCache.delete(key);
     }
   }
-  const { count } = await prisma.session.deleteMany({
-    where: { OR: [{ expiresAt: { lt: now } }, { revoked: true }] },
-  });
+  const { count } = await sql`DELETE FROM sessions WHERE "expiresAt" < ${now} OR revoked`;
   return count;
 }
 

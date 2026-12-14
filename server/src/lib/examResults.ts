@@ -1,6 +1,7 @@
 import { toCsv, UTF8_BOM } from './csv.ts';
-import { prisma } from './prisma.ts';
-import type { SubmissionStatus } from '@prisma/client';
+import { sql } from './db.ts';
+import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission, SubmissionStatus } from './dbTypes.ts';
+import { audienceStudents } from './audience.ts';
 import { settleExpiredAttemptsForExam } from './attempts.ts';
 
 export interface TaskColumn {
@@ -58,51 +59,29 @@ export interface ExamResults {
 // exam). A student's grade is their **latest SUBMITTED attempt** — not their
 // best — so this joins against that attempt's submissions only.
 export async function getExamResults(examId: string): Promise<ExamResults | null> {
-  const exam = await prisma.exam.findUnique({
-    where: { id: examId },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: { id: true, title: true, order: true, points: true },
-      },
-    },
-  });
-
-  if (!exam) {
+  const [examRow] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
+  if (!examRow) {
     return null;
   }
+  const tasks = await sql<TaskColumn[]>`
+    SELECT id, title, "order", points FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
+  const exam = { ...examRow, tasks };
 
   // A course-scoped exam is graded against its enrolled students only; an
   // unscoped one against every STUDENT (the pre-course behaviour).
-  const students = exam.courseId
-    ? (
-        await prisma.enrollment.findMany({
-          // Students only (a teacher enrolled, or promoted, isn't graded).
-          where: { courseId: exam.courseId, user: { role: 'STUDENT' } },
-          include: { user: true },
-          orderBy: { user: { studentNumber: 'asc' } },
-        })
-      ).map((e) => e.user)
-    : await prisma.user.findMany({
-        where: { role: 'STUDENT' },
-        orderBy: { studentNumber: 'asc' },
-      });
+  const students = await audienceStudents(sql, exam.courseId);
 
   // Load per-student time extensions once and batch-settle any attempt whose
   // time is up, so auto-finalized results appear here rather than as "未提出".
-  const extensions = await prisma.examTimeExtension.findMany({ where: { examId } });
+  const extensions = await sql<ExamTimeExtension[]>`SELECT * FROM exam_time_extensions WHERE "examId" = ${examId}`;
   const extraByStudent = new Map(extensions.map((e) => [e.studentId, e.extraMinutes]));
   await settleExpiredAttemptsForExam(exam, extraByStudent);
 
-  const attempts = await prisma.examAttempt.findMany({
-    where: { examId, status: 'SUBMITTED' },
-    orderBy: { attemptNumber: 'desc' },
-  });
+  const attempts = await sql<ExamAttempt[]>`
+    SELECT * FROM exam_attempts WHERE "examId" = ${examId} AND status = 'SUBMITTED' ORDER BY "attemptNumber" DESC`;
 
-  const gradingAttempts = await prisma.examAttempt.findMany({
-    where: { examId, status: 'GRADING' },
-    select: { studentId: true },
-  });
+  const gradingAttempts = await sql<{ studentId: string }[]>`
+    SELECT "studentId" FROM exam_attempts WHERE "examId" = ${examId} AND status = 'GRADING'`;
   const gradingStudents = new Set(gradingAttempts.map((a) => a.studentId));
 
   const latestByStudent = new Map<string, (typeof attempts)[number]>();
@@ -114,12 +93,12 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     }
   }
 
-  const grants = await prisma.examAttemptGrant.findMany({ where: { examId } });
+  const grants = await sql<ExamAttemptGrant[]>`SELECT * FROM exam_attempt_grants WHERE "examId" = ${examId}`;
   const extraAttemptsByStudent = new Map(grants.map((g) => [g.studentId, g.extraAttempts]));
 
   const attemptIds = [...latestByStudent.values()].map((a) => a.id);
   const submissions = attemptIds.length
-    ? await prisma.submission.findMany({ where: { attemptId: { in: attemptIds } } })
+    ? await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" IN ${sql(attemptIds)}`
     : [];
   const submissionByStudentTask = new Map<string, (typeof submissions)[number]>();
   for (const s of submissions) {

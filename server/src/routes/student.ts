@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { sql } from '../lib/db.ts';
+import type { TaskDraft } from '../lib/dbTypes.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import {
   findStudentExamTask,
@@ -47,9 +48,8 @@ studentRouter.get('/exams/:examId', async (req, res) => {
 studentRouter.get('/tasks/:taskId', async (req, res) => {
   const userId = req.user!.id;
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId);
-  const draft = await prisma.taskDraft.findUnique({
-    where: { attemptId_taskId: { attemptId: attempt.id, taskId: task.id } },
-  });
+  const [draft] = await sql<TaskDraft[]>`
+    SELECT * FROM task_drafts WHERE "attemptId" = ${attempt.id} AND "taskId" = ${task.id}`;
 
   res.json({
     task: {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { expect, spyOn } from '../expect.ts';
-import { Client, getBaseUrl, PASSWORD, prisma, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers.ts';
+import { Client, getBaseUrl, PASSWORD, resetDb, signup, signupTeacher, startServer, stopServer, count, one, all, update, insert } from './helpers.ts';
 import { purgeStaleSessions } from '../../src/lib/session.ts';
 
 before(startServer);
@@ -39,11 +39,11 @@ describe('signup / login / logout', () => {
 
   it('stores only a hash of the password and of the session token', async () => {
     const { client, userId } = await signupTeacher();
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await one('users', { id: userId });
     expect(user.passwordHash).not.toContain(PASSWORD);
     const token = client.cookieValue('session_token');
     expect(token).toBeTruthy();
-    const sessions = await prisma.session.findMany({ where: { userId } });
+    const sessions = await all('sessions', { userId });
     expect(sessions).toHaveLength(1);
     // The row holds the SHA-256 of the cookie's token, never the token.
     expect(sessions[0].tokenHash).toBe(createHash('sha256').update(token!).digest('hex'));
@@ -71,10 +71,7 @@ describe('signup / login / logout', () => {
 
   it('change-password verifies the current password, then clears mustChangePassword', async () => {
     const { client, userId } = await signupTeacher();
-    await prisma.user.update({
-      where: { id: userId },
-      data: { mustChangePassword: true, initialPassword: 'INITPASS' },
-    });
+    await update('users', { id: userId }, { mustChangePassword: true, initialPassword: 'INITPASS' });
     expect(
       (await client.post('/api/auth/change-password', { currentPassword: 'nope', newPassword: 'newpassword1' })).status,
     ).toBe(401);
@@ -83,7 +80,7 @@ describe('signup / login / logout', () => {
       newPassword: 'newpassword1',
     });
     expect(ok.status).toBe(200);
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await one('users', { id: userId });
     expect(user.mustChangePassword).toBe(false);
     expect(user.initialPassword).toBeNull();
     expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'newpassword1' })).status).toBe(200);
@@ -225,7 +222,7 @@ describe('password reset requests are rate-limited like logins', () => {
       expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 's001' })).status).toBe(200);
     }
     expect((await anon.post('/api/auth/request-password-reset', { studentNumber: 's001' })).status).toBe(429);
-    expect(await prisma.passwordResetRequest.count()).toBe(1);
+    expect(await count('password_reset_requests')).toBe(1);
   });
 });
 
@@ -246,7 +243,7 @@ describe('ALLOW_SIGNUP=false', () => {
     expect((await new Client().get('/api/auth/signup-status')).body).toEqual({ signupOpen: false });
     const second = await new Client().post('/api/auth/signup', { studentNumber: 's001', password: PASSWORD });
     expect(second.status).toBe(403);
-    expect(await prisma.user.count()).toBe(1);
+    expect(await count('users')).toBe(1);
   });
 
   it('signup stays open by default', async () => {
@@ -275,7 +272,7 @@ describe('teacher password reset', MANY_LOGINS_TIMEOUT, () => {
     expect((await relogin.post('/api/auth/login', { studentNumber: 's001', password: newPassword })).status).toBe(200);
     expect((await relogin.get('/api/auth/me')).body.user.mustChangePassword).toBe(true);
 
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await one('users', { id: userId });
     expect(user.initialPassword).toBe(newPassword);
   });
 
@@ -336,13 +333,13 @@ describe('stale session cleanup', () => {
     await signupTeacher();
     const { client: live, userId } = await signup('s001');
     const past = new Date(Date.now() - 60_000);
-    await prisma.session.create({ data: { userId, tokenHash: 'expired', expiresAt: past } });
-    await prisma.session.create({
-      data: { userId, tokenHash: 'revoked', expiresAt: new Date(Date.now() + 60_000), revoked: true },
-    });
+    await insert('sessions', [
+      { userId, tokenHash: 'expired', expiresAt: past, revoked: false },
+      { userId, tokenHash: 'revoked', expiresAt: new Date(Date.now() + 60_000), revoked: true },
+    ]);
 
     expect(await purgeStaleSessions()).toBe(2);
-    const left = await prisma.session.findMany({ where: { userId } });
+    const left = await all('sessions', { userId });
     expect(left.map((s) => s.tokenHash)).not.toContain('expired');
     expect(left.map((s) => s.tokenHash)).not.toContain('revoked');
     expect((await live.get('/api/auth/me')).status).toBe(200);

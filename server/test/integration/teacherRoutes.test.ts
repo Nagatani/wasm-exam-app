@@ -6,7 +6,8 @@ import {
   createExam,
   draftBody,
   fakeProgram,
-  prisma,
+  count,
+  one,
   resetDb,
   signup,
   signupTeacher,
@@ -39,14 +40,14 @@ describe('exams: list, read, delete', () => {
     await student.post(`/api/student/exams/${exam.examId}/attempts`);
     await student.put(`/api/student/tasks/${exam.tasks[0].id}/draft`, draftBody(fakeProgram({ out: ['3', '30'] })));
     expect((await submitAndGrade(student, exam.examId)).attempt.score).toBe(10);
-    expect(await prisma.submission.count()).toBe(1);
+    expect(await count('submissions')).toBe(1);
 
     expect((await teacher.delete(`/api/exams/${exam.examId}`)).status).toBe(204);
-    expect(await prisma.exam.count()).toBe(0);
-    expect(await prisma.task.count()).toBe(0);
-    expect(await prisma.testCase.count()).toBe(0);
-    expect(await prisma.examAttempt.count()).toBe(0);
-    expect(await prisma.submission.count()).toBe(0);
+    expect(await count('exams')).toBe(0);
+    expect(await count('tasks')).toBe(0);
+    expect(await count('test_cases')).toBe(0);
+    expect(await count('exam_attempts')).toBe(0);
+    expect(await count('submissions')).toBe(0);
 
     expect((await teacher.get(`/api/exams/${exam.examId}`)).status).toBe(404);
     expect((await teacher.delete(`/api/exams/${exam.examId}`)).status).toBe(404);
@@ -60,7 +61,7 @@ describe('exams: list, read, delete', () => {
     expect((await student.delete(`/api/exams/${exam.examId}`)).status).toBe(403);
     expect((await student.delete(`/api/tasks/${exam.tasks[0].id}`)).status).toBe(403);
     expect((await student.delete(`/api/test-cases/${exam.tasks[0].testCaseIds[0]}`)).status).toBe(403);
-    expect(await prisma.testCase.count()).toBe(2);
+    expect(await count('test_cases')).toBe(2);
   });
 });
 
@@ -90,7 +91,7 @@ describe('tasks, test cases and solutions', () => {
     // Test case: delete, then 404 for the gone row (PATCH and DELETE).
     const tcId: string = added.body.testCase.id;
     expect((await teacher.delete(`/api/test-cases/${tcId}`)).status).toBe(204);
-    expect(await prisma.testCase.count({ where: { taskId } })).toBe(2);
+    expect(await count('test_cases', { taskId })).toBe(2);
     expect((await teacher.delete(`/api/test-cases/${tcId}`)).status).toBe(404);
     expect((await teacher.patch(`/api/test-cases/${tcId}`, { expectedOutput: 'x' })).status).toBe(404);
 
@@ -98,12 +99,12 @@ describe('tasks, test cases and solutions', () => {
     expect((await teacher.delete(`/api/tasks/${taskId}/solutions/cobol`)).status).toBe(400);
     expect((await teacher.put(`/api/tasks/${taskId}/solutions/cobol`, { code: 'x' })).status).toBe(400);
     expect((await teacher.delete(`/api/tasks/${taskId}/solutions/js`)).status).toBe(204);
-    expect(await prisma.solution.count()).toBe(0);
+    expect(await count('solutions')).toBe(0);
     expect((await teacher.delete(`/api/tasks/${taskId}/solutions/js`)).status).toBe(204);
 
     // Task: delete cascades its test cases; then 404.
     expect((await teacher.delete(`/api/tasks/${taskId}`)).status).toBe(204);
-    expect(await prisma.testCase.count()).toBe(0);
+    expect(await count('test_cases')).toBe(0);
     expect((await teacher.get(`/api/tasks/${taskId}`)).status).toBe(404);
     expect((await teacher.delete(`/api/tasks/${taskId}`)).status).toBe(404);
   });
@@ -143,7 +144,7 @@ describe('courses', () => {
     expect((await outsider.get('/api/student/exams')).body.exams).toEqual([]);
     expect((await teacher.delete(`/api/courses/${courseId}`)).status).toBe(204);
     // onDelete SetNull: the exam survives, unscoped.
-    expect((await prisma.exam.findFirstOrThrow()).courseId).toBeNull();
+    expect((await one('exams')).courseId).toBeNull();
     expect((await outsider.get('/api/student/exams')).body.exams.map((e: { title: string }) => e.title)).toEqual([
       'A組の試験',
     ]);
@@ -274,9 +275,9 @@ describe('error answers', () => {
     expect((await ext(teacher, 'no-such-exam', studentId, 10)).status).toBe(404);
     expect((await ext(teacher, examId, 'no-such-student', 10)).status).toBe(404);
     // A teacher isn't a student of the exam.
-    const teacherId = (await prisma.user.findUniqueOrThrow({ where: { studentNumber: 'teacher01' } })).id;
+    const teacherId = (await one('users', { studentNumber: 'teacher01' })).id;
     expect((await ext(teacher, examId, teacherId, 10)).status).toBe(404);
-    expect(await prisma.examTimeExtension.count()).toBe(0);
+    expect(await count('exam_time_extensions')).toBe(0);
 
     const extra = (extraAttempts: unknown) =>
       teacher.put(`/api/exams/${examId}/students/${studentId}/extra-attempts`, { extraAttempts });
@@ -284,7 +285,7 @@ describe('error answers', () => {
     expect((await student.put(`/api/exams/${examId}/students/${studentId}/extra-attempts`, { extraAttempts: 1 })).status).toBe(
       403,
     );
-    expect(await prisma.examAttemptGrant.count()).toBe(0);
+    expect(await count('exam_attempt_grants')).toBe(0);
   });
 
   it('an unknown exam is a 404 for duplicate, results, CSV and 差し戻し', async () => {
@@ -294,7 +295,7 @@ describe('error answers', () => {
     expect((await teacher.get('/api/exams/no-such-exam/results')).status).toBe(404);
     expect((await teacher.get('/api/exams/no-such-exam/results/csv')).status).toBe(404);
     expect((await teacher.delete(`/api/exams/no-such-exam/students/${studentId}/results`)).status).toBe(404);
-    expect(await prisma.exam.count()).toBe(0);
+    expect(await count('exams')).toBe(0);
   });
 
   it('bulk test cases: more than 200 at once is a 400 and adds nothing', async () => {
@@ -304,7 +305,7 @@ describe('error answers', () => {
     expect((await teacher.post(`/api/tasks/${tasks[0].id}/test-cases/bulk`, { cases })).status).toBe(400);
     expect((await teacher.post(`/api/tasks/${tasks[0].id}/test-cases/bulk`, { cases: cases.slice(0, 200) })).status).toBe(201);
     expect((await teacher.post('/api/tasks/no-such-task/test-cases/bulk', { cases: cases.slice(0, 1) })).status).toBe(404);
-    expect(await prisma.testCase.count({ where: { taskId: tasks[0].id } })).toBe(2 + 200);
+    expect(await count('test_cases', { taskId: tasks[0].id })).toBe(2 + 200);
   });
 
   it('a student can’t start an exam with no tasks, nor submit without an attempt', async () => {
@@ -314,7 +315,7 @@ describe('error answers', () => {
     const start = await student.post(`/api/student/exams/${empty}/attempts`);
     expect(start.status).toBe(400);
     expect(start.body.error).toMatch(/問題が登録されていません/);
-    expect(await prisma.examAttempt.count()).toBe(0);
+    expect(await count('exam_attempts')).toBe(0);
 
     const { examId } = await createExam(teacher);
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);

@@ -1,0 +1,224 @@
+// Row types of the database tables (the schema is db/migrations). A
+// `SELECT *` from a table returns these; a column added by a migration must
+// be added here too. Enum columns are string unions: the judging ones
+// (Language, ComparisonMode, SubmissionStatus) come from shared/judging.js,
+// and test/integration/schema.test.ts checks every union against the
+// database's enum labels.
+import type { ComparisonMode, Language, OverallStatus } from '../../../shared/judging.js';
+
+export type { ComparisonMode, Language };
+export type SubmissionStatus = OverallStatus;
+
+export const ROLES = ['STUDENT', 'TEACHER'] as const;
+export type Role = (typeof ROLES)[number];
+export const EXAM_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
+export type ExamStatus = (typeof EXAM_STATUSES)[number];
+export const EXAM_MODES = ['EXAM', 'PRACTICE'] as const;
+export type ExamMode = (typeof EXAM_MODES)[number];
+export const ATTEMPT_STATUSES = ['IN_PROGRESS', 'SUBMITTED', 'GRADING'] as const;
+export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+export const RESET_REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type ResetRequestStatus = (typeof RESET_REQUEST_STATUSES)[number];
+
+// users
+export interface User {
+  id: string;
+  studentNumber: string;
+  passwordHash: string;
+  displayName: string;
+  role: Role;
+  createdAt: Date;
+  mustChangePassword: boolean;
+  initialPassword: string | null;
+  isAdmin: boolean;
+}
+
+// recovery_codes
+export interface RecoveryCode {
+  id: string;
+  userId: string;
+  codeHash: string;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
+// password_reset_requests
+export interface PasswordResetRequest {
+  id: string;
+  userId: string;
+  status: ResetRequestStatus;
+  createdAt: Date;
+  resolvedAt: Date | null;
+  resolvedById: string | null;
+}
+
+// courses
+export interface Course {
+  id: string;
+  name: string;
+  term: string | null;
+  createdById: string;
+  createdAt: Date;
+}
+
+// enrollments
+export interface Enrollment {
+  id: string;
+  courseId: string;
+  userId: string;
+  createdAt: Date;
+}
+
+// exam_time_extensions
+export interface ExamTimeExtension {
+  id: string;
+  examId: string;
+  studentId: string;
+  extraMinutes: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// exam_editors
+export interface ExamEditor {
+  id: string;
+  examId: string;
+  userId: string;
+  createdAt: Date;
+}
+
+// exam_attempt_grants
+export interface ExamAttemptGrant {
+  id: string;
+  examId: string;
+  studentId: string;
+  extraAttempts: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// sessions
+export interface Session {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  revoked: boolean;
+  createdAt: Date;
+}
+
+// exams
+export interface Exam {
+  id: string;
+  title: string;
+  description: string | null;
+  timeLimitMinutes: number | null;
+  status: ExamStatus;
+  createdById: string;
+  createdAt: Date;
+  updatedAt: Date;
+  maxAttempts: number | null;
+  opensAt: Date | null;
+  closesAt: Date | null;
+  courseId: string | null;
+  defaultLanguage: Language;
+  mode: ExamMode;
+}
+
+// exam_attempts
+export interface ExamAttempt {
+  id: string;
+  examId: string;
+  studentId: string;
+  startedAt: Date;
+  attemptNumber: number;
+  status: AttemptStatus;
+  submittedAt: Date | null;
+  score: number | null;
+}
+
+// task_drafts
+export interface TaskDraft {
+  id: string;
+  attemptId: string;
+  taskId: string;
+  code: string;
+  keystrokeCount: number;
+  pasteCount: number;
+  pastedCharCount: number;
+  timeSpentSeconds: number;
+  updatedAt: Date;
+}
+
+// tasks
+export interface Task {
+  id: string;
+  examId: string;
+  order: number;
+  title: string;
+  statementMarkdown: string;
+  points: number;
+  createdAt: Date;
+  language: Language;
+  starterCode: string | null;
+  comparisonMode: ComparisonMode;
+  floatTolerance: number;
+  allowPartialCredit: boolean;
+  isPublic: boolean;
+  tags: string[];
+  aiHintEnabled: boolean;
+  aiHintMaxStage: number;
+}
+
+// test_cases
+export interface TestCase {
+  id: string;
+  taskId: string;
+  input: string;
+  expectedOutput: string;
+  isSample: boolean;
+  order: number;
+  timeLimitMs: number;
+  memoryLimitMb: number;
+}
+
+// solutions
+export interface Solution {
+  id: string;
+  taskId: string;
+  language: Language;
+  code: string;
+}
+
+// submissions
+export interface Submission {
+  id: string;
+  examId: string;
+  taskId: string;
+  studentId: string;
+  language: Language;
+  code: string;
+  results: unknown;
+  overallStatus: SubmissionStatus;
+  score: number;
+  submittedAt: Date;
+  keystrokeCount: number;
+  pasteCount: number;
+  pastedCharCount: number;
+  timeSpentSeconds: number;
+  attemptId: string | null;
+}
+
+// practice_submissions
+export interface PracticeSubmission {
+  id: string;
+  taskId: string;
+  studentId: string;
+  language: Language;
+  code: string;
+  results: unknown;
+  overallStatus: SubmissionStatus;
+  score: number;
+  submittedAt: Date;
+}
+

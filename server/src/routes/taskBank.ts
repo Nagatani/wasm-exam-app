@@ -1,5 +1,5 @@
-import type { Prisma } from '@prisma/client';
-import { prisma } from '../lib/prisma.ts';
+import { sql } from '../lib/db.ts';
+import type { Task } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { parseLanguageParam } from '../lib/language.ts';
 import { createRouter } from '../lib/http.ts';
@@ -58,28 +58,25 @@ async function usageStats(taskIds: string[]): Promise<Map<string, TaskUsageStats
     }
     return s;
   };
-  const [examByStatus, practiceStudents, practiceSolved] = await Promise.all([
-    prisma.submission.groupBy({
-      by: ['taskId', 'overallStatus'],
-      where: { taskId: { in: taskIds } },
-      _count: { _all: true },
-    }),
-    prisma.practiceSubmission.groupBy({
-      by: ['taskId', 'studentId'],
-      where: { taskId: { in: taskIds } },
-    }),
-    prisma.practiceSubmission.groupBy({
-      by: ['taskId', 'studentId'],
-      where: { taskId: { in: taskIds }, overallStatus: 'AC' },
-    }),
+  const [exam, practice] = await Promise.all([
+    sql<{ taskId: string; total: number; accepted: number }[]>`
+      SELECT "taskId", count(*)::int AS total, (count(*) FILTER (WHERE "overallStatus" = 'AC'))::int AS accepted
+      FROM submissions WHERE "taskId" IN ${sql(taskIds)} GROUP BY "taskId"`,
+    sql<{ taskId: string; students: number; solved: number }[]>`
+      SELECT "taskId", count(DISTINCT "studentId")::int AS students,
+        (count(DISTINCT "studentId") FILTER (WHERE "overallStatus" = 'AC'))::int AS solved
+      FROM practice_submissions WHERE "taskId" IN ${sql(taskIds)} GROUP BY "taskId"`,
   ]);
-  for (const row of examByStatus) {
+  for (const row of exam) {
     const s = get(row.taskId);
-    s.examSubmissions += row._count._all;
-    if (row.overallStatus === 'AC') s.examAccepted += row._count._all;
+    s.examSubmissions = row.total;
+    s.examAccepted = row.accepted;
   }
-  for (const row of practiceStudents) get(row.taskId).practiceStudents += 1;
-  for (const row of practiceSolved) get(row.taskId).practiceSolvedStudents += 1;
+  for (const row of practice) {
+    const s = get(row.taskId);
+    s.practiceStudents = row.students;
+    s.practiceSolvedStudents = row.solved;
+  }
   return result;
 }
 
@@ -92,45 +89,33 @@ taskBankRouter.get('/', async (req, res) => {
   const sort =
     req.query.sort === 'title' || req.query.sort === 'points' ? req.query.sort : 'newest';
 
-  const visibility: Prisma.TaskWhereInput =
+  const visibility =
     scope === 'mine'
-      ? { exam: { createdById: userId } }
+      ? sql`e."createdById" = ${userId}`
       : scope === 'public'
-        ? { isPublic: true }
-        : { OR: [{ exam: { createdById: userId } }, { isPublic: true }] };
-
-  const where: Prisma.TaskWhereInput = {
-    AND: [
-      visibility,
-      q
-        ? {
-            OR: [
-              { title: { contains: q, mode: 'insensitive' } },
-              { statementMarkdown: { contains: q, mode: 'insensitive' } },
-            ],
-          }
-        : {},
-      language ? { language } : {},
-      tags.length > 0 ? { tags: { hasSome: tags } } : {},
-    ],
-  };
-
-  const orderBy: Prisma.TaskOrderByWithRelationInput[] =
+        ? sql`t."isPublic"`
+        : sql`(e."createdById" = ${userId} OR t."isPublic")`;
+  // A case-insensitive substring: LIKE's wildcards in q are taken literally.
+  const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+  const orderBy =
     sort === 'title'
-      ? [{ title: 'asc' }, { createdAt: 'desc' }]
+      ? sql`t.title ASC, t."createdAt" DESC`
       : sort === 'points'
-        ? [{ points: 'desc' }, { createdAt: 'desc' }]
-        : [{ createdAt: 'desc' }];
+        ? sql`t.points DESC, t."createdAt" DESC`
+        : sql`t."createdAt" DESC`;
 
-  const tasks = await prisma.task.findMany({
-    where,
-    orderBy,
-    take: 200,
-    include: {
-      exam: { select: { id: true, title: true, createdById: true, createdBy: { select: { displayName: true } } } },
-      _count: { select: { testCases: true } },
-    },
-  });
+  const tasks = await sql<
+    (Task & { examTitle: string; examCreatedById: string; ownerName: string; testCaseCount: number })[]
+  >`
+    SELECT t.*, e.title AS "examTitle", e."createdById" AS "examCreatedById", u."displayName" AS "ownerName",
+      (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id) AS "testCaseCount"
+    FROM tasks t JOIN exams e ON e.id = t."examId" JOIN users u ON u.id = e."createdById"
+    WHERE ${visibility}
+      ${q ? sql`AND (t.title ILIKE ${pattern} OR t."statementMarkdown" ILIKE ${pattern})` : sql``}
+      ${language ? sql`AND t.language = ${language}` : sql``}
+      ${tags.length > 0 ? sql`AND t.tags && ${tags}::text[]` : sql``}
+    ORDER BY ${orderBy}
+    LIMIT 200`;
 
   const stats = await usageStats(tasks.map((t) => t.id));
 
@@ -143,11 +128,11 @@ taskBankRouter.get('/', async (req, res) => {
       points: t.points,
       tags: t.tags,
       isPublic: t.isPublic,
-      testCaseCount: t._count.testCases,
+      testCaseCount: t.testCaseCount,
       examId: t.examId,
-      examTitle: t.exam.title,
-      ownerName: t.exam.createdBy.displayName,
-      mine: t.exam.createdById === userId,
+      examTitle: t.examTitle,
+      ownerName: t.ownerName,
+      mine: t.examCreatedById === userId,
       createdAt: t.createdAt,
       stats: stats.get(t.id) ?? EMPTY_STATS,
     })),
@@ -158,10 +143,9 @@ taskBankRouter.get('/', async (req, res) => {
 // no point suggesting a tag from a task the caller can't even see.
 taskBankRouter.get('/tags', async (req, res) => {
   const userId = req.user!.id;
-  const tasks = await prisma.task.findMany({
-    where: { OR: [{ exam: { createdById: userId } }, { isPublic: true }] },
-    select: { tags: true },
-  });
+  const tasks = await sql<{ tags: string[] }[]>`
+    SELECT t.tags FROM tasks t JOIN exams e ON e.id = t."examId"
+    WHERE e."createdById" = ${userId} OR t."isPublic"`;
   const tagSet = new Set<string>();
   for (const t of tasks) for (const tag of t.tags) tagSet.add(tag);
   res.json({ tags: [...tagSet].sort((a, b) => a.localeCompare(b, 'ja')) });

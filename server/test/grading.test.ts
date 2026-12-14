@@ -2,18 +2,14 @@ import { afterEach, describe, it, mock } from 'node:test';
 import { expect, fn, spyOn, waitFor } from './expect.ts';
 
 const mockFindUnique = fn();
-const mockTransaction = fn();
+const mockSaveGraded = fn();
 const mockRunOnJudge = fn();
 
 // Module mocks must be in place before grading.ts is imported (below).
-mock.module(import.meta.resolve('../src/lib/prisma.ts'), {
+mock.module(import.meta.resolve('../src/lib/gradingStore.ts'), {
   namedExports: {
-    prisma: {
-      examAttempt: {
-        findUnique: (...args: unknown[]) => mockFindUnique(...args),
-      },
-      $transaction: (...args: unknown[]) => mockTransaction(...args),
-    },
+    loadGradingAttempt: (...args: unknown[]) => mockFindUnique(...args),
+    saveGradedAttempt: (...args: unknown[]) => mockSaveGraded(...args),
   },
 });
 
@@ -39,7 +35,7 @@ const {
 } = await import('../src/lib/grading.ts');
 
 function clearMocks(): void {
-  for (const m of [mockFindUnique, mockTransaction, mockRunOnJudge]) m.mockClear();
+  for (const m of [mockFindUnique, mockSaveGraded, mockRunOnJudge]) m.mockClear();
 }
 
 describe('gradingKey (reuse of a verdict across retries)', () => {
@@ -101,8 +97,7 @@ describe('gradeAttempt task memoization', () => {
       examId: 'exam-1',
       studentId: 'student-1',
       status: 'GRADING',
-      exam: {
-        tasks: [
+      tasks: [
           {
             id: 'task-1',
             language: 'PYTHON',
@@ -126,7 +121,6 @@ describe('gradeAttempt task memoization', () => {
             ],
           },
         ],
-      },
       drafts: [
         {
           taskId: 'task-1',
@@ -149,16 +143,10 @@ describe('gradeAttempt task memoization', () => {
 
     mockFindUnique.mockResolvedValue(attemptFixture);
     const createdSubmissions: unknown[] = [];
-    mockTransaction.mockImplementation(async (work: (tx: unknown) => Promise<unknown>) =>
-      work({
-        examAttempt: { updateMany: fn().mockResolvedValue({ count: 1 }) },
-        submission: {
-          createMany: fn().mockImplementation(async ({ data }: { data: unknown[] }) => {
-            createdSubmissions.push(...data);
-          }),
-        },
-      }),
-    );
+    mockSaveGraded.mockImplementation(async (_id: string, _score: number, submissions: unknown[]) => {
+      createdSubmissions.push(...submissions);
+      return true;
+    });
 
     // First attempt: task-1 succeeds, task-2 throws a transient judge error.
     mockRunOnJudge
@@ -197,9 +185,9 @@ describe('getGradingQueuePosition', () => {
     // slots fill up and subsequent attempts stay in the wait queue.
     const resolvers = new Map<string, () => void>();
     mockFindUnique.mockImplementation(
-      ({ where }: { where: { id: string } }) =>
+      (id: string) =>
         new Promise((resolve) => {
-          resolvers.set(where.id, () => resolve(null));
+          resolvers.set(id, () => resolve(null));
         }),
     );
 
@@ -237,9 +225,9 @@ describe('getGradingQueuePosition', () => {
 
     const resolvers = new Map<string, () => void>();
     mockFindUnique.mockImplementation(
-      ({ where }: { where: { id: string } }) =>
+      (id: string) =>
         new Promise((resolve) => {
-          resolvers.set(where.id, () => resolve(null));
+          resolvers.set(id, () => resolve(null));
         }),
     );
 

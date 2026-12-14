@@ -1,5 +1,6 @@
-import type { Prisma, Task, TestCase } from '@prisma/client';
-import { prisma } from './prisma.ts';
+import type { Task, TestCase } from './dbTypes.ts';
+import { sql } from './db.ts';
+import { loadGradingAttempt, saveGradedAttempt, type NewSubmission } from './gradingStore.ts';
 import { judgeSubmission, type JudgeVerdict } from './judge.ts';
 import { isJudgeConfigured, runOnJudge } from './judgeClient.ts';
 import { config } from '../config.ts';
@@ -67,10 +68,9 @@ export async function gradeCodeOnJudge(
 // Lock an IN_PROGRESS attempt as GRADING (guarded: only one caller wins) and
 // queue it. Returns false if it wasn't IN_PROGRESS any more.
 export async function beginGrading(attemptId: string, submittedAt: Date): Promise<boolean> {
-  const locked = await prisma.examAttempt.updateMany({
-    where: { id: attemptId, status: 'IN_PROGRESS' },
-    data: { status: 'GRADING', submittedAt },
-  });
+  const locked = await sql`
+    UPDATE exam_attempts SET status = 'GRADING', "submittedAt" = ${submittedAt}
+    WHERE id = ${attemptId} AND status = 'IN_PROGRESS'`;
   if (locked.count === 0) return false;
   enqueueGrading(attemptId);
   return true;
@@ -104,17 +104,7 @@ export function gradingKey(
 // Grade one GRADING attempt. Throws on a judge/infrastructure failure (the
 // queue retries later); a compile error or wrong answer is a normal verdict.
 export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
-  const attempt = await prisma.examAttempt.findUnique({
-    where: { id: attemptId },
-    include: {
-      exam: {
-        include: {
-          tasks: { orderBy: { order: 'asc' }, include: { testCases: { orderBy: { order: 'asc' } } } },
-        },
-      },
-      drafts: true,
-    },
-  });
+  const attempt = await loadGradingAttempt(attemptId);
   // Deleted (差し戻し) or already graded meanwhile → nothing to do.
   if (!attempt || attempt.status !== 'GRADING') {
     taskVerdictCache.delete(attemptId);
@@ -128,8 +118,8 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
   }
 
   const draftByTask = new Map(attempt.drafts.map((d) => [d.taskId, d]));
-  const submissionData: Prisma.SubmissionCreateManyInput[] = [];
-  for (const task of attempt.exam.tasks) {
+  const submissionData: NewSubmission[] = [];
+  for (const task of attempt.tasks) {
     const draft = draftByTask.get(task.id);
     if (!draft) continue; // never drafted → no submission → "未提出"
     // A verdict from an earlier (failed) try is reused only if neither the
@@ -150,7 +140,7 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
       attemptId: attempt.id,
       language: task.language,
       code: draft.code,
-      results: verdict.results as unknown as Prisma.InputJsonValue,
+      results: verdict.results,
       overallStatus: verdict.overallStatus,
       score: verdict.score,
       keystrokeCount: draft.keystrokeCount,
@@ -159,18 +149,10 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
       timeSpentSeconds: draft.timeSpentSeconds,
     });
   }
-  const score = submissionData.reduce((sum, d) => sum + (d.score ?? 0), 0);
+  const score = submissionData.reduce((sum, d) => sum + d.score, 0);
 
   // Guarded: if the attempt was reset (差し戻し) while grading, write nothing.
-  const outcome = await prisma.$transaction(async (tx) => {
-    const flipped = await tx.examAttempt.updateMany({
-      where: { id: attempt.id, status: 'GRADING' },
-      data: { status: 'SUBMITTED', score },
-    });
-    if (flipped.count === 0) return 'gone' as const;
-    if (submissionData.length > 0) await tx.submission.createMany({ data: submissionData });
-    return 'done' as const;
-  });
+  const outcome = (await saveGradedAttempt(attempt.id, score, submissionData)) ? 'done' : 'gone';
   taskVerdictCache.delete(attemptId);
   return outcome;
 }
@@ -292,11 +274,8 @@ function pump(): void {
 // were newly queued.
 export async function resumePendingGrading(): Promise<number> {
   if (!isJudgeConfigured()) return 0;
-  const pending = await prisma.examAttempt.findMany({
-    where: { status: 'GRADING' },
-    select: { id: true },
-    orderBy: { submittedAt: 'asc' },
-  });
+  const pending = await sql<{ id: string }[]>`
+    SELECT id FROM exam_attempts WHERE status = 'GRADING' ORDER BY "submittedAt"`;
   const fresh = pending.filter((a) => !queued.has(a.id));
   fresh.forEach((a) => enqueueGrading(a.id));
   return fresh.length;

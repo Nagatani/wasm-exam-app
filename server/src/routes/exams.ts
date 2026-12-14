@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.ts';
+import { defined, sql, updateById } from '../lib/db.ts';
+import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
+import { examTasks, insertTask, withChildren } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getPracticeStats } from '../lib/practiceStats.ts';
 import { examResultsCsv, getExamResults } from '../lib/examResults.ts';
@@ -16,12 +18,19 @@ import {
   editableExamIds,
   examAccess,
 } from '../lib/examAccess.ts';
-import { createExamFromPortable, duplicateExam, examSummary } from '../lib/examCopy.ts';
+import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail } from '../lib/submissionDetail.ts';
 import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
 
 export const examsRouter = createRouter();
+
+// An exam with its tasks (in order), their test cases and solutions.
+async function examWithTasks(examId: string) {
+  const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
+  if (!exam) throw notFound('試験が見つかりません。');
+  return { ...exam, tasks: await withChildren(sql, await examTasks(sql, examId)) };
+}
 
 // Every route here is teacher-only admin console functionality — students
 // browsing published exams is a separate (Phase 4) concern with its own,
@@ -63,7 +72,7 @@ const examInputBaseSchema = z.object({
   // Class scoping. `null` → visible to every student; omit to keep.
   courseId: z.string().nullable().optional(),
   // Default Task.language for new tasks created in this exam (omit to keep;
-  // Prisma's own @default(C) applies on create). Never retroactive.
+  // the column's DEFAULT 'C' applies on create). Never retroactive.
   defaultLanguage: languageSchema.optional(),
   status: z.enum(['DRAFT', 'PUBLISHED']).optional(),
   mode: examModeSchema.optional(),
@@ -108,13 +117,11 @@ examsRouter.get('/dashboard', async (_req, res) => {
 
 examsRouter.get('/', async (req, res) => {
   const [exams, editable] = await Promise.all([
-    prisma.exam.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: { select: { tasks: true } },
-        course: { select: { id: true, name: true } },
-      },
-    }),
+    sql<(Exam & { taskCount: number; courseName: string | null })[]>`
+      SELECT e.*, c.name AS "courseName",
+        (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount"
+      FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
+      ORDER BY e."createdAt" DESC`,
     editableExamIds(req.user!),
   ]);
 
@@ -131,26 +138,21 @@ examsRouter.post('/', async (req, res) => {
   }
 
   await assertCourseExists(parsed.data.courseId);
-  const exam = await prisma.exam.create({
-    data: {
-      title: parsed.data.title,
-      description: parsed.data.description ?? null,
-      timeLimitMinutes: parsed.data.timeLimitMinutes,
-      // `undefined` → schema default (1); `null` → unlimited.
-      ...(parsed.data.maxAttempts !== undefined
-        ? { maxAttempts: parsed.data.maxAttempts }
-        : {}),
-      ...(parsed.data.opensAt !== undefined ? { opensAt: parsed.data.opensAt } : {}),
-      ...(parsed.data.closesAt !== undefined ? { closesAt: parsed.data.closesAt } : {}),
-      ...(parsed.data.courseId !== undefined ? { courseId: parsed.data.courseId } : {}),
-      ...(parsed.data.defaultLanguage !== undefined
-        ? { defaultLanguage: parsed.data.defaultLanguage }
-        : {}),
-      status: parsed.data.status ?? 'DRAFT',
-      mode: parsed.data.mode ?? 'EXAM',
-      createdById: req.user!.id,
-    },
+  const values = defined({
+    title: parsed.data.title,
+    description: parsed.data.description ?? null,
+    timeLimitMinutes: parsed.data.timeLimitMinutes ?? null,
+    // `undefined` → the column default (1); `null` → unlimited.
+    maxAttempts: parsed.data.maxAttempts,
+    opensAt: parsed.data.opensAt,
+    closesAt: parsed.data.closesAt,
+    courseId: parsed.data.courseId,
+    defaultLanguage: parsed.data.defaultLanguage,
+    status: parsed.data.status ?? 'DRAFT',
+    mode: parsed.data.mode ?? 'EXAM',
+    createdById: req.user!.id,
   });
+  const [exam] = await sql<Exam[]>`INSERT INTO exams ${sql(values)} RETURNING *`;
 
   res.status(201).json({ exam });
 });
@@ -195,17 +197,7 @@ examsRouter.post('/samples', async (req, res) => {
 // Export an entire exam (metadata + tasks/testCases/solutions) as a portable
 // JSON file (`wasm-exam/v1`).
 examsRouter.get('/:examId/export', async (req, res) => {
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-      },
-    },
-  });
-  if (!exam) throw notFound('試験が見つかりません。');
-
+  const exam = await examWithTasks(req.params.examId);
   const payload = toPortableExam(exam);
   const safeName = exam.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'exam';
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -239,20 +231,7 @@ examsRouter.get('/:examId/publish-check', async (req, res) => {
 // Teacher-only bundle of every task's test cases + matching reference solution
 // so ExamDetailPage can verify all solutions in one pass.
 examsRouter.get('/:examId/verification-bundle', async (req, res) => {
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        include: {
-          testCases: { orderBy: { order: 'asc' } },
-          solutions: true,
-        },
-      },
-    },
-  });
-  if (!exam) throw notFound('試験が見つかりません。');
-
+  const exam = await examWithTasks(req.params.examId);
   res.json({
     tasks: exam.tasks.map((t) => ({
       id: t.id,
@@ -276,36 +255,34 @@ examsRouter.get('/:examId/verification-bundle', async (req, res) => {
 });
 
 examsRouter.get('/:examId', async (req, res) => {
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId },
-    include: {
-      tasks: {
-        orderBy: { order: 'asc' },
-        select: {
-          id: true,
-          order: true,
-          title: true,
-          points: true,
-          language: true,
-          _count: { select: { testCases: true, solutions: true } },
-        },
-      },
-      createdBy: { select: { id: true, studentNumber: true, displayName: true } },
-      editors: {
-        orderBy: { createdAt: 'asc' },
-        select: { userId: true, user: { select: { studentNumber: true, displayName: true } } },
-      },
-    },
-  });
-
+  const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${req.params.examId}`;
   if (!exam) throw notFound('試験が見つかりません。');
 
-  const { editors, ...rest } = exam;
+  const [taskRows, [createdBy], editors] = await Promise.all([
+    sql<(Pick<Task, 'id' | 'order' | 'title' | 'points' | 'language'> & { testCaseCount: number; solutionCount: number })[]>`
+      SELECT t.id, t."order", t.title, t.points, t.language,
+        (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id) AS "testCaseCount",
+        (SELECT count(*)::int FROM solutions s WHERE s."taskId" = t.id) AS "solutionCount"
+      FROM tasks t WHERE t."examId" = ${exam.id} ORDER BY t."order", t.id`,
+    sql<Pick<User, 'id' | 'studentNumber' | 'displayName'>[]>`
+      SELECT id, "studentNumber", "displayName" FROM users WHERE id = ${exam.createdById}`,
+    sql<{ id: string; studentNumber: string; displayName: string }[]>`
+      SELECT u.id, u."studentNumber", u."displayName"
+      FROM exam_editors x JOIN users u ON u.id = x."userId"
+      WHERE x."examId" = ${exam.id} ORDER BY x."createdAt"`,
+  ]);
+  const tasks = taskRows.map(({ testCaseCount, solutionCount, ...t }) => ({
+    ...t,
+    _count: { testCases: testCaseCount, solutions: solutionCount },
+  }));
+
   res.json({
     exam: {
-      ...rest,
-      editors: editors.map((e) => ({ id: e.userId, ...e.user })),
-      ...accessFor(req.user!, exam),
+      ...exam,
+      tasks,
+      createdBy,
+      editors,
+      ...accessFor(req.user!, { createdById: exam.createdById, editors: editors.map((e) => ({ userId: e.id })) }),
     },
   });
 });
@@ -321,27 +298,25 @@ examsRouter.post('/:examId/editors', async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid_request' });
     return;
   }
-  const target = await prisma.user.findUnique({ where: { studentNumber: parsed.data.studentNumber } });
+  const [target] = await sql<User[]>`SELECT * FROM users WHERE "studentNumber" = ${parsed.data.studentNumber}`;
   if (!target || target.role !== 'TEACHER') {
     res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
     return;
   }
-  const exam = await prisma.exam.findUniqueOrThrow({ where: { id: req.params.examId }, select: { createdById: true } });
-  if (target.id === exam.createdById) {
+  const [exam] = await sql<{ createdById: string }[]>`SELECT "createdById" FROM exams WHERE id = ${req.params.examId}`;
+  if (target.id === exam!.createdById) {
     res.status(400).json({ error: '作成者はすでにこの試験を編集できます。' });
     return;
   }
-  await prisma.examEditor.upsert({
-    where: { examId_userId: { examId: req.params.examId, userId: target.id } },
-    create: { examId: req.params.examId, userId: target.id },
-    update: {},
-  });
+  await sql`
+    INSERT INTO exam_editors ("examId", "userId") VALUES (${req.params.examId}, ${target.id})
+    ON CONFLICT ("examId", "userId") DO NOTHING`;
   res.status(201).json({ editor: { id: target.id, studentNumber: target.studentNumber, displayName: target.displayName } });
 });
 
 examsRouter.delete('/:examId/editors/:userId', async (req, res) => {
   await assertCanManageEditors(req.user!, req.params.examId);
-  await prisma.examEditor.deleteMany({ where: { examId: req.params.examId, userId: req.params.userId } });
+  await sql`DELETE FROM exam_editors WHERE "examId" = ${req.params.examId} AND "userId" = ${req.params.userId}`;
   res.status(204).end();
 });
 
@@ -353,7 +328,7 @@ examsRouter.patch('/:examId', async (req, res) => {
     return;
   }
 
-  const existing = await prisma.exam.findUnique({ where: { id: req.params.examId } });
+  const [existing] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${req.params.examId}`;
   if (!existing) throw notFound('試験が見つかりません。');
   await assertCourseExists(parsed.data.courseId);
 
@@ -370,11 +345,12 @@ examsRouter.patch('/:examId', async (req, res) => {
   // Attempts exist only for EXAM and practice submissions only for PRACTICE;
   // switching after students started would strand them.
   if (parsed.data.mode !== undefined && parsed.data.mode !== existing.mode) {
-    const [attempts, practiceSubmissions] = await Promise.all([
-      prisma.examAttempt.count({ where: { examId: existing.id } }),
-      prisma.practiceSubmission.count({ where: { task: { examId: existing.id } } }),
-    ]);
-    if (attempts > 0 || practiceSubmissions > 0) {
+    const [{ used }] = await sql<{ used: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM exam_attempts WHERE "examId" = ${existing.id})
+          OR EXISTS (
+            SELECT 1 FROM practice_submissions s JOIN tasks t ON t.id = s."taskId" WHERE t."examId" = ${existing.id}
+          ) AS used`;
+    if (used) {
       res.status(409).json({
         error: '生徒の受験・提出がある試験は、試験と演習を切り替えられません。複製してから切り替えてください。',
       });
@@ -382,20 +358,14 @@ examsRouter.patch('/:examId', async (req, res) => {
     }
   }
 
-  const exam = await prisma.exam.update({
-    where: { id: req.params.examId },
-    data: parsed.data,
-  });
-
+  const exam = await updateById<Exam>(sql, 'exams', req.params.examId, parsed.data);
   res.json({ exam });
 });
 
 examsRouter.delete('/:examId', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const existing = await prisma.exam.findUnique({ where: { id: req.params.examId } });
-  if (!existing) throw notFound('試験が見つかりません。');
-
-  await prisma.exam.delete({ where: { id: req.params.examId } });
+  const deleted = await sql`DELETE FROM exams WHERE id = ${req.params.examId}`;
+  if (deleted.count === 0) throw notFound('試験が見つかりません。');
   res.status(204).end();
 });
 
@@ -436,16 +406,16 @@ examsRouter.get('/:examId/practice-stats', async (req, res) => {
 // the student's own 提出履歴.
 examsRouter.get('/:examId/practice-stats/students/:studentId/tasks/:taskId', async (req, res) => {
   const { examId, studentId, taskId } = req.params;
-  const task = await prisma.task.findUnique({ where: { id: taskId }, include: { exam: true } });
-  if (!task || task.examId !== examId || task.exam.mode !== 'PRACTICE') {
+  const [task] = await sql<(Task & { examMode: string })[]>`
+    SELECT t.*, e.mode AS "examMode" FROM tasks t JOIN exams e ON e.id = t."examId" WHERE t.id = ${taskId}`;
+  if (!task || task.examId !== examId || task.examMode !== 'PRACTICE') {
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
   }
-  const submissions = await prisma.practiceSubmission.findMany({
-    where: { taskId, studentId },
-    orderBy: { submittedAt: 'desc' },
-    select: { id: true, language: true, code: true, overallStatus: true, score: true, submittedAt: true },
-  });
+  const submissions = await sql<Pick<PracticeSubmission, 'id' | 'language' | 'code' | 'overallStatus' | 'score' | 'submittedAt'>[]>`
+    SELECT id, language, code, "overallStatus", score, "submittedAt" FROM practice_submissions
+    WHERE "taskId" = ${taskId} AND "studentId" = ${studentId}
+    ORDER BY "submittedAt" DESC`;
   res.json({ task: { id: task.id, title: task.title, points: task.points }, submissions });
 });
 
@@ -497,7 +467,7 @@ examsRouter.delete('/:examId/students/:studentId/results', async (req, res) => {
 
 examsRouter.post('/:examId/tasks', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const exam = await prisma.exam.findUnique({ where: { id: req.params.examId } });
+  const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${req.params.examId}`;
   if (!exam) throw notFound('試験が見つかりません。');
 
   const parsed = taskInputSchema.safeParse(req.body);
@@ -506,24 +476,21 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
     return;
   }
 
-  const task = await prisma.task.create({
-    data: {
-      examId: exam.id,
-      order: parsed.data.order,
-      title: parsed.data.title,
-      statementMarkdown: parsed.data.statementMarkdown,
-      // Falls back to the exam's default when the caller doesn't specify one
-      // (the common case: "＋問題を追加" never sends a language at all).
-      language: parsed.data.language ?? exam.defaultLanguage,
-      starterCode: parsed.data.starterCode ?? null,
-      points: parsed.data.points,
-      ...(parsed.data.comparisonMode !== undefined ? { comparisonMode: parsed.data.comparisonMode } : {}),
-      ...(parsed.data.floatTolerance !== undefined ? { floatTolerance: parsed.data.floatTolerance } : {}),
-      ...(parsed.data.allowPartialCredit !== undefined
-        ? { allowPartialCredit: parsed.data.allowPartialCredit }
-        : {}),
-    },
+  const values = defined({
+    examId: exam.id,
+    order: parsed.data.order,
+    title: parsed.data.title,
+    statementMarkdown: parsed.data.statementMarkdown,
+    // Falls back to the exam's default when the caller doesn't specify one
+    // (the common case: "＋問題を追加" never sends a language at all).
+    language: parsed.data.language ?? exam.defaultLanguage,
+    starterCode: parsed.data.starterCode ?? null,
+    points: parsed.data.points,
+    comparisonMode: parsed.data.comparisonMode,
+    floatTolerance: parsed.data.floatTolerance,
+    allowPartialCredit: parsed.data.allowPartialCredit,
   });
+  const [task] = await sql<Task[]>`INSERT INTO tasks ${sql(values)} RETURNING *`;
 
   res.status(201).json({ task });
 });
@@ -534,12 +501,7 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
 // source's flag; a teacher opts back into the bank explicitly after review.
 examsRouter.post('/:examId/tasks/import', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const exam = await prisma.exam.findUnique({
-    where: { id: req.params.examId },
-    include: { _count: { select: { tasks: true } } },
-  });
-  if (!exam) throw notFound('試験が見つかりません。');
-
+  const examId = req.params.examId;
   const parsed = portableTaskFileSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'インポートするファイルの形式が正しくありません。' });
@@ -547,31 +509,12 @@ examsRouter.post('/:examId/tasks/import', async (req, res) => {
   }
 
   // All or nothing: a task failing mid-way must not leave the earlier ones.
-  const base = exam._count.tasks;
-  const created = await prisma.$transaction(async (tx) => {
+  const created = await sql.begin(async (tx) => {
+    const [{ base }] = await tx<{ base: number }[]>`
+      SELECT count(*)::int AS base FROM tasks WHERE "examId" = ${examId}`;
     const out = [];
     for (const [i, t] of parsed.data.tasks.entries()) {
-      const task = await tx.task.create({
-        data: {
-          examId: exam.id,
-          order: base + i,
-          title: t.title,
-          statementMarkdown: t.statementMarkdown,
-          language: t.language,
-          starterCode: t.starterCode,
-          points: t.points,
-          comparisonMode: t.comparisonMode,
-          floatTolerance: t.floatTolerance,
-          allowPartialCredit: t.allowPartialCredit,
-          tags: t.tags,
-          aiHintEnabled: t.aiHintEnabled,
-          aiHintMaxStage: t.aiHintMaxStage,
-          testCases: { create: t.testCases },
-          solutions: { create: t.solutions },
-        },
-        include: { testCases: { orderBy: { order: 'asc' } }, solutions: true },
-      });
-      out.push(task);
+      out.push(await insertTask(tx, examId, portableTaskContent(t, base + i)));
     }
     return out;
   });

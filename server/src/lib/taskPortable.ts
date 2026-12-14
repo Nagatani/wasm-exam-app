@@ -53,7 +53,7 @@ export const portableTaskSchema = z
     solutions: z.array(portableSolutionSchema),
   })
   // `Solution` is @@unique([taskId, language]) — reject a file that would
-  // violate that at insert time rather than letting Prisma 500 partway
+  // violate that at insert time rather than letting the database 500 partway
   // through creating the task.
   .refine((t) => new Set(t.solutions.map((s) => s.language)).size === t.solutions.length, {
     message: '同じ言語の解答例が複数含まれています。',
