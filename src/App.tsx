@@ -177,7 +177,16 @@ function App() {
             title="試験詳細"
             element={
               <ProtectedRoute role="TEACHER">
-                <ExamDetailPage />
+                <ExamDetailPage key="tasks" section="tasks" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/exams/:examId/settings"
+            title="試験の設定"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <ExamDetailPage key="settings" section="settings" />
               </ProtectedRoute>
             }
           />

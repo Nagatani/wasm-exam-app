@@ -10,7 +10,7 @@ export interface TabItem {
 }
 
 /**
- * Horizontal tabs between the views of one thing (an exam's 問題と設定 /
+ * Horizontal tabs between the views of one thing (an exam's 問題 /
  * 成績 / 印刷), as real links: each tab is its own URL, and the current one
  * is underlined (aria-current="page").
  */

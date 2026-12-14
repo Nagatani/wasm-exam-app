@@ -6,11 +6,12 @@ import { UnderlineNav, type TabItem } from '../layout/UnderlineNav';
 function examTabs(examId: string, mode: ExamMode): TabItem[] {
   const base = `/teacher/exams/${examId}`;
   return [
-    { to: base, label: '問題と設定', end: true },
+    { to: base, label: '問題', end: true },
     mode === 'EXAM'
       ? { to: `${base}/results`, label: '成績' }
       : { to: `${base}/practice-stats`, label: '演習の状況' },
     { to: `${base}/print`, label: '印刷' },
+    { to: `${base}/settings`, label: '設定' },
   ];
 }
 

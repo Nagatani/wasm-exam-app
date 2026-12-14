@@ -32,6 +32,10 @@ import { useBatchVerify } from '../hooks/useBatchVerify';
 import { BatchVerifyPanel } from '../components/examDetail/BatchVerifyPanel';
 import { ExamEditorsPanel } from '../components/examDetail/ExamEditorsPanel';
 import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
+import { Section } from '../components/layout/Section';
+import { SettingsSection } from '../components/layout/SideNavLayout';
+import { MenuButton } from '../components/MenuButton';
+import { MoreIcon } from '../components/layout/icons';
 
 // The exam fields the metadata form persists — used to detect unsaved edits.
 function examFormKey(e: ExamDetail): string {
@@ -49,7 +53,12 @@ function examFormKey(e: ExamDetail): string {
   });
 }
 
-export function ExamDetailPage() {
+export type ExamDetailSection = 'tasks' | 'settings';
+
+// One component for an exam's 問題 tab (/teacher/exams/:examId) and its 設定
+// tab (…/settings): App.tsx mounts it with a different `key` per tab, so
+// leaving the settings tab drops unsaved form edits after the confirm.
+export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSection }) {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamDetail | null>(null);
@@ -262,12 +271,20 @@ export function ExamDetailPage() {
     );
   }
 
+  const totalPoints = exam.tasks.reduce((sum, t) => sum + t.points, 0);
+  const savedTitle = saved?.title || exam.title;
+  const pageBreadcrumbs =
+    section === 'settings'
+      ? [
+          { label: 'ダッシュボード', to: '/teacher' },
+          { label: savedTitle || '試験詳細', to: `/teacher/exams/${exam.id}` },
+          { label: '設定' },
+        ]
+      : [{ label: 'ダッシュボード', to: '/teacher' }, { label: savedTitle || '試験詳細' }];
+
   return (
     <div className="page">
-      <TopBar
-        breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: saved?.title || '試験詳細' }]}
-        beforeNavigate={confirmLeaveIfDirty(dirty)}
-      />
+      <TopBar breadcrumbs={pageBreadcrumbs} beforeNavigate={confirmLeaveIfDirty(dirty)} />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
         <ExamPageHeader
@@ -285,484 +302,472 @@ export function ExamDetailPage() {
         />
         {readOnly && <ReadOnlyNotice createdBy={exam.createdBy} />}
 
-        <form
-          onSubmit={handleSave}
-          className="card mb-6"
-        >
-        <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
-        <label className="field-label" htmlFor="title">
-          タイトル
-        </label>
-        <input
-          id="title"
-          className="input mb-3 w-full"
-          value={exam.title}
-          onChange={(e) => setExam({ ...exam, title: e.target.value })}
-          required
-        />
-
-        <label className="field-label" htmlFor="description">
-          説明
-        </label>
-        <textarea
-          id="description"
-          rows={2}
-          className="input mb-3 w-full"
-          value={exam.description ?? ''}
-          onChange={(e) => setExam({ ...exam, description: e.target.value })}
-        />
-
-        <div className="mb-3 flex flex-wrap gap-4">
-          <div>
-            <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-mode">
-              モード
-              <HelpPopover text={EXAM_MODE_HELP_TEXT} />
-            </label>
-            <select
-              id="exam-mode"
-              className="input"
-              value={exam.mode}
-              onChange={(e) => {
-                const mode = e.target.value as ExamMode;
-                // The time input shows 60 for an empty limit; store it, or an
-                // EXAM would be saved without one.
-                setExam({
-                  ...exam,
-                  mode,
-                  timeLimitMinutes: mode === 'EXAM' ? (exam.timeLimitMinutes ?? 60) : exam.timeLimitMinutes,
-                });
-              }}
-            >
-              <option value="EXAM">試験（時間制限あり）</option>
-              <option value="PRACTICE">演習（時間制限なし・何度でも挑戦可）</option>
-            </select>
-          </div>
-          {exam.mode === 'EXAM' && (
-            <>
-              <div>
-                <label className="field-label" htmlFor="time-limit">
-                  制限時間（分）
-                </label>
-                <NumberInput
-                  id="time-limit"
-                  integer
-                  min={1}
-                  max={10080}
-                  className="well w-32 px-3 py-2 text-default"
-                  value={exam.timeLimitMinutes ?? 60}
-                  onValueChange={(timeLimitMinutes) => setExam({ ...exam, timeLimitMinutes })}
-                  required
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="max-attempts">
-                  受験可能回数
-                </label>
-                <div className="flex items-center gap-2">
-                  <NumberInput
-                    id="max-attempts"
-                    integer
-                    min={1}
-                    max={100}
-                    disabled={exam.maxAttempts === null}
-                    className="well w-20 px-3 py-2 text-default disabled:opacity-50"
-                    value={exam.maxAttempts ?? 1}
-                    onValueChange={(maxAttempts) => setExam({ ...exam, maxAttempts })}
-                  />
-                  <label className="flex items-center gap-1 text-sm text-muted">
-                    <input
-                      type="checkbox"
-                      checked={exam.maxAttempts === null}
-                      onChange={(e) =>
-                        setExam({ ...exam, maxAttempts: e.target.checked ? null : 1 })
-                      }
+        {section === 'tasks' ? (
+          <>
+            {publishIssues !== null && publishIssues.length > 0 && (
+              <section
+                aria-label="公開前チェック"
+                className={`callout ${publishIssues.some((i) => i.level === 'error') ? 'callout--danger' : 'callout--warning'} page-section text-sm`}
+              >
+                <p className="mb-1 flex items-center font-bold">
+                  公開前チェック
+                  {publishIssues.some((i) => i.level === 'error') && (
+                    <HelpPopover
+                      label="公開前チェックについて"
+                      text="エラーがある状態でも公開はできますが、生徒が正しく受験できない可能性があります。"
                     />
-                    無制限
-                  </label>
-                </div>
-              </div>
-            </>
-          )}
-          <div>
-            <label className="field-label" htmlFor="status">
-              公開ステータス
-            </label>
-            <select
-              id="status"
-              className="input"
-              value={exam.status}
-              onChange={(e) => setExam({ ...exam, status: e.target.value as ExamStatus })}
-            >
-              <option value="DRAFT">非公開</option>
-              <option value="PUBLISHED">公開中</option>
-            </select>
-          </div>
-          <div>
-            <label className="field-label" htmlFor="exam-default-language">
-              既定の解答言語
-            </label>
-            <select
-              id="exam-default-language"
-              className="input"
-              value={exam.defaultLanguage}
-              onChange={(e) =>
-                setExam({ ...exam, defaultLanguage: e.target.value as Language })
+                  )}
+                </p>
+                <ul className="space-y-1">
+                  {publishIssues.map((issue, i) => (
+                    <li key={i} className={issue.level === 'error' ? 'text-danger' : 'text-caution'}>
+                      {issue.level === 'error' ? '⚠ ' : '△ '}
+                      {issue.message}
+                      {issue.taskId && (
+                        <Link
+                          to={`/teacher/exams/${exam.id}/tasks/${issue.taskId}`}
+                          onClick={leaveGuard}
+                          className="link ml-2 text-xs"
+                        >
+                          編集する
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <Section
+              title="問題"
+              meta={
+                <>
+                  {exam.tasks.length}問 ・ 合計 {totalPoints} 点
+                  {publishIssues !== null && publishIssues.length === 0 && (
+                    <span className="text-success"> ・ ✓ 公開前チェック：問題なし</span>
+                  )}
+                </>
+              }
+              actions={
+                <>
+                  {!readOnly && (
+                    <>
+                      <button type="button" onClick={() => setBankPickerOpen(true)} className="btn">
+                        問題バンクから追加
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddTask}
+                        disabled={addingTask}
+                        className="btn btn--primary"
+                      >
+                        + 問題を追加
+                      </button>
+                    </>
+                  )}
+                  <MenuButton
+                    label={<MoreIcon />}
+                    ariaLabel="試験のその他の操作"
+                    className="btn px-2.5"
+                    items={[
+                      {
+                        label: batchVerify.running ? '一括検証中...' : '全問題の解答例を一括検証',
+                        description: '各問題の解答例をテストケースで実行して、期待される出力と比べます',
+                        disabled: batchVerify.running || exam.tasks.length === 0,
+                        onSelect: () => void batchVerify.verifyAll(exam.id),
+                      },
+                      {
+                        label: exporting ? 'エクスポート中...' : '試験をJSONエクスポート',
+                        description: '問題・テストケース・解答例ごと、ファイルに書き出します',
+                        disabled: exporting,
+                        onSelect: () => void handleExportExam(),
+                      },
+                    ]}
+                  />
+                </>
               }
             >
-              {ALL_LANGUAGES.map((lang) => (
-                <option key={lang} value={lang}>
-                  {LANGUAGE_LABEL[lang]}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <p className="mb-3 text-xs text-muted">
-          {exam.mode === 'EXAM' &&
-            '複数回受験できる場合、最後に提出した回の点数が成績になります。各回とも制限時間は受験開始からのカウントダウンです。'}
-          新しく追加する問題は既定の解答言語で作成されます（既存の問題の言語には影響しません。問題ごとに個別に変更できます）。
-        </p>
+              {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+              {(batchVerify.rows !== null || batchVerify.error || batchVerify.running) && (
+                <BatchVerifyPanel
+                  examId={exam.id}
+                  rows={batchVerify.rows}
+                  error={batchVerify.error}
+                  running={batchVerify.running}
+                  progress={batchVerify.progress}
+                  onClose={batchVerify.close}
+                />
+              )}
 
-        <label className="field-label" htmlFor="exam-course">
-          クラス（任意）
-        </label>
-        <select
-          id="exam-course"
-          className="input mb-3"
-          value={exam.courseId ?? ''}
-          onChange={(e) => setExam({ ...exam, courseId: e.target.value || null })}
-        >
-          <option value="">（クラスなし・全生徒に公開）</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-              {c.term ? `（${c.term}）` : ''}
-            </option>
-          ))}
-        </select>
-
-        {exam.mode === 'EXAM' && (
-          <>
-            <div className="mb-3 flex flex-wrap gap-4">
-              <div>
-                <label className="field-label" htmlFor="opens-at">
-                  公開開始日時（任意）
-                </label>
-                <input
-                  id="opens-at"
-                  type="datetime-local"
-                  className="input"
-                  value={toDatetimeLocalValue(exam.opensAt)}
-                  onChange={(e) =>
-                    setExam({ ...exam, opensAt: datetimeLocalToIso(e.target.value) })
+              {exam.tasks.length === 0 ? (
+                <EmptyState
+                  message="まだ問題が登録されていません。"
+                  action={
+                    readOnly ? undefined : (
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <button type="button" onClick={() => setBankPickerOpen(true)} className="btn">
+                          問題バンクから追加
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleAddTask}
+                          disabled={addingTask}
+                          className="btn btn--primary"
+                        >
+                          + 問題を追加
+                        </button>
+                      </div>
+                    )
                   }
                 />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="closes-at">
-                  受付終了日時（任意）
-                </label>
-                <input
-                  id="closes-at"
-                  type="datetime-local"
-                  className="input"
-                  value={toDatetimeLocalValue(exam.closesAt)}
-                  onChange={(e) =>
-                    setExam({ ...exam, closesAt: datetimeLocalToIso(e.target.value) })
-                  }
-                />
-              </div>
-            </div>
-            <p className="mb-3 text-xs text-muted">
-              公開開始前は一覧に表示されても受験を開始できません。受付終了後は新しい受験を開始できず、受験中の回は終了時刻で自動提出されます。
-            </p>
+              ) : (
+                <>
+                  {reorderError && <p className="mb-2 text-sm text-danger">{reorderError}</p>}
+                  <ul className="card card--flush card--divided">
+                    {exam.tasks.map((task, i) => (
+                      <li
+                        key={task.id}
+                        draggable={!readOnly}
+                        onDragStart={() => setDragIndex(i)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragIndex !== null) reorderTasks(dragIndex, i);
+                          setDragIndex(null);
+                        }}
+                        onDragEnd={() => setDragIndex(null)}
+                        className={`list-row${dragIndex === i ? ' opacity-50' : ''}`}
+                      >
+                        {!readOnly && (
+                          <span className="flex shrink-0 items-center gap-1">
+                            <span
+                              aria-hidden="true"
+                              className="cursor-grab select-none text-muted active:cursor-grabbing"
+                              title="ドラッグして並び替え"
+                            >
+                              ⠿
+                            </span>
+                            <span className="flex flex-col">
+                              <button
+                                type="button"
+                                onClick={() => reorderTasks(i, i - 1)}
+                                disabled={i === 0}
+                                aria-label={`問題 ${task.order + 1}「${task.title}」を上に移動`}
+                                className="icon-btn"
+                              >
+                                ▲
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => reorderTasks(i, i + 1)}
+                                disabled={i === exam.tasks.length - 1}
+                                aria-label={`問題 ${task.order + 1}「${task.title}」を下に移動`}
+                                className="icon-btn"
+                              >
+                                ▼
+                              </button>
+                            </span>
+                          </span>
+                        )}
+                        <Link
+                          to={`/teacher/exams/${exam.id}/tasks/${task.id}`}
+                          onClick={leaveGuard}
+                          className="list-row__main"
+                        >
+                          <span className="list-row__title">
+                            {task.order + 1}. {task.title}
+                          </span>
+                          <span className="list-row__meta">
+                            {LANGUAGE_LABEL[task.language]} ・ テスト {task._count.testCases} 件 ・ {task.points}点
+                          </span>
+                        </Link>
+                        <span className="list-row__badges">
+                          {task._count.solutions > 0 ? (
+                            <span className="badge badge--success">解答例あり</span>
+                          ) : (
+                            <span className="badge badge--warning">解答例なし</span>
+                          )}
+                        </span>
+                        {!readOnly && (
+                          <MenuButton
+                            label={<MoreIcon />}
+                            ariaLabel={`問題「${task.title}」のその他の操作`}
+                            className="icon-btn icon-btn--boxed"
+                            items={[
+                              {
+                                label: duplicatingId === task.id ? '複製中...' : '複製',
+                                description: 'この試験の末尾にコピーを追加します',
+                                disabled: duplicatingId === task.id,
+                                onSelect: () => void handleDuplicateTask(task.id),
+                              },
+                            ]}
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Section>
           </>
-        )}
+        ) : (
+          <div className="max-w-3xl">
+            <form onSubmit={handleSave} aria-label="試験の設定" className="settings-form">
+              <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
+                <SettingsSection title="基本情報">
+                  <label className="field-label" htmlFor="title">
+                    タイトル
+                  </label>
+                  <input
+                    id="title"
+                    className="input mb-3 w-full"
+                    value={exam.title}
+                    onChange={(e) => setExam({ ...exam, title: e.target.value })}
+                    required
+                  />
 
-        </fieldset>
+                  <label className="field-label" htmlFor="description">
+                    説明（任意・生徒の一覧に表示）
+                  </label>
+                  <textarea
+                    id="description"
+                    rows={3}
+                    className="input w-full"
+                    value={exam.description ?? ''}
+                    onChange={(e) => setExam({ ...exam, description: e.target.value })}
+                  />
+                </SettingsSection>
 
-        {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+                <SettingsSection title="形式と解答">
+                  <div className="flex flex-wrap gap-4">
+                    <div>
+                      <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-mode">
+                        モード
+                        <HelpPopover text={EXAM_MODE_HELP_TEXT} />
+                      </label>
+                      <select
+                        id="exam-mode"
+                        className="input"
+                        value={exam.mode}
+                        onChange={(e) => {
+                          const mode = e.target.value as ExamMode;
+                          // The time input shows 60 for an empty limit; store it, or an
+                          // EXAM would be saved without one.
+                          setExam({
+                            ...exam,
+                            mode,
+                            timeLimitMinutes: mode === 'EXAM' ? (exam.timeLimitMinutes ?? 60) : exam.timeLimitMinutes,
+                          });
+                        }}
+                      >
+                        <option value="EXAM">試験（時間制限あり）</option>
+                        <option value="PRACTICE">演習（時間制限なし・何度でも挑戦可）</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-default-language">
+                        既定の解答言語
+                        <HelpPopover text="新しく追加する問題はこの言語で作成されます。既存の問題の言語は変わりません（問題ごとに個別に変更できます）。" />
+                      </label>
+                      <select
+                        id="exam-default-language"
+                        className="input"
+                        value={exam.defaultLanguage}
+                        onChange={(e) => setExam({ ...exam, defaultLanguage: e.target.value as Language })}
+                      >
+                        {ALL_LANGUAGES.map((lang) => (
+                          <option key={lang} value={lang}>
+                            {LANGUAGE_LABEL[lang]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {exam.mode === 'EXAM' && (
+                    <div className="mt-3 flex flex-wrap gap-4">
+                      <div>
+                        <label className="mb-1 flex items-center text-sm text-muted" htmlFor="time-limit">
+                          制限時間（分）
+                          <HelpPopover text="各回とも、受験を開始したときからのカウントダウンです。" />
+                        </label>
+                        <NumberInput
+                          id="time-limit"
+                          integer
+                          min={1}
+                          max={10080}
+                          className="well w-32 px-3 py-2 text-default"
+                          value={exam.timeLimitMinutes ?? 60}
+                          onValueChange={(timeLimitMinutes) => setExam({ ...exam, timeLimitMinutes })}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 flex items-center text-sm text-muted" htmlFor="max-attempts">
+                          受験可能回数
+                          <HelpPopover text="複数回受験できる場合、最後に提出した回の点数が成績になります。" />
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <NumberInput
+                            id="max-attempts"
+                            integer
+                            min={1}
+                            max={100}
+                            disabled={exam.maxAttempts === null}
+                            className="well w-20 px-3 py-2 text-default disabled:opacity-50"
+                            value={exam.maxAttempts ?? 1}
+                            onValueChange={(maxAttempts) => setExam({ ...exam, maxAttempts })}
+                          />
+                          <label className="flex items-center gap-1 text-sm text-muted">
+                            <input
+                              type="checkbox"
+                              checked={exam.maxAttempts === null}
+                              onChange={(e) => setExam({ ...exam, maxAttempts: e.target.checked ? null : 1 })}
+                            />
+                            無制限
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </SettingsSection>
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {readOnly ? null : dirty ? (
-              <span className="text-xs font-bold text-warning">● 未保存の変更があります</span>
-            ) : savedFlash ? (
-              <span className="text-xs font-bold text-success">保存しました</span>
-            ) : null}
+                <SettingsSection title="公開">
+                  <div className="flex flex-wrap gap-4">
+                    <div>
+                      <label className="field-label" htmlFor="status">
+                        公開ステータス
+                      </label>
+                      <select
+                        id="status"
+                        className="input"
+                        value={exam.status}
+                        onChange={(e) => setExam({ ...exam, status: e.target.value as ExamStatus })}
+                      >
+                        <option value="DRAFT">非公開</option>
+                        <option value="PUBLISHED">公開中</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="field-label" htmlFor="exam-course">
+                        クラス（任意）
+                      </label>
+                      <select
+                        id="exam-course"
+                        className="input"
+                        value={exam.courseId ?? ''}
+                        onChange={(e) => setExam({ ...exam, courseId: e.target.value || null })}
+                      >
+                        <option value="">（クラスなし・全生徒に公開）</option>
+                        {courses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                            {c.term ? `（${c.term}）` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {exam.mode === 'EXAM' && (
+                    <div className="mt-3 flex flex-wrap gap-4">
+                      <div>
+                        <label className="mb-1 flex items-center text-sm text-muted" htmlFor="opens-at">
+                          公開開始日時（任意）
+                          <HelpPopover text="公開開始前は一覧に表示されても受験を開始できません。" />
+                        </label>
+                        <input
+                          id="opens-at"
+                          type="datetime-local"
+                          className="input"
+                          value={toDatetimeLocalValue(exam.opensAt)}
+                          onChange={(e) => setExam({ ...exam, opensAt: datetimeLocalToIso(e.target.value) })}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 flex items-center text-sm text-muted" htmlFor="closes-at">
+                          受付終了日時（任意）
+                          <HelpPopover text="受付終了後は新しい受験を開始できず、受験中の回は終了時刻で自動提出されます。" />
+                        </label>
+                        <input
+                          id="closes-at"
+                          type="datetime-local"
+                          className="input"
+                          value={toDatetimeLocalValue(exam.closesAt)}
+                          onChange={(e) => setExam({ ...exam, closesAt: datetimeLocalToIso(e.target.value) })}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </SettingsSection>
+              </fieldset>
+
+              {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+
+              {!readOnly && (
+                <div className="form-actions">
+                  <button type="submit" disabled={saving || !dirty} className="btn btn--primary">
+                    {saving ? '保存中...' : '保存'}
+                  </button>
+                  {dirty ? (
+                    <span className="text-xs font-bold text-warning">● 未保存の変更があります</span>
+                  ) : savedFlash ? (
+                    <span className="text-xs font-bold text-success">保存しました</span>
+                  ) : null}
+                </div>
+              )}
+            </form>
+
+            <SettingsSection
+              title="担当教員"
+              description="編集できるのは作成者・共同担当者・管理者です。ほかの教員は閲覧だけできます。"
+            >
+              <ExamEditorsPanel
+                examId={exam.id}
+                createdBy={exam.createdBy}
+                editors={exam.editors}
+                canManage={exam.canManageEditors}
+                onChange={(editors) => setExam((prev) => (prev ? { ...prev, editors } : prev))}
+              />
+            </SettingsSection>
+
             {!readOnly && (
-              <button
-                type="submit"
-                disabled={saving || !dirty}
-                className="btn btn--primary btn--lg"
-              >
-                {saving ? '保存中...' : '保存'}
-              </button>
+              <SettingsSection title="危険な操作" danger>
+                <div className="danger-zone">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold">この試験を削除する</p>
+                      <p className="text-xs text-muted">
+                        問題・テストケースのほか、生徒の受験記録と提出もすべて削除します。この操作は取り消せません。
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => setDeleteConfirmOpen(true)} className="btn btn--danger">
+                      試験を削除
+                    </button>
+                  </div>
+                </div>
+              </SettingsSection>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleExportExam()}
-              disabled={exporting}
-              className="btn btn--sunken"
-            >
-              {exporting ? 'エクスポート中...' : '試験をJSONエクスポート'}
-            </button>
-          </div>
-        </div>
-      </form>
+        )}
 
-      <ExamEditorsPanel
-        examId={exam.id}
-        createdBy={exam.createdBy}
-        editors={exam.editors}
-        canManage={exam.canManageEditors}
-        onChange={(editors) => setExam((prev) => (prev ? { ...prev, editors } : prev))}
-      />
-
-      <ConfirmDialog
-        open={deleteConfirmOpen}
-        title="試験を削除"
-        message={`「${exam.title}」を削除します。この操作は取り消せません。よろしいですか？`}
-        confirmLabel="削除する"
-        onConfirm={() => {
-          setDeleteConfirmOpen(false);
-          void handleDelete();
-        }}
-        onCancel={() => setDeleteConfirmOpen(false)}
-      />
-
-      {publishIssues !== null && (
-        <div className="card card--compact mb-6 text-sm">
-          <p className="mb-1 font-bold text-muted">公開前チェック</p>
-          {publishIssues.length === 0 ? (
-            <p className="text-success">✓ 問題は見つかりませんでした。</p>
-          ) : (
-            <ul className="space-y-1">
-              {publishIssues.map((issue, i) => (
-                <li
-                  key={i}
-                  className={issue.level === 'error' ? 'text-danger' : 'text-caution'}
-                >
-                  {issue.level === 'error' ? '⚠ ' : '△ '}
-                  {issue.message}
-                  {issue.taskId && (
-                    <Link
-                      to={`/teacher/exams/${exam.id}/tasks/${issue.taskId}`}
-                      onClick={leaveGuard}
-                      className="ml-2 text-xs font-semibold text-accent underline hover:opacity-80"
-                    >
-                      編集する
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {publishIssues.some((i) => i.level === 'error') && (
-            <p className="mt-1 text-xs text-muted">
-              エラーがある状態でも公開はできますが、生徒が正しく受験できない可能性があります。
-            </p>
-          )}
-        </div>
-      )}
-
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-3">
-          <h2 className="text-lg font-bold">問題一覧</h2>
-          <span className="text-sm font-semibold text-muted">
-            合計 {exam.tasks.reduce((sum, t) => sum + t.points, 0)} 点
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {exam.tasks.length > 0 && (
-            <button
-              type="button"
-              onClick={() => void batchVerify.verifyAll(exam.id)}
-              disabled={batchVerify.running}
-              className="btn"
-            >
-              {batchVerify.running ? '一括検証中...' : '全問題の解答例を一括検証'}
-            </button>
-          )}
-          {!readOnly && (
-            <>
-              <button
-                onClick={() => setBankPickerOpen(true)}
-                className="btn"
-              >
-                問題バンクから追加
-              </button>
-              <button
-                onClick={handleAddTask}
-                disabled={addingTask}
-                className="btn btn--primary"
-              >
-                + 問題を追加
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {(batchVerify.rows !== null || batchVerify.error || batchVerify.running) && (
-        <BatchVerifyPanel
-          examId={exam.id}
-          rows={batchVerify.rows}
-          error={batchVerify.error}
-          running={batchVerify.running}
-          progress={batchVerify.progress}
-          onClose={batchVerify.close}
+        <ConfirmDialog
+          open={deleteConfirmOpen}
+          title="試験を削除"
+          message={`「${exam.title}」を削除します。この操作は取り消せません。よろしいですか？`}
+          confirmLabel="削除する"
+          onConfirm={() => {
+            setDeleteConfirmOpen(false);
+            void handleDelete();
+          }}
+          onCancel={() => setDeleteConfirmOpen(false)}
         />
-      )}
 
-      {exam.tasks.length === 0 ? (
-        <EmptyState
-          message="まだ問題が登録されていません。"
-          action={
-            readOnly ? undefined : <div className="flex flex-wrap justify-center gap-2">
-              <button
-                onClick={() => setBankPickerOpen(true)}
-                className="btn"
-              >
-                問題バンクから追加
-              </button>
-              <button
-                onClick={handleAddTask}
-                disabled={addingTask}
-                className="btn btn--primary"
-              >
-                + 問題を追加
-              </button>
-            </div>
-          }
-        />
-      ) : (
-        <>
-          {reorderError && <p className="mb-2 text-sm text-danger">{reorderError}</p>}
-          <ul className="card card--flush card--divided">
-            {exam.tasks.map((task, i) => (
-              <li
-                key={task.id}
-                draggable={!readOnly}
-                onDragStart={() => setDragIndex(i)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragIndex !== null) reorderTasks(dragIndex, i);
-                  setDragIndex(null);
-                }}
-                onDragEnd={() => setDragIndex(null)}
-                className={`flex items-center gap-2 px-4 py-3 hover:bg-raised ${
-                  dragIndex === i ? 'opacity-50' : ''
-                }`}
-              >
-                {!readOnly && (
-                <>
-                <span
-                  aria-hidden="true"
-                  className="shrink-0 cursor-grab select-none text-muted active:cursor-grabbing"
-                  title="ドラッグして並び替え"
-                >
-                  ⠿
-                </span>
-                <div className="flex shrink-0 flex-col">
-                  <button
-                    type="button"
-                    onClick={() => reorderTasks(i, i - 1)}
-                    disabled={i === 0}
-                    aria-label={`問題 ${task.order + 1}「${task.title}」を上に移動`}
-                    className="icon-btn"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reorderTasks(i, i + 1)}
-                    disabled={i === exam.tasks.length - 1}
-                    aria-label={`問題 ${task.order + 1}「${task.title}」を下に移動`}
-                    className="icon-btn"
-                  >
-                    ▼
-                  </button>
-                </div>
-                </>
-                )}
-                <Link
-                  to={`/teacher/exams/${exam.id}/tasks/${task.id}`}
-                  onClick={leaveGuard}
-                  className="flex flex-1 flex-wrap items-center justify-between gap-2"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span>
-                      {task.order + 1}. {task.title}
-                    </span>
-                    <span className="well px-1.5 py-0.5 text-xs text-muted">
-                      {LANGUAGE_LABEL[task.language]}
-                    </span>
-                    <span className="text-xs text-muted">
-                      テスト {task._count.testCases} 件
-                    </span>
-                    {task._count.solutions > 0 ? (
-                      <span className="rounded bg-success-soft px-1.5 py-0.5 text-xs font-semibold text-success">
-                        解答例あり
-                      </span>
-                    ) : (
-                      <span className="rounded border border-default px-1.5 py-0.5 text-xs text-muted">
-                        解答例なし
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-sm text-muted">{task.points}点</span>
-                </Link>
-                {!readOnly && (
-                  <button
-                    onClick={() => handleDuplicateTask(task.id)}
-                    disabled={duplicatingId === task.id}
-                    className="btn btn--sm shrink-0 px-2"
-                  >
-                    {duplicatingId === task.id ? '複製中...' : '複製'}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {!readOnly && (
-        <section aria-labelledby="danger-zone-heading" className="mt-8">
-          <div className="subhead subhead--danger">
-            <h2 id="danger-zone-heading" className="subhead__title">
-              危険な操作
-            </h2>
-          </div>
-          <div className="danger-zone">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold">この試験を削除する</p>
-                <p className="text-xs text-muted">問題・テストケースのほか、生徒の受験記録と提出もすべて削除します。この操作は取り消せません。</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDeleteConfirmOpen(true)}
-                className="btn btn--danger"
-              >
-                試験を削除
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {bankPickerOpen && (
-        <TaskBankPicker
-          examId={exam.id}
-          onClose={() => setBankPickerOpen(false)}
-          onAdded={() => void reloadTasksQuietly()}
-        />
-      )}
+        {bankPickerOpen && (
+          <TaskBankPicker
+            examId={exam.id}
+            onClose={() => setBankPickerOpen(false)}
+            onAdded={() => void reloadTasksQuietly()}
+          />
+        )}
       </main>
     </div>
   );

@@ -58,18 +58,21 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   // An exam's pages are tabs; the exam's breadcrumb leads back to it.
   await page.goto(`/teacher/exams/${exam.id}`);
   const tabs = page.getByRole('navigation', { name: '試験のページ' });
-  await expect(tabs.getByRole('link', { name: '問題と設定' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link', { name: '問題', exact: true })).toHaveAttribute('aria-current', 'page');
   await tabs.getByRole('link', { name: '成績' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/results$`));
   await expect(page.getByRole('heading', { name: '生徒別の成績', exact: true })).toBeVisible();
   await crumbs.getByRole('link', { name: 'E2E ナビゲーション' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}$`));
 
-  // Unsaved edits: leaving through the breadcrumbs asks; "cancel" stays.
+  // Unsaved edits on the 設定 tab: leaving through the breadcrumbs asks;
+  // "cancel" stays.
+  await tabs.getByRole('link', { name: '設定' }).click();
+  await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/settings$`));
   await page.getByLabel('タイトル', { exact: true }).fill('E2E ナビゲーション（未保存）');
   page.once('dialog', (d) => void d.dismiss());
   await crumbs.getByRole('link', { name: 'ダッシュボード' }).click();
-  await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/settings$`));
   await expect(page.getByLabel('タイトル', { exact: true })).toHaveValue('E2E ナビゲーション（未保存）');
   page.once('dialog', (d) => void d.accept());
   await tabs.getByRole('link', { name: '印刷' }).click();
