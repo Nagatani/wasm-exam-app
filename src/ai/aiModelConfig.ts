@@ -315,6 +315,38 @@ export function onModelPresetChanged(handler: () => void): () => void {
   return () => window.removeEventListener(MODEL_PRESET_CHANGE_EVENT, handler);
 }
 
+// Students get Qwen3.5 2B by default so a classroom PC can run it, but
+// measured with real models 2B's hints are often simply wrong or loop on one
+// phrase, where 4B's mostly aren't. When this device looks able to run 4B,
+// the student's AI settings suggest switching. Pure, for unit tests.
+export const HINT_UPGRADE_PRESET_ID: ModelPresetId = 'qwen3.5-4b';
+const HINT_UPGRADE_FROM: ModelPresetId = 'qwen3.5-2b';
+// RAM (navigator.deviceMemory, rounded down by the browser): an integrated
+// GPU shares it, and 4B's weights alone are ~3GB.
+export const HINT_UPGRADE_MIN_DEVICE_MEMORY_GB = 8;
+// Room for the download and the browser's other caches.
+const HINT_UPGRADE_STORAGE_FACTOR = 1.5;
+
+export interface HintUpgradeDevice {
+  supportsShaderF16: boolean;
+  deviceMemoryGb: number | null;
+  storageAvailableBytes: number | null;
+  upgradeCached: boolean;
+}
+
+export function suggestHintModelUpgrade(selected: ModelPresetId, device: HintUpgradeDevice): ModelPresetId | null {
+  if (selected !== HINT_UPGRADE_FROM) return null;
+  // Without f16 the f32 build needs about twice the memory.
+  if (!device.supportsShaderF16) return null;
+  // Unknown memory (browsers other than Chromium's) isn't evidence.
+  if (device.deviceMemoryGb === null || device.deviceMemoryGb < HINT_UPGRADE_MIN_DEVICE_MEMORY_GB) return null;
+  if (!device.upgradeCached) {
+    const needed = getModelCatalogEntry(HINT_UPGRADE_PRESET_ID).approxSizeBytes * HINT_UPGRADE_STORAGE_FACTOR;
+    if (device.storageAvailableBytes === null || device.storageAvailableBytes < needed) return null;
+  }
+  return HINT_UPGRADE_PRESET_ID;
+}
+
 export function formatByteSize(bytes: number): string {
   const mb = bytes / 1024 / 1024;
   return mb >= 1024 ? `約${(mb / 1024).toFixed(1)}GB` : `約${Math.round(mb)}MB`;

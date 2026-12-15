@@ -3,9 +3,11 @@ import {
   formatByteSize,
   getModelCatalogEntry,
   getSelectedModelPresetId,
+  HINT_UPGRADE_PRESET_ID,
   MODEL_CATALOG,
   onModelPresetChanged,
   setSelectedModelPresetId,
+  suggestHintModelUpgrade,
   type ModelCatalogEntry,
   type ModelPresetId,
   type ModelScope,
@@ -21,6 +23,23 @@ import {
   type WebGpuDiagnostics,
 } from '../ai/webllmEngine';
 import { ConfirmDialog } from './ConfirmDialog';
+
+// The student said 今のままにする to the 4B suggestion (per browser).
+const HINT_UPGRADE_DISMISSED_KEY = 'wasm-exam-hint-model-upgrade-dismissed';
+
+function readUpgradeDismissed(): boolean {
+  try {
+    return localStorage.getItem(HINT_UPGRADE_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+// navigator.deviceMemory: Chromium only, in GB rounded down.
+function deviceMemoryGb(): number | null {
+  const value = (navigator as { deviceMemory?: unknown }).deviceMemory;
+  return typeof value === 'number' ? value : null;
+}
 
 export interface WebLlmSettingsCardProps {
   sectionTitle: string;
@@ -77,8 +96,19 @@ export function WebLlmSettingsCard({
   const [diagnosing, setDiagnosing] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [upgradeDismissed, setUpgradeDismissed] = useState(readUpgradeDismissed);
   const supported = isWebGpuSupported();
   const activePreset = getModelCatalogEntry(selectedPresetId);
+  // Students only (the hint scope): a bigger model this device can run.
+  const upgradePresetId =
+    modelScope === 'hint' && diagnostics && !upgradeDismissed
+      ? suggestHintModelUpgrade(selectedPresetId, {
+          supportsShaderF16: diagnostics.supportsShaderF16,
+          deviceMemoryGb: deviceMemoryGb(),
+          storageAvailableBytes: diagnostics.storageAvailableBytes,
+          upgradeCached: diagnostics.cachedByPresetId[HINT_UPGRADE_PRESET_ID],
+        })
+      : null;
 
   const runDiagnostics = useCallback(
     async (presetId: ModelPresetId) => {
@@ -141,6 +171,15 @@ export function WebLlmSettingsCard({
   function handleDisable() {
     setFeatureEnabled(false);
     setEnabled(false);
+  }
+
+  function handleDismissUpgrade() {
+    try {
+      localStorage.setItem(HINT_UPGRADE_DISMISSED_KEY, '1');
+    } catch {
+      /* storage unavailable: dismissed for this page only */
+    }
+    setUpgradeDismissed(true);
   }
 
   function handleSelectPreset(nextPresetId: ModelPresetId) {
@@ -398,6 +437,28 @@ export function WebLlmSettingsCard({
             <p className="mt-2 text-xs text-danger" role="alert">
               {downloadError}
             </p>
+          )}
+
+          {upgradePresetId !== null && (
+            <div className="callout callout--accent mt-2 px-3 py-2 text-xs" role="status">
+              <p className="text-default">
+                この端末なら、より大きい {getModelCatalogEntry(upgradePresetId).label} も動く見込みです。いまの{' '}
+                {activePreset.label} より、ヒントの誤りや同じ言葉の繰り返しが少なくなります（ダウンロード
+                {getModelCatalogEntry(upgradePresetId).approxSizeLabel}、初回だけ時間がかかります）。
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--xs"
+                  onClick={() => handleSelectPreset(upgradePresetId)}
+                >
+                  {getModelCatalogEntry(upgradePresetId).label} に切り替える
+                </button>
+                <button type="button" className="btn btn--xs" onClick={handleDismissUpgrade}>
+                  今のままにする
+                </button>
+              </div>
+            </div>
           )}
 
           {/* Recommended model selector */}
