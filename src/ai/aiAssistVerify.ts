@@ -29,6 +29,8 @@ export interface GeneratedDraft {
   unverifiedReason?: string;
   // Set when the auto-repair's fix was kept: what it fixed (repairNote()).
   autoRepairNote?: string;
+  // Drafts generated for this one (draftSelection.ts), when more than one.
+  candidateCount?: number;
 }
 
 export interface GeneratedEdgeCases {
