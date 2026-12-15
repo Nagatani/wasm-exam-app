@@ -42,13 +42,14 @@ src/styles/
 
 ## デザイントークン
 
-- **パレット**（`--mp-*`）は Monokai Pro の配色で、Monaco エディタのテーマ（`src/runner/monacoThemes.ts`）と同じ値です。ライト／ダークで値が切り替わります（`<html data-theme>`）。**`tokens.css` 以外では使いません。**
+- **パレット**（`--pal-*`）は、ダークが Monokai Pro、ライトが Solarized Light の配色で、Monaco エディタのテーマ（`src/runner/monacoThemes.ts`）も同じ配色です。ライト／ダークで値が切り替わります（`<html data-theme>`）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
 - **意味づけした色**（`--color-*`）を部品と補助クラスが使います。
 
   | 変数 | 用途 |
   |---|---|
   | `--color-bg` / `--color-surface` / `--color-surface-hover` | ページ背景 / カードなどの面 / ホバー時や一段持ち上げた面 |
-  | `--color-border` / `--color-border-strong` | 罫線 / フォーム部品の枠（コントラスト 3:1 を確保） |
+  | `--color-border` / `--color-border-strong` | 罫線 / フォーム部品やボタンの枠（コントラスト 3:1 を確保） |
+  | `--color-control` / `--color-control-hover` / `--shadow-control` | 枠付きボタン（`.btn`、`.icon-btn--boxed`）の面 / ホバー時 / 影（ライトのみ）。カードの上でもボタンと分かるよう、面より一段浮かせた色 |
   | `--color-text` / `--color-text-muted` / `--color-on-accent` | 本文 / 補足 / 塗りつぶしたボタン上の文字 |
   | `--color-accent` / `--color-success` / `--color-warning` / `--color-caution` / `--color-danger` / `--color-highlight` | 役割ごとの色（主要操作、正解、注意、軽い注意、エラー・削除、強調） |
 

@@ -10,7 +10,7 @@ import {
 import {
   MONACO_DARK_THEME_NAME,
   MONACO_LIGHT_THEME_NAME,
-  ensureMonokaiProThemes,
+  ensureEditorThemes,
 } from '../runner/monacoThemes';
 import {
   clampFontSize,
@@ -176,7 +176,7 @@ export function CodeEditor({
     loadMonaco()
       .then((monaco) => {
         if (cancelled || !containerRef.current) return;
-        ensureMonokaiProThemes(monaco);
+        ensureEditorThemes(monaco);
         const latest = latestRef.current;
 
         const editor = monaco.editor.create(containerRef.current, {
@@ -296,7 +296,7 @@ export function CodeEditor({
   useEffect(() => {
     const monaco = monacoRef.current;
     if (monaco) {
-      ensureMonokaiProThemes(monaco);
+      ensureEditorThemes(monaco);
       monaco.editor.setTheme(themeName);
     }
   }, [themeName]);
