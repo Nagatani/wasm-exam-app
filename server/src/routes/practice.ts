@@ -232,7 +232,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
     return;
   }
 
-  const { verdict, compileStderr } = await runAndJudge(req, res, task, userId);
+  const { verdict, compileStderr, runtimeStderr } = await runAndJudge(req, res, task, userId);
 
   const [submission] = await sql<{ submittedAt: Date }[]>`
     INSERT INTO practice_submissions ${sql({
@@ -249,6 +249,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
   res.status(201).json({
     verdict,
     compileStderr,
+    runtimeStderr,
     submittedAt: submission.submittedAt,
   });
 });

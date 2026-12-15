@@ -65,7 +65,18 @@ export type { TaskWithTestCases };
 export interface ResolvedOutcomes {
   judgeInput: JudgeInput;
   compileStderr: string;
+  // Java only (the judge ran it): the stderr of each test case that didn't
+  // finish normally, capped, so the student's own page (and its in-browser
+  // AI error explanation) can show what the exception was. The browser keeps
+  // its own stderr for the other languages. Not secret: it comes from the
+  // student's code and the test's input, and students are sent every input;
+  // the judge never sees an expected output.
+  runtimeStderr: Record<string, string>;
 }
+
+// Per test case; the head of a Java stack trace is the exception and its
+// innermost frames.
+export const MAX_RUNTIME_STDERR_CHARS = 2000;
 
 export async function resolveOutcomes(
   body: unknown,
@@ -81,6 +92,7 @@ export async function resolveOutcomes(
     return {
       judgeInput: { compileFailed: parsed.data.compileFailed, outcomes: parsed.data.outcomes },
       compileStderr: '',
+      runtimeStderr: {},
     };
   }
 
@@ -122,15 +134,24 @@ export async function resolveOutcomes(
     throw err;
   }
 
+  const judgeInput = judgeInputFromContainer(judgeResult);
+  const runtimeStderr: Record<string, string> = {};
+  for (const outcome of judgeInput.outcomes) {
+    if (outcome.stage === 'success') continue;
+    const stderr = judgeResult.results.find((r) => r.id === outcome.testCaseId)?.stderr ?? '';
+    if (stderr.trim() !== '') runtimeStderr[outcome.testCaseId] = stderr.slice(0, MAX_RUNTIME_STDERR_CHARS);
+  }
   return {
-    judgeInput: judgeInputFromContainer(judgeResult),
+    judgeInput,
     compileStderr: judgeResult.compile.ok ? '' : judgeResult.compile.stderr,
+    runtimeStderr,
   };
 }
 
 export interface RunAndJudgeResult {
   verdict: JudgeVerdict;
   compileStderr: string;
+  runtimeStderr: Record<string, string>;
 }
 
 // The "run" both flows share — the exam preview (POST /api/student/tasks/:id/run)
@@ -157,5 +178,5 @@ export async function runAndJudge(
     { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
     task.allowPartialCredit,
   );
-  return { verdict, compileStderr: resolved.compileStderr };
+  return { verdict, compileStderr: resolved.compileStderr, runtimeStderr: resolved.runtimeStderr };
 }
