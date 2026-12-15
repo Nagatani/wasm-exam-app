@@ -40,7 +40,7 @@ async function requestErrorExplainOnce(
   }
 
   const languageLabel = LANGUAGE_LABEL[ctx.language];
-  const system = buildErrorExplainSystemPrompt(languageLabel, attempt);
+  const system = buildErrorExplainSystemPrompt(ctx.language, languageLabel, attempt);
   const user = buildErrorExplainContext(ctx);
 
   const content = await generateChatText(engine, {

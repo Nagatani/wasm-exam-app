@@ -1,4 +1,5 @@
 import type { Language } from '../types/exam';
+import { ioEnvironmentNote } from './languageIo.ts';
 
 // Pure, dependency-free context builder for post-AC code reviews in PRACTICE
 // mode. Deliberately accepts only language, statementMarkdown, and the
@@ -11,7 +12,7 @@ export interface CodeReviewContext {
   code: string;
 }
 
-export function buildCodeReviewSystemPrompt(languageLabel: string): string {
+export function buildCodeReviewSystemPrompt(language: Language, languageLabel: string): string {
   return `あなたはプログラミング学習者を指導するメンターです。生徒は演習問題で正解（AC）を達成しました。生徒の${languageLabel}コードに対して、さらなる成長につながる簡潔なコードレビューを日本語で行ってください。
 
 観点:
@@ -23,7 +24,9 @@ export function buildCodeReviewSystemPrompt(languageLabel: string): string {
 回答形式:
 - 「良い点」を1点、「改善のヒント」を1〜2点、簡潔な日本語の箇条書きで伝えてください。
 - 押し付けがましくならず、励ましを込めて具体的に述べてください。
-- 問題文に書かれていない非公開テストケースの内容を推測したり言及したりしないでください。`;
+- 問題文に書かれていない非公開テストケースの内容を推測したり言及したりしないでください。
+- 入出力の方法は下の実行環境で決まっているので、別の読み書きの方法（使えないライブラリなど）を勧めないでください。
+${ioEnvironmentNote(language, languageLabel)}`;
 }
 
 export function buildCodeReviewUserPrompt(

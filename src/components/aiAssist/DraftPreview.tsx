@@ -1,10 +1,12 @@
 import type { GeneratedDraft } from '../../ai/aiAssistVerify';
 import { draftWarnings } from '../../ai/draftWarnings';
+import type { Language } from '../../types/exam';
 
 // AI作問サポート's draft / variation preview: the statement, the verified test
 // cases to choose from, and 反映 (with an overwrite confirmation).
 export function DraftPreview({
   draft,
+  language,
   variation,
   selected,
   selectedCount,
@@ -17,6 +19,7 @@ export function DraftPreview({
   onCancelOverwrite,
 }: {
   draft: GeneratedDraft;
+  language: Language;
   variation: boolean;
   selected: boolean[];
   selectedCount: number;
@@ -28,7 +31,7 @@ export function DraftPreview({
   onConfirmOverwrite: () => void;
   onCancelOverwrite: () => void;
 }) {
-  const warnings = draftWarnings(draft);
+  const warnings = draftWarnings({ ...draft, language });
   return (
     <div className="well p-3">
       <p className="mb-2 text-xs font-bold text-muted">

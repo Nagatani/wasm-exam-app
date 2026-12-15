@@ -52,12 +52,19 @@ describe('buildCodeReviewUserPrompt', () => {
 
 describe('buildCodeReviewSystemPrompt', () => {
   it('instructs concise review covering readability, edge cases, and complexity', () => {
-    const system = buildCodeReviewSystemPrompt('TypeScript');
+    const system = buildCodeReviewSystemPrompt('TS', 'TypeScript');
     assert.ok(system.includes('TypeScript'));
     assert.ok(system.includes('可読性'));
     assert.ok(system.includes('境界条件'));
     assert.ok(system.includes('計算量'));
     assert.ok(system.includes('良い点'));
     assert.ok(system.includes('改善のヒント'));
+  });
+});
+
+describe('buildCodeReviewSystemPrompt environment note', () => {
+  it('describes the I/O environment so the review does not suggest unavailable APIs', () => {
+    const system = buildCodeReviewSystemPrompt('JS', 'JavaScript');
+    assert.ok(system.includes('process・require'));
   });
 });

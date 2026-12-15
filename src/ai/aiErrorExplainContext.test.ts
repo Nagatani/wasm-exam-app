@@ -141,10 +141,18 @@ describe('buildErrorExplainContext', () => {
 
 describe('buildErrorExplainSystemPrompt', () => {
   it('enforces NO_CODE_RULE on initial and retry attempts', () => {
-    const first = buildErrorExplainSystemPrompt('C', 0);
-    const retry = buildErrorExplainSystemPrompt('C', 1);
+    const first = buildErrorExplainSystemPrompt('C', 'C', 0);
+    const retry = buildErrorExplainSystemPrompt('C', 'C', 1);
     assert.ok(first.includes(ERROR_EXPLAIN_NO_CODE_RULE));
     assert.ok(retry.includes(ERROR_EXPLAIN_NO_CODE_RULE));
     assert.ok(retry.includes('却下されました'));
+  });
+});
+
+describe('buildErrorExplainSystemPrompt environment note', () => {
+  it('tells the model that JS has no require/process here', () => {
+    const system = buildErrorExplainSystemPrompt('JS', 'JavaScript');
+    assert.ok(system.includes('process・require'));
+    assert.ok(system.includes('readline()'));
   });
 });

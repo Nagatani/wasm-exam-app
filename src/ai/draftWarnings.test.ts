@@ -12,6 +12,7 @@ function draft(over: Partial<DraftForWarnings> = {}): DraftForWarnings {
       { input: '5\n', expectedOutput: '10\n' },
     ],
     unverifiedJava: false,
+    language: 'PYTHON',
     ...over,
   };
 }
@@ -71,4 +72,20 @@ test('Chinese or Korean text in the code or statement is reported, Japanese is n
     }),
   );
   assert.deepEqual(japanese, []);
+});
+
+test('a JS/TS draft using Node.js APIs is reported', () => {
+  const nodeSolution = "const lines = require('fs').readFileSync(0, 'utf8').split('\\n');\nprint(lines[0]);\n";
+  const w = draftWarnings(draft({ language: 'JS', solutionCode: nodeSolution, starterCode: '' }));
+  assert.equal(w.length, 1);
+  assert.match(w[0], /解答例が Node\.js の機能/);
+  const ts = draftWarnings(draft({ language: 'TS', starterCode: 'process.stdin.on("data", () => {});\n' }));
+  assert.match(ts[0], /初期コードが Node\.js/);
+  // The same text in Python is not a JS idiom.
+  assert.deepEqual(draftWarnings(draft({ solutionCode: 'import sys\nprint(sys.stdin.read())\n' })), []);
+  // readline()/print() is fine.
+  assert.deepEqual(
+    draftWarnings(draft({ language: 'JS', solutionCode: 'const n = Number(readline());\nprint(n * 2);\n', starterCode: '' })),
+    [],
+  );
 });
