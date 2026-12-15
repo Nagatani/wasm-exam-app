@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  suggestHintModelUpgrade,
+  type HintUpgradeDevice,
   DEFAULT_MODEL_PRESET_BY_SCOPE,
   DEFAULT_MODEL_PRESET_ID,
   findCatalogEntryByWebLlmModelId,
@@ -276,5 +278,41 @@ describe('aiModelConfig campus mirror helpers', () => {
       'https://mirror.example.ac.jp/wasm/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm',
     );
     assert.equal(result.low_resource_required, false);
+  });
+});
+
+describe('suggestHintModelUpgrade', () => {
+  const GIB = 1024 ** 3;
+  const capable: HintUpgradeDevice = {
+    supportsShaderF16: true,
+    deviceMemoryGb: 8,
+    storageAvailableBytes: 20 * GIB,
+    upgradeCached: false,
+  };
+
+  it('suggests 4B to a student on 2B when the device looks able to run it', () => {
+    assert.equal(suggestHintModelUpgrade('qwen3.5-2b', capable), 'qwen3.5-4b');
+    assert.equal(DEFAULT_MODEL_PRESET_BY_SCOPE.hint, 'qwen3.5-2b');
+  });
+
+  it('only from 2B (a student who chose another model is left alone)', () => {
+    for (const id of ['qwen3.5-4b', 'qwen3.5-9b', 'qwen3-4b'] as const) {
+      assert.equal(suggestHintModelUpgrade(id, capable), null, id);
+    }
+  });
+
+  it('not without shader-f16, with under 8GB or unknown memory, or without room for the download', () => {
+    assert.equal(suggestHintModelUpgrade('qwen3.5-2b', { ...capable, supportsShaderF16: false }), null);
+    assert.equal(suggestHintModelUpgrade('qwen3.5-2b', { ...capable, deviceMemoryGb: 4 }), null);
+    assert.equal(suggestHintModelUpgrade('qwen3.5-2b', { ...capable, deviceMemoryGb: null }), null);
+    assert.equal(suggestHintModelUpgrade('qwen3.5-2b', { ...capable, storageAvailableBytes: 5 * GIB }), null);
+    assert.equal(suggestHintModelUpgrade('qwen3.5-2b', { ...capable, storageAvailableBytes: null }), null);
+  });
+
+  it('room doesn’t matter when 4B is already downloaded', () => {
+    assert.equal(
+      suggestHintModelUpgrade('qwen3.5-2b', { ...capable, storageAvailableBytes: 0, upgradeCached: true }),
+      'qwen3.5-4b',
+    );
   });
 });
