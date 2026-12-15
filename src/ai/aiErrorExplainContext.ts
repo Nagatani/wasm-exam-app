@@ -1,5 +1,6 @@
 import type { Language } from '../types/exam';
 import type { JudgeVerdict, PerTestCaseStatus } from '../types/student';
+import { ioEnvironmentNote } from './languageIo.ts';
 
 // Pure, dependency-free context builder for beginner-friendly compiler/runtime
 // error explanations in PRACTICE mode. Deliberately excludes the problem
@@ -127,7 +128,11 @@ export function buildErrorExplainContext(ctx: ErrorExplainContext): string {
   return lines.join('\n');
 }
 
-export function buildErrorExplainSystemPrompt(languageLabel: string, attempt = 0): string {
+export function buildErrorExplainSystemPrompt(
+  language: Language,
+  languageLabel: string,
+  attempt = 0,
+): string {
   const retryNudge =
     attempt > 0
       ? '\n\n（注意: 直前の回答にはコードやそれに近い具体的な記述が含まれていたため却下されました。今回はコードの行・式・引数付きの呼び出しを書かず、記号や名前は1つずつ挙げるだけにして、自然な日本語の文章でエラーの意味を説明し直してください。）'
@@ -139,6 +144,7 @@ export function buildErrorExplainSystemPrompt(languageLabel: string, attempt = 0
 - 英語のエラーメッセージや専門用語を、初心者向けの言葉に言い換えて説明する。
 - 「何のエラーなのか」「どのあたりを見直すとよいか」を2〜4文程度で簡潔に伝える。
 - 答えや修正後のコードは教えず、生徒が自分で直せるように導く。
+${ioEnvironmentNote(language, languageLabel)}
 
 ${ERROR_EXPLAIN_NO_CODE_RULE}${retryNudge}
 

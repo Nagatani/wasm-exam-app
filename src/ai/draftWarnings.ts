@@ -3,6 +3,8 @@
 // small models often write a solution that never reads stdin or prints
 // nothing, copy the solution into the starter code, or quote the ねらい in
 // the statement. Pure, so it can be unit-tested.
+import type { Language } from '../types/exam';
+import { usesUnavailableNodeApi } from './languageIo.ts';
 
 export interface DraftForWarnings {
   statementMarkdown: string;
@@ -11,6 +13,7 @@ export interface DraftForWarnings {
   verified: ReadonlyArray<{ input: string; expectedOutput: string }>;
   // Java without a judge: expected outputs are empty on purpose.
   unverifiedJava: boolean;
+  language: Language;
 }
 
 // Characters of Chinese (simplified or traditional) that Japanese text doesn't
@@ -51,6 +54,15 @@ export function draftWarnings(draft: DraftForWarnings): string[] {
         '解答例は異なる入力に対してすべて同じ値を出力しました。入力を読まずに固定の値を出力していないか確認してください。',
       );
     }
+  }
+  const nodeOnly = [
+    ['解答例', draft.solutionCode],
+    ['初期コード', draft.starterCode],
+  ].filter(([, code]) => usesUnavailableNodeApi(draft.language, code));
+  if (nodeOnly.length > 0) {
+    warnings.push(
+      `${nodeOnly.map(([label]) => label).join('・')}が Node.js の機能（require・process・import など）を使っています。この環境では使えないため実行時エラーになります。readline() で入力を読み、print() で出力する形に直してください。`,
+    );
   }
   const starter = normalizeCode(draft.starterCode);
   if (starter !== '' && starter === normalizeCode(draft.solutionCode)) {
