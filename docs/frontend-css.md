@@ -122,6 +122,8 @@ src/styles/
 
 全画面で作業する画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`・`SandboxPage`・`StudentExamFinishedPage`・`ChangePasswordPage`）は上部のバーを使わず、自前のヘッダーに `UserDrawer`（右に開く1つのメニューに、ページ・アカウント・テーマ・ログアウトをまとめたもの）を置きます。
 
+問題を解く3つの画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`）は `.task-page` > `.task-main` で組みます。`md` 以上ではページがちょうど画面の高さになり、左右の列は自分の中でスクロールし、中央の `.task-editor-slot` に置いた `CodeEditor height="fill"` が残りの高さを埋めます（`md` 未満は縦積みでページがスクロールし、エディタは固定の高さ）。列幅と左右の列の表示は `useTaskLayout`（`src/lib/taskLayout.ts`、ブラウザごとに保存）が持ち、境界は `ColumnDivider`（`.column-divider` と持ち手 `__grip`）、表示切り替えはエディタ上部の `TaskColumnToggles`（`aria-pressed` のボタン）です。隠した列は `hidden` 属性で消すだけで、アンマウントしないので中の状態（自由入力の入力欄など）は残ります。
+
 ## 補助クラス（ユーティリティ）
 
 - 余白（`mt-2`、`px-3`、`gap-2`、`space-y-2`）、配置（`flex`、`items-center`、`md:flex-row`）、大きさ（`w-full`、`max-h-48`）、文字（`text-sm`、`font-bold`、`truncate`）、色（`text-muted`、`bg-success-soft`、`border-warning-soft`）などです。

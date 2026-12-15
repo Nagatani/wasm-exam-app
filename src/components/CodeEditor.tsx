@@ -34,7 +34,10 @@ interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   language?: 'c' | 'java' | 'javascript' | 'typescript' | 'python' | 'plaintext';
-  height?: string | number;
+  // A CSS height, or 'fill': take the parent's height (the parent must have
+  // a definite height, e.g. .task-editor-slot); the editor area shrinks to
+  // leave room for the footer.
+  height?: string | number | 'fill';
   readOnly?: boolean;
   // Fired per physical keydown that can produce/modify content (modifier-only
   // presses like a lone Ctrl/Shift are excluded). Used to build a "keystroke
@@ -323,28 +326,33 @@ export function CodeEditor({
     }
   }, [markers]);
 
-  const heightStyle = typeof height === 'number' ? `${height}px` : height;
+  const fill = height === 'fill';
+  const heightStyle = fill ? undefined : typeof height === 'number' ? `${height}px` : height;
 
   return (
     <div
       role="region"
       aria-label={resolvedAriaLabel}
       aria-describedby={hintId}
-      className="overflow-hidden rounded border border-default"
+      className={`overflow-hidden rounded border border-default${fill ? ' flex h-full flex-col' : ''}`}
     >
       {loadError ? (
         <div
           role="alert"
           style={{ height: heightStyle }}
-          className="flex items-center justify-center bg-base p-4 text-sm text-danger"
+          className={`flex items-center justify-center bg-base p-4 text-sm text-danger${fill ? ' min-h-0 flex-1' : ''}`}
         >
           {loadError}
         </div>
       ) : (
-        <div ref={containerRef} style={{ height: heightStyle }} />
+        <div ref={containerRef} style={{ height: heightStyle }} className={fill ? 'min-h-0 flex-1' : undefined} />
       )}
       <div className="flex items-center justify-between gap-2 border-t border-default bg-surface px-2 py-1 text-2xs text-muted">
-        <p id={hintId}>
+        <p
+          id={hintId}
+          className="min-w-0 truncate"
+          title="キーボード操作: Ctrl+M（macOS: Control+Shift+M）で Tab キーによるフォーカス移動を切り替え"
+        >
           キーボード操作: <kbd className="font-mono">Ctrl+M</kbd>（macOS:{' '}
           <kbd className="font-mono">Control+Shift+M</kbd>）で Tab キーによるフォーカス移動を切り替え
         </p>

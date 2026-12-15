@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { clampLayout, DEFAULT_TASK_LAYOUT, parseTaskLayout } from './taskLayout.ts';
+import { clampLayout, DEFAULT_TASK_LAYOUT, DEFAULT_TASK_PANELS, parseTaskLayout, parseTaskPanels } from './taskLayout.ts';
 
 describe('clampLayout', () => {
   it('keeps each side within 15–50%', () => {
@@ -27,5 +27,18 @@ describe('parseTaskLayout', () => {
   it('accepts and clamps stored values', () => {
     assert.deepEqual(parseTaskLayout('{"left":25,"right":30}'), { left: 25, right: 30 });
     assert.deepEqual(parseTaskLayout('{"left":60,"right":10}'), { left: 50, right: 15 });
+  });
+});
+
+describe('parseTaskPanels', () => {
+  it('shows both columns for missing or broken data', () => {
+    assert.deepEqual(parseTaskPanels(null), DEFAULT_TASK_PANELS);
+    assert.deepEqual(parseTaskPanels('['), DEFAULT_TASK_PANELS);
+    assert.deepEqual(parseTaskPanels('null'), DEFAULT_TASK_PANELS);
+  });
+
+  it('keeps stored booleans and shows a column whose value is not one', () => {
+    assert.deepEqual(parseTaskPanels('{"left":false,"right":true}'), { left: false, right: true });
+    assert.deepEqual(parseTaskPanels('{"left":"no","right":false}'), { left: true, right: false });
   });
 });
