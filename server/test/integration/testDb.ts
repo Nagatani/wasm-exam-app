@@ -10,6 +10,7 @@ import type {
   ExamAttempt,
   ExamAttemptGrant,
   ExamEditor,
+  ExamObjective,
   ExamTimeExtension,
   PasswordResetRequest,
   PracticeSubmission,
@@ -34,6 +35,7 @@ interface Tables {
   enrollments: Enrollment;
   exam_time_extensions: ExamTimeExtension;
   exam_editors: ExamEditor;
+  exam_objectives: ExamObjective;
   exam_attempt_grants: ExamAttemptGrant;
   sessions: Session;
   exams: Exam;

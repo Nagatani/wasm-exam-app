@@ -9,6 +9,8 @@ import { isJudgeConfigured } from './judgeClient.ts';
 import { LANGUAGE_NAME } from './language.ts';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads.ts';
 import { OUTPUT_LIMIT_BYTES, outputBytes } from '../../../judge/runner/shared/output.js';
+import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../../shared/scaffold.js';
+import { examObjectives } from './examObjectives.ts';
 
 export interface PublishIssue {
   level: 'error' | 'warn';
@@ -53,6 +55,12 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
     }
     if (t.statementMarkdown.trim() === '') {
       issues.push({ level: 'warn', taskId: t.id, message: `${label}: 問題文が空です。` });
+    } else if (countScaffoldTodos(t.statementMarkdown) > 0) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: 問題文に未記入の箇所（${SCAFFOLD_TODO_MARK}）が残っています。`,
+      });
     }
     if (!t.solutions.some((s) => s.language === t.language && s.code.trim() !== '')) {
       issues.push({
@@ -136,6 +144,16 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
           message: `${label}: 問題文で参照されている画像が見つかりません（${uploadPrefix}${rawRef}）。`,
         });
       }
+    }
+  }
+  // 学習のねらい that no task serves (the list is the teacher's plan).
+  const servedObjectives = new Set(exam.tasks.map((t) => t.objectiveId));
+  for (const o of await examObjectives(sql, examId)) {
+    if (!servedObjectives.has(o.id)) {
+      issues.push({
+        level: 'warn',
+        message: `ねらい「${o.description}」に対応する問題がありません。`,
+      });
     }
   }
   if (exam.tasks.length > 0 && totalPoints === 0) {

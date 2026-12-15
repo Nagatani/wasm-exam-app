@@ -1,7 +1,8 @@
 import { sql } from './db.ts';
-import type { Exam } from './dbTypes.ts';
+import type { Exam, ExamObjective } from './dbTypes.ts';
 import { HttpError, notFound } from './http.ts';
-import type { PortableExam, PortableTask } from './taskPortable.ts';
+import { objectiveIndex, type PortableExam, type PortableTask } from './taskPortable.ts';
+import { examObjectives } from './examObjectives.ts';
 import { examTasks, insertTask, taskContent, withChildren, type TaskContent } from './taskQueries.ts';
 
 // Creating exams from other content: a portable `wasm-exam/v1` document
@@ -45,14 +46,33 @@ export function portableTaskContent(t: PortableTask, order: number): TaskContent
   };
 }
 
-// Inserts an exam and its tasks in one transaction; returns its list row.
+// A copied task: its 学習のねらい as a position in the copied list.
+type CopiedTask = TaskContent & { objectiveIndex: number | null };
+
+// Inserts an exam, its objectives and its tasks in one transaction; returns
+// its list row.
 async function insertExam(
   values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt'>,
-  tasks: TaskContent[],
+  objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
+  tasks: CopiedTask[],
 ) {
   const exam = await sql.begin(async (tx) => {
     const [created] = await tx<Exam[]>`INSERT INTO exams ${tx(values)} RETURNING *`;
-    for (const task of tasks) await insertTask(tx, created!.id, task);
+    // One row at a time (≤ 30): the position in the list is what tasks refer to.
+    const objectiveIds: string[] = [];
+    for (const [order, o] of objectives.entries()) {
+      const [row] = await tx<{ id: string }[]>`
+        INSERT INTO exam_objectives ("examId", "order", unit, description)
+        VALUES (${created!.id}, ${order}, ${o.unit}, ${o.description})
+        RETURNING id`;
+      objectiveIds.push(row!.id);
+    }
+    for (const { objectiveIndex: index, ...task } of tasks) {
+      await insertTask(tx, created!.id, {
+        ...task,
+        objectiveId: index == null ? null : (objectiveIds[index] ?? null),
+      });
+    }
     return created!;
   });
   const [course] = exam.courseId
@@ -78,7 +98,8 @@ export async function createExamFromPortable(data: PortableExam, userId: string)
       status: 'DRAFT',
       createdById: userId,
     },
-    tasks.map((t, i) => portableTaskContent(t, i)),
+    data.objectives,
+    tasks.map((t, i) => ({ ...portableTaskContent(t, i), objectiveIndex: t.objectiveIndex })),
   );
 }
 
@@ -96,7 +117,10 @@ export async function duplicateExam(examId: string, userId: string, asPractice: 
   if (asPractice && src.mode !== 'EXAM') {
     throw new HttpError(400, '演習として複製できるのは試験モードの試験だけです。');
   }
-  const tasks = await withChildren(sql, await examTasks(sql, examId));
+  const [tasks, objectives] = await Promise.all([
+    withChildren(sql, await examTasks(sql, examId)),
+    examObjectives(sql, examId),
+  ]);
 
   return insertExam(
     {
@@ -111,7 +135,12 @@ export async function duplicateExam(examId: string, userId: string, asPractice: 
       status: 'DRAFT',
       createdById: userId,
     },
+    objectives,
     // Copies start private, like every new task.
-    tasks.map((t) => ({ ...taskContent(t), isPublic: false })),
+    tasks.map((t) => ({
+      ...taskContent(t),
+      isPublic: false,
+      objectiveIndex: objectiveIndex(objectives, t.objectiveId),
+    })),
   );
 }

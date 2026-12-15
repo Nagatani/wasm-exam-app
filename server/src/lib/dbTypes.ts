@@ -168,6 +168,19 @@ export interface Task {
   tags: string[];
   aiHintEnabled: boolean;
   aiHintMaxStage: number;
+  // 学習のねらい this task serves (an exam_objectives row of the same exam).
+  objectiveId: string | null;
+}
+
+// exam_objectives — 学習のねらい of an exam, written before its tasks
+export interface ExamObjective {
+  id: string;
+  examId: string;
+  order: number;
+  unit: string;
+  description: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 // test_cases

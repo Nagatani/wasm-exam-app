@@ -3,6 +3,7 @@ import type {
   ComparisonMode,
   ExamDetail,
   ExamMode,
+  ExamObjective,
   ExamResults,
   ExamStatus,
   ExamSummary,
@@ -188,6 +189,46 @@ export function getPracticeHistory(examId: string, studentId: string, taskId: st
 
 // Co-editors of an exam (server/src/lib/examAccess.ts): the creator or an
 // administrator adds a teacher by 学籍番号, or removes one.
+// 学習のねらい: replace the whole list (order = the array's). Listed ids are
+// kept (tasks keep pointing at them); an entry without one is new.
+export interface ObjectiveInput {
+  id?: string;
+  unit: string;
+  description: string;
+}
+
+export function putExamObjectives(examId: string, objectives: ObjectiveInput[]) {
+  return apiFetch<{ objectives: ExamObjective[] }>(`/api/exams/${examId}/objectives`, {
+    method: 'PUT',
+    body: JSON.stringify({ objectives }),
+  });
+}
+
+// ねらいから問題枠を作る: appends the objectives and their placeholder tasks
+// (in the exam's default language).
+export interface ScaffoldTaskInput {
+  title: string;
+  statementMarkdown: string;
+  starterCode: string | null;
+  points: number;
+  comparisonMode: ComparisonMode;
+  floatTolerance?: number;
+  tags: string[];
+}
+
+export interface ScaffoldObjectiveInput {
+  unit: string;
+  description: string;
+  tasks: ScaffoldTaskInput[];
+}
+
+export function scaffoldExam(examId: string, objectives: ScaffoldObjectiveInput[]) {
+  return apiFetch<{ objectiveCount: number; taskCount: number }>(`/api/exams/${examId}/scaffold`, {
+    method: 'POST',
+    body: JSON.stringify({ objectives }),
+  });
+}
+
 export function addExamEditor(examId: string, studentNumber: string) {
   return apiFetch<{ editor: ExamTeacher }>(`/api/exams/${examId}/editors`, {
     method: 'POST',

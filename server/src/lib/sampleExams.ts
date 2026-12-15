@@ -16,6 +16,8 @@ interface SampleProblem {
   title: string;
   statementMarkdown: string;
   tags: string[];
+  // 学習のねらい of the task (the sample set gets one objective per task).
+  objective: { unit: string; description: string };
   // [input, isSample]
   inputs: Array<[string, boolean]>;
   solve: (input: string) => string;
@@ -29,6 +31,7 @@ const JAVA_HEAD = '// JEP 495: クラス宣言なしの簡易ソースファイ�
 
 const SUM: SampleProblem = {
   title: '2つの整数の和',
+  objective: { unit: '入出力', description: '標準入力から複数の整数を読み取り、計算結果を出力できる' },
   tags: ['サンプル', '入出力'],
   statementMarkdown: `## 【問題】
 整数 $A, B$ が与えられます。$A + B$ の値を出力してください。
@@ -120,6 +123,7 @@ export const SELF_TEST_PROBLEM: Pick<SampleProblem, 'inputs' | 'solve' | 'soluti
 
 const EVEN_ODD: SampleProblem = {
   title: '偶数か奇数か',
+  objective: { unit: '条件分岐', description: '剰余を使った条件で処理を分岐できる' },
   tags: ['サンプル', '条件分岐'],
   statementMarkdown: `## 【問題】
 整数 $N$ が与えられます。$N$ が偶数なら \`Even\`、奇数なら \`Odd\` と出力してください。
@@ -212,6 +216,7 @@ else:
 
 const MAX_OF_LIST: SampleProblem = {
   title: '最大値',
+  objective: { unit: '配列', description: '繰り返しで配列を走査し、最大値を求められる' },
   tags: ['サンプル', '配列', 'ループ'],
   statementMarkdown: `## 【問題】
 $N$ 個の整数 $A_1, A_2, \\dots, A_N$ が与えられます。この中の最大値を出力してください。
@@ -338,6 +343,7 @@ print(max(a))
 
 const HELLO: SampleProblem = {
   title: 'Hello, World!',
+  objective: { unit: '入出力', description: '決まった文字列を正確に出力できる' },
   tags: ['サンプル', '入出力'],
   statementMarkdown: `## 【問題】
 \`Hello, World!\` と1行に出力してください。
@@ -396,6 +402,7 @@ int main(void) {
 
 const SUM_TO_N: SampleProblem = {
   title: '1 から N までの合計',
+  objective: { unit: '繰り返し', description: '繰り返しで値を累積できる' },
   tags: ['サンプル', 'ループ'],
   statementMarkdown: `## 【問題】
 正の整数 $N$ が与えられます。$1 + 2 + \\dots + N$ の値を出力してください。
@@ -472,6 +479,7 @@ print(total)
 
 const FIZZBUZZ: SampleProblem = {
   title: 'FizzBuzz',
+  objective: { unit: '条件分岐', description: '繰り返しの中で、条件の判定順序を意識して分岐できる' },
   tags: ['サンプル', 'ループ', '条件分岐'],
   statementMarkdown: `## 【問題】
 正の整数 $N$ が与えられます。$1$ から $N$ までの整数について、1行に1つずつ次の規則で出力してください。
@@ -618,7 +626,12 @@ const SAMPLE_SETS: Record<SampleMode, SampleSet> = {
   },
 };
 
-function toTask(entry: SampleSetEntry, language: Language, aiHint: boolean): PortableTask {
+function toTask(
+  entry: SampleSetEntry,
+  language: Language,
+  aiHint: boolean,
+  objectiveIndex: number,
+): PortableTask {
   const { problem } = entry;
   return {
     title: problem.title,
@@ -632,6 +645,7 @@ function toTask(entry: SampleSetEntry, language: Language, aiHint: boolean): Por
     tags: problem.tags,
     aiHintEnabled: aiHint,
     aiHintMaxStage: 2,
+    objectiveIndex,
     testCases: problem.inputs.map(([raw, isSample], order) => {
       // Every non-empty input ends with a newline: on the judge's JDK,
       // IO.readln() returns null for a last line without one.
@@ -663,6 +677,7 @@ export function buildSampleExam(mode: SampleMode, language: Language): PortableE
       maxAttempts: set.maxAttempts,
       defaultLanguage: language,
     },
-    tasks: set.entries.map((e) => toTask(e, language, set.aiHint)),
+    objectives: set.entries.map((e) => e.problem.objective),
+    tasks: set.entries.map((e, i) => toTask(e, language, set.aiHint, i)),
   };
 }

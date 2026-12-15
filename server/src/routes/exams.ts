@@ -23,14 +23,26 @@ import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail } from '../lib/submissionDetail.ts';
 import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
+import {
+  examObjectives,
+  objectivesInputSchema,
+  replaceObjectives,
+  scaffoldInputSchema,
+  scaffoldObjectives,
+} from '../lib/examObjectives.ts';
 
 export const examsRouter = createRouter();
 
-// An exam with its tasks (in order), their test cases and solutions.
+// An exam with its objectives and its tasks (in order), their test cases and
+// solutions.
 async function examWithTasks(examId: string) {
   const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
   if (!exam) throw notFound('試験が見つかりません。');
-  return { ...exam, tasks: await withChildren(sql, await examTasks(sql, examId)) };
+  const [tasks, objectives] = await Promise.all([
+    withChildren(sql, await examTasks(sql, examId)),
+    examObjectives(sql, examId),
+  ]);
+  return { ...exam, objectives, tasks };
 }
 
 // Every route here is teacher-only admin console functionality — students
@@ -254,9 +266,9 @@ examsRouter.get('/:examId', async (req, res) => {
   const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${req.params.examId}`;
   if (!exam) throw notFound('試験が見つかりません。');
 
-  const [taskRows, [createdBy], editors] = await Promise.all([
-    sql<(Pick<Task, 'id' | 'order' | 'title' | 'points' | 'language'> & { testCaseCount: number; solutionCount: number })[]>`
-      SELECT t.id, t."order", t.title, t.points, t.language,
+  const [taskRows, [createdBy], editors, objectives] = await Promise.all([
+    sql<(Pick<Task, 'id' | 'order' | 'title' | 'points' | 'language' | 'objectiveId'> & { testCaseCount: number; solutionCount: number })[]>`
+      SELECT t.id, t."order", t.title, t.points, t.language, t."objectiveId",
         (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id) AS "testCaseCount",
         (SELECT count(*)::int FROM solutions s WHERE s."taskId" = t.id) AS "solutionCount"
       FROM tasks t WHERE t."examId" = ${exam.id} ORDER BY t."order", t.id`,
@@ -266,6 +278,7 @@ examsRouter.get('/:examId', async (req, res) => {
       SELECT u.id, u."studentNumber", u."displayName"
       FROM exam_editors x JOIN users u ON u.id = x."userId"
       WHERE x."examId" = ${exam.id} ORDER BY x."createdAt"`,
+    examObjectives(sql, exam.id),
   ]);
   const tasks = taskRows.map(({ testCaseCount, solutionCount, ...t }) => ({
     ...t,
@@ -276,10 +289,29 @@ examsRouter.get('/:examId', async (req, res) => {
     exam: {
       ...exam,
       tasks,
+      objectives,
       createdBy,
       editors,
       ...accessFor(req.user!, { createdById: exam.createdById, editors: editors.map((e) => ({ userId: e.id })) }),
     },
+  });
+});
+
+// 学習のねらい (lib/examObjectives.ts): replace the whole list (order = the
+// array's), and ねらいから問題枠を作る (objectives + placeholder tasks).
+examsRouter.put('/:examId/objectives', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const input = parseRequest(objectivesInputSchema, req.body);
+  res.json({ objectives: await replaceObjectives(req.params.examId, input) });
+});
+
+examsRouter.post('/:examId/scaffold', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const input = parseRequest(scaffoldInputSchema, req.body);
+  const created = await scaffoldObjectives(req.params.examId, input);
+  res.status(201).json({
+    objectiveCount: created.length,
+    taskCount: created.reduce((n, c) => n + c.tasks.length, 0),
   });
 });
 

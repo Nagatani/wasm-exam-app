@@ -54,6 +54,8 @@ import { SolutionEditor, type SolutionEditorHandle } from '../components/taskEdi
 import { codeClass, inputClass } from '../components/taskEditor/styles';
 import { useStatementImages } from '../hooks/useStatementImages';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
+import { objectiveLabel } from '../lib/learningUnits';
+import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -92,6 +94,7 @@ function taskFormKey(t: TaskDetail): string {
     isPublic: t.isPublic,
     aiHintEnabled: t.aiHintEnabled,
     aiHintMaxStage: t.aiHintMaxStage,
+    objectiveId: t.objectiveId,
   });
 }
 
@@ -259,6 +262,7 @@ export function TaskEditorPage() {
         isPublic: task.isPublic,
         aiHintEnabled: task.aiHintEnabled,
         aiHintMaxStage: task.aiHintMaxStage,
+        objectiveId: task.objectiveId,
       });
       // What the server now holds is what was sent (as it answered it).
       savedSnapshotRef.current = taskFormKey({ ...sent, ...updated });
@@ -705,13 +709,47 @@ export function TaskEditorPage() {
           required
         />
 
+        {(task.objectives?.length ?? 0) > 0 && (
+          <>
+            <label className="field-label flex items-center" htmlFor="task-objective">
+              学習のねらい
+              <HelpPopover
+                label="学習のねらいについて"
+                text="この問題で確かめたいこと（試験の「問題」タブで設定したねらい）を選びます。生徒には表示されません。AI作問サポートの下書き生成・問題文チェックにも使われます。"
+              />
+            </label>
+            <select
+              id="task-objective"
+              className={`mb-3 ${inputClass}`}
+              value={task.objectiveId ?? ''}
+              onChange={(e) => setTask({ ...task, objectiveId: e.target.value || null })}
+            >
+              <option value="">（ねらいなし）</option>
+              {task.objectives!.map((o, i) => (
+                <option key={o.id} value={o.id}>
+                  {objectiveLabel(i, o.unit)}: {o.description}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
+        {countScaffoldTodos(task.statementMarkdown) > 0 && (
+          <p className="callout callout--caution mb-3 px-3 py-2 text-sm">
+            この問題は問題枠として作られました。問題文の「{SCAFFOLD_TODO_MARK}」の箇所を書き換えてください
+            {aiAssistEnabled ? '（AI作問サポートの「新規下書き生成」で、ねらいに沿った下書きを作ることもできます）' : ''}。
+          </p>
+        )}
+
         {aiAssistEnabled && (
           <Suspense fallback={<p className="mb-3 text-xs text-muted">読み込み中...</p>}>
             <AiAssistPanel
               taskId={task.id}
               language={task.language}
+              objective={task.objectives?.find((o) => o.id === task.objectiveId)}
               hasExistingContent={
-                task.statementMarkdown.trim() !== '' || !isUntouchedTemplate(task.starterCode ?? '')
+                (task.statementMarkdown.trim() !== '' && countScaffoldTodos(task.statementMarkdown) === 0) ||
+                !isUntouchedTemplate(task.starterCode ?? '')
               }
               existingTask={{
                 title: task.title,

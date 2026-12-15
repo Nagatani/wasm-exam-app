@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from '../lib/router';
 import { useNavigate, useParams } from '../lib/routerContext';
 import {
@@ -36,6 +36,9 @@ import { Section } from '../components/layout/Section';
 import { SettingsSection } from '../components/layout/SideNavLayout';
 import { MenuButton } from '../components/MenuButton';
 import { MoreIcon } from '../components/layout/icons';
+import { ObjectivesSection } from '../components/examDetail/ObjectivesSection';
+import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
+import { objectiveLabel } from '../lib/learningUnits';
 
 // The exam fields the metadata form persists — used to detect unsaved edits.
 function examFormKey(e: ExamDetail): string {
@@ -78,6 +81,9 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const [exporting, setExporting] = useState(false);
   const savedSnapshotRef = useRef('');
   const [addingTask, setAddingTask] = useState(false);
+  const [objectivesDirty, setObjectivesDirty] = useState(false);
+  const [scaffoldOpen, setScaffoldOpen] = useState(false);
+  const [scaffoldNotice, setScaffoldNotice] = useState<string | null>(null);
   const reorderingRef = useRef(false);
   const batchVerify = useBatchVerify();
 
@@ -118,13 +124,15 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   // replacing the whole page with <PageSkeleton /> (which would unmount the
   // still-open picker modal along with it, discarding its in-progress
   // search).
-  // Only the task list is taken from the response: the metadata form may
-  // hold unsaved edits.
+  // Only the task list (and the 学習のねらい, saved on their own) is taken
+  // from the response: the metadata form may hold unsaved edits.
   async function reloadTasksQuietly() {
     if (!examId) return;
     try {
       const { exam: fresh } = await getExam(examId);
-      setExam((prev) => (prev ? { ...prev, tasks: fresh.tasks } : fresh));
+      setExam((prev) =>
+        prev ? { ...prev, tasks: fresh.tasks, objectives: fresh.objectives } : fresh,
+      );
       refreshPublishCheck(examId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '試験の取得に失敗しました。');
@@ -248,7 +256,9 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
       reorderingRef.current = false;
     }
   }
-  const dirty = exam ? examFormKey(exam) !== savedSnapshotRef.current : false;
+  const formDirty = exam ? examFormKey(exam) !== savedSnapshotRef.current : false;
+  const dirty = formDirty || objectivesDirty;
+  const handleObjectivesDirty = useCallback((d: boolean) => setObjectivesDirty(d), []);
   useUnsavedGuard(dirty);
   const leaveGuard = guardLeaveClick(dirty);
   const readOnly = exam ? !exam.canEdit : false;
@@ -338,6 +348,32 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
               </section>
             )}
 
+            <ObjectivesSection
+              exam={exam}
+              readOnly={readOnly}
+              onSaved={reloadTasksQuietly}
+              onDirtyChange={handleObjectivesDirty}
+              onOpenScaffold={() => {
+                setScaffoldNotice(null);
+                setScaffoldOpen(true);
+              }}
+            />
+            {scaffoldOpen && (
+              <ScaffoldDialog
+                examId={exam.id}
+                mode={saved?.mode ?? exam.mode}
+                language={exam.defaultLanguage}
+                onClose={() => setScaffoldOpen(false)}
+                onCreated={({ objectiveCount, taskCount }) => {
+                  setScaffoldOpen(false);
+                  setScaffoldNotice(
+                    `ねらい ${objectiveCount} 件と問題枠 ${taskCount} 問を作成しました。各問題を開いて「【要記入】」の箇所を書き換えてください。`,
+                  );
+                  void reloadTasksQuietly();
+                }}
+              />
+            )}
+
             <Section
               title="問題"
               meta={
@@ -388,6 +424,11 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
               }
             >
               {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+              {scaffoldNotice && (
+                <p role="status" className="callout callout--success mb-2 px-3 py-2 text-sm">
+                  {scaffoldNotice}
+                </p>
+              )}
               {(batchVerify.rows !== null || batchVerify.error || batchVerify.running) && (
                 <BatchVerifyPanel
                   examId={exam.id}
@@ -479,6 +520,10 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                           </span>
                           <span className="list-row__meta">
                             {LANGUAGE_LABEL[task.language]} ・ テスト {task._count.testCases} 件 ・ {task.points}点
+                            {(() => {
+                              const index = exam.objectives.findIndex((o) => o.id === task.objectiveId);
+                              return index < 0 ? null : ` ・ ${objectiveLabel(index, exam.objectives[index]!.unit)}`;
+                            })()}
                           </span>
                         </Link>
                         <span className="list-row__badges">

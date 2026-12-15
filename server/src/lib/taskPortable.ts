@@ -49,6 +49,9 @@ export const portableTaskSchema = z
     // still validates.
     aiHintEnabled: z.boolean().default(false),
     aiHintMaxStage: z.number().int().min(1).max(3).default(2),
+    // Exam files only: index into the exam's `objectives` (学習のねらい).
+    // A task file ignores it (ねらい belong to one exam).
+    objectiveIndex: z.number().int().min(0).nullable().default(null),
     testCases: z.array(portableTestCaseSchema),
     solutions: z.array(portableSolutionSchema),
   })
@@ -89,11 +92,23 @@ const portableExamMetaSchema = z
     }
   });
 
-export const portableExamSchema = z.object({
-  format: z.literal(PORTABLE_EXAM_SCHEMA),
-  exam: portableExamMetaSchema,
-  tasks: z.array(portableTaskSchema).max(200),
+const portableObjectiveSchema = z.object({
+  unit: z.string().max(40).default(''),
+  description: z.string().trim().min(1).max(500),
 });
+
+export const portableExamSchema = z
+  .object({
+    format: z.literal(PORTABLE_EXAM_SCHEMA),
+    exam: portableExamMetaSchema,
+    // 学習のねらい; defaulted so a file exported before they existed validates.
+    objectives: z.array(portableObjectiveSchema).max(30).default([]),
+    tasks: z.array(portableTaskSchema).max(200),
+  })
+  .refine(
+    (data) => data.tasks.every((t) => t.objectiveIndex == null || t.objectiveIndex < data.objectives.length),
+    { message: '問題のねらいの指定が不正です。', path: ['tasks'] },
+  );
 
 export type PortableExam = z.infer<typeof portableExamSchema>;
 
@@ -104,7 +119,9 @@ export interface PortableExamSource {
   timeLimitMinutes: number | null;
   maxAttempts: number | null;
   defaultLanguage: PortableTask['language'];
+  objectives: Array<{ id: string; unit: string; description: string }>;
   tasks: Array<{
+    objectiveId: string | null;
     title: string;
     statementMarkdown: string;
     language: PortableTask['language'];
@@ -142,6 +159,7 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
       maxAttempts: src.mode === 'PRACTICE' ? null : src.maxAttempts,
       defaultLanguage: src.defaultLanguage,
     },
+    objectives: src.objectives.map((o) => ({ unit: o.unit, description: o.description })),
     tasks: src.tasks.map((t) => ({
       title: t.title,
       statementMarkdown: t.statementMarkdown,
@@ -154,6 +172,7 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
       tags: t.tags,
       aiHintEnabled: t.aiHintEnabled,
       aiHintMaxStage: t.aiHintMaxStage,
+      objectiveIndex: objectiveIndex(src.objectives, t.objectiveId),
       testCases: t.testCases.map((tc) => ({
         input: tc.input,
         expectedOutput: tc.expectedOutput,
@@ -168,6 +187,13 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
       })),
     })),
   };
+}
+
+// A task's objective as a position in the exam's list (exports, copies).
+export function objectiveIndex(objectives: readonly { id: string }[], objectiveId: string | null): number | null {
+  if (objectiveId == null) return null;
+  const i = objectives.findIndex((o) => o.id === objectiveId);
+  return i < 0 ? null : i;
 }
 
 export function parsePortableExam(raw: unknown) {
