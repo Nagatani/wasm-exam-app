@@ -1,4 +1,5 @@
 import type { GeneratedDraft } from '../../ai/aiAssistVerify';
+import { draftWarnings } from '../../ai/draftWarnings';
 
 // AI作問サポート's draft / variation preview: the statement, the verified test
 // cases to choose from, and 反映 (with an overwrite confirmation).
@@ -27,6 +28,7 @@ export function DraftPreview({
   onConfirmOverwrite: () => void;
   onCancelOverwrite: () => void;
 }) {
+  const warnings = draftWarnings(draft);
   return (
     <div className="well p-3">
       <p className="mb-2 text-xs font-bold text-muted">
@@ -37,6 +39,13 @@ export function DraftPreview({
           </span>
         )}
       </p>
+      {warnings.length > 0 && (
+        <ul className="callout callout--caution mb-2 space-y-1 px-3 py-2 text-xs" role="status">
+          {warnings.map((w) => (
+            <li key={w}>⚠️ {w}</li>
+          ))}
+        </ul>
+      )}
       <div className="well well--surface mb-2 max-h-40 overflow-y-auto p-2 text-xs whitespace-pre-wrap">
         {draft.statementMarkdown}
       </div>

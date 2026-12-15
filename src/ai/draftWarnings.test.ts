@@ -1,0 +1,57 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { draftWarnings, type DraftForWarnings } from './draftWarnings.ts';
+
+function draft(over: Partial<DraftForWarnings> = {}): DraftForWarnings {
+  return {
+    statementMarkdown: '整数 n を読み、2倍を出力せよ。',
+    starterCode: 'n = int(input())\n',
+    solutionCode: 'n = int(input())\nprint(n * 2)\n',
+    verified: [
+      { input: '1\n', expectedOutput: '2\n' },
+      { input: '5\n', expectedOutput: '10\n' },
+    ],
+    unverifiedJava: false,
+    ...over,
+  };
+}
+
+test('a sound draft has no warnings', () => {
+  assert.deepEqual(draftWarnings(draft()), []);
+});
+
+test('a solution that prints nothing is reported', () => {
+  const w = draftWarnings(draft({ verified: [{ input: '1', expectedOutput: '' }, { input: '2', expectedOutput: '\n' }] }));
+  assert.equal(w.length, 1);
+  assert.match(w[0], /何も出力しません/);
+});
+
+test('the same output for different inputs is reported, but not for one input or repeated inputs', () => {
+  const same = [
+    { input: '1', expectedOutput: '15' },
+    { input: '2', expectedOutput: '15\n' },
+  ];
+  assert.match(draftWarnings(draft({ verified: same }))[0], /すべて同じ値/);
+  assert.deepEqual(draftWarnings(draft({ verified: [same[0]] })), []);
+  assert.deepEqual(draftWarnings(draft({ verified: [same[0], { input: '1\n', expectedOutput: '15' }] })), []);
+});
+
+test('Java without a judge (empty outputs on purpose) is not reported', () => {
+  const w = draftWarnings(
+    draft({ unverifiedJava: true, verified: [{ input: '1', expectedOutput: '' }, { input: '2', expectedOutput: '' }] }),
+  );
+  assert.deepEqual(w, []);
+});
+
+test('starter code equal to the solution (modulo whitespace) is reported', () => {
+  const w = draftWarnings(draft({ starterCode: 'n = int(input())  \r\nprint(n * 2)' }));
+  assert.equal(w.length, 1);
+  assert.match(w[0], /初期コードが解答例と同じ/);
+  assert.deepEqual(draftWarnings(draft({ starterCode: '' })), []);
+});
+
+test('a statement quoting the ねらい is reported', () => {
+  const w = draftWarnings(draft({ statementMarkdown: '## 学習のねらい\n- while 文\n\n問題…' }));
+  assert.equal(w.length, 1);
+  assert.match(w[0], /ねらい/);
+});
