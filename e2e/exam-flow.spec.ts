@@ -538,6 +538,48 @@ test('task page columns can be resized by dragging or with the keyboard, and sta
   await expect(page.getByRole('separator', { name: '問題文とエディタの境界' })).toHaveAttribute('aria-valuenow', '33');
 });
 
+test('task page side columns can be hidden, the editor fills the height, and a run reopens the results', async ({ page }) => {
+  await login(page, 's001');
+  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await page.getByRole('link', { name: /和を求める（演習）/ }).click();
+  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+
+  // The editor reaches the bottom of the viewport (no empty band under it).
+  const viewport = page.viewportSize()!;
+  const editor = page.getByRole('region', { name: /コードエディタ/ });
+  await expect.poll(async () => {
+    const box = await editor.boundingBox();
+    return viewport.height - (box!.y + box!.height);
+  }).toBeLessThan(40);
+
+  const statementToggle = page.getByRole('button', { name: '問題文の列を表示' });
+  const resultsToggle = page.getByRole('button', { name: '実行結果の列を表示' });
+  await expect(statementToggle).toHaveAttribute('aria-pressed', 'true');
+  const narrow = (await editor.boundingBox())!.width;
+
+  await statementToggle.click();
+  await resultsToggle.click();
+  await expect(statementToggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: '問題文' })).toBeHidden();
+  await expect(page.getByRole('separator')).toHaveCount(0);
+  await expect.poll(async () => (await editor.boundingBox())!.width).toBeGreaterThan(narrow * 2);
+
+  // Kept per browser.
+  await page.reload();
+  await expect(page.getByRole('button', { name: '問題文の列を表示' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: '▶ 実行（お試し）' })).toBeHidden();
+
+  // Ctrl+Enter runs and brings the results column back.
+  await setEditorCode(page, 'const [a, b] = readline().split(" ").map(Number);\nprint(a + b);');
+  await page.locator('.monaco-editor textarea').first().focus();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('button', { name: '実行結果の列を表示' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole('button', { name: '問題文の列を表示' }).click();
+  await expect(page.getByRole('heading', { name: '問題文' })).toBeVisible();
+});
+
 test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   test.setTimeout(180_000); // first Pyodide download
   // Simulate a slow network so the page-open prewarm is still loading Pyodide
