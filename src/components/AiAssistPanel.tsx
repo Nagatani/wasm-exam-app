@@ -38,6 +38,8 @@ import {
   type InputVerification,
   type VerifiedCase,
 } from '../ai/aiAssistVerify';
+import { isAcceptableDraft, isBetterDraft, MAX_DRAFT_CANDIDATES } from '../ai/draftSelection';
+import type { AiTaskDraft } from '../ai/aiResponseShapes';
 import {
   diagnoseVerification,
   repairImproved,
@@ -348,6 +350,60 @@ export function AiAssistPanel({
     }
   }
 
+  // Generate a draft (or a variation) with `generate`, verify it, and while
+  // it still has a problem (draftSelection.ts) try again, up to
+  // MAX_DRAFT_CANDIDATES drafts, keeping the best. Stopping with 中断 after
+  // the first one shows the best so far.
+  async function generateBestDraft(
+    generate: () => Promise<AiTaskDraft>,
+    requestedCases: number,
+    signal: AbortSignal,
+  ): Promise<GeneratedDraft> {
+    let best: { draft: GeneratedDraft; inputs: string[] } | null = null;
+    let lastError: unknown = null;
+    let tried = 0;
+    for (let n = 1; n <= MAX_DRAFT_CANDIDATES; n++) {
+      if (n > 1) {
+        setPhase('generating');
+        setProgressText(`下書きに問題が残ったため、別の下書きを生成しています（${n}/${MAX_DRAFT_CANDIDATES}）...`);
+      }
+      let candidate: { draft: GeneratedDraft; inputs: string[] };
+      try {
+        const generated = await generate();
+        setPhase('verifying');
+        setProgressText('解答例を実行してテストケースの期待値を求めています...');
+        const verification = await verifyGeneratedSolutionWithAutoRepair(
+          generated.solutionCode,
+          generated.statementMarkdown,
+          generated.testCaseInputs,
+          signal,
+        );
+        candidate = {
+          draft: { statementMarkdown: generated.statementMarkdown, starterCode: generated.starterCode, ...verification },
+          inputs: generated.testCaseInputs,
+        };
+      } catch (err) {
+        if (isGenerationAbortedError(err) || signal.aborted) {
+          if (best) break;
+          throw err;
+        }
+        // A draft that couldn't be generated or verified: try another one.
+        lastError = err;
+        continue;
+      } finally {
+        tried = n;
+      }
+      if (best === null || isBetterDraft({ ...candidate.draft, language }, { ...best.draft, language })) {
+        best = candidate;
+      }
+      if (isAcceptableDraft({ ...best.draft, language }, requestedCases)) break;
+    }
+    if (best === null) throw lastError;
+    setPhase('verifying');
+    const withBoundary = await withBoundaryCases(best.draft, best.inputs);
+    return tried > 1 ? { ...withBoundary, candidateCount: tried } : withBoundary;
+  }
+
   async function handleGenerateDraft() {
     if (prompt.trim() === '' && !objective) return;
     setDraft(null);
@@ -356,28 +412,17 @@ export function AiAssistPanel({
     await runAiJob('下書きの生成', async (signal) => {
       setPhase('generating');
       setProgressText('下書きを生成しています...');
-      const generated = await generateTaskDraft(
-        { language, prompt, testCaseCount, objective },
-        { signal, modelPresetId: selectedModelPresetId },
+      const result = await generateBestDraft(
+        () =>
+          generateTaskDraft(
+            { language, prompt, testCaseCount, objective },
+            { signal, modelPresetId: selectedModelPresetId },
+          ),
+        testCaseCount,
+        signal,
       );
-
-      setPhase('verifying');
-      setProgressText('解答例を実行してテストケースの期待値を求めています...');
-      const verification = await withBoundaryCases(
-        await verifyGeneratedSolutionWithAutoRepair(
-          generated.solutionCode,
-          generated.statementMarkdown,
-          generated.testCaseInputs,
-          signal,
-        ),
-        generated.testCaseInputs,
-      );
-      setDraft({
-        statementMarkdown: generated.statementMarkdown,
-        starterCode: generated.starterCode,
-        ...verification,
-      });
-      setDraftSelected(verification.verified.map(() => true));
+      setDraft(result);
+      setDraftSelected(result.verified.map(() => true));
       setPhase('ready');
     });
   }
@@ -393,29 +438,17 @@ export function AiAssistPanel({
     await runAiJob('類題の生成', async (signal) => {
       setPhase('generating');
       setProgressText('現在の問題をもとに類題を生成しています...');
-      const generated = await generateVariationDraft(
-        buildTaskContext(variationTestCaseCount),
-        variationInstruction,
-        { signal, modelPresetId: selectedModelPresetId },
+      const result = await generateBestDraft(
+        () =>
+          generateVariationDraft(buildTaskContext(variationTestCaseCount), variationInstruction, {
+            signal,
+            modelPresetId: selectedModelPresetId,
+          }),
+        variationTestCaseCount,
+        signal,
       );
-
-      setPhase('verifying');
-      setProgressText('類題の解答例を実行してテストケースの期待値を求めています...');
-      const verification = await withBoundaryCases(
-        await verifyGeneratedSolutionWithAutoRepair(
-          generated.solutionCode,
-          generated.statementMarkdown,
-          generated.testCaseInputs,
-          signal,
-        ),
-        generated.testCaseInputs,
-      );
-      setDraft({
-        statementMarkdown: generated.statementMarkdown,
-        starterCode: generated.starterCode,
-        ...verification,
-      });
-      setDraftSelected(verification.verified.map(() => true));
+      setDraft(result);
+      setDraftSelected(result.verified.map(() => true));
       setPhase('ready');
     });
   }
