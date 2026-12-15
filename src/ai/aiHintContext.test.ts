@@ -24,6 +24,13 @@ function ctx(overrides: Partial<HintContext> = {}): HintContext {
         { testCaseId: 'h2', isSample: false, status: 'AC', actualOutput: 'HIDDEN_AC_ACTUAL' },
       ],
     },
+    testCases: [
+      { id: 's', input: 'SAMPLE_IN\n', isSample: true, expectedOutput: 'SAMPLE_EXPECTED\n' },
+      // A hidden expected output never reaches the client; planted here to
+      // prove the builder wouldn't use one anyway.
+      { id: 'h1', input: 'HIDDEN_IN\n', isSample: false, expectedOutput: 'HIDDEN_EXPECTED' },
+      { id: 'h2', input: 'HIDDEN_AC_IN\n', isSample: false },
+    ],
     ...overrides,
   };
 }
@@ -44,11 +51,49 @@ describe('buildStageContext', () => {
     }
   });
 
+  it('stage 1 adds the samples (input and expected output) but not the student’s run', () => {
+    const text = buildStageContext(1, ctx());
+    assert.match(text, /入出力例（サンプル）:\n入力:\nSAMPLE_IN\n期待される出力:\nSAMPLE_EXPECTED/);
+    assert.ok(!text.includes('HIDDEN_IN'));
+  });
+
+  it('stages 2/3 show a sample’s input, expected and actual output, and a failing hidden test’s input', () => {
+    const text = buildStageContext(2, ctx());
+    assert.match(
+      text,
+      /サンプルテストケース（WA）:\n入力:\nSAMPLE_IN\n期待される出力:\nSAMPLE_EXPECTED\n実際の出力:\nSAMPLE_ACTUAL/,
+    );
+    assert.match(text, /非公開テストケース（WA）: .*\n入力:\nHIDDEN_IN/);
+    assert.ok(!text.includes('HIDDEN_AC_IN'));
+  });
+
+  it('at most two hidden inputs, each cut when long', () => {
+    const many = ctx({
+      verdict: {
+        overallStatus: 'WA',
+        score: 0,
+        results: ['a', 'b', 'c'].map((id) => ({ testCaseId: id, isSample: false, status: 'WA' as const, actualOutput: '' })),
+      },
+      testCases: ['a', 'b', 'c'].map((id) => ({ id, input: `IN_${id} ${'9 '.repeat(1000)}`, isSample: false })),
+    });
+    const text = buildStageContext(3, many);
+    assert.equal(text.match(/IN_/g)?.length, 2);
+    assert.match(text, /省略/);
+    assert.ok(text.length < 1500);
+  });
+
+  it('without test cases (older callers) only the outputs are shown', () => {
+    const text = buildStageContext(2, ctx({ testCases: undefined }));
+    assert.ok(text.includes('SAMPLE_ACTUAL'));
+    assert.ok(!text.includes('入力:'));
+  });
+
   it('never includes a hidden test case’s output, and skips passing hidden tests', () => {
     for (const stage of [1, 2, 3] as const) {
       const text = buildStageContext(stage, ctx());
       assert.ok(!text.includes('HIDDEN_ACTUAL'));
       assert.ok(!text.includes('HIDDEN_AC_ACTUAL'));
+      assert.ok(!text.includes('HIDDEN_EXPECTED'));
     }
     assert.equal(buildStageContext(2, ctx()).match(/非公開テストケース/g)?.length, 1);
   });
