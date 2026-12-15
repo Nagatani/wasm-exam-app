@@ -266,6 +266,27 @@ describe('Java preview', () => {
     });
     expect(res.status).toBe(400);
   });
+
+  it("returns each failing test case's stderr (capped) for the student's own page", async () => {
+    const { student, examId, tasks } = await setup({ tasks: [{ language: 'JAVA' }] });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    const err = `Exception in thread "main" java.lang.ArithmeticException: / by zero\n${'x'.repeat(5000)}`;
+    const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
+      code: fakeProgram({ stage: 're', err }),
+    });
+    expect(res.status).toBe(200);
+    const stderr: Record<string, string> = res.body.runtimeStderr;
+    expect(Object.keys(stderr).sort()).toEqual([...tasks[0].testCaseIds].sort());
+    for (const text of Object.values(stderr)) {
+      expect(text.startsWith('Exception in thread "main" java.lang.ArithmeticException')).toBe(true);
+      expect(text.length).toBe(2000);
+    }
+    // A test case that ran normally has no entry.
+    const ok = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
+      code: fakeProgram({ out: ['3', '30'], err: 'warning' }),
+    });
+    expect(ok.body.runtimeStderr).toEqual({});
+  });
 });
 
 describe('while an attempt is grading', () => {

@@ -36,12 +36,14 @@ export function HintPanel({
   code,
   verdict,
   compileStderr,
+  runtimeStderr,
   isAc,
 }: {
   task: PracticeTask;
   code: string;
   verdict: JudgeVerdict | null;
   compileStderr: string | null;
+  runtimeStderr?: Record<string, string>;
   isAc?: boolean;
 }) {
   const visibleStages = STAGES.filter((s) => s <= task.aiHintMaxStage);
@@ -171,6 +173,7 @@ export function HintPanel({
           code,
           verdict,
           compileStderr,
+          runtimeStderr,
         },
         {
           onProgress: (report) => setProgressText(report.text),

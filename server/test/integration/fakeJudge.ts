@@ -16,6 +16,8 @@ export interface FakeProgram {
   ce?: string;
   // Every test case ends this way instead of printing.
   stage?: 'tle' | 'mle' | 're';
+  // stderr of every test case.
+  err?: string;
 }
 
 const PREFIX = '//fake-judge ';
@@ -47,7 +49,7 @@ function run(req: RunRequest) {
     results: req.tests.map((t, i) => ({
       id: t.id,
       stdout: p.stage ? '' : Array.isArray(p.out) ? (p.out[i] ?? '') : (p.out ?? ''),
-      stderr: '',
+      stderr: p.err ?? '',
       exitCode: p.stage === 're' ? 1 : p.stage ? null : 0,
       timedOut: p.stage === 'tle',
       oom: p.stage === 'mle',

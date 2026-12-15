@@ -6,6 +6,8 @@ import {
   ERROR_EXPLAIN_NO_CODE_RULE,
   extractCodeSnippet,
   hasExplainableError,
+  runtimeErrorLine,
+  runtimeStderrExcerpt,
   type ErrorExplainContext,
 } from './aiErrorExplainContext.ts';
 
@@ -154,5 +156,94 @@ describe('buildErrorExplainSystemPrompt environment note', () => {
     const system = buildErrorExplainSystemPrompt('JS', 'JavaScript');
     assert.ok(system.includes('process・require'));
     assert.ok(system.includes('readline()'));
+  });
+});
+
+describe('runtime error output', () => {
+  const pyCode = ['n = int(input())', 'xs = [1, 2, 3]', 'print(xs[n])'].join('\n');
+  const pyTrace = [
+    'Traceback (most recent call last):',
+    '  File "<exec>", line 9, in <module>',
+    '  File "<main>", line 3, in <module>',
+    'IndexError: list index out of range',
+  ].join('\n');
+
+  it('shows the failing test case\'s stderr, a sample first, and centers the code on its line', () => {
+    const msg = buildErrorExplainContext(
+      makeCtx({
+        language: 'PYTHON',
+        code: pyCode,
+        compileStderr: null,
+        verdict: {
+          overallStatus: 'WA',
+          score: 0,
+          results: [
+            { testCaseId: 'h', isSample: false, status: 'RE', actualOutput: 'HIDDEN_ACTUAL' },
+            { testCaseId: 's', isSample: true, status: 'RE', actualOutput: '' },
+          ],
+        },
+        runtimeStderr: { h: 'ZeroDivisionError: hidden', s: pyTrace },
+      }),
+    );
+    assert.match(msg, /サンプルテストケースでのエラー出力（抜粋）:\nTraceback/);
+    assert.ok(msg.includes('IndexError: list index out of range'));
+    assert.ok(!msg.includes('ZeroDivisionError'));
+    assert.ok(!msg.includes('HIDDEN_ACTUAL'));
+    assert.ok(msg.includes('3: print(xs[n])'));
+  });
+
+  it('falls back to a hidden test case\'s stderr when no sample failed', () => {
+    const msg = buildErrorExplainContext(
+      makeCtx({
+        language: 'JAVA',
+        compileStderr: null,
+        verdict: {
+          overallStatus: 'WA',
+          score: 0,
+          results: [{ testCaseId: 'h', isSample: false, status: 'RE', actualOutput: 'HIDDEN_ACTUAL' }],
+        },
+        runtimeStderr: { h: 'Exception in thread "main" java.lang.ArithmeticException: / by zero\n\tat Main.main(Main.java:2)' },
+      }),
+    );
+    assert.match(msg, /非公開テストケースでのエラー出力（抜粋）:\nException in thread "main" java\.lang\.ArithmeticException/);
+    assert.ok(!msg.includes('HIDDEN_ACTUAL'));
+  });
+
+  it('adds nothing without stderr (e.g. a TLE)', () => {
+    const msg = buildErrorExplainContext(
+      makeCtx({
+        compileStderr: null,
+        verdict: { overallStatus: 'TLE', score: 0, results: [{ testCaseId: 's', isSample: true, status: 'TLE', actualOutput: '' }] },
+        runtimeStderr: {},
+      }),
+    );
+    assert.ok(!msg.includes('エラー出力'));
+  });
+
+  it('runtimeErrorLine reads the innermost <main> frame / the top Main.java frame', () => {
+    assert.equal(runtimeErrorLine('PYTHON', pyTrace), 3);
+    assert.equal(
+      runtimeErrorLine('PYTHON', 'Traceback:\n  File "<main>", line 7, in <module>\n  File "<main>", line 2, in f\nValueError'),
+      2,
+    );
+    assert.equal(
+      runtimeErrorLine('JAVA', 'java.lang.NullPointerException\n\tat Main.helper(Main.java:12)\n\tat Main.main(Main.java:4)'),
+      12,
+    );
+    assert.equal(runtimeErrorLine('JS', 'TypeError: x is undefined'), null);
+  });
+
+  it('runtimeStderrExcerpt keeps Python\'s tail, the others\' head, and drops asset URLs', () => {
+    const longPy = `${'  File "<main>", line 1, in f\n'.repeat(100)}RecursionError: maximum recursion depth exceeded`;
+    const py = runtimeStderrExcerpt('PYTHON', longPy);
+    assert.ok(py.length <= 610);
+    assert.ok(py.endsWith('RecursionError: maximum recursion depth exceeded'));
+    const longJava = `java.lang.StackOverflowError\n${'\tat Main.f(Main.java:3)\n'.repeat(100)}`;
+    const java = runtimeStderrExcerpt('JAVA', longJava);
+    assert.ok(java.startsWith('java.lang.StackOverflowError'));
+    assert.ok(java.length <= 610);
+    const js = runtimeStderrExcerpt('JS', 'TypeError: a is undefined\n    at eval (http://localhost:5173/assets/js.worker-abc.js:1:2)');
+    assert.ok(!js.includes('localhost'));
+    assert.ok(js.startsWith('TypeError: a is undefined'));
   });
 });
