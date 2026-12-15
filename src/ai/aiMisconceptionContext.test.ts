@@ -7,6 +7,7 @@ import {
   sanitizeSubmissionForMisconception,
   type AnonymizedFailureSample,
 } from './aiMisconceptionContext.ts';
+import { estimateTokens, promptBudget } from './promptBudget.ts';
 
 describe('sanitizeSubmissionForMisconception', () => {
   it('strips studentNumber, displayName, studentId, and other PII fields', () => {
@@ -151,5 +152,28 @@ describe('buildMisconceptionUserPrompt', () => {
 
     const system = buildMisconceptionSystemPrompt();
     assert.ok(system.includes('匿名'));
+  });
+});
+
+describe('buildMisconceptionUserPrompt within the context window', () => {
+  const input = {
+    taskTitle: '合計',
+    language: 'PYTHON' as const,
+    totalStudents: 40,
+    statusCounts: { AC: 10, WA: 20, CE: 5, TLE: 2, MLE: 0, unsubmitted: 3 },
+    samples: Array.from({ length: 8 }, (_, i) =>
+      Array.from({ length: 8 - i }, () => ({ status: 'WA' as const, code: `# 誤答パターン${i}\n${'あ'.repeat(790)}` })),
+    ).flat(),
+  };
+
+  it('lists fewer patterns (the most common first) until the prompt fits', () => {
+    const system = buildMisconceptionSystemPrompt();
+    const full = buildMisconceptionUserPrompt(input, 'Python');
+    assert.ok(estimateTokens(system) + estimateTokens(full) > promptBudget(700));
+    const fitted = buildMisconceptionUserPrompt(input, 'Python', { others: system, maxReplyTokens: 700 });
+    assert.ok(estimateTokens(system) + estimateTokens(fitted) <= promptBudget(700));
+    assert.ok(fitted.includes('誤答パターン0'));
+    assert.ok(!fitted.includes('誤答パターン7'));
+    assert.match(fitted, /ほかに件数の少ないパターンが\d+個あります/);
   });
 });

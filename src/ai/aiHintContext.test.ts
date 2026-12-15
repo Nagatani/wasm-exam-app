@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildHintUserMessage, buildStageContext, looksDegenerate, looksLikeCode, type HintContext } from './aiHintContext.ts';
+import { estimateTokens, promptBudget, TRUNCATION_MARK } from './promptBudget.ts';
 
 function ctx(overrides: Partial<HintContext> = {}): HintContext {
   return {
@@ -166,5 +167,22 @@ describe('buildHintUserMessage', () => {
       const msg = buildHintUserMessage(stage, ctx({ code: 'SECRET_CODE_MARKER' }), 'Python');
       assert.ok(msg.includes('【生徒の現在のコード（Python）】\nSECRET_CODE_MARKER'), `stage ${stage}`);
     }
+  });
+});
+
+describe('buildHintUserMessage within the context window', () => {
+  it('cuts a long statement and code to the budget, keeping both', () => {
+    const c = ctx({ statementMarkdown: '長'.repeat(4000), code: 'x = 1\n'.repeat(2000) });
+    const system = 'し'.repeat(800);
+    const msg = buildHintUserMessage(2, c, 'Python', { others: system, maxReplyTokens: 300 });
+    assert.ok(estimateTokens(system) + estimateTokens(msg) <= promptBudget(300));
+    assert.ok(msg.includes('【生徒の現在のコード（Python）】'));
+    assert.ok(msg.includes(TRUNCATION_MARK));
+    // A short one is unchanged by the budget.
+    const short = ctx();
+    assert.equal(
+      buildHintUserMessage(2, short, 'Python', { others: system, maxReplyTokens: 300 }),
+      buildHintUserMessage(2, short, 'Python'),
+    );
   });
 });

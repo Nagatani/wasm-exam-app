@@ -41,7 +41,8 @@ export async function reviewAcCodeStream(
 
   const languageLabel = LANGUAGE_LABEL[ctx.language];
   const system = buildCodeReviewSystemPrompt(ctx.language, languageLabel);
-  const user = buildCodeReviewUserPrompt(ctx, languageLabel);
+  const maxTokens = 450;
+  const user = buildCodeReviewUserPrompt(ctx, languageLabel, { others: system, maxReplyTokens: maxTokens });
 
   const content = await generateChatText(engine, {
     messages: [
@@ -49,7 +50,7 @@ export async function reviewAcCodeStream(
       { role: 'user', content: user },
     ],
     temperature: 0.4,
-    maxTokens: 450,
+    maxTokens,
     signal,
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,

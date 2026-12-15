@@ -46,7 +46,8 @@ export async function summarizeMisconceptionsStream(
 
   const languageLabel = input.language ? LANGUAGE_LABEL[input.language] : undefined;
   const system = buildMisconceptionSystemPrompt();
-  const user = buildMisconceptionUserPrompt(input, languageLabel);
+  const maxTokens = 700;
+  const user = buildMisconceptionUserPrompt(input, languageLabel, { others: system, maxReplyTokens: maxTokens });
 
   const content = await generateChatText(engine, {
     messages: [
@@ -54,7 +55,7 @@ export async function summarizeMisconceptionsStream(
       { role: 'user', content: user },
     ],
     temperature: 0.3,
-    maxTokens: 700,
+    maxTokens,
     signal,
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,

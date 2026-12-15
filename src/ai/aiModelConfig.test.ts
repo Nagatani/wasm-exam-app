@@ -67,6 +67,16 @@ describe('aiModelConfig catalog', () => {
     for (const id of getAllCatalogModelIds()) assert.ok(prebuilt.has(id), id);
   });
 
+  it('every catalog model has at least the context window the prompts are cut to', async () => {
+    const { prebuiltAppConfig } = await import('@mlc-ai/web-llm');
+    const { CONTEXT_WINDOW_TOKENS } = await import('./promptBudget.ts');
+    for (const id of getAllCatalogModelIds()) {
+      const record = prebuiltAppConfig.model_list.find((m) => m.model_id === id);
+      const window = record?.overrides?.context_window_size;
+      assert.ok(typeof window === 'number' && window >= CONTEXT_WINDOW_TOKENS, `${id}: ${window}`);
+    }
+  });
+
   it('Gemma 4 E2B is an alternative without the Qwen thinking switch', () => {
     const entry = getModelCatalogEntry('gemma-4-e2b');
     assert.equal(entry.category, 'alternative');
