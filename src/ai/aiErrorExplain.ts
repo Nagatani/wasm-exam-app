@@ -10,7 +10,7 @@ import {
   looksLikeFixCode,
   type ErrorExplainContext,
 } from './aiErrorExplainContext';
-import { looksDegenerate } from './aiHintContext';
+import { looksDegenerate, UnsuitableReplyError } from './aiHintContext';
 import type { ModelPresetId } from './aiModelConfig';
 import { LANGUAGE_LABEL } from '../lib/language';
 
@@ -59,7 +59,7 @@ async function requestErrorExplainOnce(
     failureMessage: GENERATE_FAILURE_MESSAGE,
   });
   if (looksLikeFixCode(content, ctx.language) || looksDegenerate(content)) {
-    throw new Error(CONTAINS_CODE_MESSAGE);
+    throw new UnsuitableReplyError(CONTAINS_CODE_MESSAGE);
   }
   return content;
 }
@@ -91,7 +91,7 @@ export async function explainErrorStream(
         throw err;
       }
       lastError = err;
-      if (!(err instanceof Error) || err.message !== CONTAINS_CODE_MESSAGE) {
+      if (!(err instanceof UnsuitableReplyError)) {
         throw err;
       }
     }

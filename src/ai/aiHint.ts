@@ -12,6 +12,7 @@ import {
   looksLikeCode,
   MAX_FOLLOW_UP_QUESTION_CHARS,
   MAX_FOLLOW_UP_TURNS,
+  UnsuitableReplyError,
   type HintContext,
   type HintStage,
 } from './aiHintContext';
@@ -160,7 +161,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
     failureMessage: GENERATE_FAILURE_MESSAGE,
   });
   if (looksLikeCode(content, ctx.language) || looksDegenerate(content)) {
-    throw new Error(CONTAINS_CODE_MESSAGE);
+    throw new UnsuitableReplyError(CONTAINS_CODE_MESSAGE);
   }
   return content;
 }
@@ -193,7 +194,7 @@ export async function generateHint(
       // Only worth retrying when the *content itself* was rejected — a
       // model/network failure (GENERATE_FAILURE_MESSAGE) won't be fixed by
       // resampling the same request.
-      if (!(err instanceof Error) || err.message !== CONTAINS_CODE_MESSAGE) {
+      if (!(err instanceof UnsuitableReplyError)) {
         throw err;
       }
     }
@@ -258,7 +259,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
     failureMessage: FOLLOW_UP_FAILURE_MESSAGE,
   });
   if (looksLikeCode(content, ctx.language) || looksDegenerate(content)) {
-    throw new Error(CONTAINS_CODE_MESSAGE);
+    throw new UnsuitableReplyError(CONTAINS_CODE_MESSAGE);
   }
   return content;
 }
@@ -297,7 +298,7 @@ export async function askHintFollowUpStream(
         throw err;
       }
       lastError = err;
-      if (!(err instanceof Error) || err.message !== CONTAINS_CODE_MESSAGE) {
+      if (!(err instanceof UnsuitableReplyError)) {
         throw err;
       }
     }

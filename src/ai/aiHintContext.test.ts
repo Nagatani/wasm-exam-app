@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildHintUserMessage, buildStageContext, looksDegenerate, looksLikeCode, type HintContext } from './aiHintContext.ts';
+import {
+  buildHintUserMessage,
+  buildStageContext,
+  giveUpMessage,
+  looksDegenerate,
+  looksLikeCode,
+  MAX_UNSUITABLE_ROUNDS,
+  UnsuitableReplyError,
+  type HintContext,
+} from './aiHintContext.ts';
 import { estimateTokens, promptBudget, TRUNCATION_MARK } from './promptBudget.ts';
 
 function ctx(overrides: Partial<HintContext> = {}): HintContext {
@@ -229,5 +238,29 @@ describe('buildHintUserMessage within the context window', () => {
       buildHintUserMessage(2, short, 'Python', { others: system, maxReplyTokens: 300 }),
       buildHintUserMessage(2, short, 'Python'),
     );
+  });
+});
+
+describe('giving up after repeated rejections', () => {
+  it('UnsuitableReplyError is an Error with its own name and the message', () => {
+    const err = new UnsuitableReplyError('取り消しました');
+    assert.ok(err instanceof Error);
+    assert.equal(err.name, 'UnsuitableReplyError');
+    assert.equal(err.message, '取り消しました');
+  });
+
+  it('the give-up note names what was given up, the count, and what to do instead', () => {
+    assert.equal(MAX_UNSUITABLE_ROUNDS, 2);
+    for (const [kind, subject] of [
+      ['hint', 'このヒント'],
+      ['explain', 'エラーの解説'],
+      ['followUp', '質問への回答'],
+    ] as const) {
+      const text = giveUpMessage(kind);
+      assert.ok(text.startsWith(subject), text);
+      assert.match(text, /2回続けて取り消し/);
+      assert.match(text, /先生に質問/);
+      assert.match(text, /実行し直すと、また使えます/);
+    }
   });
 });
