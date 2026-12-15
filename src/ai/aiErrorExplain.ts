@@ -7,9 +7,10 @@ import {
 import {
   buildErrorExplainContext,
   buildErrorExplainSystemPrompt,
+  looksLikeFixCode,
   type ErrorExplainContext,
 } from './aiErrorExplainContext';
-import { looksLikeCode } from './aiHintContext';
+import { looksDegenerate } from './aiHintContext';
 import { LANGUAGE_LABEL } from '../lib/language';
 
 export {
@@ -25,7 +26,7 @@ export interface ExplainErrorOptions {
 
 const GENERATE_FAILURE_MESSAGE = 'エラー解説の生成に失敗しました。もう一度お試しください。';
 const CONTAINS_CODE_MESSAGE =
-  'AIの解説にコードの一部が含まれていた可能性があるため表示を取り消しました。もう一度お試しください。';
+  'AIの解説が適切でなかった（修正後のコードを含む、同じ言葉の繰り返しなど）ため表示を取り消しました。もう一度お試しください（内容は毎回変わります）。';
 const MAX_ATTEMPTS = 2;
 
 async function requestErrorExplainOnce(
@@ -54,7 +55,7 @@ async function requestErrorExplainOnce(
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,
   });
-  if (looksLikeCode(content)) {
+  if (looksLikeFixCode(content) || looksDegenerate(content)) {
     throw new Error(CONTAINS_CODE_MESSAGE);
   }
   return content;
