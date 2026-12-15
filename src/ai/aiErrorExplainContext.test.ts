@@ -190,6 +190,28 @@ describe('looksLikeFixCode', () => {
     ];
     for (const text of ng) assert.equal(looksLikeFixCode(text), true, text);
   });
+
+  it('rejects `return` with a value in any language, but not the keyword named', () => {
+    assert.equal(looksLikeFixCode('最後に return a + b と書きます。'), true);
+    assert.equal(looksLikeFixCode('return の前にセミコロンがありません。'), false);
+  });
+
+  it('with the language: that language’s own statements are code too', () => {
+    const cases: Array<[Parameters<typeof looksLikeFixCode>[1], string, string]> = [
+      ['PYTHON', 'import sys を先頭に書きましょう。', 'import の書き忘れはありませんか。'],
+      ['PYTHON', 'from math import sqrt と書きます。', 'math モジュールを読み込んでいるか確認しましょう。'],
+      ['PYTHON', 'lambda x: x * 2 を渡します。', 'lambda 式の書き方を見直しましょう。'],
+      ['JAVA', 'import java.util.Scanner を追加します。', 'Scanner を使うための import がないようです。'],
+      ['JS', 'function solve(n) を用意します。', 'function キーワードの綴りを確認しましょう。'],
+      ['TS', 'interface Point { x: number } と定義します。', 'interface の名前が重複しています。'],
+    ];
+    for (const [language, code, prose] of cases) {
+      assert.equal(looksLikeFixCode(code, language), true, code);
+      assert.equal(looksLikeFixCode(prose, language), false, prose);
+    }
+    // Another language's patterns don't apply.
+    assert.equal(looksLikeFixCode('import sys を先頭に書きましょう。', 'C'), false);
+  });
 });
 
 describe('buildErrorExplainSystemPrompt environment note', () => {

@@ -241,7 +241,18 @@ const FIX_CODE_PATTERNS: RegExp[] = [
   /[\w)\]]\s*(?:==|!=|<=|>=)\s*[\w(-]/,
   /[\w)\]]\s[<>]\s[\w(-]/,
   /[A-Za-z_]\w*(?:\+\+|--)|(?:\+\+|--)[A-Za-z_]/,
+  // `return x + 1` (but not 「return の前に」 or 'return').
+  /\breturn\s+[A-Za-z0-9_([-]/,
 ];
+
+// Statements only one language has, as code (not the keyword on its own:
+// 「import の書き忘れ」 passes, `import sys` doesn't).
+const LANGUAGE_FIX_CODE_PATTERNS: Partial<Record<Language, RegExp[]>> = {
+  PYTHON: [/\bimport\s+[A-Za-z_][\w.]*/, /\bfrom\s+[A-Za-z_][\w.]*\s+import\b/, /\blambda\s+[A-Za-z_]\w*\s*:/],
+  JAVA: [/\bimport\s+java\.[\w.*]+/],
+  JS: [/\bfunction\s+[A-Za-z_$][\w$]*\s*\(/],
+  TS: [/\bfunction\s+[A-Za-z_$][\w$]*\s*\(/, /\b(?:interface|type)\s+[A-Za-z_]\w*\s*[={]/],
+};
 
 // A call with arguments: `printf("%d", x)`, `range(1, n)`. `printf()` is a
 // name, and a stack-trace frame's `(Main.java:5)` / `(Native Method)` is a
@@ -265,10 +276,11 @@ function isCodeLine(line: string): boolean {
   return /[;{]$/.test(t) || /^}/.test(t);
 }
 
-export function looksLikeFixCode(raw: string): boolean {
+export function looksLikeFixCode(raw: string, language?: Language): boolean {
   // 「C++」 is a language name, not an increment.
   const text = raw.replace(/\bC\+\+/g, 'C');
   if (FIX_CODE_PATTERNS.some((re) => re.test(text))) return true;
+  if (language && LANGUAGE_FIX_CODE_PATTERNS[language]?.some((re) => re.test(text))) return true;
   if (hasCallWithArguments(text)) return true;
   return text.split('\n').some(isCodeLine);
 }

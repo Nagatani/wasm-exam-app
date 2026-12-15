@@ -58,7 +58,7 @@ async function requestErrorExplainOnce(
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,
   });
-  if (looksLikeFixCode(content) || looksDegenerate(content)) {
+  if (looksLikeFixCode(content, ctx.language) || looksDegenerate(content)) {
     throw new Error(CONTAINS_CODE_MESSAGE);
   }
   return content;
