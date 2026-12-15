@@ -36,6 +36,7 @@ import {
   type GeneratedEdgeCases,
   type VerifiedCase,
 } from '../ai/aiAssistVerify';
+import type { LearningObjectiveContext } from '../ai/aiObjectiveContext';
 import { DraftPreview } from './aiAssist/DraftPreview';
 import { EdgeCasesPreview } from './aiAssist/EdgeCasesPreview';
 import { StarterPreview } from './aiAssist/StarterPreview';
@@ -87,6 +88,7 @@ const MODE_TABS: { id: AssistMode; label: string }[] = [
 export function AiAssistPanel({
   taskId,
   language,
+  objective,
   hasExistingContent,
   existingTask,
   getCurrentSolutionCode,
@@ -96,6 +98,8 @@ export function AiAssistPanel({
 }: {
   taskId: string;
   language: Language;
+  // The task's 学習のねらい (the form's current choice), if any.
+  objective?: LearningObjectiveContext;
   hasExistingContent: boolean;
   existingTask: AiAssistExistingTask;
   getCurrentSolutionCode?: () => string;
@@ -182,6 +186,7 @@ export function AiAssistPanel({
       testCases: existingTask.testCases,
       solutionCode: getCurrentSolutionCode?.() ?? existingTask.solutionCode,
       count,
+      objective,
     };
   }
 
@@ -286,7 +291,7 @@ export function AiAssistPanel({
   }
 
   async function handleGenerateDraft() {
-    if (prompt.trim() === '') return;
+    if (prompt.trim() === '' && !objective) return;
     setDraft(null);
     setDraftSelected([]);
     setConfirmOverwrite(false);
@@ -294,7 +299,7 @@ export function AiAssistPanel({
       setPhase('generating');
       setProgressText('下書きを生成しています...');
       const generated = await generateTaskDraft(
-        { language, prompt, testCaseCount },
+        { language, prompt, testCaseCount, objective },
         { signal, modelPresetId: selectedModelPresetId },
       );
 
@@ -569,11 +574,24 @@ export function AiAssistPanel({
               <p className="mb-2 text-xs text-muted">
                 どんな問題を作りたいか（トピック・難易度・条件など）を書いて生成してください。生成される内容は問題文・初期テンプレート・テストケース・解答例（{LANGUAGE_LABEL[language]}）の下書きで、そのまま保存されることはありません。必ず内容を確認してから「反映する」を押してください。
               </p>
+              {objective && (
+                <p className="well mb-2 px-3 py-2 text-xs">
+                  <span className="font-bold">学習のねらい{objective.unit ? `（${objective.unit}）` : ''}:</span>{' '}
+                  {objective.description}
+                  <span className="block text-muted">
+                    このねらいに沿うようAIに伝えます。下の欄は空のままでも生成できます。
+                  </span>
+                </p>
+              )}
               <textarea
                 rows={3}
                 aria-label="作りたい問題の説明"
                 className="input input--sm mb-2 w-full"
-                placeholder="例: 配列の中から最大値を求める問題。入力は整数の個数Nと続くN個の整数。"
+                placeholder={
+                  objective
+                    ? '例（任意）: 入力は1行の整数。題材は気温の判定。'
+                    : '例: 配列の中から最大値を求める問題。入力は整数の個数Nと続くN個の整数。'
+                }
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={busy}
@@ -607,7 +625,7 @@ export function AiAssistPanel({
                   <button
                     type="button"
                     onClick={() => void handleGenerateDraft()}
-                    disabled={busy || prompt.trim() === ''}
+                    disabled={busy || (prompt.trim() === '' && !objective)}
                     className="btn btn--primary"
                   >
                     {busy ? '生成中...' : '生成する'}

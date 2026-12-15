@@ -16,6 +16,8 @@ interface TaskInput {
   isPublic?: boolean;
   aiHintEnabled?: boolean;
   aiHintMaxStage?: number;
+  // 学習のねらい (an objective of the task's exam); null clears.
+  objectiveId?: string | null;
 }
 
 interface TestCaseInput {

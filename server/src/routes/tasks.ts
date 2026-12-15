@@ -19,6 +19,7 @@ import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
 import { orderField, pointsField } from '../lib/fields.ts';
 import { regradeTask } from '../lib/regrade.ts';
+import { assertObjectiveInExam, examObjectives } from '../lib/examObjectives.ts';
 
 export const tasksRouter = createRouter();
 
@@ -48,6 +49,8 @@ const taskUpdateSchema = z.object({
   // How many of the 3 fixed hint stages are exposed, only meaningful when
   // aiHintEnabled.
   aiHintMaxStage: z.number().int().min(1).max(3).optional(),
+  // 学習のねらい (an exam_objectives row of the task's exam); null clears.
+  objectiveId: z.string().nullable().optional(),
 });
 
 const testCaseInputSchema = z.object({
@@ -71,9 +74,20 @@ tasksRouter.get('/:taskId', async (req, res) => {
   }
 
   const access = await examAccess(req.user!, task.examId);
-  // examTitle: for the editor's breadcrumbs.
-  const [exam] = await sql<{ title: string }[]>`SELECT title FROM exams WHERE id = ${task.examId}`;
-  res.json({ task: { ...task, canEdit: access?.canEdit ?? false, examTitle: exam?.title ?? '' } });
+  // examTitle: for the editor's breadcrumbs; objectives: the exam's
+  // 学習のねらい, to choose this task's from.
+  const [[exam], objectives] = await Promise.all([
+    sql<{ title: string }[]>`SELECT title FROM exams WHERE id = ${task.examId}`,
+    examObjectives(sql, task.examId),
+  ]);
+  res.json({
+    task: {
+      ...task,
+      canEdit: access?.canEdit ?? false,
+      examTitle: exam?.title ?? '',
+      objectives: objectives.map(({ id, unit, description }) => ({ id, unit, description })),
+    },
+  });
 });
 
 // Portable JSON download — statement, test cases, reference solutions, same
@@ -148,6 +162,8 @@ tasksRouter.patch('/:taskId', async (req, res) => {
       return;
     }
   }
+
+  if (input.objectiveId) await assertObjectiveInExam(input.objectiveId, existing.examId);
 
   const task = await updateById<Task>(sql, 'tasks', req.params.taskId, input);
   res.json({ task });
@@ -345,6 +361,8 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
       title: `${src.title}（コピー）`,
       // A copy starts private, like every new task.
       isPublic: false,
+      // 学習のねらい belong to one exam: only a copy within it keeps one.
+      objectiveId: targetExamId === src.examId ? src.objectiveId : null,
     }),
   );
 

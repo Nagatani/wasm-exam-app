@@ -16,11 +16,20 @@ import {
   isStarterCodeResponse,
   type AiTaskDraft,
 } from './aiResponseShapes';
+import {
+  draftUserMessage,
+  objectiveDraftRule,
+  objectivePromptBlock,
+  objectiveReviewPoint,
+  type LearningObjectiveContext,
+} from './aiObjectiveContext';
 
 export interface AiTaskDraftInput {
   language: Language;
   prompt: string;
   testCaseCount: number;
+  // The task's 学習のねらい; with one, `prompt` may be empty.
+  objective?: LearningObjectiveContext | null;
 }
 
 export type { AiTaskDraft } from './aiResponseShapes';
@@ -45,6 +54,8 @@ export interface ExistingTaskContext {
   testCases: ExistingTaskTestCase[];
   solutionCode: string;
   count?: number;
+  // The task's 学習のねらい, if it has one.
+  objective?: LearningObjectiveContext | null;
 }
 
 export interface ReviewTaskStatementOptions {
@@ -139,12 +150,12 @@ export async function generateTaskDraft(
 - statementMarkdown: 生徒向けの問題文（Markdown、日本語）。入力・出力の形式を明記すること。
 - starterCode: 生徒に配布する初期テンプレートコード（${languageLabel}）。関数や main の骨組みだけを含め、解答そのものは書かないこと。
 - solutionCode: 上記の問題を実際に解く、完全に動作する正しい${languageLabel}のコード。標準入力から読み取り、標準出力に結果を書き、そのままコンパイル・実行できること。
-- testCaseInputs: ちょうど${input.testCaseCount}件の標準入力の値（文字列の配列）。境界値を含む多様なケースにすること。期待される出力はここに含めないこと（別の手段で求めるため）。`;
+- testCaseInputs: ちょうど${input.testCaseCount}件の標準入力の値（文字列の配列）。境界値を含む多様なケースにすること。期待される出力はここに含めないこと（別の手段で求めるため）。${objectiveDraftRule(input.objective)}`;
 
   return requestStructuredJson<AiTaskDraft>({
     engine,
     system,
-    user: input.prompt,
+    user: draftUserMessage(input.prompt, input.objective),
     schema: DRAFT_JSON_SCHEMA,
     validate: isAiTaskDraft,
     maxTokens: 2048,
@@ -255,19 +266,20 @@ export async function reviewTaskStatement(
 確認観点:
 1. 問題文の曖昧さ（入力形式・出力形式・改行や空白の扱い・端数処理など）
 2. 制約の記載漏れ（値の範囲、個数、型、0 や負数の扱いなど）
-3. 問題文とテストケース・比較設定・解答例の不整合
+3. 問題文とテストケース・比較設定・解答例の不整合${objectiveReviewPoint(taskContext.objective, 4)}
 
 回答形式:
 - 日本語の簡潔な箇条書き（3〜6点程度）で出力してください。
 - 問題文全体の書き直しは行わず、確認すべき具体的なポイントだけを示してください。
 - 大きな問題が見当たらない場合は、その旨を簡潔に伝えてください。`;
 
+  const objectiveBlock = objectivePromptBlock(taskContext.objective);
   const user = `【タイトル】
 ${taskContext.title || '(未設定)'}
 
 【解答言語】${languageLabel}
 【出力の比較方法】${comparisonLabel}
-
+${objectiveBlock ? `\n${objectiveBlock}\n` : ''}
 【問題文】
 ${taskContext.statementMarkdown || '(未設定)'}
 
@@ -449,9 +461,10 @@ export async function generateVariationDraft(
 - statementMarkdown: 新しい類題の生徒向け問題文（Markdown、日本語）。元の問題と丸写しにならず、入力・出力の形式と制約を明記すること。
 - starterCode: 生徒に配布する初期テンプレートコード（${languageLabel}）。関数や main の骨組みだけを含め、解答そのものは書かないこと。
 - solutionCode: 新しい類題を実際に解く、完全に動作する正しい${languageLabel}のコード。標準入力から読み取り、標準出力に結果を書き、そのままコンパイル・実行できること。
-- testCaseInputs: ちょうど${testCaseCount}件の標準入力の値（文字列の配列）。境界値を含む多様なケースにすること。期待される出力はここに含めないこと（別の手段で求めるため）。`;
+- testCaseInputs: ちょうど${testCaseCount}件の標準入力の値（文字列の配列）。境界値を含む多様なケースにすること。期待される出力はここに含めないこと（別の手段で求めるため）。${objectiveDraftRule(taskContext.objective)}`;
 
-  const user = `【元のタイトル】
+  const objectiveBlock = objectivePromptBlock(taskContext.objective);
+  const user = `${objectiveBlock ? `${objectiveBlock}\n\n` : ''}【元のタイトル】
 ${taskContext.title || '(未設定)'}
 
 【元の問題文】

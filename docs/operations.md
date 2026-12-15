@@ -256,7 +256,7 @@ Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自�
 
 ### AI 機能のモデル
 
-AI作問サポート（講師）と AIヒント等（生徒・演習モードのみ）は、ブラウザ内 LLM（`@mlc-ai/web-llm`）をダウンロードして端末の WebGPU で推論します。設定画面でモデルを選べます。推奨は Qwen3.5 の 2B（約2.2GB）・4B（約3.9GB）・9B（約6.4GB）で、既定は講師の AI作問サポートが 4B、生徒の AIヒントが 2B です（ほかに Qwen3・Qwen2.5-Coder・Ministral 3・Phi-4 Mini も選べます）。`shader-f16` 非対応の GPU では自動的に `q4f32_1` 版を使います。
+AI作問サポート（講師）と AIヒント等（生徒・演習モードのみ）は、ブラウザ内 LLM（`@mlc-ai/web-llm`）をダウンロードして端末の WebGPU で推論します。設定画面でモデルを選べます。推奨は Qwen3.5 の 2B（約2.2GB）・4B（約3.9GB）・9B（約6.4GB）で、既定は講師の AI作問サポートが 4B、生徒の AIヒントが 2B です（ほかに Qwen3・Qwen2.5-Coder・Ministral 3・Gemma 4 E2B・Phi-4 Mini も選べます）。`shader-f16` 非対応の GPU では自動的に `q4f32_1` 版を使います。
 
 - **オプトイン式なので、既定では誰もダウンロードしません**。右上のアイコン（アカウントメニュー）→「設定」→「AI機能」で有効にした人のブラウザにだけ入ります。使う予定がなければ有効化しないよう案内してください。
 - 既定の配信元は Hugging Face / GitHub raw ですが、ビルド時に `VITE_WEBLLM_MODEL_BASE_URL` / `VITE_WEBLLM_WASM_BASE_URL` を指定することで**学内ミラーからの配信に切り替えられます**（後述「Pyodide / WebLLM 学内ミラーの必須ヘッダー」）。

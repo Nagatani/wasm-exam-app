@@ -53,8 +53,11 @@ export async function taskWithTestCases(db: Db, taskId: string): Promise<TaskWit
 }
 
 // A task's content as it is copied (duplicate, import, samples): everything
-// but the ids and the exam.
-export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt'> & {
+// but the ids and the exam. `objectiveId` names a row of the *target* exam:
+// `taskContent()` never carries it over, a copier that keeps the 学習のねらい
+// maps it explicitly (same exam, or a whole-exam copy).
+export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveId'> & {
+  objectiveId?: string | null;
   testCases: Omit<TestCase, 'id' | 'taskId'>[];
   solutions: Omit<Solution, 'id' | 'taskId'>[];
 };
@@ -90,8 +93,9 @@ export function taskContent(task: TaskWithChildren): TaskContent {
 // Inserts a task with its test cases and solutions into `examId`. Run it in
 // a transaction (`db` = the transaction) so a failure leaves nothing behind.
 export async function insertTask(db: Db, examId: string, content: TaskContent): Promise<TaskWithChildren> {
-  const { testCases, solutions, ...fields } = content;
-  const [task] = await db<Task[]>`INSERT INTO tasks ${db({ ...fields, examId })} RETURNING *`;
+  const { testCases, solutions, objectiveId, ...fields } = content;
+  const [task] = await db<Task[]>`
+    INSERT INTO tasks ${db({ ...fields, objectiveId: objectiveId ?? null, examId })} RETURNING *`;
   const taskId = task!.id;
   const insertedCases = testCases.length
     ? await db<TestCase[]>`INSERT INTO test_cases ${db(testCases.map((tc) => ({ ...tc, taskId })))} RETURNING *`

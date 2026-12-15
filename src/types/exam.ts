@@ -81,6 +81,8 @@ export interface TaskSummary {
   title: string;
   points: number;
   language: Language;
+  // 学習のねらい this task serves (one of ExamDetail.objectives), or null.
+  objectiveId: string | null;
   _count: {
     testCases: number;
     solutions: number;
@@ -111,6 +113,8 @@ export interface ExamDetail {
   createdAt: string;
   updatedAt: string;
   tasks: TaskSummary[];
+  // 学習のねらい, in order (teacher-only; never sent to students).
+  objectives: ExamObjective[];
   createdBy: ExamTeacher;
   // Co-editors: teachers besides the creator who may edit this exam.
   editors: ExamTeacher[];
@@ -118,6 +122,14 @@ export interface ExamDetail {
   canEdit: boolean;
   // Adding / removing co-editors: the creator and administrators.
   canManageEditors: boolean;
+}
+
+// One 学習のねらい of an exam (server/src/lib/examObjectives.ts).
+export interface ExamObjective {
+  id: string;
+  // 単元 (e.g. 条件分岐); may be empty.
+  unit: string;
+  description: string;
 }
 
 export interface ExamTeacher {
@@ -171,6 +183,8 @@ export interface TaskDetail {
   aiHintEnabled: boolean;
   // How many of the 3 fixed hint stages (1-3) are exposed when enabled.
   aiHintMaxStage: number;
+  // 学習のねらい this task serves (one of `objectives`), or null.
+  objectiveId: string | null;
   createdAt: string;
   testCases: TestCase[];
   solutions: Solution[];
@@ -178,6 +192,8 @@ export interface TaskDetail {
   canEdit: boolean;
   // Its exam's title (GET /api/tasks/:taskId only; for the breadcrumbs).
   examTitle?: string;
+  // Its exam's 学習のねらい (GET /api/tasks/:taskId only).
+  objectives?: ExamObjective[];
 }
 
 // One row in a GET /api/task-bank search result.

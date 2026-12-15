@@ -11,6 +11,9 @@ here, once, instead of as hand-kept copies:
   (`PerTestCaseResult`, `OverallStatus`, `ComparisonMode`, `Language`,
   `JudgeVerdict`, …). It imports `judge/runner/shared/output.js` (the output
   limit).
+- `scaffold.js` / `scaffold.d.ts` — `SCAFFOLD_TODO_MARK`, the mark a
+  placeholder task made by ねらいから問題枠を作る carries where its statement
+  is still to be written (the frontend writes it, the publish check counts it).
 
 Limits shared with the judge container live in
 [`judge/runner/shared/limits.js`](../judge/runner/shared/limits.js) instead,
