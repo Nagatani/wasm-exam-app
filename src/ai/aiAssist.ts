@@ -25,6 +25,7 @@ import {
 } from './aiObjectiveContext';
 import { ioRulesForCode } from './languageIo';
 import { renderWithinBudget } from './promptBudget';
+import { describeProblemForRepair, type SolutionProblem } from './solutionDiagnosis';
 
 export interface AiTaskDraftInput {
   language: Language;
@@ -419,13 +420,15 @@ export interface RepairSolutionInput {
   language: Language;
   statementMarkdown: string;
   brokenSolutionCode: string;
-  compileStderr: string;
+  // What went wrong when it ran (solutionDiagnosis.ts).
+  problem: SolutionProblem;
 }
 
 /**
- * Single-attempt automatic repair of a generated solution that failed
- * compilation. Feeds `compileStderr` back to the model and asks it to fix
- * ONLY the solution code (leaving statement, starter, and inputs intact).
+ * Single-attempt automatic repair of a generated solution that failed to
+ * compile, failed on most inputs, printed nothing, or printed one fixed
+ * value. Feeds the problem back to the model and asks it to fix ONLY the
+ * solution code (leaving statement, starter, and inputs intact).
  */
 export async function repairSolutionCode(
   input: RepairSolutionInput,
@@ -445,8 +448,9 @@ export async function repairSolutionCode(
   }
 
   const languageLabel = LANGUAGE_LABEL[input.language];
+  const { heading, detail } = describeProblemForRepair(input.problem);
 
-  const system = `あなたはプログラミング演習の解答例を修正するアシスタントです。与えられた${languageLabel}の解答例コードにコンパイルエラー（または構文エラー）が発生しました。エラー内容を確認し、問題文の仕様を満たしつつそのままコンパイル・実行できる修正済みの解答例コードのみを出力してください。
+  const system = `あなたはプログラミング演習の解答例を修正するアシスタントです。与えられた${languageLabel}の解答例コードを実行したところ、問題がありました（${heading}）。問題の内容を確認し、問題文の仕様を満たしつつそのまま実行できる修正済みの解答例コードのみを出力してください。
 
 必ず次のJSONスキーマに従ったJSONオブジェクトのみを出力してください。説明文・前置き・コードブロックの \`\`\` 記法は一切使わないでください: ${SOLUTION_CODE_SCHEMA}
 ${ioRulesForCode(input.language, languageLabel)}`;
@@ -457,18 +461,18 @@ ${ioRulesForCode(input.language, languageLabel)}`;
     {
       statement: { text: input.statementMarkdown || '(未設定)', minTokens: 200 },
       code: { text: input.brokenSolutionCode, minTokens: 600 },
-      stderr: { text: input.compileStderr, minTokens: 150 },
+      problem: { text: detail, minTokens: 150 },
     },
-    ['statement', 'stderr', 'code'],
+    ['statement', 'problem', 'code'],
     maxTokens,
     (p) => `【問題文】
 ${p.statement}
 
-【コンパイルエラーのあった解答例（${languageLabel}）】
+【問題のあった解答例（${languageLabel}）】
 ${p.code}
 
-【コンパイルエラー内容】
-${p.stderr}`,
+【問題の内容: ${heading}】
+${p.problem}`,
   );
 
   const parsed = await requestStructuredJson<{ solutionCode: string }>({
