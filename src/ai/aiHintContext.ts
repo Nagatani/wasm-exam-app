@@ -1,6 +1,6 @@
 import type { Language } from '../types/exam';
 import type { JudgeVerdict } from '../types/student';
-import { renderWithinBudget } from './promptBudget.ts';
+import { renderWithinBudget, truncateToTokens } from './promptBudget.ts';
 
 // The pure, dependency-free half of ./aiHint.ts — what the model is shown
 // per stage and the code-leak guard applied to its answer. Split out so it
@@ -21,6 +21,19 @@ export interface HintContext {
   code: string;
   verdict: JudgeVerdict;
   compileStderr: string | null;
+  // The task's test cases as the student has them: every input, an expected
+  // output only for samples (only a sample's is ever used here anyway).
+  testCases?: ReadonlyArray<{ id: string; input: string; isSample: boolean; expectedOutput?: string }>;
+}
+
+// Per input / output shown to the model; a sample is usually a few lines.
+const MAX_EXAMPLE_TOKENS = 120;
+// Failing hidden test cases whose input is shown (stage 2 on).
+const MAX_HIDDEN_INPUTS = 2;
+
+function block(text: string): string {
+  const t = text.replace(/\n+$/, '');
+  return t === '' ? '(空)' : truncateToTokens(t, MAX_EXAMPLE_TOKENS);
 }
 
 const OVERALL_STATUS_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
@@ -71,8 +84,15 @@ export function buildHintUserMessage(
 
 export function buildStageContext(stage: HintStage, ctx: HintContext): string {
   const lines: string[] = [`直近の実行結果: ${OVERALL_STATUS_LABEL[ctx.verdict.overallStatus]}`];
+  const testCaseById = new Map((ctx.testCases ?? []).map((tc) => [tc.id, tc]));
 
   if (stage === 1) {
+    // The samples are part of the problem (stage 1 points at the statement
+    // and its examples): input and expected output, never the student's run.
+    for (const tc of ctx.testCases ?? []) {
+      if (!tc.isSample || tc.expectedOutput === undefined) continue;
+      lines.push('', '入出力例（サンプル）:', '入力:', block(tc.input), '期待される出力:', block(tc.expectedOutput));
+    }
     return lines.join('\n');
   }
 
@@ -80,22 +100,25 @@ export function buildStageContext(stage: HintStage, ctx: HintContext): string {
     lines.push('', 'コンパイルエラーの内容:', ctx.compileStderr.slice(0, 2000));
   }
 
+  let hiddenInputs = 0;
   for (const r of ctx.verdict.results) {
+    const tc = testCaseById.get(r.testCaseId);
     if (r.isSample) {
-      lines.push(
-        '',
-        `サンプルテストケース（${r.status}）:`,
-        `  実際の出力: ${r.actualOutput || '(なし)'}`,
-      );
+      lines.push('', `サンプルテストケース（${r.status}）:`);
+      if (tc) lines.push('入力:', block(tc.input));
+      if (tc?.isSample && tc.expectedOutput !== undefined) lines.push('期待される出力:', block(tc.expectedOutput));
+      lines.push('実際の出力:', r.actualOutput ? block(r.actualOutput) : '(なし)');
     } else if (r.status !== 'AC') {
       // Hidden test case: never the actual/expected output, only the
       // non-revealing category hint already computed server-side (same one
       // shown to the student for a non-sample WA — see judge.ts's
-      // computeWaHint) and the coarse per-test status.
-      lines.push(
-        '',
-        `非公開テストケース（${r.status}）${r.hint ? `: ${r.hint}` : ''}`,
-      );
+      // computeWaHint), the coarse per-test status, and its input (students
+      // get every input; only a hidden expected output is secret).
+      lines.push('', `非公開テストケース（${r.status}）${r.hint ? `: ${r.hint}` : ''}`);
+      if (tc && hiddenInputs < MAX_HIDDEN_INPUTS) {
+        hiddenInputs++;
+        lines.push('入力:', block(tc.input));
+      }
     }
   }
 

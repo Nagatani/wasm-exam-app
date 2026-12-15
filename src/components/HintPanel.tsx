@@ -128,6 +128,7 @@ export function HintPanel({
           code,
           verdict,
           compileStderr,
+          testCases: task.testCases,
         },
         {
           onProgress: (report) => setProgressText(report.text),
@@ -269,6 +270,7 @@ export function HintPanel({
             code,
             verdict,
             compileStderr,
+            testCases: task.testCases,
           },
           hintText,
           history: followUpHistory,
