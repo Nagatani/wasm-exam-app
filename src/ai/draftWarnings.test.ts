@@ -55,3 +55,20 @@ test('a statement quoting the ねらい is reported', () => {
   assert.equal(w.length, 1);
   assert.match(w[0], /ねらい/);
 });
+
+test('Chinese or Korean text in the code or statement is reported, Japanese is not', () => {
+  const w = draftWarnings(
+    draft({ starterCode: 'def main():\n    n = int(input())\n    # 在這裡寫入邏輯\n', solutionCode: '# 输入一个整数\nn = int(input())\nprint(n * 2)\n' }),
+  );
+  assert.equal(w.length, 1);
+  assert.match(w[0], /初期コード・解答例に中国語/);
+  assert.match(w[0], /在這裡寫入邏輯/);
+  assert.match(draftWarnings(draft({ statementMarkdown: '정수 n 을 입력' }))[0], /問題文に/);
+  const japanese = draftWarnings(
+    draft({
+      statementMarkdown: '整数を読み、過去の記録と進捗を数える。請求書の写しを輸入する。',
+      starterCode: '# 入力処理を書く\nn = int(input())\n',
+    }),
+  );
+  assert.deepEqual(japanese, []);
+});

@@ -37,6 +37,7 @@ import {
   type VerifiedCase,
 } from '../ai/aiAssistVerify';
 import type { LearningObjectiveContext } from '../ai/aiObjectiveContext';
+import { boundaryInputs } from '../ai/boundaryInputs';
 import { DraftPreview } from './aiAssist/DraftPreview';
 import { EdgeCasesPreview } from './aiAssist/EdgeCasesPreview';
 import { StarterPreview } from './aiAssist/StarterPreview';
@@ -242,6 +243,30 @@ export function AiAssistPanel({
     }
   }
 
+  // Boundary inputs from the solution's comparison constants (the model
+  // rarely writes them), run through the solution like the generated ones.
+  // Only inputs it handled are kept; a verification without real outputs
+  // (Java without a judge) gets none.
+  async function withBoundaryCases<T extends { solutionCode: string; verified: VerifiedCase[]; unverifiedJava: boolean }>(
+    verification: T,
+    generatedInputs: string[],
+  ): Promise<T> {
+    if (verification.unverifiedJava) return verification;
+    const extra = boundaryInputs(verification.solutionCode, generatedInputs);
+    if (extra.length === 0) return verification;
+    setProgressText('解答例の条件の境界にあたる入力を追加しています...');
+    try {
+      const more = await verifyInputsWithSolution({ taskId, language }, verification.solutionCode, extra);
+      if (more.unverifiedJava) return verification;
+      return {
+        ...verification,
+        verified: [...verification.verified, ...more.verified.map((c) => ({ ...c, boundary: true }))],
+      };
+    } catch {
+      return verification;
+    }
+  }
+
   async function ensureModelLoaded(controller: AbortController): Promise<boolean> {
     const targetModelId = await resolveActiveModelId({
       scope: 'assist',
@@ -305,11 +330,14 @@ export function AiAssistPanel({
 
       setPhase('verifying');
       setProgressText('解答例を実行してテストケースの期待値を求めています...');
-      const verification = await verifyGeneratedSolutionWithAutoRepair(
-        generated.solutionCode,
-        generated.statementMarkdown,
+      const verification = await withBoundaryCases(
+        await verifyGeneratedSolutionWithAutoRepair(
+          generated.solutionCode,
+          generated.statementMarkdown,
+          generated.testCaseInputs,
+          signal,
+        ),
         generated.testCaseInputs,
-        signal,
       );
       setDraft({
         statementMarkdown: generated.statementMarkdown,
@@ -340,11 +368,14 @@ export function AiAssistPanel({
 
       setPhase('verifying');
       setProgressText('類題の解答例を実行してテストケースの期待値を求めています...');
-      const verification = await verifyGeneratedSolutionWithAutoRepair(
-        generated.solutionCode,
-        generated.statementMarkdown,
+      const verification = await withBoundaryCases(
+        await verifyGeneratedSolutionWithAutoRepair(
+          generated.solutionCode,
+          generated.statementMarkdown,
+          generated.testCaseInputs,
+          signal,
+        ),
         generated.testCaseInputs,
-        signal,
       );
       setDraft({
         statementMarkdown: generated.statementMarkdown,

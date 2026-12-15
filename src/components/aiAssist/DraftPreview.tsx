@@ -53,6 +53,8 @@ export function DraftPreview({
         テストケース: {selectedCount}/{draft.verified.length}件を選択
         {draft.excludedCount > 0 &&
           `（解答例の実行で検証できなかった${draft.excludedCount}件は除外しました）`}
+        {draft.verified.some((tc) => tc.boundary) &&
+          '。「境界値（自動追加）」は、解答例の条件に出てくる数（例: n >= 20 の 20）とその前後を入力にしたものです'}
       </p>
       {draft.verified.length > 0 && (
         <div className="mb-2 max-h-44 space-y-1.5 overflow-y-auto">
@@ -73,6 +75,7 @@ export function DraftPreview({
                 <p className="truncate text-default">
                   <span className="text-muted">入力: </span>
                   {tc.input || '(空)'}
+                  {tc.boundary && <span className="ml-2 font-sans text-accent">境界値（自動追加）</span>}
                 </p>
                 <p className="truncate text-default">
                   <span className="text-muted">期待出力: </span>
