@@ -1,0 +1,46 @@
+// AI作問サポート: problems in a generated draft that running the solution
+// doesn't catch (it ran, so the draft looks fine). Measured with real models:
+// small models often write a solution that never reads stdin or prints
+// nothing, copy the solution into the starter code, or quote the ねらい in
+// the statement. Pure, so it can be unit-tested.
+
+export interface DraftForWarnings {
+  statementMarkdown: string;
+  starterCode: string;
+  solutionCode: string;
+  verified: ReadonlyArray<{ input: string; expectedOutput: string }>;
+  // Java without a judge: expected outputs are empty on purpose.
+  unverifiedJava: boolean;
+}
+
+function normalizeCode(code: string): string {
+  return code.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
+}
+
+export function draftWarnings(draft: DraftForWarnings): string[] {
+  const warnings: string[] = [];
+  const cases = draft.verified;
+  if (!draft.unverifiedJava && cases.length > 0) {
+    const outputs = cases.map((c) => c.expectedOutput.trim());
+    const distinctInputs = new Set(cases.map((c) => c.input.trim())).size;
+    if (outputs.every((o) => o === '')) {
+      warnings.push(
+        '解答例はどの入力でも何も出力しませんでした。標準入力を読んで結果を出力するプログラムになっているか確認してください。',
+      );
+    } else if (distinctInputs >= 2 && new Set(outputs).size === 1) {
+      warnings.push(
+        '解答例は異なる入力に対してすべて同じ値を出力しました。入力を読まずに固定の値を出力していないか確認してください。',
+      );
+    }
+  }
+  const starter = normalizeCode(draft.starterCode);
+  if (starter !== '' && starter === normalizeCode(draft.solutionCode)) {
+    warnings.push('初期コードが解答例と同じです。反映する前に、初期コードから解答部分を取り除いてください。');
+  }
+  if (draft.statementMarkdown.includes('ねらい')) {
+    warnings.push(
+      '問題文に「ねらい」という語が含まれています。学習のねらいは生徒に見せない前提なので、必要なければ削除してください。',
+    );
+  }
+  return warnings;
+}

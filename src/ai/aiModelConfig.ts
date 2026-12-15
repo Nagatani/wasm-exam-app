@@ -170,7 +170,8 @@ export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
     shortLabel: 'Gemma 4 E2B (3.4GB)',
     family: 'Gemma 4',
     category: 'alternative',
-    description: '多言語に強いGoogleの軽量モデル。Qwen系と別視点で作問・問題文チェックを比べたいとき向け',
+    description:
+      '多言語に強いGoogleの軽量モデル。下書き生成では入出力の処理が抜けやすく（実測）、作問には Qwen3.5 4B のほうが向く',
     approxSizeLabel: '約3.4GB',
     approxSizeBytes: Math.round(3.4 * GIB),
     f16ModelId: 'gemma-4-E2B-it-q4f16_1-MLC',
