@@ -61,3 +61,45 @@ export function saveTaskLayout(layout: TaskLayout): void {
     // Not persisted; the layout still applies until the page is left.
   }
 }
+
+// Which side columns are shown (問題文 / 実行結果), toggled from the editor's
+// toolbar so a student can give the editor the whole row. Kept per browser.
+export interface TaskPanels {
+  left: boolean;
+  right: boolean;
+}
+
+export const DEFAULT_TASK_PANELS: TaskPanels = { left: true, right: true };
+
+const PANELS_STORAGE_KEY = 'wasm-exam-task-panels';
+
+export function parseTaskPanels(raw: string | null): TaskPanels {
+  if (!raw) return { ...DEFAULT_TASK_PANELS };
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (typeof v !== 'object' || v === null) return { ...DEFAULT_TASK_PANELS };
+    const { left, right } = v as Record<string, unknown>;
+    return {
+      left: typeof left === 'boolean' ? left : true,
+      right: typeof right === 'boolean' ? right : true,
+    };
+  } catch {
+    return { ...DEFAULT_TASK_PANELS };
+  }
+}
+
+export function loadTaskPanels(): TaskPanels {
+  try {
+    return parseTaskPanels(localStorage.getItem(PANELS_STORAGE_KEY));
+  } catch {
+    return { ...DEFAULT_TASK_PANELS };
+  }
+}
+
+export function saveTaskPanels(panels: TaskPanels): void {
+  try {
+    localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify(panels));
+  } catch {
+    // Not persisted; the choice still applies until the page is left.
+  }
+}
