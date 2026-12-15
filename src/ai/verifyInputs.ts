@@ -53,9 +53,17 @@ export interface SolutionRunners {
 
 export interface InputVerification {
   verified: VerifiedCase[];
+  // Inputs the solution couldn't be verified against (runtime error /
+  // timeout on that specific input) — never applied with a guessed expected
+  // output, just reported so the teacher knows fewer test cases were
+  // produced than requested.
   excludedCount: number;
   // The excluded inputs, for the auto-repair (solutionDiagnosis.ts).
   failures: FailedInput[];
+  // Java runs on the server-side judge (check-solution with ad-hoc inputs).
+  // Only when the judge is unavailable do its test cases arrive with an
+  // empty expectedOutput the teacher must fill in themselves — never a value
+  // invented by the LLM. `unverifiedReason` says why.
   unverifiedJava: boolean;
   unverifiedReason?: string;
 }

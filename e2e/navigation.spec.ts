@@ -54,6 +54,14 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   await expect(page.getByRole('heading', { name: 'サービス状態' })).toBeVisible();
   await page.getByRole('navigation', { name: '管理者メニューの項目' }).getByRole('link', { name: '権限' }).click();
   await expect(page.getByRole('heading', { name: '教員への昇格' })).toBeVisible();
+  // 開発・動作確認 → the AI evaluation page (lazily loaded with web-llm; it
+  // only loads a model when started, so a browser without WebGPU still
+  // renders it).
+  await page.getByRole('navigation', { name: '管理者メニューの項目' }).getByRole('link', { name: '開発・動作確認' }).click();
+  await page.getByRole('link', { name: 'AI機能の実機計測を開く' }).click();
+  await expect(page).toHaveURL(/\/teacher\/ai-eval$/);
+  await expect(page.getByRole('heading', { name: 'AI機能の実機計測', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '計測の設定' })).toBeVisible();
 
   // An exam's pages are tabs; the exam's breadcrumb leads back to it.
   await page.goto(`/teacher/exams/${exam.id}`);

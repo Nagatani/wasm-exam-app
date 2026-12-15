@@ -11,6 +11,7 @@ import {
   type ErrorExplainContext,
 } from './aiErrorExplainContext';
 import { looksDegenerate } from './aiHintContext';
+import type { ModelPresetId } from './aiModelConfig';
 import { LANGUAGE_LABEL } from '../lib/language';
 
 export {
@@ -22,6 +23,8 @@ export interface ExplainErrorOptions {
   onProgress?: (report: InitProgressReport) => void;
   onDelta?: (textSoFar: string) => void;
   signal?: AbortSignal;
+  // Another model than the student's choice (the real-model evaluation).
+  modelPresetId?: ModelPresetId;
 }
 
 const GENERATE_FAILURE_MESSAGE = 'エラー解説の生成に失敗しました。もう一度お試しください。';
@@ -74,7 +77,7 @@ export async function explainErrorStream(
     throw new GenerationAbortedError();
   }
 
-  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint' });
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint', presetId: options?.modelPresetId });
 
   let lastError: unknown;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {

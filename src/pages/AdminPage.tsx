@@ -770,7 +770,7 @@ const SECTIONS: { id: AdminSectionId; label: string; path: string; group: string
  * navigation of sub-pages, each its own URL: 概要 (/teacher/admin: service
  * health, the grading self-test), アカウント対応 (reset requests, password
  * reissue, force logout, IP lockouts — its count shows pending requests),
- * 権限 (promote to teacher, administrators) and 開発・動作確認 (sandbox).
+ * 権限 (promote to teacher, administrators) and 開発・動作確認 (sandbox, AI evaluation).
  */
 export function AdminPage() {
   const { section } = useParams<{ section?: string }>();
@@ -867,11 +867,21 @@ export function AdminPage() {
           {current.id === 'dev' && (
             <SettingsSection
               title="開発・動作確認"
-              description="C コンパイラ等の動作を単体で確認するための開発用ツールです。"
+              description="C コンパイラや AI 機能の動作を確かめるための開発用ツールです。"
             >
-              <Link to="/teacher/sandbox" className="link text-sm underline">
-                サンドボックス動作確認を開く
-              </Link>
+              <ul className="space-y-1 text-sm">
+                <li>
+                  <Link to="/teacher/sandbox" className="link underline">
+                    サンドボックス動作確認を開く
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/teacher/ai-eval" className="link underline">
+                    AI機能の実機計測を開く
+                  </Link>
+                  （決まった問題・バグの組で、モデルの出力を集計します）
+                </li>
+              </ul>
             </SettingsSection>
           )}
         </SideNavLayout>

@@ -29,26 +29,9 @@ import { WebLlmDownloadBanner } from './WebLlmDownloadBanner';
 import { LANGUAGE_LABEL } from '../lib/language';
 import { ApiError } from '../api/client';
 import type { ComparisonMode, Language } from '../types/exam';
-import {
-  SolutionCompileError,
-  verifyInputsWithSolution,
-  type GeneratedDraft,
-  type FailedInput,
-  type GeneratedEdgeCases,
-  type InputVerification,
-  type VerifiedCase,
-} from '../ai/aiAssistVerify';
-import { isAcceptableDraft, isBetterDraft, MAX_DRAFT_CANDIDATES } from '../ai/draftSelection';
-import type { AiTaskDraft } from '../ai/aiResponseShapes';
-import {
-  diagnoseVerification,
-  repairImproved,
-  repairNote,
-  repairProgressText,
-  type SolutionProblem,
-} from '../ai/solutionDiagnosis';
+import { verifyInputsWithSolution, type GeneratedDraft, type GeneratedEdgeCases } from '../ai/aiAssistVerify';
+import { generateBestDraft, type DraftPipelineDeps } from '../ai/draftPipeline';
 import type { LearningObjectiveContext } from '../ai/aiObjectiveContext';
-import { boundaryInputs } from '../ai/boundaryInputs';
 import { DraftPreview } from './aiAssist/DraftPreview';
 import { EdgeCasesPreview } from './aiAssist/EdgeCasesPreview';
 import { StarterPreview } from './aiAssist/StarterPreview';
@@ -216,90 +199,22 @@ export function AiAssistPanel({
     setConfirmStarterOverwrite(false);
   }
 
-  // Verify the generated solution; when it doesn't compile, fails on most
-  // inputs, prints nothing or prints one fixed value (solutionDiagnosis.ts),
-  // ask the model once to fix it. A fix that compiles but isn't better than
-  // the original run is dropped.
-  async function verifyGeneratedSolutionWithAutoRepair(
-    solutionCode: string,
-    statementMarkdown: string,
-    inputs: string[],
-    signal: AbortSignal,
-  ): Promise<{
-    solutionCode: string;
-    verified: VerifiedCase[];
-    excludedCount: number;
-    failures: FailedInput[];
-    unverifiedJava: boolean;
-    unverifiedReason?: string;
-    autoRepairNote?: string;
-  }> {
-    let original: InputVerification | null = null;
-    let problem: SolutionProblem;
-    try {
-      original = await verifyInputsWithSolution({ taskId, language }, solutionCode, inputs);
-      const found = diagnoseVerification(original);
-      if (found === null || signal.aborted) return { solutionCode, ...original };
-      problem = found;
-    } catch (err) {
-      if (!(err instanceof SolutionCompileError) || signal.aborted) {
-        throw err;
-      }
-      problem = { kind: 'compile', stderr: err.stderr };
-    }
-    setPhase('generating');
-    setProgressText(repairProgressText(problem));
-    let repairedCode: string;
-    try {
-      repairedCode = await repairSolutionCode(
-        { language, statementMarkdown, brokenSolutionCode: solutionCode, problem },
-        { signal, modelPresetId: selectedModelPresetId },
-      );
-    } catch (err) {
-      // Only a compile failure has nothing to fall back on.
-      if (original === null || isGenerationAbortedError(err)) throw err;
-      return { solutionCode, ...original };
-    }
-    setPhase('verifying');
-    setProgressText('修正後の解答例を再検証しています...');
-    if (original === null) {
-      const verification = await verifyInputsWithSolution({ taskId, language }, repairedCode, inputs);
-      return { solutionCode: repairedCode, ...verification, autoRepairNote: repairNote(problem) };
-    }
-    let repaired: InputVerification;
-    try {
-      repaired = await verifyInputsWithSolution({ taskId, language }, repairedCode, inputs);
-    } catch (err) {
-      if (err instanceof SolutionCompileError) return { solutionCode, ...original };
-      throw err;
-    }
-    return repairImproved(original, repaired)
-      ? { solutionCode: repairedCode, ...repaired, autoRepairNote: repairNote(problem) }
-      : { solutionCode, ...original };
-  }
-
-  // Boundary inputs from the solution's comparison constants (the model
-  // rarely writes them), run through the solution like the generated ones.
-  // Only inputs it handled are kept; a verification without real outputs
-  // (Java without a judge) gets none.
-  async function withBoundaryCases<T extends { solutionCode: string; verified: VerifiedCase[]; unverifiedJava: boolean }>(
-    verification: T,
-    generatedInputs: string[],
-  ): Promise<T> {
-    if (verification.unverifiedJava) return verification;
-    const extra = boundaryInputs(verification.solutionCode, generatedInputs);
-    if (extra.length === 0) return verification;
-    setProgressText('解答例の条件の境界にあたる入力を追加しています...');
-    try {
-      const more = await verifyInputsWithSolution({ taskId, language }, verification.solutionCode, extra);
-      if (more.unverifiedJava) return verification;
-      return {
-        ...verification,
-        verified: [...verification.verified, ...more.verified.map((c) => ({ ...c, boundary: true }))],
-      };
-    } catch {
-      return verification;
-    }
+  // The draft pipeline (draftPipeline.ts) wired to this panel: the real
+  // runners and model, progress shown in the panel.
+  function pipelineDeps(signal: AbortSignal): DraftPipelineDeps {
+    return {
+      language,
+      verify: (code, inputs) => verifyInputsWithSolution({ taskId, language }, code, inputs),
+      repair: ({ statementMarkdown, brokenSolutionCode, problem }) =>
+        repairSolutionCode(
+          { language, statementMarkdown, brokenSolutionCode, problem },
+          { signal, modelPresetId: selectedModelPresetId },
+        ),
+      onStep: (nextPhase, text) => {
+        setPhase(nextPhase);
+        setProgressText(text);
+      },
+    };
   }
 
   async function ensureModelLoaded(controller: AbortController): Promise<boolean> {
@@ -350,60 +265,6 @@ export function AiAssistPanel({
     }
   }
 
-  // Generate a draft (or a variation) with `generate`, verify it, and while
-  // it still has a problem (draftSelection.ts) try again, up to
-  // MAX_DRAFT_CANDIDATES drafts, keeping the best. Stopping with 中断 after
-  // the first one shows the best so far.
-  async function generateBestDraft(
-    generate: () => Promise<AiTaskDraft>,
-    requestedCases: number,
-    signal: AbortSignal,
-  ): Promise<GeneratedDraft> {
-    let best: { draft: GeneratedDraft; inputs: string[] } | null = null;
-    let lastError: unknown = null;
-    let tried = 0;
-    for (let n = 1; n <= MAX_DRAFT_CANDIDATES; n++) {
-      if (n > 1) {
-        setPhase('generating');
-        setProgressText(`下書きに問題が残ったため、別の下書きを生成しています（${n}/${MAX_DRAFT_CANDIDATES}）...`);
-      }
-      let candidate: { draft: GeneratedDraft; inputs: string[] };
-      try {
-        const generated = await generate();
-        setPhase('verifying');
-        setProgressText('解答例を実行してテストケースの期待値を求めています...');
-        const verification = await verifyGeneratedSolutionWithAutoRepair(
-          generated.solutionCode,
-          generated.statementMarkdown,
-          generated.testCaseInputs,
-          signal,
-        );
-        candidate = {
-          draft: { statementMarkdown: generated.statementMarkdown, starterCode: generated.starterCode, ...verification },
-          inputs: generated.testCaseInputs,
-        };
-      } catch (err) {
-        if (isGenerationAbortedError(err) || signal.aborted) {
-          if (best) break;
-          throw err;
-        }
-        // A draft that couldn't be generated or verified: try another one.
-        lastError = err;
-        continue;
-      } finally {
-        tried = n;
-      }
-      if (best === null || isBetterDraft({ ...candidate.draft, language }, { ...best.draft, language })) {
-        best = candidate;
-      }
-      if (isAcceptableDraft({ ...best.draft, language }, requestedCases)) break;
-    }
-    if (best === null) throw lastError;
-    setPhase('verifying');
-    const withBoundary = await withBoundaryCases(best.draft, best.inputs);
-    return tried > 1 ? { ...withBoundary, candidateCount: tried } : withBoundary;
-  }
-
   async function handleGenerateDraft() {
     if (prompt.trim() === '' && !objective) return;
     setDraft(null);
@@ -413,6 +274,7 @@ export function AiAssistPanel({
       setPhase('generating');
       setProgressText('下書きを生成しています...');
       const result = await generateBestDraft(
+        pipelineDeps(signal),
         () =>
           generateTaskDraft(
             { language, prompt, testCaseCount, objective },
@@ -439,6 +301,7 @@ export function AiAssistPanel({
       setPhase('generating');
       setProgressText('現在の問題をもとに類題を生成しています...');
       const result = await generateBestDraft(
+        pipelineDeps(signal),
         () =>
           generateVariationDraft(buildTaskContext(variationTestCaseCount), variationInstruction, {
             signal,
