@@ -40,7 +40,7 @@ export async function reviewAcCodeStream(
   }
 
   const languageLabel = LANGUAGE_LABEL[ctx.language];
-  const system = buildCodeReviewSystemPrompt(languageLabel);
+  const system = buildCodeReviewSystemPrompt(ctx.language, languageLabel);
   const user = buildCodeReviewUserPrompt(ctx, languageLabel);
 
   const content = await generateChatText(engine, {

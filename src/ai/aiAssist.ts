@@ -23,6 +23,7 @@ import {
   objectiveReviewPoint,
   type LearningObjectiveContext,
 } from './aiObjectiveContext';
+import { ioRulesForCode } from './languageIo';
 
 export interface AiTaskDraftInput {
   language: Language;
@@ -155,7 +156,8 @@ export async function generateTaskDraft(
 - starterCode: 生徒に配布する初期テンプレートコード（${languageLabel}）。関数や main の骨組みだけを含め、解答そのものは書かないこと。
 - solutionCode: 上記の問題を実際に解く、完全に動作する正しい${languageLabel}のコード。標準入力から読み取り、標準出力に結果を書き、そのままコンパイル・実行できること。
 - testCaseInputs: ちょうど${input.testCaseCount}件の標準入力の値（文字列の配列）。境界値を含む多様なケースにすること。条件に境界がある場合は、境界ちょうどの値とその前後の値（例: 条件が n >= 20 なら 19・20・21）を必ず含めること。期待される出力はここに含めないこと（別の手段で求めるため）。
-${JAPANESE_ONLY_RULE}${objectiveDraftRule(input.objective)}`;
+${JAPANESE_ONLY_RULE}${objectiveDraftRule(input.objective)}
+${ioRulesForCode(input.language, languageLabel)}`;
 
   return requestStructuredJson<AiTaskDraft>({
     engine,
@@ -343,7 +345,8 @@ export async function generateStarterFromSolution(
 - 必要な import / include、main 関数や関数のシグネチャ、基本的な入出力の枠組みは残して構いません。
 - 核心となる解答ロジック・計算処理は必ず削除し、TODO コメントに置き換えてください（答えが漏れないようにすること）。
 - ${languageLabel} として自然な構文・インデントにしてください。
-${JAPANESE_ONLY_RULE}`;
+${JAPANESE_ONLY_RULE}
+${ioRulesForCode(taskContext.language, languageLabel)}`;
 
   const user = `【タイトル】
 ${taskContext.title || '(未設定)'}
@@ -401,7 +404,8 @@ export async function repairSolutionCode(
 
   const system = `あなたはプログラミング演習の解答例を修正するアシスタントです。与えられた${languageLabel}の解答例コードにコンパイルエラー（または構文エラー）が発生しました。エラー内容を確認し、問題文の仕様を満たしつつそのままコンパイル・実行できる修正済みの解答例コードのみを出力してください。
 
-必ず次のJSONスキーマに従ったJSONオブジェクトのみを出力してください。説明文・前置き・コードブロックの \`\`\` 記法は一切使わないでください: ${SOLUTION_CODE_SCHEMA}`;
+必ず次のJSONスキーマに従ったJSONオブジェクトのみを出力してください。説明文・前置き・コードブロックの \`\`\` 記法は一切使わないでください: ${SOLUTION_CODE_SCHEMA}
+${ioRulesForCode(input.language, languageLabel)}`;
 
   const user = `【問題文】
 ${input.statementMarkdown.slice(0, 3000) || '(未設定)'}
@@ -468,7 +472,8 @@ export async function generateVariationDraft(
 - starterCode: 生徒に配布する初期テンプレートコード（${languageLabel}）。関数や main の骨組みだけを含め、解答そのものは書かないこと。
 - solutionCode: 新しい類題を実際に解く、完全に動作する正しい${languageLabel}のコード。標準入力から読み取り、標準出力に結果を書き、そのままコンパイル・実行できること。
 - testCaseInputs: ちょうど${testCaseCount}件の標準入力の値（文字列の配列）。境界値を含む多様なケースにすること。条件に境界がある場合は、境界ちょうどの値とその前後の値（例: 条件が n >= 20 なら 19・20・21）を必ず含めること。期待される出力はここに含めないこと（別の手段で求めるため）。
-${JAPANESE_ONLY_RULE}${objectiveDraftRule(taskContext.objective)}`;
+${JAPANESE_ONLY_RULE}${objectiveDraftRule(taskContext.objective)}
+${ioRulesForCode(taskContext.language, languageLabel)}`;
 
   const objectiveBlock = objectivePromptBlock(taskContext.objective);
   const user = `${objectiveBlock ? `${objectiveBlock}\n\n` : ''}【元のタイトル】

@@ -826,6 +826,7 @@ export function AiAssistPanel({
           {(mode === 'draft' || mode === 'variation') && draft && (
             <DraftPreview
               draft={draft}
+              language={language}
               variation={mode === 'variation'}
               selected={draftSelected}
               selectedCount={selectedDraftCount}
