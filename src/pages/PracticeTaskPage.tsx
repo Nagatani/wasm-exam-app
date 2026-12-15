@@ -29,6 +29,7 @@ import { TestCaseResultList } from '../components/TestCaseResultList';
 import { ColumnDivider } from '../components/ColumnDivider';
 import { TaskLimits } from '../components/TaskLimits';
 import { useTaskLayout } from '../hooks/useTaskLayout';
+import { TaskColumnToggles } from '../components/TaskColumnToggles';
 import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import { formatDateTime } from '../lib/datetime';
 import type { EditorMarker } from '../components/CodeEditor';
@@ -193,6 +194,7 @@ export function PracticeTaskPage() {
 
   async function handleRun() {
     if (!task) return;
+    taskLayout.showPanel('right');
     setRunning(true);
     setError(null);
     setVerdict(null);
@@ -224,6 +226,7 @@ export function PracticeTaskPage() {
 
   async function handleSubmit() {
     if (!task) return;
+    taskLayout.showPanel('right');
     setSubmitting(true);
     setError(null);
     setVerdict(null);
@@ -326,7 +329,7 @@ export function PracticeTaskPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-base text-default">
+    <div className="task-page">
       <header className="flex flex-col gap-2 border-b border-default bg-surface px-4 py-2">
         <a
           href="#main-content"
@@ -404,10 +407,13 @@ export function PracticeTaskPage() {
         tabIndex={-1}
         ref={taskLayout.mainRef}
         style={taskLayout.style}
-        className="flex flex-1 flex-col gap-4 overflow-hidden p-4 outline-none md:flex-row md:gap-0"
+        className="task-main outline-none"
       >
         {/* 左カラム: 問題文 + サンプルテストケース */}
-        <div className="card flex w-full flex-col overflow-y-auto md:w-(--task-col-left) md:shrink-0">
+        <div
+          hidden={!taskLayout.panels.left}
+          className="card flex w-full flex-col overflow-y-auto md:w-(--task-col-left) md:shrink-0"
+        >
           <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
           <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
@@ -442,14 +448,16 @@ export function PracticeTaskPage() {
           )}
         </div>
 
-        <ColumnDivider
-          side="left"
-          label="問題文とエディタの境界"
-          layout={taskLayout.layout}
-          containerRef={taskLayout.mainRef}
-          onChange={taskLayout.update}
-          onReset={taskLayout.reset}
-        />
+        {taskLayout.panels.left && (
+          <ColumnDivider
+            side="left"
+            label="問題文とエディタの境界"
+            layout={taskLayout.layout}
+            containerRef={taskLayout.mainRef}
+            onChange={taskLayout.update}
+            onReset={taskLayout.reset}
+          />
+        )}
 
         {/* 中央カラム: エディタ */}
         <div className="flex w-full min-w-0 flex-col md:flex-1">
@@ -469,10 +477,11 @@ export function PracticeTaskPage() {
                   初期コードに戻す
                 </button>
               )}
-              <span className="text-xs text-muted">Ctrl / ⌘ + Enter で実行</span>
+              <span className="hidden text-xs text-muted lg:inline">Ctrl / ⌘ + Enter で実行</span>
+              <TaskColumnToggles panels={taskLayout.panels} onToggle={taskLayout.togglePanel} />
             </div>
           </div>
-          <div className="flex-1">
+          <div className="task-editor-slot">
             <CodeEditor
               value={code}
               onChange={(v) => {
@@ -480,7 +489,7 @@ export function PracticeTaskPage() {
                 if (compileMarkers.length > 0) setCompileMarkers([]);
               }}
               language={MONACO_LANGUAGE[task.language]}
-              height={500}
+              height="fill"
               markers={editorMarkers}
               onCmdEnter={handleCmdEnter}
             />
@@ -490,17 +499,22 @@ export function PracticeTaskPage() {
           </p>
         </div>
 
-        <ColumnDivider
-          side="right"
-          label="エディタと実行結果の境界"
-          layout={taskLayout.layout}
-          containerRef={taskLayout.mainRef}
-          onChange={taskLayout.update}
-          onReset={taskLayout.reset}
-        />
+        {taskLayout.panels.right && (
+          <ColumnDivider
+            side="right"
+            label="エディタと実行結果の境界"
+            layout={taskLayout.layout}
+            containerRef={taskLayout.mainRef}
+            onChange={taskLayout.update}
+            onReset={taskLayout.reset}
+          />
+        )}
 
         {/* 右カラム: 実行結果 */}
-        <div className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0">
+        <div
+          hidden={!taskLayout.panels.right}
+          className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0"
+        >
           <div className="flex gap-2">
             <button
               onClick={handleRun}

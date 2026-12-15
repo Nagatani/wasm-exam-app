@@ -67,9 +67,9 @@ export function ColumnDivider({ side, label, layout, containerRef, onChange, onR
       onPointerMove={handlePointerMove}
       onDoubleClick={onReset}
       onKeyDown={handleKeyDown}
-      className="group hidden w-4 shrink-0 cursor-col-resize touch-none items-stretch justify-center outline-none md:flex"
+      className="column-divider"
     >
-      <div className="my-2 w-1 rounded bg-border transition-colors group-hover:bg-accent group-focus-visible:bg-accent" />
+      <span className="column-divider__grip" aria-hidden="true" />
     </div>
   );
 }

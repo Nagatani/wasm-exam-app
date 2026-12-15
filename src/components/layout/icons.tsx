@@ -105,3 +105,25 @@ export function MoreIcon() {
     </Svg>
   );
 }
+
+// A window with its left / right side column, for the task pages' column
+// toggles; the column is filled while it is shown.
+export function PanelLeftIcon({ filled }: { filled: boolean }) {
+  return (
+    <Svg>
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+      <path d="M6 2.5v11" />
+      {filled && <rect x="2.75" y="3.25" width="2.5" height="9.5" fill="currentColor" stroke="none" />}
+    </Svg>
+  );
+}
+
+export function PanelRightIcon({ filled }: { filled: boolean }) {
+  return (
+    <Svg>
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+      <path d="M10 2.5v11" />
+      {filled && <rect x="10.75" y="3.25" width="2.5" height="9.5" fill="currentColor" stroke="none" />}
+    </Svg>
+  );
+}
