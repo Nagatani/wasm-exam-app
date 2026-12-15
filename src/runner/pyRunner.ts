@@ -23,8 +23,7 @@ export interface PyRunResult {
 
 // Where Pyodide is downloaded from (CDN or a self-hosted copy — see
 // runtimeSources.ts). Resolved here on the main thread and sent with every
-// message, because py.worker.ts is a classic worker (it needs importScripts)
-// and can't read import.meta.env.
+// message, so the worker needs no build-time configuration of its own.
 const PYODIDE_BASE_URL = RUNTIME_SOURCES.pyodideBaseUrl;
 
 // First call pulls the Pyodide runtime; later calls are fast.
@@ -35,7 +34,9 @@ let worker: Worker | null = null;
 
 function getWorker(): Worker {
   if (!worker) {
-    worker = new Worker(new URL('./py.worker.ts', import.meta.url));
+    // A module worker (see py.worker.ts): a classic one can't import the
+    // program code shared with the judge under the dev server.
+    worker = new Worker(new URL('./py.worker.ts', import.meta.url), { type: 'module' });
   }
   return worker;
 }

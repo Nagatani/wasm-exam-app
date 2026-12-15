@@ -37,7 +37,10 @@ export async function runJsOnce(
   stdin: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<JsRunResult> {
-  const worker = new Worker(new URL('./js.worker.ts', import.meta.url));
+  // A module worker: js.worker.ts imports the harness shared with the judge,
+  // which a classic worker can only do once Vite has bundled it (the
+  // production build) — under the dev server it failed every run as RE.
+  const worker = new Worker(new URL('./js.worker.ts', import.meta.url), { type: 'module' });
   try {
     return await new Promise<JsRunResult>((resolve) => {
       const timer = setTimeout(() => {
