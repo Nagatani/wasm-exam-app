@@ -28,7 +28,16 @@ export class SolutionCompileError extends Error {
 export interface SolutionRunResult {
   compileFailed: boolean;
   compileStderr: string;
-  outcomes: Array<{ testCaseId: string; stage: string; stdout: string }>;
+  // stderr only for outcomes that didn't succeed (and not always then).
+  outcomes: Array<{ testCaseId: string; stage: string; stdout: string; stderr?: string }>;
+}
+
+// An input the solution didn't handle: its stage (runtime_error / tle / mle,
+// or 'missing' when the run stopped before reaching it) and stderr.
+export interface FailedInput {
+  input: string;
+  stage: string;
+  stderr: string;
 }
 
 export interface SolutionRunners {
@@ -45,6 +54,8 @@ export interface SolutionRunners {
 export interface InputVerification {
   verified: VerifiedCase[];
   excludedCount: number;
+  // The excluded inputs, for the auto-repair (solutionDiagnosis.ts).
+  failures: FailedInput[];
   unverifiedJava: boolean;
   unverifiedReason?: string;
 }
@@ -60,7 +71,7 @@ export async function verifyInputsWith(
   inputs: string[],
 ): Promise<InputVerification> {
   if (inputs.length === 0) {
-    return { verified: [], excludedCount: 0, unverifiedJava: false };
+    return { verified: [], excludedCount: 0, failures: [], unverifiedJava: false };
   }
   let result: SolutionRunResult;
   if (isServerExec(target.language)) {
@@ -70,6 +81,7 @@ export async function verifyInputsWith(
       return {
         verified: inputs.map((input) => ({ input, expectedOutput: '' })),
         excludedCount: 0,
+        failures: [],
         unverifiedJava: true,
         unverifiedReason: err instanceof ApiError ? err.message : undefined,
       };
@@ -82,15 +94,19 @@ export async function verifyInputsWith(
     throw new SolutionCompileError(result.compileStderr);
   }
   const verified: VerifiedCase[] = [];
+  const failures: FailedInput[] = [];
   for (const [i, input] of inputs.entries()) {
     const outcome = result.outcomes.find((o) => o.testCaseId === String(i));
     if (outcome?.stage === 'success') {
       verified.push({ input, expectedOutput: outcome.stdout });
+    } else {
+      failures.push({ input, stage: outcome?.stage ?? 'missing', stderr: outcome?.stderr ?? '' });
     }
   }
   return {
     verified,
-    excludedCount: inputs.length - verified.length,
+    excludedCount: failures.length,
+    failures,
     unverifiedJava: false,
   };
 }

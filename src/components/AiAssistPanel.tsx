@@ -33,9 +33,18 @@ import {
   SolutionCompileError,
   verifyInputsWithSolution,
   type GeneratedDraft,
+  type FailedInput,
   type GeneratedEdgeCases,
+  type InputVerification,
   type VerifiedCase,
 } from '../ai/aiAssistVerify';
+import {
+  diagnoseVerification,
+  repairImproved,
+  repairNote,
+  repairProgressText,
+  type SolutionProblem,
+} from '../ai/solutionDiagnosis';
 import type { LearningObjectiveContext } from '../ai/aiObjectiveContext';
 import { boundaryInputs } from '../ai/boundaryInputs';
 import { DraftPreview } from './aiAssist/DraftPreview';
@@ -205,6 +214,10 @@ export function AiAssistPanel({
     setConfirmStarterOverwrite(false);
   }
 
+  // Verify the generated solution; when it doesn't compile, fails on most
+  // inputs, prints nothing or prints one fixed value (solutionDiagnosis.ts),
+  // ask the model once to fix it. A fix that compiles but isn't better than
+  // the original run is dropped.
   async function verifyGeneratedSolutionWithAutoRepair(
     solutionCode: string,
     statementMarkdown: string,
@@ -214,33 +227,53 @@ export function AiAssistPanel({
     solutionCode: string;
     verified: VerifiedCase[];
     excludedCount: number;
+    failures: FailedInput[];
     unverifiedJava: boolean;
     unverifiedReason?: string;
-    autoRepaired: boolean;
+    autoRepairNote?: string;
   }> {
+    let original: InputVerification | null = null;
+    let problem: SolutionProblem;
     try {
-      const verification = await verifyInputsWithSolution({ taskId, language }, solutionCode, inputs);
-      return { solutionCode, ...verification, autoRepaired: false };
+      original = await verifyInputsWithSolution({ taskId, language }, solutionCode, inputs);
+      const found = diagnoseVerification(original);
+      if (found === null || signal.aborted) return { solutionCode, ...original };
+      problem = found;
     } catch (err) {
       if (!(err instanceof SolutionCompileError) || signal.aborted) {
         throw err;
       }
-      setPhase('generating');
-      setProgressText('解答例のコンパイルに失敗したため、自動修正を試みています...');
-      const repairedCode = await repairSolutionCode(
-        {
-          language,
-          statementMarkdown,
-          brokenSolutionCode: solutionCode,
-          compileStderr: err.stderr,
-        },
+      problem = { kind: 'compile', stderr: err.stderr };
+    }
+    setPhase('generating');
+    setProgressText(repairProgressText(problem));
+    let repairedCode: string;
+    try {
+      repairedCode = await repairSolutionCode(
+        { language, statementMarkdown, brokenSolutionCode: solutionCode, problem },
         { signal, modelPresetId: selectedModelPresetId },
       );
-      setPhase('verifying');
-      setProgressText('修正後の解答例を再検証しています...');
-      const verification = await verifyInputsWithSolution({ taskId, language }, repairedCode, inputs);
-      return { solutionCode: repairedCode, ...verification, autoRepaired: true };
+    } catch (err) {
+      // Only a compile failure has nothing to fall back on.
+      if (original === null || isGenerationAbortedError(err)) throw err;
+      return { solutionCode, ...original };
     }
+    setPhase('verifying');
+    setProgressText('修正後の解答例を再検証しています...');
+    if (original === null) {
+      const verification = await verifyInputsWithSolution({ taskId, language }, repairedCode, inputs);
+      return { solutionCode: repairedCode, ...verification, autoRepairNote: repairNote(problem) };
+    }
+    let repaired: InputVerification;
+    try {
+      repaired = await verifyInputsWithSolution({ taskId, language }, repairedCode, inputs);
+    } catch (err) {
+      if (err instanceof SolutionCompileError) return { solutionCode, ...original };
+      throw err;
+    }
+    return repairImproved(original, repaired)
+      ? { solutionCode: repairedCode, ...repaired, autoRepairNote: repairNote(problem) }
+      : { solutionCode, ...original };
   }
 
   // Boundary inputs from the solution's comparison constants (the model

@@ -10,7 +10,7 @@ import {
   QueueAbortedError,
   QueueRejectedError,
 } from '../lib/executionQueue.ts';
-import { attachRequestAbort } from '../lib/execution.ts';
+import { attachRequestAbort, MAX_RUNTIME_STDERR_CHARS } from '../lib/execution.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
@@ -254,15 +254,18 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
   res.json({
     compileFailed: false,
     compileStderr: '',
-    outcomes: jr.results.map((r) => ({
-      testCaseId: r.id,
-      stage:
-        r.timedOut || r.oom || (r.exitCode ?? 1) !== 0
-          ? ('runtime_error' as const)
-          : ('success' as const),
-      stdout: r.stdout,
-      timeMs: r.timeMs,
-    })),
+    outcomes: jr.results.map((r) => {
+      const failed = r.timedOut || r.oom || (r.exitCode ?? 1) !== 0;
+      return {
+        testCaseId: r.id,
+        stage: failed ? ('runtime_error' as const) : ('success' as const),
+        stdout: r.stdout,
+        // Teacher-only route: a failed run's stderr (AI作問サポート's
+        // auto-repair shows it to the model).
+        ...(failed && r.stderr.trim() !== '' ? { stderr: r.stderr.slice(0, MAX_RUNTIME_STDERR_CHARS) } : {}),
+        timeMs: r.timeMs,
+      };
+    }),
   });
 });
 

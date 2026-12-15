@@ -113,6 +113,8 @@ export interface SolutionCheckResponse {
     testCaseId: string;
     stage: 'success' | 'runtime_error';
     stdout: string;
+    // Failed runs only, capped (AI作問サポート's auto-repair reads it).
+    stderr?: string;
     timeMs?: number;
   }[];
 }

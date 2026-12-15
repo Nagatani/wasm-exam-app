@@ -214,6 +214,16 @@ describe('teacher: check-solution (Java)', () => {
     ]);
     expect(await count('test_cases')).toBe(0);
   });
+
+  it('a failed run carries its stderr (the auto-repair shows it to the model); a successful one none', async () => {
+    const { teacher, tasks } = await javaSetup({ publish: false });
+    const url = `/api/tasks/${tasks[0].id}/check-solution`;
+    const failed = await teacher.post(url, { code: JAVA_THROWS, inputs: ['1 2'] });
+    expect(failed.body.outcomes[0].stage).toBe('runtime_error');
+    expect(failed.body.outcomes[0].stderr).toContain('java.lang.RuntimeException: x');
+    const ok = await teacher.post(url, { code: JAVA_SUM, inputs: ['1 2'] });
+    expect(ok.body.outcomes[0].stderr).toBe(undefined);
+  });
 });
 
 // The regrade logic doesn't depend on the language (every language's grading

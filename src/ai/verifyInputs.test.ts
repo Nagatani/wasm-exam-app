@@ -31,6 +31,7 @@ describe('verifyInputsWith', () => {
     assert.deepEqual(await verifyInputsWith(r, { taskId: 't', language: 'PYTHON' }, 'x', []), {
       verified: [],
       excludedCount: 0,
+      failures: [],
       unverifiedJava: false,
     });
     assert.equal(calls.browser.length + calls.judge.length, 0);
@@ -40,7 +41,11 @@ describe('verifyInputsWith', () => {
     const { r, calls } = runners({
       compileFailed: false,
       compileStderr: '',
-      outcomes: [ok('0', '3\n'), { testCaseId: '1', stage: 'runtime_error', stdout: '' }, ok('2', '7\n')],
+      outcomes: [
+        ok('0', '3\n'),
+        { testCaseId: '1', stage: 'runtime_error', stdout: '', stderr: 'ValueError' },
+        ok('2', '7\n'),
+      ],
     });
     const result = await verifyInputsWith(r, { taskId: 't', language: 'PYTHON' }, 'code', ['1 2', 'x', '3 4']);
     assert.deepEqual(result, {
@@ -49,6 +54,7 @@ describe('verifyInputsWith', () => {
         { input: '3 4', expectedOutput: '7\n' },
       ],
       excludedCount: 1,
+      failures: [{ input: 'x', stage: 'runtime_error', stderr: 'ValueError' }],
       unverifiedJava: false,
     });
     assert.deepEqual(calls.browser[0], [
@@ -68,6 +74,7 @@ describe('verifyInputsWith', () => {
     const result = await verifyInputsWith(r, { taskId: 't', language: 'C' }, 'c', ['a', 'b']);
     assert.equal(result.excludedCount, 1);
     assert.deepEqual(result.verified, [{ input: 'a', expectedOutput: '1' }]);
+    assert.deepEqual(result.failures, [{ input: 'b', stage: 'missing', stderr: '' }]);
   });
 
   it('a compile failure throws SolutionCompileError with the compiler output', async () => {
@@ -96,6 +103,7 @@ describe('verifyInputsWith', () => {
         { input: '2', expectedOutput: '' },
       ],
       excludedCount: 0,
+      failures: [],
       unverifiedJava: true,
       unverifiedReason: 'judge が未設定です。',
     });
