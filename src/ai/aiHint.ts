@@ -4,6 +4,7 @@ import {
   generateChatText,
   loadWebLlmEngine,
 } from './webllmEngine';
+import type { ModelPresetId } from './aiModelConfig';
 import type { JudgeVerdict } from '../types/student';
 import {
   buildHintUserMessage,
@@ -46,6 +47,8 @@ export interface GenerateHintOptions {
    */
   onDelta?: (textSoFar: string) => void;
   signal?: AbortSignal;
+  // Another model than the student's choice (the real-model evaluation).
+  modelPresetId?: ModelPresetId;
 }
 
 // Staged, non-revealing hints for practice-mode tasks — uses the shared
@@ -173,7 +176,7 @@ export async function generateHint(
 
   // loadWebLlmEngine() already throws a friendly Japanese message on failure —
   // let it propagate as-is.
-  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint' });
+  const engine = await loadWebLlmEngine(options?.onProgress, { scope: 'hint', presetId: options?.modelPresetId });
 
   let lastError: unknown;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {

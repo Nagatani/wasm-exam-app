@@ -21,6 +21,7 @@ const TaskEditorPage = lazy(() => import('./pages/TaskEditorPage').then((m) => (
 const ExamPrintPage = lazy(() => import('./pages/ExamPrintPage').then((m) => ({ default: m.ExamPrintPage })));
 const TaskPreviewPage = lazy(() => import('./pages/TaskPreviewPage').then((m) => ({ default: m.TaskPreviewPage })));
 const SandboxPage = lazy(() => import('./pages/SandboxPage').then((m) => ({ default: m.SandboxPage })));
+const AiEvalPage = lazy(() => import('./pages/AiEvalPage').then((m) => ({ default: m.AiEvalPage })));
 const StudentTaskPage = lazy(() => import('./pages/StudentTaskPage').then((m) => ({ default: m.StudentTaskPage })));
 const StudentExamFinishedPage = lazy(() => import('./pages/StudentExamFinishedPage').then((m) => ({ default: m.StudentExamFinishedPage })));
 const PracticeSetPage = lazy(() => import('./pages/PracticeSetPage').then((m) => ({ default: m.PracticeSetPage })));
@@ -259,6 +260,15 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/ai-eval"
+            title="AI機能の実機計測"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <AiEvalPage />
               </ProtectedRoute>
             }
           />

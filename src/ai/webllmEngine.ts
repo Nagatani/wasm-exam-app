@@ -508,6 +508,33 @@ export async function generateChatText(engine: MLCEngineInterface, options: Chat
 }
 
 /**
+ * The model's real prompt token count for `messages` (chat template
+ * included), from a one-token reply's `usage` — for the real-model
+ * evaluation's check of promptBudget.ts's estimate.
+ */
+export async function measurePromptTokens(
+  engine: MLCEngineInterface,
+  messages: ChatTextOptions['messages'],
+): Promise<number> {
+  const extraBody = getWebLlmExtraBody({ enableThinking: false });
+  beginWebLlmGeneration();
+  try {
+    const reply = await engine.chat.completions.create({
+      messages,
+      max_tokens: 1,
+      temperature: 0,
+      stream: false,
+      ...(extraBody ? { extra_body: extraBody } : {}),
+    });
+    const tokens = reply.usage?.prompt_tokens;
+    if (typeof tokens !== 'number') throw new Error('トークン数を取得できませんでした。');
+    return tokens;
+  } finally {
+    endWebLlmGeneration();
+  }
+}
+
+/**
  * Unloads the live engine (if any) and terminates its worker to free VRAM.
  * Keeps cached model files intact so subsequent loads are fast.
  */

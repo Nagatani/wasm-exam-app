@@ -10,28 +10,8 @@ export { SolutionCompileError, type FailedInput, type InputVerification, type Ve
 // the others in this browser) and only the inputs it handled become test
 // cases, with the solution's actual stdout as the expected output.
 
-export interface GeneratedDraft {
-  statementMarkdown: string;
-  starterCode: string;
-  solutionCode: string;
-  verified: VerifiedCase[];
-  // Inputs the solution couldn't be verified against (compile failure /
-  // runtime error / timeout on that specific input) — never applied with a
-  // guessed expected output, just reported so the teacher knows fewer test
-  // cases were produced than requested.
-  excludedCount: number;
-  failures: InputVerification['failures'];
-  // Java runs on the server-side judge (check-solution with ad-hoc inputs,
-  // 2026-09-26). Only when the judge is unavailable do its test cases arrive
-  // with an empty expectedOutput the teacher must fill in themselves — never
-  // a value invented by the LLM. `unverifiedReason` says why.
-  unverifiedJava: boolean;
-  unverifiedReason?: string;
-  // Set when the auto-repair's fix was kept: what it fixed (repairNote()).
-  autoRepairNote?: string;
-  // Drafts generated for this one (draftSelection.ts), when more than one.
-  candidateCount?: number;
-}
+// A generated draft after the pipeline (draftPipeline.ts).
+export type { VerifiedDraft as GeneratedDraft } from './draftPipeline';
 
 export interface GeneratedEdgeCases {
   verified: VerifiedCase[];
