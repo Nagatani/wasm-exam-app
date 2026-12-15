@@ -4,16 +4,23 @@ import { checkPythonSyntax, runPythonProgram } from '../../judge/runner/shared/p
 // across the test cases of a run (Pyodide loads once, ~10MB from the CDN on
 // first use); pyRunner.ts terminate()s and recreates it on timeout so an
 // infinite loop can't wedge things. Where Pyodide is loaded from (jsDelivr by
-// default, or a self-hosted copy via VITE_PYODIDE_BASE_URL) is decided by
-// pyRunner.ts and arrives as `baseUrl` on every message — this is a classic
-// worker, so it can't read import.meta.env itself.
+// default, or a self-hosted copy under /runtimes) is decided by pyRunner.ts
+// and arrives as `baseUrl` on every message.
+//
+// This is a module worker, so Pyodide comes from its ES module build
+// (pyodide.mjs) through import(), not importScripts(pyodide.js), which only
+// classic workers have. A classic worker can't use this file's import of the
+// judge-shared program code under the Vite dev server (only the production
+// build bundles it away).
 
 let pyodidePromise = null;
 function getPyodide(baseUrl) {
   if (!pyodidePromise) {
-    importScripts(`${baseUrl}pyodide.js`);
-    // eslint-disable-next-line no-undef
-    pyodidePromise = loadPyodide({ indexURL: baseUrl });
+    pyodidePromise = import(/* @vite-ignore */ `${baseUrl}pyodide.mjs`).then(({ loadPyodide }) =>
+      loadPyodide({ indexURL: baseUrl }),
+    );
+    // A failed load must be retryable by a fresh worker; this one is reset.
+    pyodidePromise.catch(() => {});
   }
   return pyodidePromise;
 }
