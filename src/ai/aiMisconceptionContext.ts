@@ -1,5 +1,5 @@
 import type { Language, SubmissionOverallStatus } from '../types/exam';
-import { estimateTokens, promptBudget, renderWithinBudget } from './promptBudget.ts';
+import { estimateTokens, promptBudget, renderWithinBudget, truncateToTokens } from './promptBudget.ts';
 
 // Pure, dependency-free context builder for teacher-facing in-browser
 // misconception summaries (L4). Strictly anonymized: never accepts or outputs
@@ -12,6 +12,10 @@ const VALID_LANGUAGES = new Set<string>(['C', 'JAVA', 'JS', 'TS', 'PYTHON']);
 
 export const MAX_SAMPLE_CODE_CHARS = 800;
 export const MAX_CLUSTERS = 8;
+// The statement's share of the prompt: past this it is cut (the patterns
+// matter more than a long story); below it when the patterns need the room.
+export const MAX_STATEMENT_TOKENS = 600;
+const MIN_STATEMENT_TOKENS = 150;
 
 export interface AnonymizedStatusCounts {
   AC: number;
@@ -38,6 +42,9 @@ export interface ClusteredFailureSample {
 
 export interface MisconceptionContextInput {
   taskTitle: string;
+  // What the students were asked: without it the model can only guess what
+  // a wrong answer got wrong. Written by the teacher, so no student PII.
+  statementMarkdown?: string;
   language?: Language;
   totalStudents: number;
   statusCounts: AnonymizedStatusCounts;
@@ -187,6 +194,7 @@ export function buildMisconceptionSystemPrompt(): string {
 - 以下の2セクション構成で、簡潔な箇条書きで出力してください:
   1. よくあるつまずき・誤答パターン（上位3〜5件、発生傾向と原因）
   2. 次回講義での補足・解説ポイント（2〜3点、具体的な指導の着眼点）
+- 誤答パターンは、問題文が求めていることと比べて、どこが食い違っているかを述べてください。
 - 非ACのサンプルが少ない、またはコードサンプルが無い場合は、集計結果から分かる範囲だけを誠実に述べてください。`;
 }
 
@@ -207,15 +215,16 @@ export function buildMisconceptionUserPrompt(
     statusCounts.MLE;
   const nonAc = statusCounts.WA + statusCounts.CE + statusCounts.TLE + statusCounts.MLE;
 
-  const header: string[] = [
+  const header = (statement: string): string[] => [
     `【設問】${input.taskTitle || '(無題)'}`,
     ...(languageLabel ? [`【言語】${languageLabel}`] : []),
+    ...(statement.trim() ? ['【問題文】', statement.trim()] : []),
     `【集計（匿名）】対象人数: ${input.totalStudents}名 / 提出: ${submitted}名 / 未提出: ${statusCounts.unsubmitted}名`,
     `内訳: AC=${statusCounts.AC}名, WA=${statusCounts.WA}名, CE=${statusCounts.CE}名, TLE=${statusCounts.TLE}名, MLE=${statusCounts.MLE}名（非AC合計: ${nonAc}名）`,
   ];
 
-  const render = (clustered: ClusteredFailureSample[], omitted: number): string => {
-    const lines = [...header];
+  const render = (statement: string, clustered: ClusteredFailureSample[], omitted: number): string => {
+    const lines = header(statement);
     if (clustered.length > 0) {
       lines.push('', '【匿名化された非ACコードサンプル（クラスタ集計）】');
       clustered.forEach((cluster, index) => {
@@ -233,19 +242,29 @@ export function buildMisconceptionUserPrompt(
   };
 
   const clustered = clusterAnonymizedSamples(input.samples);
-  if (!budget) return render(clustered, 0);
+  const statement = truncateToTokens(input.statementMarkdown ?? '', MAX_STATEMENT_TOKENS);
+  if (!budget) return render(statement, clustered, 0);
   const room = promptBudget(budget.maxReplyTokens) - estimateTokens(budget.others);
+  // Drop the rarest patterns first (keeping at least one), then cut the
+  // statement to its minimum and the one pattern's code.
   for (let n = clustered.length; n > 1; n--) {
-    const text = render(clustered.slice(0, n), clustered.length - n);
+    const text = render(statement, clustered.slice(0, n), clustered.length - n);
     if (estimateTokens(text) <= room) return text;
   }
-  if (clustered.length === 0) return render(clustered, 0);
-  const [top] = clustered;
+  const top = clustered.slice(0, 1);
   return renderWithinBudget(
     budget.others,
-    { code: { text: top.code, minTokens: 100 } },
-    ['code'],
+    {
+      statement: { text: statement, minTokens: MIN_STATEMENT_TOKENS },
+      code: { text: top[0]?.code ?? '', minTokens: 100 },
+    },
+    ['statement', 'code'],
     budget.maxReplyTokens,
-    (p) => render([{ ...top, code: p.code }], clustered.length - 1),
+    (p) =>
+      render(
+        p.statement,
+        top.map((c) => ({ ...c, code: p.code })),
+        Math.max(0, clustered.length - 1),
+      ),
   );
 }

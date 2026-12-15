@@ -7,7 +7,7 @@ import {
   sanitizeSubmissionForMisconception,
   type AnonymizedFailureSample,
 } from './aiMisconceptionContext.ts';
-import { estimateTokens, promptBudget } from './promptBudget.ts';
+import { estimateTokens, promptBudget, TRUNCATION_MARK } from './promptBudget.ts';
 
 describe('sanitizeSubmissionForMisconception', () => {
   it('strips studentNumber, displayName, studentId, and other PII fields', () => {
@@ -175,5 +175,50 @@ describe('buildMisconceptionUserPrompt within the context window', () => {
     assert.ok(fitted.includes('誤答パターン0'));
     assert.ok(!fitted.includes('誤答パターン7'));
     assert.match(fitted, /ほかに件数の少ないパターンが\d+個あります/);
+  });
+
+  it('a long statement is cut to its share, and further when the patterns need the room', () => {
+    const system = buildMisconceptionSystemPrompt();
+    const long = { ...input, statementMarkdown: `STATEMENT_HEAD ${'問'.repeat(3000)}` };
+    const unbudgeted = buildMisconceptionUserPrompt(long, 'Python');
+    assert.ok(unbudgeted.includes('STATEMENT_HEAD'));
+    assert.ok(unbudgeted.includes(TRUNCATION_MARK));
+    assert.ok((unbudgeted.match(/問/g)?.length ?? 0) <= 600);
+    const fitted = buildMisconceptionUserPrompt(long, 'Python', { others: system, maxReplyTokens: 700 });
+    assert.ok(estimateTokens(system) + estimateTokens(fitted) <= promptBudget(700));
+    assert.ok(fitted.includes('STATEMENT_HEAD'));
+    assert.ok(fitted.includes('誤答パターン0'));
+  });
+});
+
+describe('buildMisconceptionUserPrompt with the statement', () => {
+  it('shows the statement after the title; none when empty', () => {
+    const base = {
+      taskTitle: '合計',
+      totalStudents: 3,
+      statusCounts: { AC: 1, WA: 1, CE: 0, TLE: 0, MLE: 0, unsubmitted: 1 },
+      samples: [{ status: 'WA' as const, code: 'print(1)' }],
+    };
+    const prompt = buildMisconceptionUserPrompt({ ...base, statementMarkdown: '2つの整数の和を出力せよ。\n' }, 'Python');
+    assert.match(prompt, /【設問】合計\n【言語】Python\n【問題文】\n2つの整数の和を出力せよ。\n【集計/);
+    assert.ok(!buildMisconceptionUserPrompt({ ...base, statementMarkdown: '  ' }, 'Python').includes('【問題文】'));
+    assert.ok(!buildMisconceptionUserPrompt(base, 'Python').includes('【問題文】'));
+  });
+
+  it('with no failure samples at all, a budgeted prompt still fits', () => {
+    const system = buildMisconceptionSystemPrompt();
+    const prompt = buildMisconceptionUserPrompt(
+      {
+        taskTitle: '合計',
+        statementMarkdown: '問'.repeat(5000),
+        totalStudents: 3,
+        statusCounts: { AC: 3, WA: 0, CE: 0, TLE: 0, MLE: 0, unsubmitted: 0 },
+        samples: [],
+      },
+      'Python',
+      { others: system, maxReplyTokens: 700 },
+    );
+    assert.ok(estimateTokens(system) + estimateTokens(prompt) <= promptBudget(700));
+    assert.ok(prompt.includes('サンプル】なし'));
   });
 });
