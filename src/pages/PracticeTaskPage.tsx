@@ -64,6 +64,7 @@ interface ExecutionResult {
   compileFailed: boolean;
   compileStderr: string;
   outcomes: JudgeOutcome[];
+  runtimeStderr: Record<string, string>;
 }
 
 export function PracticeTaskPage() {
@@ -82,6 +83,8 @@ export function PracticeTaskPage() {
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(null);
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
+  // stderr of the last run's failing test cases (for the AI error explanation).
+  const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
@@ -125,6 +128,7 @@ export function PracticeTaskPage() {
     let cancelled = false;
     setLoading(true);
     setVerdict(null);
+    setRuntimeStderr({});
     setCompileError(null);
     setCompileMarkers([]);
     setProgress(null);
@@ -198,23 +202,26 @@ export function PracticeTaskPage() {
     setRunning(true);
     setError(null);
     setVerdict(null);
+    setRuntimeStderr({});
     setCompileError(null);
     setCompileMarkers([]);
     try {
       if (isServerExec(task.language)) {
         setProgress({ phase: 'server' });
-        const { verdict, compileStderr } = await runPracticeTask(task.id, { code });
+        const { verdict, compileStderr, runtimeStderr } = await runPracticeTask(task.id, { code });
         if (verdict.overallStatus === 'CE') showCompileError(compileStderr ?? '');
+        setRuntimeStderr(runtimeStderr ?? {});
         setVerdict(verdict);
         return;
       }
-      const { compileFailed, compileStderr, outcomes } = await executeAgainstAllTestCases(task);
+      const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
       if (compileFailed) {
         showCompileError(compileStderr);
         setVerdict({ overallStatus: 'CE', results: [], score: 0 });
         return;
       }
       const { verdict } = await runPracticeTask(task.id, { compileFailed: false, outcomes, code });
+      setRuntimeStderr(runtimeStderr);
       setVerdict(verdict);
     } catch (err) {
       setError(err instanceof Error ? err.message : '実行に失敗しました。');
@@ -230,6 +237,7 @@ export function PracticeTaskPage() {
     setSubmitting(true);
     setError(null);
     setVerdict(null);
+    setRuntimeStderr({});
     setCompileError(null);
     setCompileMarkers([]);
     try {
@@ -238,7 +246,8 @@ export function PracticeTaskPage() {
         setProgress({ phase: 'server' });
         result = await submitPracticeTask(task.id, { code });
       } else {
-        const { compileFailed, compileStderr, outcomes } = await executeAgainstAllTestCases(task);
+        const { compileFailed, compileStderr, outcomes, runtimeStderr: browserStderr } =
+          await executeAgainstAllTestCases(task);
         if (compileFailed) {
           showCompileError(compileStderr);
           setVerdict({ overallStatus: 'CE', results: [], score: 0 });
@@ -248,7 +257,9 @@ export function PracticeTaskPage() {
           return;
         }
         result = await submitPracticeTask(task.id, { compileFailed: false, outcomes, code });
+        result = { ...result, runtimeStderr: browserStderr };
       }
+      setRuntimeStderr(result.runtimeStderr ?? {});
       if (result.verdict.overallStatus === 'CE') showCompileError(result.compileStderr ?? '');
       setVerdict(result.verdict);
       markProgress(task.id, result.verdict.overallStatus === 'AC');
@@ -588,6 +599,7 @@ export function PracticeTaskPage() {
                 code={code}
                 verdict={verdict}
                 compileStderr={compileError}
+                runtimeStderr={runtimeStderr}
                 isAc={verdict?.overallStatus === 'AC'}
               />
             </Suspense>

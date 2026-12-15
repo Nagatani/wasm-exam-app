@@ -72,5 +72,7 @@ export interface PracticeSubmissionSummary {
 export interface PracticeSubmitResult {
   verdict: JudgeVerdict;
   compileStderr?: string;
+  // Java (run on the judge): stderr of each test case that didn't finish normally.
+  runtimeStderr?: Record<string, string>;
   submittedAt: string;
 }

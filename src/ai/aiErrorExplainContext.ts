@@ -15,6 +15,11 @@ export interface ErrorExplainContext {
   code: string;
   verdict: JudgeVerdict;
   compileStderr: string | null;
+  // stderr of the last run's failing test cases, by test case id (the
+  // browser's runner, or the judge for Java). Not secret: it comes from the
+  // student's own code and a test's input, and every input is sent to the
+  // student anyway; no expected output ever reaches a runner.
+  runtimeStderr?: Record<string, string>;
 }
 
 const RUNTIME_ERROR_STATUSES: ReadonlySet<PerTestCaseStatus> = new Set(['RE', 'TLE', 'MLE']);
@@ -63,10 +68,14 @@ function findErrorLineNumber(compileStderr: string | null): number | null {
  * Extracts a short, line-numbered snippet around the error line (when known)
  * or the first ~60 lines of student code, capped to keep the prompt compact.
  */
-export function extractCodeSnippet(code: string, compileStderr: string | null): string {
+export function extractCodeSnippet(
+  code: string,
+  compileStderr: string | null,
+  runtimeLine: number | null = null,
+): string {
   if (!code.trim()) return '(コードが入力されていません)';
   const lines = code.split(/\r?\n/);
-  const targetLine = findErrorLineNumber(compileStderr);
+  const targetLine = findErrorLineNumber(compileStderr) ?? runtimeLine;
 
   let startIdx = 0;
   let endIdx = Math.min(lines.length, 60);
@@ -83,11 +92,49 @@ export function extractCodeSnippet(code: string, compileStderr: string | null): 
   return numbered.slice(0, 1500);
 }
 
+const MAX_RUNTIME_EXCERPT_CHARS = 600;
+
+/**
+ * The part of a runtime error's stderr worth showing the model: Python's
+ * traceback ends with the exception (keep the tail), Java's stack trace and
+ * JS's error start with it (keep the head). Asset URLs in a JS stack are
+ * noise and are dropped.
+ */
+export function runtimeStderrExcerpt(language: Language, stderr: string): string {
+  const text = stderr.replace(/\b(?:https?|blob):[^\s)]+/g, '…').trim();
+  if (text.length <= MAX_RUNTIME_EXCERPT_CHARS) return text;
+  if (language === 'PYTHON') {
+    const tail = text.slice(-MAX_RUNTIME_EXCERPT_CHARS);
+    const nl = tail.indexOf('\n');
+    return `…${nl >= 0 ? tail.slice(nl) : tail}`;
+  }
+  const head = text.slice(0, MAX_RUNTIME_EXCERPT_CHARS);
+  const nl = head.lastIndexOf('\n');
+  return `${nl > 0 ? head.slice(0, nl) : head}\n…`;
+}
+
+/**
+ * The line of the student's code a runtime error points at, when the
+ * language's trace says so: the innermost `<main>` frame of a Python
+ * traceback (the last one), the top `Main.java` frame of a Java trace.
+ */
+export function runtimeErrorLine(language: Language, stderr: string): number | null {
+  let m: RegExpMatchArray | null | undefined = null;
+  if (language === 'PYTHON') {
+    m = [...stderr.matchAll(/File "<main>", line (\d+)/g)].at(-1);
+  } else if (language === 'JAVA') {
+    m = stderr.match(/\(Main\.java:(\d+)\)/);
+  }
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /**
  * Builds the user message for `explainErrorStream`.
  * Strictly omits:
  * - Problem statement / reference solutions
- * - Any hidden test case's actualOutput, expectedOutput, or WA hint
+ * - Any hidden test case's actualOutput, expectedOutput, or WA hint (its
+ *   stderr may appear: see `runtimeStderr`)
  * - Passing (AC) and wrong-answer (WA) test cases
  */
 export function buildErrorExplainContext(ctx: ErrorExplainContext): string {
@@ -123,7 +170,28 @@ export function buildErrorExplainContext(ctx: ErrorExplainContext): string {
     lines.push(`エラー種別: ${RUNTIME_STATUS_DESC[ctx.verdict.overallStatus]}`);
   }
 
-  lines.push('', `該当箇所の周辺コード（${ctx.language}）:`, extractCodeSnippet(ctx.code, ctx.compileStderr));
+  // The error output of one failing test case (a sample first): the
+  // exception and where it happened are what an explanation needs most.
+  const failing = ctx.verdict.results
+    .filter((r) => RUNTIME_ERROR_STATUSES.has(r.status) && ctx.runtimeStderr?.[r.testCaseId]?.trim())
+    .sort((a, b) => Number(b.isSample) - Number(a.isSample));
+  let runtimeLine: number | null = null;
+  if (failing.length > 0) {
+    const r = failing[0];
+    const stderr = ctx.runtimeStderr![r.testCaseId];
+    lines.push(
+      '',
+      `${r.isSample ? 'サンプル' : '非公開'}テストケースでのエラー出力（抜粋）:`,
+      runtimeStderrExcerpt(ctx.language, stderr),
+    );
+    runtimeLine = runtimeErrorLine(ctx.language, stderr);
+  }
+
+  lines.push(
+    '',
+    `該当箇所の周辺コード（${ctx.language}）:`,
+    extractCodeSnippet(ctx.code, ctx.compileStderr, runtimeLine),
+  );
 
   return lines.join('\n');
 }

@@ -37,7 +37,7 @@ export function getPracticeTask(taskId: string) {
 
 // Ephemeral preview — judges but never persists.
 export function runPracticeTask(taskId: string, input: RunInput) {
-  return apiFetch<{ verdict: JudgeVerdict; compileStderr?: string }>(
+  return apiFetch<{ verdict: JudgeVerdict; compileStderr?: string; runtimeStderr?: Record<string, string> }>(
     `/api/student/practice/tasks/${taskId}/run`,
     { method: 'POST', body: JSON.stringify(input) },
   );

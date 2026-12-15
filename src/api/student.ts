@@ -50,7 +50,7 @@ export function getStudentTask(taskId: string) {
 }
 
 export function runTask(taskId: string, input: RunInput) {
-  return apiFetch<{ verdict: JudgeVerdict; compileStderr?: string }>(
+  return apiFetch<{ verdict: JudgeVerdict; compileStderr?: string; runtimeStderr?: Record<string, string> }>(
     `/api/student/tasks/${taskId}/run`,
     { method: 'POST', body: JSON.stringify(input) },
   );

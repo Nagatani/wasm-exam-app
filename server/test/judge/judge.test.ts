@@ -134,6 +134,13 @@ describe('Java: preview run', () => {
     const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, { code: JAVA_THROWS });
     expect(res.body.verdict.overallStatus).toBe('WA');
     expect(res.body.verdict.results.map((r: { status: string }) => r.status)).toEqual(['RE', 'RE']);
+    // The exception reaches the student's page (and its AI error explanation).
+    const stderr = Object.values(res.body.runtimeStderr as Record<string, string>);
+    expect(stderr.length).toBe(2);
+    for (const text of stderr) {
+      expect(text).toContain('java.lang.RuntimeException: x');
+      expect(text).toContain('Main.java:1');
+    }
   });
 });
 
