@@ -1,12 +1,12 @@
 import type { Monaco } from './monacoLoader';
 
 /**
- * Token/UI colors lifted directly from the official "Monokai Pro" and
- * "Monokai Pro Light" VS Code theme JSON (monokai.theme-monokai-pro-vscode),
- * so the editor matches the same source of truth as src/index.css's CSS
- * variables instead of an independently hand-picked approximation.
+ * Editor themes matching the page palette (src/styles/tokens.css):
+ * dark = the official "Monokai Pro" VS Code theme, light = Solarized Light
+ * (Ethan Schoonover's palette with its usual syntax mapping). Syntax colors
+ * are the palettes' own; only the page's accents are deepened for contrast.
  */
-interface MonokaiProThemeSpec {
+interface EditorThemeSpec {
   base: 'vs-dark' | 'vs';
   colors: {
     background: string;
@@ -29,7 +29,7 @@ interface MonokaiProThemeSpec {
   };
 }
 
-const MONOKAI_PRO_DARK: MonokaiProThemeSpec = {
+const MONOKAI_PRO_DARK: EditorThemeSpec = {
   base: 'vs-dark',
   colors: {
     background: '#2d2a2e',
@@ -52,30 +52,33 @@ const MONOKAI_PRO_DARK: MonokaiProThemeSpec = {
   },
 };
 
-const MONOKAI_PRO_LIGHT: MonokaiProThemeSpec = {
+// Solarized Light. Foreground is base01 rather than base00 and comments base0
+// rather than base1: Solarized's own values are faint on base3 (about 4:1 and
+// 2.5:1), and students read starter-code comments as instructions.
+const SOLARIZED_LIGHT: EditorThemeSpec = {
   base: 'vs',
   colors: {
-    background: '#fefaf9',
-    foreground: '#29242a',
-    lineNumber: '#a59fa0',
-    selection: '#29242a19',
+    background: '#fdf6e3',
+    foreground: '#586e75',
+    lineNumber: '#93a1a1',
+    selection: '#0736421f',
   },
   rules: {
-    comment: '#706b6e',
-    string: '#cc7a0a',
-    keyword: '#e14775',
-    storage: '#e14775',
-    storageType: '#1c8ca8',
-    number: '#7058be',
-    function: '#269d69',
-    type: '#1c8ca8',
-    constant: '#7058be',
-    tag: '#e14775',
-    attribute: '#1c8ca8',
+    comment: '#839496',
+    string: '#2aa198',
+    keyword: '#859900',
+    storage: '#859900',
+    storageType: '#b58900',
+    number: '#d33682',
+    function: '#268bd2',
+    type: '#b58900',
+    constant: '#cb4b16',
+    tag: '#268bd2',
+    attribute: '#b58900',
   },
 };
 
-function toMonacoTheme(spec: MonokaiProThemeSpec): Parameters<Monaco['editor']['defineTheme']>[1] {
+function toMonacoTheme(spec: EditorThemeSpec): Parameters<Monaco['editor']['defineTheme']>[1] {
   const { rules, colors } = spec;
   return {
     base: spec.base,
@@ -103,13 +106,13 @@ function toMonacoTheme(spec: MonokaiProThemeSpec): Parameters<Monaco['editor']['
 }
 
 export const MONACO_DARK_THEME_NAME = 'monokai-pro-dark';
-export const MONACO_LIGHT_THEME_NAME = 'monokai-pro-light';
+export const MONACO_LIGHT_THEME_NAME = 'solarized-light';
 
 let defined = false;
 
-export function ensureMonokaiProThemes(monaco: Monaco) {
+export function ensureEditorThemes(monaco: Monaco) {
   if (defined) return;
   monaco.editor.defineTheme(MONACO_DARK_THEME_NAME, toMonacoTheme(MONOKAI_PRO_DARK));
-  monaco.editor.defineTheme(MONACO_LIGHT_THEME_NAME, toMonacoTheme(MONOKAI_PRO_LIGHT));
+  monaco.editor.defineTheme(MONACO_LIGHT_THEME_NAME, toMonacoTheme(SOLARIZED_LIGHT));
   defined = true;
 }
