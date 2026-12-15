@@ -59,6 +59,22 @@ describe('aiModelConfig catalog', () => {
     assert.ok(allIds.includes('Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC'));
   });
 
+  it('every catalog model is one of the installed WebLLM version’s prebuilt models', async () => {
+    // A dynamic import: only this test needs web-llm (it loads in Node; it
+    // just isn't run there otherwise).
+    const { prebuiltAppConfig } = await import('@mlc-ai/web-llm');
+    const prebuilt = new Set(prebuiltAppConfig.model_list.map((m) => m.model_id));
+    for (const id of getAllCatalogModelIds()) assert.ok(prebuilt.has(id), id);
+  });
+
+  it('Gemma 4 E2B is an alternative without the Qwen thinking switch', () => {
+    const entry = getModelCatalogEntry('gemma-4-e2b');
+    assert.equal(entry.category, 'alternative');
+    assert.equal(entry.f16ModelId, 'gemma-4-E2B-it-q4f16_1-MLC');
+    assert.equal(entry.supportsThinking, false);
+    assert.equal(isThinkingModelId(entry.f16ModelId), false);
+  });
+
   it('validates ModelPresetId values and looks up catalog entries by WebLLM model ID', () => {
     assert.equal(isModelPresetId('qwen3.5-4b'), true);
     assert.equal(isModelPresetId('qwen2.5-coder-3b'), true);

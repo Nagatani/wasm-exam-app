@@ -13,6 +13,7 @@ export type ModelPresetId =
   | 'qwen2.5-coder-3b'
   | 'qwen2.5-coder-7b'
   | 'ministral-3-3b'
+  | 'gemma-4-e2b'
   | 'phi-4-mini';
 
 export type ModelScope = 'default' | 'assist' | 'hint';
@@ -161,6 +162,21 @@ export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
     approxSizeBytes: Math.round(2.9 * GIB),
     f16ModelId: 'Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC',
     f32ModelId: 'Ministral-3-3B-Instruct-2512-BF16-q4f32_1-MLC',
+    supportsThinking: false,
+  },
+  {
+    id: 'gemma-4-e2b',
+    label: 'Gemma 4 E2B（Google系）',
+    shortLabel: 'Gemma 4 E2B (3.4GB)',
+    family: 'Gemma 4',
+    category: 'alternative',
+    description: '多言語に強いGoogleの軽量モデル。Qwen系と別視点で作問・問題文チェックを比べたいとき向け',
+    approxSizeLabel: '約3.4GB',
+    approxSizeBytes: Math.round(3.4 * GIB),
+    f16ModelId: 'gemma-4-E2B-it-q4f16_1-MLC',
+    f32ModelId: 'gemma-4-E2B-it-q4f32_1-MLC',
+    // Gemma 4 thinks only when asked to; WebLLM's enable_thinking switch
+    // inserts Qwen-style <think> tokens, which Gemma doesn't use.
     supportsThinking: false,
   },
   {
