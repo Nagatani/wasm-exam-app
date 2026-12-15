@@ -3,6 +3,7 @@
 // `@mlc-ai/web-llm` import so it is unit-testable under Node and doesn't pull
 // the engine into a bundle; webllmEngine.ts wires in the live engine.
 import { stripThinkingBlocks } from './aiModelConfig.ts';
+import { estimateTokens, promptBudget, PromptTooLongError, truncateToTokens } from './promptBudget.ts';
 
 export class GenerationAbortedError extends Error {
   constructor(message = '生成を中断しました。') {
@@ -14,6 +15,24 @@ export class GenerationAbortedError extends Error {
 export function isGenerationAbortedError(err: unknown): err is GenerationAbortedError {
   return err instanceof GenerationAbortedError;
 }
+
+// WebLLM's error for a prompt longer than the context window. promptBudget.ts
+// keeps prompts under it by an estimate; should the estimate fall short, the
+// student / teacher still gets a message they can act on, not the English one.
+export function isContextWindowExceeded(err: unknown): boolean {
+  return err instanceof Error && err.name === 'ContextWindowSizeExceededError';
+}
+
+// A streamed text reply cut off at max_tokens ends mid-sentence; say so
+// rather than show it as if complete.
+export const TRUNCATION_NOTE = '…（長さの上限に達したため、ここで途切れています）';
+
+export function withTruncationNote(text: string): string {
+  return `${text}${TRUNCATION_NOTE}`;
+}
+
+export const TRUNCATED_REPLY_MESSAGE =
+  'AIの出力が長すぎて途中で切れました。もう一度お試しください（内容は毎回変わります）。';
 
 /**
  * Strips surrounding markdown code fences (```json ... ``` or ``` ... ```) from
@@ -99,6 +118,9 @@ export async function requestStructuredJsonWith<T>(
   let lastError: Error = new Error(parseErrorMessage);
   let lastRawContent = '';
   let lastFeedback = '';
+  // The previous reply was cut off at max_tokens: showing it again only
+  // takes room, so the retry gets the feedback alone.
+  let lastTruncated = false;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (signal?.aborted) {
@@ -110,13 +132,21 @@ export async function requestStructuredJsonWith<T>(
       { role: 'user', content: user },
     ];
     if (attempt > 0) {
-      messages.push(
-        { role: 'assistant', content: lastRawContent.slice(0, 2000) },
-        {
-          role: 'user',
-          content: `直前の出力は次の理由で受理できませんでした: ${lastFeedback}\n指定されたJSONスキーマに厳密に従った有効なJSONオブジェクトのみを出力してください。コードブロック（\`\`\`）や説明文は一切含めないでください。`,
-        },
-      );
+      const feedback = `直前の出力は次の理由で受理できませんでした: ${lastFeedback}\n指定されたJSONスキーマに厳密に従った有効なJSONオブジェクトのみを出力してください。コードブロック（\`\`\`）や説明文は一切含めないでください。`;
+      // The previous reply goes back only as far as the context window allows.
+      // (16: per-message rounding of the estimate.)
+      const room =
+        promptBudget(maxTokens) - estimateTokens(`${system}\n${user}\n${feedback}`) - 16;
+      const previous = lastTruncated || room < 50 ? '' : truncateToTokens(lastRawContent, room);
+      if (previous) {
+        messages.push(
+          { role: 'assistant', content: previous },
+          { role: 'user', content: feedback },
+        );
+      } else {
+        // Without the reply itself, the feedback stands alone in the user turn.
+        messages[1] = { role: 'user', content: `${user}\n\n（注意）${feedback}` };
+      }
     }
 
     let completion;
@@ -133,17 +163,30 @@ export async function requestStructuredJsonWith<T>(
       if (signal?.aborted) {
         throw new GenerationAbortedError();
       }
+      if (isContextWindowExceeded(err)) throw new PromptTooLongError();
       throw err;
     } finally {
       hooks.onEnd?.();
     }
 
-    if (signal?.aborted || completion.choices[0]?.finish_reason === 'abort') {
+    const finishReason = completion.choices[0]?.finish_reason;
+    if (signal?.aborted || finishReason === 'abort') {
       throw new GenerationAbortedError();
     }
 
     const raw = stripThinkingBlocks(completion.choices[0]?.message?.content ?? '');
     lastRawContent = raw;
+    lastTruncated = false;
+
+    if (finishReason === 'length') {
+      // Cut off at max_tokens: the JSON can't be complete (and if it happens
+      // to parse, a string in it was cut). Ask for a shorter one.
+      lastError = new Error(TRUNCATED_REPLY_MESSAGE);
+      lastFeedback =
+        '出力が長すぎて途中で切れました。各フィールドを短く（問題文は簡潔に、コード中のコメントは最小限に）して、JSONを最後の } まで出力してください。';
+      lastTruncated = true;
+      continue;
+    }
 
     let parsed: unknown;
     let parsedOk = false;

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { estimateTokens, promptBudget, PromptTooLongError } from './promptBudget.ts';
 import {
   GenerationAbortedError,
   requestStructuredJsonWith,
   stripMarkdownCodeFence,
+  TRUNCATED_REPLY_MESSAGE,
+  TRUNCATION_NOTE,
+  withTruncationNote,
   type ChatMessage,
   type StructuredJsonEngine,
 } from './structuredJson.ts';
@@ -137,5 +141,54 @@ describe('requestStructuredJsonWith', () => {
       requestStructuredJsonWith({ ...base, engine: abortedMidway, signal: controller.signal }),
       GenerationAbortedError,
     );
+  });
+
+  it('a reply cut off at max_tokens is retried without it, asking for a shorter one', async () => {
+    const { engine, calls } = fakeEngine([
+      { content: '{"answer": 4', finish_reason: 'length' },
+      '{"answer": 42}',
+    ]);
+    assert.deepEqual(await requestStructuredJsonWith({ ...base, engine }), { answer: 42 });
+    assert.equal(calls.length, 2);
+    // No assistant turn with the cut-off reply; the feedback is in the user turn.
+    assert.deepEqual(calls[1].messages.map((m) => m.role), ['system', 'user']);
+    assert.match(calls[1].messages[1].content, /^question\n\n（注意）直前の出力は.*途中で切れました/s);
+  });
+
+  it('even a parsable reply cut off at max_tokens is not accepted', async () => {
+    const { engine } = fakeEngine([
+      { content: '{"answer": 4}', finish_reason: 'length' },
+      { content: '{"answer": 4}', finish_reason: 'length' },
+    ]);
+    await assert.rejects(requestStructuredJsonWith({ ...base, engine }), { message: TRUNCATED_REPLY_MESSAGE });
+  });
+
+  it('the previous reply goes back only as far as the context window allows', async () => {
+    const huge = `{"answer": "${'あ'.repeat(5000)}"}`;
+    const maxTokens = 2048;
+    const { engine, calls } = fakeEngine([huge, '{"answer": 1}']);
+    await requestStructuredJsonWith({ ...base, engine, maxTokens });
+    const total = calls[1].messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    assert.ok(total <= promptBudget(maxTokens), String(total));
+    assert.equal(calls[1].messages[2].role, 'assistant');
+  });
+
+  it("WebLLM's context-window error becomes PromptTooLongError", async () => {
+    const engine: StructuredJsonEngine = {
+      chat: {
+        completions: {
+          async create() {
+            const err = new Error('Prompt tokens exceed context window size: number of prompt tokens: 5000');
+            err.name = 'ContextWindowSizeExceededError';
+            throw err;
+          },
+        },
+      },
+    };
+    await assert.rejects(requestStructuredJsonWith({ ...base, engine }), PromptTooLongError);
+  });
+
+  it('withTruncationNote marks a streamed reply that was cut off', () => {
+    assert.equal(withTruncationNote('途中まで'), `途中まで${TRUNCATION_NOTE}`);
   });
 });
