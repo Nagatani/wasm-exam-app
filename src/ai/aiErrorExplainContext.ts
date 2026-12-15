@@ -8,7 +8,7 @@ import { ioEnvironmentNote } from './languageIo.ts';
 // answer or hidden test data can ever enter the prompt.
 
 export const ERROR_EXPLAIN_NO_CODE_RULE =
-  '重要な制約: 修正後のコード・擬似コード・具体的な条件式や行（for文、if文、比較演算子、具体的な数値を使った式など）を一切書かないでください。コードの一部であっても不可です。エラーの意味と確認すべき観点だけを、自然な日本語の文章で説明してください。';
+  '重要な制約: 修正後のコード・擬似コード・具体的な条件式や行（for文、if文、比較の式、代入文、引数を書いた関数呼び出しなど）を一切書かないでください。記号や名前を1つだけ挙げること（例: 「;」が足りない、「}」が閉じていない、Scanner が見つからない）は構いません。エラーの意味と確認すべき観点だけを、自然な日本語の文章で説明してください。';
 
 export interface ErrorExplainContext {
   language: Language;
@@ -135,7 +135,7 @@ export function buildErrorExplainSystemPrompt(
 ): string {
   const retryNudge =
     attempt > 0
-      ? '\n\n（注意: 直前の回答にはコードやそれに近い具体的な記述が含まれていたため却下されました。今回は構文・記号・具体的な条件式を一文字も使わず、完全に自然な日本語の文章だけでエラーの意味を説明し直してください。）'
+      ? '\n\n（注意: 直前の回答にはコードやそれに近い具体的な記述が含まれていたため却下されました。今回はコードの行・式・引数付きの呼び出しを書かず、記号や名前は1つずつ挙げるだけにして、自然な日本語の文章でエラーの意味を説明し直してください。）'
       : '';
 
   return `あなたはプログラミング初学者をサポートするアシスタントです。生徒の${languageLabel}コードで発生したコンパイルエラーや実行時エラー（RE / TLE / MLE）の意味を、初学者にも分かるやさしい日本語でかみ砕いて説明してください。
@@ -149,4 +149,58 @@ ${ioEnvironmentNote(language, languageLabel)}
 ${ERROR_EXPLAIN_NO_CODE_RULE}${retryNudge}
 
 回答は日本語で、2〜4文程度の短い文章のみにしてください。見出しや箇条書き、コードブロック（\`\`\`）は使わないでください。`;
+}
+
+// The guard on an error explanation (aiErrorExplain.ts). Not the hints'
+// looksLikeCode: that rejects any `;`, `{`, `<=`, `printf(` or `Scanner`,
+// and an explanation of the most common errors names exactly those
+// (「セミコロン（;）が足りません」「Scanner が見つかりません」), so it was
+// thrown away twice and the student got nothing. This one rejects only what
+// is code: a fence, a control-flow header, a declaration, an assignment, a
+// comparison or ++/-- with an operand, a call with arguments, or a line with
+// no Japanese that reads as a statement. A single symbol or name passes.
+const FIX_CODE_PATTERNS: RegExp[] = [
+  /```/,
+  /\b(?:for|while|if|switch)\s*\(/,
+  /\bfor\s+[A-Za-z_]\w*\s+in\b/,
+  /\bdef\s+[A-Za-z_]\w*\s*\(/,
+  /#include\s*[<"]/,
+  /\b(?:int|long|short|double|float|char|void|boolean|String)\s+\**[A-Za-z_]\w*\s*(?:=|\[|;)/,
+  /\b(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*(?::[^=\n]+)?=/,
+  // An assignment: `x = 1`, `a[i] += 2` (but not `=` named on its own).
+  /[A-Za-z_]\w*(?:\[[^\]\n]*\])?\s*[+\-*/%]?=(?!=)\s*[\w"'(-]/,
+  // A comparison with operands: `i <= n`, `x==0`, `a < b`.
+  /[\w)\]]\s*(?:==|!=|<=|>=)\s*[\w(-]/,
+  /[\w)\]]\s[<>]\s[\w(-]/,
+  /[A-Za-z_]\w*(?:\+\+|--)|(?:\+\+|--)[A-Za-z_]/,
+];
+
+// A call with arguments: `printf("%d", x)`, `range(1, n)`. `printf()` is a
+// name, and a stack-trace frame's `(Main.java:5)` / `(Native Method)` is a
+// location, not code.
+const CALL = /[A-Za-z_][\w.$]*\(([^()\n]*)\)/g;
+const FRAME_LOCATION = /^(?:[\w$.-]+\.(?:java|c|h|py|js|ts|mjs):\d+(?::\d+)?|Native Method|Unknown Source)$/;
+
+function hasCallWithArguments(text: string): boolean {
+  for (const m of text.matchAll(CALL)) {
+    const args = m[1].trim();
+    if (args !== '' && !FRAME_LOCATION.test(args)) return true;
+  }
+  return false;
+}
+
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uff01-\uff5e]/u;
+
+function isCodeLine(line: string): boolean {
+  const t = line.trim();
+  if (t.length < 2 || JAPANESE.test(t)) return false;
+  return /[;{]$/.test(t) || /^}/.test(t);
+}
+
+export function looksLikeFixCode(raw: string): boolean {
+  // 「C++」 is a language name, not an increment.
+  const text = raw.replace(/\bC\+\+/g, 'C');
+  if (FIX_CODE_PATTERNS.some((re) => re.test(text))) return true;
+  if (hasCallWithArguments(text)) return true;
+  return text.split('\n').some(isCodeLine);
 }

@@ -6,6 +6,7 @@ import {
   ERROR_EXPLAIN_NO_CODE_RULE,
   extractCodeSnippet,
   hasExplainableError,
+  looksLikeFixCode,
   type ErrorExplainContext,
 } from './aiErrorExplainContext.ts';
 
@@ -146,6 +147,46 @@ describe('buildErrorExplainSystemPrompt', () => {
     assert.ok(first.includes(ERROR_EXPLAIN_NO_CODE_RULE));
     assert.ok(retry.includes(ERROR_EXPLAIN_NO_CODE_RULE));
     assert.ok(retry.includes('却下されました'));
+  });
+});
+
+describe('looksLikeFixCode', () => {
+  it('lets an explanation name a single symbol, keyword or function', () => {
+    const ok = [
+      'セミコロン（;）が足りないというエラーです。5行目の文の終わりを確認しましょう。',
+      '「}」が閉じていない可能性があります。波かっこの数を数えてみましょう。',
+      'Scanner というクラスが見つからないという意味です。必要な読み込みがあるか確認しましょう。',
+      'printf() 関数を使うのに必要な宣言がないと言っています。',
+      '`=` は代入、`==` は比較です。どちらを書いたか確認しましょう。',
+      '`<=` と `<` の違いに気をつけて、繰り返しの終わりを見直しましょう。',
+      "エラーメッセージの expected ';' before 'return' は、return の前にセミコロンがないという意味です。",
+      'IndexError: list index out of range は、リストの範囲の外を読もうとしたときに出ます。',
+      'int() に数字でない文字列を渡すと ValueError になります。',
+      'at Main.main(Main.java:5) は、Main.java の5行目で例外が起きたことを示しています。',
+      'List<Integer> のような書き方は C++ ではなく Java のものです。',
+    ];
+    for (const text of ok) assert.equal(looksLikeFixCode(text), false, text);
+  });
+
+  it('rejects fixed code: statements, expressions and calls with arguments', () => {
+    const ng = [
+      '```c\nint a = 0;\n```',
+      'for (int i = 0; i < n; i++) と書きます。',
+      'if (x > 0) の条件を確認しましょう。',
+      '条件を i <= n にしましょう。',
+      'x == 0 のときに注意してください。',
+      'int count = 0 と初期化しましょう。',
+      'const n = Number(readline()) と書けば読めます。',
+      'printf("%d\\n", sum) で出力します。',
+      'range(1, n) を使いましょう。',
+      'count++ を忘れています。',
+      '次のように直します。\n  return 0;',
+      'def solve(n): と定義しましょう。',
+      'for x in data: で回します。',
+      '#include <stdio.h> を先頭に書きます。',
+      'total = total + x のようにします。',
+    ];
+    for (const text of ng) assert.equal(looksLikeFixCode(text), true, text);
   });
 });
 
