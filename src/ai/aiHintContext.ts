@@ -125,6 +125,33 @@ export function buildStageContext(stage: HintStage, ctx: HintContext): string {
   return lines.join('\n');
 }
 
+// A reply the guard rejected (code, a loop on one phrase) on every one of
+// the request's own retries. The student may ask again, but after
+// MAX_UNSUITABLE_ROUNDS such rounds for the same request and the same run
+// HintPanel stops offering it: the model keeps writing the same kind of
+// answer for this code, so more tries only cost time.
+export class UnsuitableReplyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsuitableReplyError';
+  }
+}
+
+export const MAX_UNSUITABLE_ROUNDS = 2;
+
+export type GiveUpKind = 'hint' | 'explain' | 'followUp';
+
+const GIVE_UP_SUBJECT: Record<GiveUpKind, string> = {
+  hint: 'このヒント',
+  explain: 'エラーの解説',
+  followUp: '質問への回答',
+};
+
+// Shown in place of the button once a request is given up.
+export function giveUpMessage(kind: GiveUpKind): string {
+  return `${GIVE_UP_SUBJECT[kind]}は、今のコードではAIがうまく作れませんでした（${MAX_UNSUITABLE_ROUNDS}回続けて取り消し）。何度試しても同じになりやすいので、問題文の入出力例と自分のプログラムの出力を見比べるか、先生に質問してみましょう。コードを直して実行し直すと、また使えます。`;
+}
+
 export const MAX_FOLLOW_UP_TURNS = 2;
 export const MAX_FOLLOW_UP_QUESTION_CHARS = 100;
 

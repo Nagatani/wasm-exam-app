@@ -8,6 +8,7 @@ import {
   type HintFollowUpExchange,
   type HintStage,
 } from '../ai/aiHint';
+import { giveUpMessage, MAX_UNSUITABLE_ROUNDS, UnsuitableReplyError, type GiveUpKind } from '../ai/aiHintContext';
 import { explainErrorStream, hasExplainableError } from '../ai/aiErrorExplain';
 import { reviewAcCodeStream } from '../ai/aiCodeReview';
 import {
@@ -74,6 +75,14 @@ export function HintPanel({
     getSelectedModelPresetId('hint'),
   );
 
+  // Rounds the guard rejected, per request, for the current run only (a new
+  // run is a new verdict object and starts over). At MAX_UNSUITABLE_ROUNDS
+  // the request is given up (aiHintContext.ts giveUpMessage).
+  const [unsuitable, setUnsuitable] = useState<{ verdict: JudgeVerdict | null; counts: Record<string, number> }>({
+    verdict: null,
+    counts: {},
+  });
+
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Leaving the task (unmount, or a key change to another task) stops a
@@ -99,6 +108,31 @@ export function HintPanel({
   const showErrorExplain = hasExplainableError(verdict, compileStderr);
   const busy = loadingStage !== null || explainingError || reviewingCode || askingFollowUp;
   const remainingFollowUps = Math.max(0, MAX_FOLLOW_UP_TURNS - followUpHistory.length);
+
+  function gaveUp(key: string): boolean {
+    return unsuitable.verdict === verdict && (unsuitable.counts[key] ?? 0) >= MAX_UNSUITABLE_ROUNDS;
+  }
+
+  // A failed request: a guard rejection counts towards giving up (and the
+  // give-up note replaces the error once reached); anything else is shown.
+  function reportFailure(err: unknown, key: string, fallback: string) {
+    if (!(err instanceof UnsuitableReplyError)) {
+      setError(err instanceof Error ? err.message : fallback);
+      return;
+    }
+    const sameRun = unsuitable.verdict === verdict;
+    const rounds = (sameRun ? (unsuitable.counts[key] ?? 0) : 0) + 1;
+    setUnsuitable({ verdict, counts: { ...(sameRun ? unsuitable.counts : {}), [key]: rounds } });
+    if (rounds < MAX_UNSUITABLE_ROUNDS) setError(err.message);
+  }
+
+  function giveUpNote(kind: GiveUpKind) {
+    return (
+      <p className="mt-1 text-xs text-muted" role="status">
+        {giveUpMessage(kind)}
+      </p>
+    );
+  }
 
   function isStageAvailable(stage: HintStage): boolean {
     if (stage === 1) return hasFailedRun;
@@ -145,7 +179,7 @@ export function HintPanel({
       if (isGenerationAbortedError(err)) {
         setAbortedMessage('ヒントの生成を中断しました。');
       } else {
-        setError(err instanceof Error ? err.message : 'ヒントの生成に失敗しました。');
+        reportFailure(err, `hint${stage}`, 'ヒントの生成に失敗しました。');
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -190,7 +224,7 @@ export function HintPanel({
       if (isGenerationAbortedError(err)) {
         setAbortedMessage('エラー解説の生成を中断しました。');
       } else {
-        setError(err instanceof Error ? err.message : 'エラー解説の生成に失敗しました。');
+        reportFailure(err, 'explain', 'エラー解説の生成に失敗しました。');
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -291,7 +325,7 @@ export function HintPanel({
       if (isGenerationAbortedError(err)) {
         setAbortedMessage('質問への回答生成を中断しました。');
       } else {
-        setError(err instanceof Error ? err.message : '質問への回答の生成に失敗しました。');
+        reportFailure(err, `followUp${stage}`, '質問への回答の生成に失敗しました。');
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -362,7 +396,7 @@ export function HintPanel({
             <button
               type="button"
               onClick={() => void handleExplainError()}
-              disabled={busy}
+              disabled={busy || gaveUp('explain')}
               className="btn flex-1 text-left text-xs border-caution-soft"
             >
               {explainingError ? (
@@ -383,6 +417,7 @@ export function HintPanel({
               </button>
             )}
           </div>
+          {gaveUp('explain') && giveUpNote('explain')}
           {explainingError && progressText && (
             <p className="mt-1 text-xs text-muted">{progressText}</p>
           )}
@@ -418,7 +453,7 @@ export function HintPanel({
                   <button
                     type="button"
                     onClick={() => void handleGenerate(stage)}
-                    disabled={!available || busy}
+                    disabled={!available || busy || gaveUp(`hint${stage}`)}
                     title={!available ? '前の段階のヒントを先に確認してください。' : undefined}
                     className="btn flex-1 text-left text-xs"
                   >
@@ -435,6 +470,7 @@ export function HintPanel({
                   )}
                 </div>
               )}
+              {!revealed && gaveUp(`hint${stage}`) && giveUpNote('hint')}
               {isCurrentLoading && progressText && (
                 <p className="mt-1 text-xs text-muted">{progressText}</p>
               )}
@@ -488,7 +524,9 @@ export function HintPanel({
             </div>
           )}
 
-          {remainingFollowUps > 0 ? (
+          {gaveUp(`followUp${unlockedStage}`) ? (
+            giveUpNote('followUp')
+          ) : remainingFollowUps > 0 ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
