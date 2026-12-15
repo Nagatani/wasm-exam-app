@@ -36,10 +36,8 @@ export function DraftPreview({
     <div className="well p-3">
       <p className="mb-2 text-xs font-bold text-muted">
         {variation ? '類題プレビュー' : '下書きプレビュー'}
-        {draft.autoRepaired && (
-          <span className="ml-2 font-normal text-accent">
-            （コンパイルエラーを自動修正して検証済み）
-          </span>
+        {draft.autoRepairNote && (
+          <span className="ml-2 font-normal text-accent">（{draft.autoRepairNote}）</span>
         )}
       </p>
       {warnings.length > 0 && (
