@@ -5,6 +5,7 @@ import {
   buildCodeReviewUserPrompt,
   type CodeReviewContext,
 } from './aiCodeReviewContext.ts';
+import { estimateTokens, promptBudget } from './promptBudget.ts';
 
 describe('buildCodeReviewUserPrompt', () => {
   it('includes statementMarkdown and student AC code with language label', () => {
@@ -66,5 +67,15 @@ describe('buildCodeReviewSystemPrompt environment note', () => {
   it('describes the I/O environment so the review does not suggest unavailable APIs', () => {
     const system = buildCodeReviewSystemPrompt('JS', 'JavaScript');
     assert.ok(system.includes('process・require'));
+  });
+});
+
+describe('buildCodeReviewUserPrompt within the context window', () => {
+  it('cuts the statement first, then the code, to the budget', () => {
+    const system = buildCodeReviewSystemPrompt('PYTHON', 'Python');
+    const ctx = { language: 'PYTHON' as const, statementMarkdown: '問'.repeat(3000), code: 'total = 0\n'.repeat(600) };
+    const prompt = buildCodeReviewUserPrompt(ctx, 'Python', { others: system, maxReplyTokens: 450 });
+    assert.ok(estimateTokens(system) + estimateTokens(prompt) <= promptBudget(450));
+    assert.ok(prompt.includes('【生徒の正解（AC）コード（Python）】\ntotal = 0'));
   });
 });

@@ -1,4 +1,5 @@
 import type { Language, SubmissionOverallStatus } from '../types/exam';
+import { estimateTokens, promptBudget, renderWithinBudget } from './promptBudget.ts';
 
 // Pure, dependency-free context builder for teacher-facing in-browser
 // misconception summaries (L4). Strictly anonymized: never accepts or outputs
@@ -189,9 +190,13 @@ export function buildMisconceptionSystemPrompt(): string {
 - 非ACのサンプルが少ない、またはコードサンプルが無い場合は、集計結果から分かる範囲だけを誠実に述べてください。`;
 }
 
+// `budget` (promptBudget.ts): the rest of the request and its reply size.
+// Fewer patterns are listed until the prompt fits (the rarest go first); a
+// single pattern left over the budget has its code cut.
 export function buildMisconceptionUserPrompt(
   input: MisconceptionContextInput,
   languageLabel?: string,
+  budget?: { others: string; maxReplyTokens: number },
 ): string {
   const { statusCounts } = input;
   const submitted =
@@ -202,30 +207,45 @@ export function buildMisconceptionUserPrompt(
     statusCounts.MLE;
   const nonAc = statusCounts.WA + statusCounts.CE + statusCounts.TLE + statusCounts.MLE;
 
-  const lines: string[] = [
+  const header: string[] = [
     `【設問】${input.taskTitle || '(無題)'}`,
     ...(languageLabel ? [`【言語】${languageLabel}`] : []),
     `【集計（匿名）】対象人数: ${input.totalStudents}名 / 提出: ${submitted}名 / 未提出: ${statusCounts.unsubmitted}名`,
     `内訳: AC=${statusCounts.AC}名, WA=${statusCounts.WA}名, CE=${statusCounts.CE}名, TLE=${statusCounts.TLE}名, MLE=${statusCounts.MLE}名（非AC合計: ${nonAc}名）`,
   ];
 
-  const clustered = clusterAnonymizedSamples(input.samples);
-  if (clustered.length > 0) {
-    lines.push('', '【匿名化された非ACコードサンプル（クラスタ集計）】');
-    clustered.forEach((cluster, index) => {
-      lines.push(`\n--- パターン${index + 1}（${cluster.status} / ${cluster.count}件） ---`);
-      if (cluster.failingTestHints.length > 0) {
-        lines.push(`失敗傾向メモ: ${cluster.failingTestHints.join(' / ')}`);
-      }
-      if (cluster.code) {
-        lines.push(cluster.code);
-      } else {
-        lines.push('(コードなし)');
-      }
-    });
-  } else {
-    lines.push('', '【匿名化された非ACコードサンプル】なし');
-  }
+  const render = (clustered: ClusteredFailureSample[], omitted: number): string => {
+    const lines = [...header];
+    if (clustered.length > 0) {
+      lines.push('', '【匿名化された非ACコードサンプル（クラスタ集計）】');
+      clustered.forEach((cluster, index) => {
+        lines.push(`\n--- パターン${index + 1}（${cluster.status} / ${cluster.count}件） ---`);
+        if (cluster.failingTestHints.length > 0) {
+          lines.push(`失敗傾向メモ: ${cluster.failingTestHints.join(' / ')}`);
+        }
+        lines.push(cluster.code || '(コードなし)');
+      });
+      if (omitted > 0) lines.push('', `（ほかに件数の少ないパターンが${omitted}個あります。長さの都合で省略）`);
+    } else {
+      lines.push('', '【匿名化された非ACコードサンプル】なし');
+    }
+    return lines.join('\n');
+  };
 
-  return lines.join('\n');
+  const clustered = clusterAnonymizedSamples(input.samples);
+  if (!budget) return render(clustered, 0);
+  const room = promptBudget(budget.maxReplyTokens) - estimateTokens(budget.others);
+  for (let n = clustered.length; n > 1; n--) {
+    const text = render(clustered.slice(0, n), clustered.length - n);
+    if (estimateTokens(text) <= room) return text;
+  }
+  if (clustered.length === 0) return render(clustered, 0);
+  const [top] = clustered;
+  return renderWithinBudget(
+    budget.others,
+    { code: { text: top.code, minTokens: 100 } },
+    ['code'],
+    budget.maxReplyTokens,
+    (p) => render([{ ...top, code: p.code }], clustered.length - 1),
+  );
 }

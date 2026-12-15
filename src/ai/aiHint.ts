@@ -88,6 +88,8 @@ function isCompileErrorGuardActive(stage: HintStage, verdict: JudgeVerdict): boo
 }
 
 const GENERATE_FAILURE_MESSAGE = 'ヒントの生成に失敗しました。もう一度お試しください。';
+const HINT_MAX_TOKENS = 300;
+const FOLLOW_UP_MAX_TOKENS = 280;
 const CONTAINS_CODE_MESSAGE =
   'AIの回答がヒントとして適切でなかった（コードを含む、同じ言葉の繰り返しなど）ため表示を取り消しました。もう一度お試しください（内容は毎回変わります）。';
 
@@ -134,7 +136,10 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
 
 回答は日本語で、2〜4文程度の短い文章のみにしてください。見出しや箇条書き、コードブロック（\`\`\`）は使わないでください。`;
 
-  const user = buildHintUserMessage(stage, ctx, languageLabel);
+  const user = buildHintUserMessage(stage, ctx, languageLabel, {
+    others: system,
+    maxReplyTokens: HINT_MAX_TOKENS,
+  });
 
   const content = await generateChatText(engine, {
     messages: [
@@ -146,7 +151,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
     // creative one; less sampling variance means fewer chances to
     // wander into forbidden territory (see NO_CODE_RULE above).
     temperature: 0.4,
-    maxTokens: 300,
+    maxTokens: HINT_MAX_TOKENS,
     signal,
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,
@@ -221,7 +226,11 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
 
 回答は日本語で、2〜4文程度の短い文章のみにしてください。見出しや箇条書き、コードブロック（\`\`\`）は使わないでください。`;
 
-  const userContext = buildHintUserMessage(stage, ctx, languageLabel);
+  const recentHistory = history.slice(-MAX_FOLLOW_UP_TURNS);
+  const userContext = buildHintUserMessage(stage, ctx, languageLabel, {
+    others: [system, hintText, ...recentHistory.flatMap((t) => [t.question, t.answer]), sanitizedQuestion].join('\n'),
+    maxReplyTokens: FOLLOW_UP_MAX_TOKENS,
+  });
 
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
     { role: 'system', content: system },
@@ -229,7 +238,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
     { role: 'assistant', content: hintText },
   ];
 
-  for (const turn of history.slice(-MAX_FOLLOW_UP_TURNS)) {
+  for (const turn of recentHistory) {
     messages.push(
       { role: 'user', content: turn.question },
       { role: 'assistant', content: turn.answer },
@@ -240,7 +249,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
   const content = await generateChatText(engine, {
     messages,
     temperature: 0.4,
-    maxTokens: 280,
+    maxTokens: FOLLOW_UP_MAX_TOKENS,
     signal,
     onDelta: options?.onDelta,
     failureMessage: FOLLOW_UP_FAILURE_MESSAGE,

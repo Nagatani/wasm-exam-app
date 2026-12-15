@@ -24,6 +24,7 @@ import {
   type LearningObjectiveContext,
 } from './aiObjectiveContext';
 import { ioRulesForCode } from './languageIo';
+import { renderWithinBudget } from './promptBudget';
 
 export interface AiTaskDraftInput {
   language: Language;
@@ -80,6 +81,9 @@ const DRAFT_JSON_SCHEMA = JSON.stringify({
   },
   required: ['statementMarkdown', 'starterCode', 'solutionCode', 'testCaseInputs'],
 });
+
+// A draft's JSON (statement + starter + solution + inputs) needs the room.
+const DRAFT_MAX_TOKENS = 2048;
 
 const EDGE_CASE_INPUTS_SCHEMA = JSON.stringify({
   type: 'object',
@@ -159,13 +163,21 @@ export async function generateTaskDraft(
 ${JAPANESE_ONLY_RULE}${objectiveDraftRule(input.objective)}
 ${ioRulesForCode(input.language, languageLabel)}`;
 
+  const user = renderWithinBudget(
+    system,
+    { prompt: { text: input.prompt, minTokens: 100 } },
+    ['prompt'],
+    DRAFT_MAX_TOKENS,
+    (p) => draftUserMessage(p.prompt, input.objective),
+  );
+
   return requestStructuredJson<AiTaskDraft>({
     engine,
     system,
-    user: draftUserMessage(input.prompt, input.objective),
+    user,
     schema: DRAFT_JSON_SCHEMA,
     validate: isAiTaskDraft,
-    maxTokens: 2048,
+    maxTokens: DRAFT_MAX_TOKENS,
     temperature: 0.7,
     signal,
   });
@@ -207,17 +219,28 @@ export async function generateEdgeCaseInputs(
 - 最小値・最大値・0・負数・単一要素・同値・空文字・境界条件など、問題仕様を満たす有効なエッジケースを選ぶこと。
 - 期待される出力は絶対に生成しないこと（解答例の実実行から求めるため）。`;
 
-  const user = `【タイトル】
+  const maxTokens = 800;
+  const user = renderWithinBudget(
+    system,
+    {
+      statement: { text: taskContext.statementMarkdown || '(未設定)', minTokens: 300 },
+      tests: { text: formatExistingTestCases(taskContext.testCases, false), minTokens: 100 },
+      solution: { text: taskContext.solutionCode || '(なし)', minTokens: 300 },
+    },
+    ['tests', 'solution', 'statement'],
+    maxTokens,
+    (p) => `【タイトル】
 ${taskContext.title || '(未設定)'}
 
 【問題文】
-${taskContext.statementMarkdown || '(未設定)'}
+${p.statement}
 
 【既存のテストケース入力】
-${formatExistingTestCases(taskContext.testCases, false)}
+${p.tests}
 
 【解答例（${languageLabel}）】
-${taskContext.solutionCode.slice(0, 4000) || '(なし)'}`;
+${p.solution}`,
+  );
 
   const parsed = await requestStructuredJson<{ inputs: string[] }>({
     engine,
@@ -225,7 +248,7 @@ ${taskContext.solutionCode.slice(0, 4000) || '(なし)'}`;
     user,
     schema: EDGE_CASE_INPUTS_SCHEMA,
     validate: isEdgeCaseInputsResponse,
-    maxTokens: 800,
+    maxTokens,
     temperature: 0.6,
     signal,
   });
@@ -281,20 +304,31 @@ export async function reviewTaskStatement(
 - 大きな問題が見当たらない場合は、その旨を簡潔に伝えてください。`;
 
   const objectiveBlock = objectivePromptBlock(taskContext.objective);
-  const user = `【タイトル】
+  const maxTokens = 700;
+  const user = renderWithinBudget(
+    system,
+    {
+      statement: { text: taskContext.statementMarkdown || '(未設定)', minTokens: 400 },
+      tests: { text: formatExistingTestCases(taskContext.testCases, true), minTokens: 150 },
+      solution: { text: taskContext.solutionCode || '(未登録)', minTokens: 300 },
+    },
+    ['tests', 'solution', 'statement'],
+    maxTokens,
+    (p) => `【タイトル】
 ${taskContext.title || '(未設定)'}
 
 【解答言語】${languageLabel}
 【出力の比較方法】${comparisonLabel}
 ${objectiveBlock ? `\n${objectiveBlock}\n` : ''}
 【問題文】
-${taskContext.statementMarkdown || '(未設定)'}
+${p.statement}
 
 【テストケース】
-${formatExistingTestCases(taskContext.testCases, true)}
+${p.tests}
 
 【解答例】
-${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
+${p.solution}`,
+  );
 
   const content = await generateChatText(engine, {
     messages: [
@@ -302,7 +336,7 @@ ${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}`;
       { role: 'user', content: user },
     ],
     temperature: 0.3,
-    maxTokens: 700,
+    maxTokens,
     signal,
     onDelta: options?.onDelta,
     failureMessage: '問題文チェックの生成に失敗しました。もう一度お試しください。',
@@ -348,14 +382,24 @@ export async function generateStarterFromSolution(
 ${JAPANESE_ONLY_RULE}
 ${ioRulesForCode(taskContext.language, languageLabel)}`;
 
-  const user = `【タイトル】
+  const maxTokens = 800;
+  const user = renderWithinBudget(
+    system,
+    {
+      statement: { text: taskContext.statementMarkdown || '(未設定)', minTokens: 150 },
+      solution: { text: taskContext.solutionCode, minTokens: 600 },
+    },
+    ['statement', 'solution'],
+    maxTokens,
+    (p) => `【タイトル】
 ${taskContext.title || '(未設定)'}
 
 【問題文】
-${taskContext.statementMarkdown || '(未設定)'}
+${p.statement}
 
 【解答例コード（${languageLabel}）】
-${taskContext.solutionCode.slice(0, 6000)}`;
+${p.solution}`,
+  );
 
   const parsed = await requestStructuredJson<{ starterCode: string }>({
     engine,
@@ -363,7 +407,7 @@ ${taskContext.solutionCode.slice(0, 6000)}`;
     user,
     schema: STARTER_CODE_SCHEMA,
     validate: isStarterCodeResponse,
-    maxTokens: 800,
+    maxTokens,
     temperature: 0.3,
     signal,
     validationErrorMessage: 'スターターコードの形式が正しくありませんでした。もう一度お試しください。',
@@ -407,14 +451,25 @@ export async function repairSolutionCode(
 必ず次のJSONスキーマに従ったJSONオブジェクトのみを出力してください。説明文・前置き・コードブロックの \`\`\` 記法は一切使わないでください: ${SOLUTION_CODE_SCHEMA}
 ${ioRulesForCode(input.language, languageLabel)}`;
 
-  const user = `【問題文】
-${input.statementMarkdown.slice(0, 3000) || '(未設定)'}
+  const maxTokens = 1200;
+  const user = renderWithinBudget(
+    system,
+    {
+      statement: { text: input.statementMarkdown || '(未設定)', minTokens: 200 },
+      code: { text: input.brokenSolutionCode, minTokens: 600 },
+      stderr: { text: input.compileStderr, minTokens: 150 },
+    },
+    ['statement', 'stderr', 'code'],
+    maxTokens,
+    (p) => `【問題文】
+${p.statement}
 
 【コンパイルエラーのあった解答例（${languageLabel}）】
-${input.brokenSolutionCode.slice(0, 5000)}
+${p.code}
 
 【コンパイルエラー内容】
-${input.compileStderr.slice(0, 2000)}`;
+${p.stderr}`,
+  );
 
   const parsed = await requestStructuredJson<{ solutionCode: string }>({
     engine,
@@ -422,7 +477,7 @@ ${input.compileStderr.slice(0, 2000)}`;
     user,
     schema: SOLUTION_CODE_SCHEMA,
     validate: isSolutionCodeResponse,
-    maxTokens: 1200,
+    maxTokens,
     temperature: 0.2,
     signal,
     validationErrorMessage: '修正後の解答例コードの形式が正しくありませんでした。もう一度お試しください。',
@@ -476,17 +531,34 @@ ${JAPANESE_ONLY_RULE}${objectiveDraftRule(taskContext.objective)}
 ${ioRulesForCode(taskContext.language, languageLabel)}`;
 
   const objectiveBlock = objectivePromptBlock(taskContext.objective);
-  const user = `${objectiveBlock ? `${objectiveBlock}\n\n` : ''}【元のタイトル】
+  const user = renderWithinBudget(
+    system,
+    {
+      // The system prompt and a draft-sized reply leave ~600 tokens here
+      // (TS with a ねらい, the worst case), so the minimums stay small.
+      statement: { text: taskContext.statementMarkdown, minTokens: 250 },
+      solution: { text: taskContext.solutionCode || '(未登録)', minTokens: 150 },
+      instruction: {
+        text:
+          instructionText ||
+          '元の問題と同等の難易度・学習目標を保ちながら、題材や条件を変えた新しい類題を作成してください。',
+        minTokens: 60,
+      },
+    },
+    ['solution', 'instruction', 'statement'],
+    DRAFT_MAX_TOKENS,
+    (p) => `${objectiveBlock ? `${objectiveBlock}\n\n` : ''}【元のタイトル】
 ${taskContext.title || '(未設定)'}
 
 【元の問題文】
-${taskContext.statementMarkdown.slice(0, 3500)}
+${p.statement}
 
 【元の解答例（${languageLabel}）】
-${taskContext.solutionCode.slice(0, 4000) || '(未登録)'}
+${p.solution}
 
 【類題作成の指示】
-${instructionText || '元の問題と同等の難易度・学習目標を保ちながら、題材や条件を変えた新しい類題を作成してください。'}`;
+${p.instruction}`,
+  );
 
   return requestStructuredJson<AiTaskDraft>({
     engine,
@@ -494,7 +566,7 @@ ${instructionText || '元の問題と同等の難易度・学習目標を保ち�
     user,
     schema: DRAFT_JSON_SCHEMA,
     validate: isAiTaskDraft,
-    maxTokens: 2048,
+    maxTokens: DRAFT_MAX_TOKENS,
     temperature: 0.7,
     signal,
   });

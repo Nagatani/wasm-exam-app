@@ -1,5 +1,6 @@
 import type { Language } from '../types/exam';
 import { ioEnvironmentNote } from './languageIo.ts';
+import { renderWithinBudget } from './promptBudget.ts';
 
 // Pure, dependency-free context builder for post-AC code reviews in PRACTICE
 // mode. Deliberately accepts only language, statementMarkdown, and the
@@ -29,16 +30,26 @@ export function buildCodeReviewSystemPrompt(language: Language, languageLabel: s
 ${ioEnvironmentNote(language, languageLabel)}`;
 }
 
+// `budget` (promptBudget.ts): the rest of the request and its reply size;
+// the statement is cut first, then the code.
 export function buildCodeReviewUserPrompt(
   ctx: CodeReviewContext,
   languageLabel: string,
+  budget?: { others: string; maxReplyTokens: number },
 ): string {
   const statement = ctx.statementMarkdown.trim().slice(0, 3000) || '(問題文なし)';
   const code = ctx.code.trim().slice(0, 6000) || '(コードなし)';
-
-  return `【問題文】
-${statement}
+  const render = (p: { statement: string; code: string }) => `【問題文】
+${p.statement}
 
 【生徒の正解（AC）コード（${languageLabel}）】
-${code}`;
+${p.code}`;
+  if (!budget) return render({ statement, code });
+  return renderWithinBudget(
+    budget.others,
+    { statement: { text: statement, minTokens: 300 }, code: { text: code, minTokens: 800 } },
+    ['statement', 'code'],
+    budget.maxReplyTokens,
+    render,
+  );
 }

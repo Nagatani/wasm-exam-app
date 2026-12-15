@@ -1,5 +1,6 @@
 import type { Language } from '../types/exam';
 import type { JudgeVerdict } from '../types/student';
+import { renderWithinBudget } from './promptBudget.ts';
 
 // The pure, dependency-free half of ./aiHint.ts — what the model is shown
 // per stage and the code-leak guard applied to its answer. Split out so it
@@ -39,12 +40,33 @@ const OVERALL_STATUS_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
 // student's code: measured with real models (2026-12-13), any stage that saw
 // the code tended to name the bug or the fix, and a stage-1 hint is meant to
 // point at the problem statement only — so it structurally can't.
-export function buildHintUserMessage(stage: HintStage, ctx: HintContext, languageLabel: string): string {
-  const code =
-    stage === 1
-      ? ''
-      : `【生徒の現在のコード（${languageLabel}）】\n${ctx.code || '(まだ何も書かれていません)'}\n\n`;
-  return `【問題文】\n${ctx.statementMarkdown}\n\n${code}【${buildStageContext(stage, ctx)}】`;
+// `budget` (promptBudget.ts) is the rest of the request and its reply size:
+// the statement and the code are cut to fit the context window.
+export function buildHintUserMessage(
+  stage: HintStage,
+  ctx: HintContext,
+  languageLabel: string,
+  budget?: { others: string; maxReplyTokens: number },
+): string {
+  const render = (p: { statement: string; code: string; context: string }) => {
+    const code = stage === 1 ? '' : `【生徒の現在のコード（${languageLabel}）】\n${p.code}\n\n`;
+    return `【問題文】\n${p.statement}\n\n${code}【${p.context}】`;
+  };
+  const parts = {
+    statement: { text: ctx.statementMarkdown, minTokens: 300 },
+    code: { text: stage === 1 ? '' : ctx.code || '(まだ何も書かれていません)', minTokens: 400 },
+    context: { text: buildStageContext(stage, ctx), minTokens: 150 },
+  };
+  if (!budget) {
+    return render({ statement: parts.statement.text, code: parts.code.text, context: parts.context.text });
+  }
+  return renderWithinBudget(
+    budget.others,
+    parts,
+    ['context', 'statement', 'code'],
+    budget.maxReplyTokens,
+    render,
+  );
 }
 
 export function buildStageContext(stage: HintStage, ctx: HintContext): string {
