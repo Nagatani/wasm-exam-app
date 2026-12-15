@@ -32,7 +32,13 @@ export interface ClientExecResult {
   compileFailed: boolean;
   compileStderr: string;
   outcomes: JudgeOutcome[];
+  // stderr of each test case that didn't finish normally (capped), keyed by
+  // test case id. Stays in the browser (the student's page and its in-browser
+  // AI error explanation); the server's Java runs return the same map.
+  runtimeStderr: Record<string, string>;
 }
+
+const MAX_RUNTIME_STDERR_CHARS = 2000;
 
 interface RunnableTestCase {
   id: string;
@@ -54,9 +60,16 @@ export async function runClientSide(
   const result = await executeClientSide(language, source, testCases, onProgress);
   // stderr stays in the browser: the outcomes sent to the server keep the
   // exact JudgeOutcome shape.
+  const runtimeStderr: Record<string, string> = {};
+  for (const o of result.outcomes) {
+    if (o.stage !== 'success' && o.stderr.trim() !== '') {
+      runtimeStderr[o.testCaseId] = o.stderr.slice(0, MAX_RUNTIME_STDERR_CHARS);
+    }
+  }
   return {
     ...result,
     outcomes: result.outcomes.map(({ stderr: _stderr, ...outcome }) => outcome),
+    runtimeStderr,
   };
 }
 
