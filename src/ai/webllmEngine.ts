@@ -20,10 +20,13 @@ import {
   type ModelPresetId,
   type ModelScope,
 } from './aiModelConfig';
+import { PromptTooLongError } from './promptBudget';
 import {
   GenerationAbortedError,
+  isContextWindowExceeded,
   isGenerationAbortedError,
   requestStructuredJsonWith,
+  withTruncationNote,
   stripMarkdownCodeFence,
   type StructuredJsonRequestOptions,
 } from './structuredJson';
@@ -465,6 +468,7 @@ export async function generateChatText(engine: MLCEngineInterface, options: Chat
   const extraBody = getWebLlmExtraBody({ enableThinking: false });
   let accumulated = '';
   let aborted = false;
+  let truncated = false;
 
   beginWebLlmGeneration();
   try {
@@ -487,9 +491,11 @@ export async function generateChatText(engine: MLCEngineInterface, options: Chat
         options.onDelta?.(stripThinkingBlocks(accumulated));
       }
       if (choice?.finish_reason === 'abort') aborted = true;
+      if (choice?.finish_reason === 'length') truncated = true;
     }
   } catch (err) {
     if (signal?.aborted) throw new GenerationAbortedError();
+    if (isContextWindowExceeded(err)) throw new PromptTooLongError();
     throw new Error(options.failureMessage, { cause: err });
   } finally {
     endWebLlmGeneration();
@@ -498,7 +504,7 @@ export async function generateChatText(engine: MLCEngineInterface, options: Chat
   if (aborted || signal?.aborted) throw new GenerationAbortedError();
   const content = stripThinkingBlocks(accumulated).trim();
   if (!content) throw new Error(options.emptyMessage ?? options.failureMessage);
-  return content;
+  return truncated ? withTruncationNote(content) : content;
 }
 
 /**
