@@ -39,6 +39,9 @@ export function DraftPreview({
         {draft.autoRepairNote && (
           <span className="ml-2 font-normal text-accent">（{draft.autoRepairNote}）</span>
         )}
+        {draft.candidateCount !== undefined && (
+          <span className="ml-2 font-normal text-muted">（{draft.candidateCount}件の下書きから最も問題の少ないものを表示）</span>
+        )}
       </p>
       {warnings.length > 0 && (
         <ul className="callout callout--caution mb-2 space-y-1 px-3 py-2 text-xs" role="status">
