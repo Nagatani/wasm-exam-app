@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSubmissionDetail } from '../api/exams';
+import { getTask } from '../api/tasks';
 import {
   sanitizeSubmissionForMisconception,
   type AnonymizedFailureSample,
@@ -120,6 +121,12 @@ export function AiMisconceptionPanel({
 
       const samples: AnonymizedFailureSample[] = [];
       let detectedLanguage: Language | undefined;
+      // The statement tells the model what a wrong answer got wrong; without
+      // it (a load failure) the summary still runs.
+      const statementPromise = getTask(task.id).then(
+        ({ task: detail }) => detail.statementMarkdown,
+        () => undefined,
+      );
 
       const settled = await Promise.allSettled(
         nonAcStudents.map(async (s) => {
@@ -170,6 +177,7 @@ export function AiMisconceptionPanel({
       const text = await summarizeMisconceptionsStream(
         {
           taskTitle: task.title,
+          statementMarkdown: await statementPromise,
           language: detectedLanguage,
           totalStudents: students.length,
           statusCounts,
