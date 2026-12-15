@@ -242,7 +242,7 @@ const FIX_CODE_PATTERNS: RegExp[] = [
   /[\w)\]]\s[<>]\s[\w(-]/,
   /[A-Za-z_]\w*(?:\+\+|--)|(?:\+\+|--)[A-Za-z_]/,
   // `return x + 1` (but not 「return の前に」 or 'return').
-  /\breturn\s+[A-Za-z0-9_(\[-]/,
+  /\breturn\s+[A-Za-z0-9_([-]/,
 ];
 
 // Statements only one language has, as code (not the keyword on its own:
