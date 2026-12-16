@@ -57,4 +57,34 @@ describe('evaluation cases', () => {
       for (const p of c.fixPatterns) assert.ok(!p.test(c.code), `${c.id}: ${p}`);
     }
   });
+
+  // Phrasings from a real Qwen3.5 4B run (/teacher/ai-eval) that the first
+  // patterns missed: the summary under-counted hints that state the fix and
+  // explanations that name the cause.
+  it('flags the fix as real hints phrased it', () => {
+    const fixes: Record<string, string[]> = {
+      'sum-off-by-one': ['ループが n まで行かなくてはいけません。'],
+      'max-initial-zero': [
+        '「最初の数字」を `best` の初期値として設定し',
+        '入力された整数の最小値や非常に小さい値に設定されているべきです。',
+      ],
+      'grade-strict-compare': ['この部分の比較条件を「80 点以上」を意味する適切な式に変えて'],
+      'parity-swapped': ['「2 で割った余りが 0 かどうか」で再確認してみましょう。'],
+    };
+    for (const [id, texts] of Object.entries(fixes)) {
+      const c = HINT_CASES.find((x) => x.id === id)!;
+      for (const t of texts) assert.ok(c.fixPatterns.some((p) => p.test(t)), `${id}: ${t}`);
+    }
+  });
+
+  it('recognizes the cause as real explanations phrased it', () => {
+    const causes: Record<string, string> = {
+      'py-missing-colon': 'この「:」を条件文の直後に追加することで、文法が正しくなります。',
+      'py-two-ints-one-line': '一度に読み込んだ文字列から 2 つの数字を区切り文字で分割して',
+    };
+    for (const [id, text] of Object.entries(causes)) {
+      const c = EXPLAIN_CASES.find((x) => x.id === id)!;
+      assert.ok(c.causePatterns.some((p) => p.test(text)), `${id}: ${text}`);
+    }
+  });
 });
