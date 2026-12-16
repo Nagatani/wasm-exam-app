@@ -149,6 +149,10 @@ describe('looksLikeCode (hint leak guard)', () => {
     'System.out.println(ans) にします',
     'Scanner sc = new Scanner(System.in) を使います',
     'public static void main の引数を変更',
+    // Telling what to change an expression into (real Qwen3.5 4B stage-2 hints)
+    '計算式を「(a + b) // 2」から「(a + b) / 2」に変更し、もう一度実行してください',
+    'range の終値を n+1 に変更してみてください',
+    '`total` を `total / 2` に直してみましょう',
   ]) {
     it(`flags ${text}`, () => {
       assert.equal(looksLikeCode(text), true);
@@ -169,6 +173,11 @@ describe('looksLikeCode (hint leak guard)', () => {
     '配列のインデックスが0から始まる点と、最後の要素の扱いに注目してみましょう。',
     '整数同士の割り算と小数点以下の扱いについて、問題文の条件を見直してください。',
     '条件分岐の境界（等しいときを含むかどうか）をもう一度確認してみましょう。',
+    // Quoting the student's own expression, or arithmetic in prose, is fine.
+    '入力 80 の場合、条件 `s > 80` は偽になり B が出力されます。',
+    '入力が 3 のとき、1 + 2 + 3 = 6 になるはずです。',
+    'ループの範囲を、問題文の条件に合うように変更してみましょう。',
+    '「80 点以上」をどう表現しているかがポイントです。',
   ]) {
     it(`allows prose: ${text}`, () => {
       assert.equal(looksLikeCode(text), false);
