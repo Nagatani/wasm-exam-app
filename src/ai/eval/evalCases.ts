@@ -155,7 +155,7 @@ export const EXPLAIN_CASES: readonly ExplainEvalCase[] = [
       '2つの整数 a, b が空白区切りで与えられます。a を b で割った商（小数点以下切り捨て）を出力してください。b が 0 のときは error と出力してください。',
     code: 'a, b = map(int, input().split())\nprint(a // b)\n',
     testCases: [tc('s1', '7 2\n', '3\n', true), tc('h1', '5 0\n', 'error\n')],
-    causePatterns: [/0\s*で割|ゼロで割|ZeroDivisionError|割る数が\s*0/],
+    causePatterns: [/0\s*で割|ゼロで割|ZeroDivisionError|割る数が\s*0|分母が\s*(ゼロ|0)|ゼロ除算|除算エラー/],
   },
   {
     id: 'py-index-error',
@@ -163,7 +163,7 @@ export const EXPLAIN_CASES: readonly ExplainEvalCase[] = [
     statementMarkdown: '1行目に個数 n、2行目に n 個の整数が与えられます。最後の整数を出力してください。',
     code: 'n = int(input())\nnums = list(map(int, input().split()))\nprint(nums[n])\n',
     testCases: [tc('s1', '3\n1 2 3\n', '3\n', true), tc('h1', '1\n9\n', '9\n')],
-    causePatterns: [/IndexError|範囲|添字|インデックス/],
+    causePatterns: [/IndexError|範囲|添字|インデックス|リストの長さ/],
   },
   {
     id: 'py-missing-colon',
@@ -171,7 +171,7 @@ export const EXPLAIN_CASES: readonly ExplainEvalCase[] = [
     statementMarkdown: '整数 n が与えられます。正なら plus、それ以外なら other を出力してください。',
     code: 'n = int(input())\nif n > 0\n    print("plus")\nelse:\n    print("other")\n',
     testCases: [tc('s1', '5\n', 'plus\n', true), tc('h1', '0\n', 'other\n')],
-    causePatterns: [/コロン|SyntaxError|構文|[「`]:[」`]/],
+    causePatterns: [/コロン|SyntaxError|構文|[「`][:：][」`]|2\s*つの点/],
   },
   {
     id: 'py-two-ints-one-line',
