@@ -192,4 +192,43 @@ describe('generateBestDraft', () => {
       GenerationAbortedError,
     );
   });
+
+  it('a working solution with an unusable starter gets a new starter, not a new draft', async () => {
+    const { deps, calls } = harness();
+    const rewrites: string[] = [];
+    deps.rewriteStarter = async ({ solutionCode }) => {
+      rewrites.push(solutionCode);
+      return '# 入力を読んで和を出力する\n';
+    };
+    let generated = 0;
+    const result = await generateBestDraft(
+      deps,
+      async () => {
+        generated++;
+        return { ...draft('sum'), starterCode: 'sum' };
+      },
+      3,
+      signal(),
+    );
+    assert.equal(generated, 1);
+    assert.deepEqual(rewrites, ['sum']);
+    assert.equal(result.starterCode, '# 入力を読んで和を出力する\n');
+    assert.equal(calls.candidates[0].starterRewritten, true);
+    assert.equal(calls.candidates[0].acceptable, true);
+  });
+
+  it('a new starter that is still unusable is dropped; a broken solution gets no new starter', async () => {
+    const { deps, calls } = harness(new Error('no repair'));
+    let rewrites = 0;
+    deps.rewriteStarter = async () => {
+      rewrites++;
+      return 'sum';
+    };
+    const codes = ['sum', 'crash'];
+    await generateBestDraft(deps, async () => ({ ...draft(codes.shift() ?? 'crash'), starterCode: 'sum' }), 3, signal());
+    // Only the working 'sum' draft asked for a starter; its copy was kept out.
+    assert.equal(rewrites, 1);
+    assert.equal(calls.candidates[0].starterRewritten, undefined);
+    assert.equal(calls.candidates[0].acceptable, false);
+  });
 });

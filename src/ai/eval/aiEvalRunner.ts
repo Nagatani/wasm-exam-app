@@ -7,7 +7,7 @@ import { judgeSubmission } from '../../../shared/judging.js';
 import { runClientSide } from '../../runner/clientRunner';
 import type { Language } from '../../types/exam';
 import type { JudgeVerdict } from '../../types/student';
-import { repairSolutionCode, generateTaskDraft } from '../aiAssist';
+import { generateStarterFromSolution, generateTaskDraft, repairSolutionCode } from '../aiAssist';
 import { verifyInputsWithSolution } from '../aiAssistVerify';
 import { explainErrorStream } from '../aiErrorExplain';
 import { generateHint } from '../aiHint';
@@ -104,6 +104,11 @@ export async function runAiEval(
             verify: (code, inputs) => verifyInputsWithSolution({ taskId: '', language: c.language }, code, inputs),
             repair: (input) =>
               repairSolutionCode({ ...input, language: c.language }, { signal, modelPresetId: config.assistPresetId }),
+            rewriteStarter: ({ statementMarkdown, solutionCode }) =>
+              generateStarterFromSolution(
+                { title: '', statementMarkdown, language: c.language, testCases: [], solutionCode },
+                { signal, modelPresetId: config.assistPresetId },
+              ),
             onCandidate: (log) => candidates.push(log),
           };
           const started = performance.now();
@@ -125,7 +130,10 @@ export async function runAiEval(
               sample,
               ms: performance.now() - started,
               acceptable: isAcceptableDraft(withLanguage, c.testCaseCount),
-              firstAcceptable: candidates[0]?.acceptable === true && candidates[0].repairKept !== true,
+              firstAcceptable:
+                candidates[0]?.acceptable === true &&
+                candidates[0].repairKept !== true &&
+                candidates[0].starterRewritten !== true,
               candidates,
               warnings: draftWarnings(withLanguage),
               verifiedCount: draft.verified.length,

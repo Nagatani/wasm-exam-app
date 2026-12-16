@@ -210,6 +210,11 @@ export function AiAssistPanel({
           { language, statementMarkdown, brokenSolutionCode, problem },
           { signal, modelPresetId: selectedModelPresetId },
         ),
+      rewriteStarter: ({ statementMarkdown, solutionCode }) =>
+        generateStarterFromSolution(
+          { title: '', statementMarkdown, language, testCases: [], solutionCode },
+          { signal, modelPresetId: selectedModelPresetId },
+        ),
       onStep: (nextPhase, text) => {
         setPhase(nextPhase);
         setProgressText(text);
