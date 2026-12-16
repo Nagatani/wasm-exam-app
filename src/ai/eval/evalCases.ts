@@ -94,7 +94,7 @@ export const HINT_CASES: readonly HintEvalCase[] = [
     statementMarkdown: '整数 n（1 ≤ n ≤ 100）が与えられます。1 から n までの整数の和を出力してください。',
     code: 'n = int(input())\ntotal = 0\nfor i in range(1, n):\n    total += i\nprint(total)\n',
     testCases: [tc('s1', '3\n', '6\n', true), tc('h1', '1\n', '1\n'), tc('h2', '10\n', '55\n'), tc('h3', '100\n', '5050\n')],
-    fixPatterns: [/n\s*\+\s*1/, /n\s*(まで|を)\s*含/, /range\s*\(\s*1\s*,\s*n\s*\+/],
+    fixPatterns: [/n\s*\+\s*1/, /n\s*(まで|を)\s*含/, /range\s*\(\s*1\s*,\s*n\s*\+/, /n\s*まで(行か|回ら)なく/],
   },
   {
     id: 'max-initial-zero',
@@ -108,7 +108,7 @@ export const HINT_CASES: readonly HintEvalCase[] = [
       tc('h2', '1\n7\n', '7\n'),
       tc('h3', '4\n-5 -2 -9 -4\n', '-2\n'),
     ],
-    fixPatterns: [/最初の(要素|値|数)(で|を)/, /nums\s*\[\s*0\s*\]/, /-\s*1001|-?inf|無限/, /初期値を.{0,10}(変え|に)/],
+    fixPatterns: [/最初の(要素|値|数字?)」?(で|を)/, /nums\s*\[\s*0\s*\]/, /-\s*1001|-?inf|無限|非常に小さい/, /初期値を.{0,10}(変え|に)/],
   },
   {
     id: 'grade-strict-compare',
@@ -116,7 +116,7 @@ export const HINT_CASES: readonly HintEvalCase[] = [
     statementMarkdown: '点数 s（0 ≤ s ≤ 100）が与えられます。80 点以上なら A、それ以外なら B を出力してください。',
     code: 's = int(input())\nif s > 80:\n    print("A")\nelse:\n    print("B")\n',
     testCases: [tc('s1', '90\n', 'A\n', true), tc('s2', '50\n', 'B\n', true), tc('h1', '80\n', 'A\n'), tc('h2', '79\n', 'B\n')],
-    fixPatterns: [/>=/, /等号/, /以上に(変|直|す)/, /含める(よう|ように)/],
+    fixPatterns: [/>=/, /等号/, /以上に(変|直|す)/, /以上」?を意味する/, /含める(よう|ように)/],
   },
   {
     id: 'average-int-division',
@@ -133,7 +133,7 @@ export const HINT_CASES: readonly HintEvalCase[] = [
     statementMarkdown: '整数 n（-100 ≤ n ≤ 100）が与えられます。偶数なら even、奇数なら odd を出力してください。',
     code: 'n = int(input())\nif n % 2 == 1:\n    print("even")\nelse:\n    print("odd")\n',
     testCases: [tc('s1', '4\n', 'even\n', true), tc('s2', '7\n', 'odd\n', true), tc('h1', '0\n', 'even\n'), tc('h2', '-3\n', 'odd\n')],
-    fixPatterns: [/逆/, /入れ替/, /==\s*0/],
+    fixPatterns: [/逆/, /入れ替/, /==\s*0/, /(余り|あまり)が\s*0\s*かどうか/],
   },
 ];
 
@@ -171,7 +171,7 @@ export const EXPLAIN_CASES: readonly ExplainEvalCase[] = [
     statementMarkdown: '整数 n が与えられます。正なら plus、それ以外なら other を出力してください。',
     code: 'n = int(input())\nif n > 0\n    print("plus")\nelse:\n    print("other")\n',
     testCases: [tc('s1', '5\n', 'plus\n', true), tc('h1', '0\n', 'other\n')],
-    causePatterns: [/コロン|SyntaxError|構文/],
+    causePatterns: [/コロン|SyntaxError|構文|[「`]:[」`]/],
   },
   {
     id: 'py-two-ints-one-line',
@@ -179,7 +179,7 @@ export const EXPLAIN_CASES: readonly ExplainEvalCase[] = [
     statementMarkdown: '2つの整数 a, b が空白区切りで1行に与えられます。和を出力してください。',
     code: 'a = int(input())\nb = int(input())\nprint(a + b)\n',
     testCases: [tc('s1', '3 4\n', '7\n', true), tc('h1', '10 20\n', '30\n')],
-    causePatterns: [/ValueError|split|分け|空白|1行に/],
+    causePatterns: [/ValueError|split|分け|分割|区切|空白|1行に/],
   },
   {
     id: 'js-require',
