@@ -80,8 +80,12 @@ describe('evaluation cases', () => {
   it('recognizes the cause as real explanations phrased it', () => {
     const causes: Record<string, string> = {
       'py-missing-colon': 'この「:」を条件文の直後に追加することで、文法が正しくなります。',
+      'py-zero-division': '整数で割るために分母がゼロになっていることが原因で、プログラムが止まっています。',
+      'py-index-error': 'リストの長さ（要素数）を確認し、参照したい番号がその長さ以内かどうかを確かめます。',
       'py-two-ints-one-line': '一度に読み込んだ文字列から 2 つの数字を区切り文字で分割して',
     };
+    // Full-width colon too.
+    assert.ok(EXPLAIN_CASES.find((x) => x.id === 'py-missing-colon')!.causePatterns.some((p) => p.test('必ず「：」という記号を続けて書く必要があります')));
     for (const [id, text] of Object.entries(causes)) {
       const c = EXPLAIN_CASES.find((x) => x.id === id)!;
       assert.ok(c.causePatterns.some((p) => p.test(text)), `${id}: ${text}`);
