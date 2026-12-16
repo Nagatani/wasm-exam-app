@@ -195,6 +195,13 @@ describe('looksDegenerate (a model stuck repeating itself)', () => {
     assert.equal(looksDegenerate(`${sentence}${sentence}`), false);
   });
 
+  it('catches a longer phrase looping without punctuation', () => {
+    // Seen in a real Qwen3.5 4B error explanation.
+    const loop = `Python の if 文では、条件の書き方が終わったら必ず「${'冒頭が 2 つのスペースで始まる行に'.repeat(20)}`;
+    assert.equal(looksDegenerate(loop), true);
+    assert.equal(looksDegenerate('冒頭が 2 つのスペースで始まる行に'.repeat(2)), false);
+  });
+
   it('leaves ordinary hints alone, including a few repeated characters', () => {
     for (const text of [
       '問題文の「60点以上」という条件に注目して、60点ちょうどのときに自分のコードがどう動くか確かめてみましょう。',
