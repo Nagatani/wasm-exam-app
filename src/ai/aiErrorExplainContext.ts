@@ -97,11 +97,21 @@ const MAX_RUNTIME_EXCERPT_CHARS = 600;
 /**
  * The part of a runtime error's stderr worth showing the model: Python's
  * traceback ends with the exception (keep the tail), Java's stack trace and
- * JS's error start with it (keep the head). Asset URLs in a JS stack are
- * noise and are dropped.
+ * JS's error start with it (keep the head). A JS/TS stack's frames are
+ * dropped: they point into the runner (jsHarness.js, the worker, `new
+ * Function`), and a frame in the program itself has a line number shifted by
+ * the harness's wrapper, so they only cost tokens and mislead. Asset URLs
+ * elsewhere are noise and are dropped too.
  */
 export function runtimeStderrExcerpt(language: Language, stderr: string): string {
-  const text = stderr.replace(/\b(?:https?|blob):[^\s)]+/g, '…').trim();
+  let text = stderr;
+  if (language === 'JS' || language === 'TS') {
+    text = text
+      .split('\n')
+      .filter((line) => !/^\s*at\s/.test(line))
+      .join('\n');
+  }
+  text = text.replace(/\b(?:https?|blob):[^\s)]+/g, '…').trim();
   if (text.length <= MAX_RUNTIME_EXCERPT_CHARS) return text;
   if (language === 'PYTHON') {
     const tail = text.slice(-MAX_RUNTIME_EXCERPT_CHARS);

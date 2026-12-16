@@ -6,6 +6,7 @@
 // AiAssistPanel and the real-model evaluation (src/ai/eval/) run the same
 // steps, and the unit tests run it with fakes.
 import type { Language } from '../types/exam';
+import { runtimeStderrExcerpt } from './aiErrorExplainContext.ts';
 import type { AiTaskDraft } from './aiResponseShapes.ts';
 import { boundaryInputs } from './boundaryInputs.ts';
 import { draftRank, isAcceptableDraft, isBetterDraft, MAX_DRAFT_CANDIDATES } from './draftSelection.ts';
@@ -47,12 +48,12 @@ export interface CandidateLog {
 
 const MAX_LOGGED_DETAIL_CHARS = 300;
 
-function problemDetail(problem: SolutionProblem): string | undefined {
+function problemDetail(problem: SolutionProblem, language: Language): string | undefined {
   const text =
     problem.kind === 'compile'
       ? problem.stderr
       : problem.kind === 'runtime'
-        ? problem.example.stderr || `${problem.example.stage}（エラー出力なし）`
+        ? runtimeStderrExcerpt(language, problem.example.stderr) || `${problem.example.stage}（エラー出力なし）`
         : problem.kind === 'constant'
           ? `すべての入力で同じ出力: ${problem.output}`
           : undefined;
@@ -95,7 +96,7 @@ export async function verifyWithAutoRepair(
     problem = { kind: 'compile', stderr: err.stderr };
   }
   log.repairedFrom = problem.kind;
-  log.problemDetail = problemDetail(problem);
+  log.problemDetail = problemDetail(problem, deps.language);
   log.repairKept = false;
   deps.onStep?.('generating', repairProgressText(problem));
   let repairedCode: string;

@@ -109,6 +109,23 @@ describe('describeProblemForRepair', () => {
     assert.doesNotMatch(tle.detail, /エラー出力/);
   });
 
+  it('with the language, a JS runner\'s stack frames are left out', () => {
+    const { detail } = describeProblemForRepair(
+      {
+        kind: 'runtime',
+        failed: 5,
+        total: 5,
+        example: {
+          input: '3',
+          stage: 'runtime_error',
+          stderr: 'TypeError: require is not a function\n    at main (eval at runJsProgram (http://localhost:5173/judge/runner/shared/jsHarness.js:41:14), <anonymous>:5:20)',
+        },
+      },
+      'JS',
+    );
+    assert.match(detail, /【エラー出力】\nTypeError: require is not a function$/);
+  });
+
   it('a long input is cut', () => {
     const { detail } = describeProblemForRepair({
       kind: 'runtime',
