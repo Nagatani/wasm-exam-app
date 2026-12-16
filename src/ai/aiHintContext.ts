@@ -223,9 +223,13 @@ export function looksLikeCode(text: string, language?: Language): boolean {
 
 // A small model sometimes loops on one short phrase until max_tokens (seen
 // with Qwen3.5 2B: 「正しく正しく正しく…」). Such a reply is rejected and
-// retried like one containing code.
+// retried like one containing code. A longer phrase looping without any
+// punctuation is caught too (Qwen3.5 4B, error explanation: 「冒頭が 2 つの
+// スペースで始まる行に」 until max_tokens).
 export function looksDegenerate(text: string): boolean {
-  if (/(.{1,8}?)\1{5,}/su.test(text.replace(/\s+/g, ''))) return true;
+  const compact = text.replace(/\s+/g, '');
+  if (/(.{1,8}?)\1{5,}/su.test(compact)) return true;
+  if (/(.{9,60}?)\1{2,}/su.test(compact)) return true;
   // The same sentence or clause over and over (numbers ignored, so a
   // counting loop like 「2 個なら 2、3 個なら 3、…」 counts as one).
   const counts = new Map<string, number>();
