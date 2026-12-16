@@ -212,8 +212,21 @@ const LANGUAGE_EXTRA_CODE_PATTERN: Partial<Record<Language, RegExp>> = {
   C: /\b(?:int|long|double|char|void)\s+\w+\s*(?:=|\[)/,
 };
 
+// A hint telling the student what to change an expression into — the fix
+// itself, even when the expression has none of the operators above (seen in
+// real Qwen3.5 4B stage-2 hints: 「(a + b) // 2」から「(a + b) / 2」に変更,
+// range の終値を n+1 に変更). Quoting the student's own expression
+// (「条件 `s > 80` は偽になり」) stays allowed.
+const REPLACEMENT_PATTERNS = [
+  // 「old」から「new」に変更 / `old` を `new` に直す, the new one an expression
+  /[「`][^」`\n]+[」`]\s*(?:から|を)[^。\n]{0,20}?[「`][^」`\n]*[-+*/%<>=][^」`\n]*[」`]\s*に(?:変更|変え|直|書き換|置き換)/,
+  // n+1 に変更 / (a + b) / 2 に直す: an operator between two operands, then the verb
+  /[\w)\]]\s*(?:[-+*%]|\/\/?)\s*[\w(][\w).\]]*\s*[」`]?\s*に(?:変更|変え|直|書き換|置き換)/,
+];
+
 export function looksLikeCode(text: string, language?: Language): boolean {
   if (CODE_LIKE_PATTERN.test(text)) return true;
+  if (REPLACEMENT_PATTERNS.some((p) => p.test(text))) return true;
   if (language) {
     const extra = LANGUAGE_EXTRA_CODE_PATTERN[language];
     if (extra?.test(text)) return true;
