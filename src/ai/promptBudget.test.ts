@@ -11,8 +11,11 @@ import {
   truncateToTokens,
 } from './promptBudget.ts';
 
-test('estimateTokens counts a Japanese character as a token and ASCII at 2.5 characters', () => {
+test('estimateTokens counts a Japanese character, a digit or the space after one as a token and other ASCII at 2.5 characters', () => {
   assert.equal(estimateTokens(''), 0);
+  // Qwen tokenizes digits one by one (measured: 40 lines of two numbers).
+  assert.equal(estimateTokens('12 345'), 6); // 5 digits + the space after one
+  assert.ok(estimateTokens(Array.from({ length: 40 }, (_, i) => `${(i * 37) % 101} ${(i * 53) % 97}`).join('\n')) >= 231);
   assert.equal(estimateTokens('あいう'), 3);
   assert.equal(estimateTokens('abcde'), 2);
   assert.equal(estimateTokens('入力 n'), 3); // 2 + ceil(2 / 2.5)

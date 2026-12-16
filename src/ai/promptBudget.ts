@@ -15,13 +15,21 @@ const SAFETY_TOKENS = 160;
 
 // A conservative estimate of the model's token count. Qwen-family tokenizers
 // give ~3-4 ASCII characters per token for code and English and about one
-// token per Japanese character or less; overestimating only costs prompt text.
+// token per Japanese character or less, but every digit is a token of its own
+// and so is the space or newline after one (measured with Qwen3.5 4B: 40 lines
+// of two numbers, 231 characters, were 231 tokens — 2.5 times the old
+// "2.5 ASCII characters per token" estimate), and test inputs are mostly
+// numbers. Overestimating only costs prompt text.
 export function estimateTokens(text: string): number {
   let ascii = 0;
   let other = 0;
+  let afterDigit = false;
   for (const ch of text) {
-    if (ch.codePointAt(0)! < 0x80) ascii += 1;
-    else other += 1;
+    const code = ch.codePointAt(0)!;
+    const digit = code >= 0x30 && code <= 0x39;
+    if (digit || (afterDigit && /\s/.test(ch)) || code >= 0x80) other += 1;
+    else ascii += 1;
+    afterDigit = digit;
   }
   return Math.ceil(ascii / 2.5 + other);
 }
