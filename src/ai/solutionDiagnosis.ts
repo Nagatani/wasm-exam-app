@@ -4,6 +4,8 @@
 // that crashes on most inputs (e.g. Node's `require` in JS), prints nothing,
 // or prints the same fixed value whatever the input. Pure, so it can be
 // unit-tested; AiAssistPanel runs the repair.
+import type { Language } from '../types/exam';
+import { runtimeStderrExcerpt } from './aiErrorExplainContext.ts';
 import { truncateToTokens } from './promptBudget.ts';
 import type { FailedInput, InputVerification } from './verifyInputs.ts';
 
@@ -103,8 +105,12 @@ const MAX_INPUT_TOKENS = 120;
 
 // The repair prompt's description of the problem: a heading and the detail
 // (compile output, an input and its error, …). The caller fits `detail` into
-// the prompt budget.
-export function describeProblemForRepair(problem: SolutionProblem): { heading: string; detail: string } {
+// the prompt budget. With the language, a runtime error's stderr is cut to
+// what matters (runtimeStderrExcerpt: no JS runner frames).
+export function describeProblemForRepair(
+  problem: SolutionProblem,
+  language?: Language,
+): { heading: string; detail: string } {
   switch (problem.kind) {
     case 'compile':
       return { heading: 'コンパイルエラー（または構文エラー）', detail: problem.stderr };
@@ -117,7 +123,9 @@ export function describeProblemForRepair(problem: SolutionProblem): { heading: s
         '【入力】',
         truncateToTokens(example.input, MAX_INPUT_TOKENS, 'head'),
       ];
-      if (example.stderr.trim() !== '') lines.push('【エラー出力】', example.stderr.trim());
+      if (example.stderr.trim() !== '') {
+        lines.push('【エラー出力】', language ? runtimeStderrExcerpt(language, example.stderr) : example.stderr.trim());
+      }
       return { heading: '実行時の失敗', detail: lines.join('\n') };
     }
     case 'empty':

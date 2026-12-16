@@ -308,5 +308,13 @@ describe('runtime error output', () => {
     const js = runtimeStderrExcerpt('JS', 'TypeError: a is undefined\n    at eval (http://localhost:5173/assets/js.worker-abc.js:1:2)');
     assert.ok(!js.includes('localhost'));
     assert.ok(js.startsWith('TypeError: a is undefined'));
+    // The runner's frames are dropped (a real one from the evaluation).
+    const harness = runtimeStderrExcerpt(
+      'JS',
+      "SyntaxError: Identifier 'readline' has already been declared\n    at new Function (<anonymous>)\n    at runJsProgram (http://localhost:5173/judge/runner/shared/jsHarness.js:41:14)\n    at self.onmessage (http://localhost:5173/src/runner/js.worker.ts?worker_file&type=module:12:19)",
+    );
+    assert.equal(harness, "SyntaxError: Identifier 'readline' has already been declared");
+    // Java keeps its frames: they name the program's own lines.
+    assert.match(runtimeStderrExcerpt('JAVA', 'java.lang.ArithmeticException: / by zero\n\tat Main.main(Main.java:4)'), /Main\.java:4/);
   });
 });
