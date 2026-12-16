@@ -9,6 +9,7 @@ import type { Language } from '../types/exam';
 import type { AiTaskDraft } from './aiResponseShapes.ts';
 import { boundaryInputs } from './boundaryInputs.ts';
 import { draftRank, isAcceptableDraft, isBetterDraft, MAX_DRAFT_CANDIDATES } from './draftSelection.ts';
+import { draftWarnings } from './draftWarnings.ts';
 import {
   diagnoseVerification,
   repairImproved,
@@ -34,9 +35,28 @@ export interface CandidateLog {
   n: number;
   repairedFrom?: SolutionProblem['kind'];
   repairKept?: boolean;
+  // What the repair was told (the compile error or a failing input's
+  // stderr, cut short), so an evaluation report shows why a draft failed.
+  problemDetail?: string;
   rank?: [number, number, number];
+  // The preview warnings of the draft as verified (after any repair).
+  warnings?: string[];
   acceptable?: boolean;
   error?: string;
+}
+
+const MAX_LOGGED_DETAIL_CHARS = 300;
+
+function problemDetail(problem: SolutionProblem): string | undefined {
+  const text =
+    problem.kind === 'compile'
+      ? problem.stderr
+      : problem.kind === 'runtime'
+        ? problem.example.stderr || `${problem.example.stage}（エラー出力なし）`
+        : problem.kind === 'constant'
+          ? `すべての入力で同じ出力: ${problem.output}`
+          : undefined;
+  return text === undefined ? undefined : text.trim().slice(0, MAX_LOGGED_DETAIL_CHARS);
 }
 
 export interface DraftPipelineDeps {
@@ -75,6 +95,7 @@ export async function verifyWithAutoRepair(
     problem = { kind: 'compile', stderr: err.stderr };
   }
   log.repairedFrom = problem.kind;
+  log.problemDetail = problemDetail(problem);
   log.repairKept = false;
   deps.onStep?.('generating', repairProgressText(problem));
   let repairedCode: string;
@@ -178,6 +199,8 @@ export async function generateBestDraft(
     }
     tried = n;
     log.rank = draftRank({ ...candidate.draft, language });
+    const warnings = draftWarnings({ ...candidate.draft, language });
+    if (warnings.length > 0) log.warnings = warnings;
     log.acceptable = isAcceptableDraft({ ...candidate.draft, language }, requestedCases);
     deps.onCandidate?.(log);
     if (best === null || isBetterDraft({ ...candidate.draft, language }, { ...best.draft, language })) {

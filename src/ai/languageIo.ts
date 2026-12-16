@@ -24,11 +24,13 @@ const IO_RULES: Record<Language, string[]> = {
     'Node.js ではなく、ブラウザの Worker 上で動く。process・require・fs・module・Buffer は存在しない（使うと実行時エラーになる）。',
     '標準入力は組み込み関数 readline() で1行ずつ読む（改行は含まない。行がなくなると空文字列 \'\'）。残りの入力をまとめて読むときは read()。',
     '出力は print(...) か console.log(...) を使う。トップレベルの await は使えない。',
+    'readline()・read()・print()・write() は最初から用意されている。自分で定義したり、同じ名前の変数を宣言したりしない（const readline = … はエラーになり、自分で書いた readline() は入力を読めない）。',
   ],
   TS: [
     'Node.js ではなく、ブラウザの Worker 上で動く（型注釈は取り除かれて JavaScript として実行される）。process・require・fs・module・Buffer は存在しない（使うと実行時エラーになる）。',
     '標準入力は組み込み関数 readline() で1行ずつ読む（改行は含まない。行がなくなると空文字列 \'\'）。残りの入力をまとめて読むときは read()。',
     '出力は print(...) か console.log(...) を使う。import 文・トップレベルの await は使えない。',
+    'readline()・read()・print()・write() は最初から用意されている。自分で定義したり、同じ名前の変数を宣言したりしない（const readline = … はエラーになり、自分で書いた readline() は入力を読めない）。',
   ],
   PYTHON: [
     '標準入力は input() か sys.stdin で読み、print() で出力する。',
@@ -78,6 +80,18 @@ ${IO_RULES[language].map((r) => `- ${r}`).join('\n')}`;
 
 // Idioms in a JS/TS draft that are certain to fail here (draftWarnings.ts).
 const NODE_ONLY = /\b(?:require\s*\(|process\s*\.|import\s+[\w{*][^;\n]*\bfrom\b|Buffer\s*\.)/;
+
+// A JS/TS program that defines the harness's own I/O functions: `const
+// readline = …` is a SyntaxError against the harness's binding, and a
+// `function readline()` of its own shadows it and reads nothing. Seen in
+// real Qwen3.5 4B drafts (the real-model evaluation, 2 of 6 JS drafts).
+const OWN_IO_FUNCTION =
+  /(?:^|[^.\w$])(?:function\s*\*?\s*|(?:const|let|var)\s+)(readline|readLine|read|print|write)\b/m;
+
+export function redefinedIoFunction(language: Language, code: string): string | null {
+  if (language !== 'JS' && language !== 'TS') return null;
+  return OWN_IO_FUNCTION.exec(code)?.[1] ?? null;
+}
 
 export function usesUnavailableNodeApi(language: Language, code: string): boolean {
   return (language === 'JS' || language === 'TS') && NODE_ONLY.test(code);
