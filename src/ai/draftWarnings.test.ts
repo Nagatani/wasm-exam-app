@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftWarnings, type DraftForWarnings } from './draftWarnings.ts';
+import { draftWarnings, starterHasProblem, type DraftForWarnings } from './draftWarnings.ts';
 
 function draft(over: Partial<DraftForWarnings> = {}): DraftForWarnings {
   return {
@@ -95,4 +95,13 @@ test('a JS/TS draft defining readline()/print() itself is reported', () => {
   const w = draftWarnings(draft({ language: 'JS', solutionCode: own, starterCode: "const readline = () => '';\n" }));
   assert.equal(w.length, 1);
   assert.match(w[0], /解答例（readline）・初期コード（readline）が、入出力用に用意されている関数を自分で定義しています/);
+});
+
+test('starterHasProblem: Node.js APIs, its own readline() or a copy of the solution', () => {
+  const ok = { language: 'JS' as const, solutionCode: 'const n = Number(readline());\nprint(n * 2);\n' };
+  assert.equal(starterHasProblem({ ...ok, starterCode: '// ここに書く\nconst n = Number(readline());\n' }), false);
+  assert.equal(starterHasProblem({ ...ok, starterCode: "const readline = require('readline');\n" }), true);
+  assert.equal(starterHasProblem({ ...ok, starterCode: "function readline() { return ''; }\n" }), true);
+  assert.equal(starterHasProblem({ ...ok, starterCode: ok.solutionCode }), true);
+  assert.equal(starterHasProblem({ ...ok, starterCode: '' }), false);
 });

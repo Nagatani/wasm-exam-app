@@ -39,6 +39,19 @@ function normalizeCode(code: string): string {
   return code.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
 }
 
+// A starter code the draft can't ship with (the warnings below that are about
+// the starter alone): one using Node.js APIs or defining the harness's I/O
+// functions, or a copy of the solution. AI作問サポート then asks for a new
+// starter from the (working) solution instead of a whole new draft.
+export function starterHasProblem(draft: Pick<DraftForWarnings, 'language' | 'starterCode' | 'solutionCode'>): boolean {
+  const starter = normalizeCode(draft.starterCode);
+  return (
+    usesUnavailableNodeApi(draft.language, draft.starterCode) ||
+    redefinedIoFunction(draft.language, draft.starterCode) !== null ||
+    (starter !== '' && starter === normalizeCode(draft.solutionCode))
+  );
+}
+
 export function draftWarnings(draft: DraftForWarnings): string[] {
   const warnings: string[] = [];
   const cases = draft.verified;

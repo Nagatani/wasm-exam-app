@@ -23,7 +23,7 @@ import {
   objectiveReviewPoint,
   type LearningObjectiveContext,
 } from './aiObjectiveContext';
-import { ioRulesForCode } from './languageIo';
+import { ioRulesForCode, nodeIdiomRepairNote } from './languageIo';
 import { renderWithinBudget } from './promptBudget';
 import { describeProblemForRepair, type SolutionProblem } from './solutionDiagnosis';
 
@@ -448,7 +448,10 @@ export async function repairSolutionCode(
   }
 
   const languageLabel = LANGUAGE_LABEL[input.language];
-  const { heading, detail } = describeProblemForRepair(input.problem, input.language);
+  const described = describeProblemForRepair(input.problem, input.language);
+  const { heading } = described;
+  const nodeNote = nodeIdiomRepairNote(input.language, input.brokenSolutionCode);
+  const detail = nodeNote === null ? described.detail : `${nodeNote}\n\n${described.detail}`;
 
   const system = `あなたはプログラミング演習の解答例を修正するアシスタントです。与えられた${languageLabel}の解答例コードを実行したところ、問題がありました（${heading}）。問題の内容を確認し、問題文の仕様を満たしつつそのまま実行できる修正済みの解答例コードのみを出力してください。
 

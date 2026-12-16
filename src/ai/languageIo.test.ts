@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ioEnvironmentNote, ioRulesForCode, redefinedIoFunction, usesUnavailableNodeApi } from './languageIo.ts';
+import {
+  ioEnvironmentNote,
+  ioRulesForCode,
+  nodeIdiomRepairNote,
+  redefinedIoFunction,
+  usesUnavailableNodeApi,
+} from './languageIo.ts';
 
 test('the JS/TS rules say Node.js APIs are absent and name readline()/print()', () => {
   for (const lang of ['JS', 'TS'] as const) {
@@ -55,4 +61,14 @@ test('redefinedIoFunction finds a JS/TS program defining the harness I/O functio
   assert.equal(redefinedIoFunction('JS', 'const n = Number(readline().trim());\nprint(n);'), null);
   assert.equal(redefinedIoFunction('JS', 'const readlineCount = 1;\nfunction printAll(xs) { xs.forEach((x) => print(x)); }'), null);
   assert.equal(redefinedIoFunction('PYTHON', 'def print(x):\n    pass'), null);
+});
+
+test('nodeIdiomRepairNote spells the fix out for JS/TS code using Node.js idioms', () => {
+  const note = nodeIdiomRepairNote('JS', "const readline = require('readline');\nconst rl = readline.createInterface({ input: process.stdin });");
+  assert.ok(note !== null);
+  assert.match(note, /組み込み関数/);
+  assert.match(note, /const line = readline\(\);/);
+  assert.notEqual(nodeIdiomRepairNote('TS', 'function print(x: number) {}'), null);
+  assert.equal(nodeIdiomRepairNote('JS', 'const n = Number(readline());\nprint(n);'), null);
+  assert.equal(nodeIdiomRepairNote('PYTHON', 'import sys'), null);
 });

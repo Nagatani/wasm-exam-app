@@ -10,7 +10,7 @@ import { runtimeStderrExcerpt } from './aiErrorExplainContext.ts';
 import type { AiTaskDraft } from './aiResponseShapes.ts';
 import { boundaryInputs } from './boundaryInputs.ts';
 import { draftRank, isAcceptableDraft, isBetterDraft, MAX_DRAFT_CANDIDATES } from './draftSelection.ts';
-import { draftWarnings } from './draftWarnings.ts';
+import { draftWarnings, starterHasProblem } from './draftWarnings.ts';
 import {
   diagnoseVerification,
   repairImproved,
@@ -40,6 +40,8 @@ export interface CandidateLog {
   // stderr, cut short), so an evaluation report shows why a draft failed.
   problemDetail?: string;
   rank?: [number, number, number];
+  // The starter was replaced by one made from the solution (rewriteStarter).
+  starterRewritten?: boolean;
   // The preview warnings of the draft as verified (after any repair).
   warnings?: string[];
   acceptable?: boolean;
@@ -68,6 +70,10 @@ export interface DraftPipelineDeps {
   // Ask the model for a fixed solution (aiAssist.ts repairSolutionCode).
   repair(input: { statementMarkdown: string; brokenSolutionCode: string; problem: SolutionProblem }): Promise<string>;
   onStep?(phase: 'generating' | 'verifying', text: string): void;
+  // Make a new starter code from a working solution (aiAssist.ts
+  // generateStarterFromSolution). Optional: without it a draft whose only
+  // problem is its starter is generated again as a whole.
+  rewriteStarter?(input: { statementMarkdown: string; solutionCode: string }): Promise<string>;
   onCandidate?(log: CandidateLog): void;
 }
 
@@ -199,6 +205,34 @@ export async function generateBestDraft(
       continue;
     }
     tried = n;
+    // A working solution with an unusable starter (Node.js APIs, its own
+    // readline(), a copy of the solution): ask for a starter made from the
+    // solution, which is cheaper than a whole new draft. Seen in the second
+    // real-model run, where a repaired JS solution kept its starter's
+    // require('readline') and the draft was generated again.
+    if (
+      deps.rewriteStarter &&
+      diagnoseVerification(candidate.draft) === null &&
+      starterHasProblem({ ...candidate.draft, language })
+    ) {
+      deps.onStep?.('generating', '初期コードに問題があったため、解答例から作り直しています...');
+      try {
+        const starterCode = await deps.rewriteStarter({
+          statementMarkdown: candidate.draft.statementMarkdown,
+          solutionCode: candidate.draft.solutionCode,
+        });
+        if (!starterHasProblem({ ...candidate.draft, starterCode, language })) {
+          candidate = { ...candidate, draft: { ...candidate.draft, starterCode } };
+          log.starterRewritten = true;
+        }
+      } catch (err) {
+        if (isGenerationAbortedError(err) || signal.aborted) {
+          if (best) break;
+          throw err;
+        }
+        // Keep the draft with its starter; the warning stays.
+      }
+    }
     log.rank = draftRank({ ...candidate.draft, language });
     const warnings = draftWarnings({ ...candidate.draft, language });
     if (warnings.length > 0) log.warnings = warnings;

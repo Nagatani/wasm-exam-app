@@ -96,3 +96,15 @@ export function redefinedIoFunction(language: Language, code: string): string | 
 export function usesUnavailableNodeApi(language: Language, code: string): boolean {
   return (language === 'JS' || language === 'TS') && NODE_ONLY.test(code);
 }
+
+// Told to the repair prompt when a JS/TS solution uses a Node.js idiom: the
+// I/O rules alone don't stop it (the second real-model run still had
+// `const readline = require('readline')` in 4 of 7 failed JS candidates), so
+// the fix is spelled out for this code.
+export function nodeIdiomRepairNote(language: Language, code: string): string | null {
+  if (!usesUnavailableNodeApi(language, code) && redefinedIoFunction(language, code) === null) return null;
+  return [
+    'このコードは Node.js の書き方（require(\'readline\')・process.stdin・自分で定義した readline など）を使っていますが、この環境では動きません。',
+    'readline()・read()・print() は最初から用意されている組み込み関数です。require・readline モジュールの準備・readline や print の宣言や定義はすべて削除し、const line = readline(); のようにそのまま呼び出す形に書き直してください。',
+  ].join('\n');
+}
