@@ -4,7 +4,7 @@
 // nothing, copy the solution into the starter code, or quote the ねらい in
 // the statement. Pure, so it can be unit-tested.
 import type { Language } from '../types/exam';
-import { usesUnavailableNodeApi } from './languageIo.ts';
+import { redefinedIoFunction, usesUnavailableNodeApi } from './languageIo.ts';
 
 export interface DraftForWarnings {
   statementMarkdown: string;
@@ -62,6 +62,18 @@ export function draftWarnings(draft: DraftForWarnings): string[] {
   if (nodeOnly.length > 0) {
     warnings.push(
       `${nodeOnly.map(([label]) => label).join('・')}が Node.js の機能（require・process・import など）を使っています。この環境では使えないため実行時エラーになります。readline() で入力を読み、print() で出力する形に直してください。`,
+    );
+  }
+  const ownIo = [
+    ['解答例', draft.solutionCode],
+    ['初期コード', draft.starterCode],
+  ].flatMap(([label, code]) => {
+    const name = redefinedIoFunction(draft.language, code);
+    return name === null ? [] : [`${label}（${name}）`];
+  });
+  if (ownIo.length > 0) {
+    warnings.push(
+      `${ownIo.join('・')}が、入出力用に用意されている関数を自分で定義しています。この環境では readline()・read()・print()・write() が最初から使えるので、定義を消してそのまま呼び出してください。`,
     );
   }
   const starter = normalizeCode(draft.starterCode);

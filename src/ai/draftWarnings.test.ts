@@ -89,3 +89,10 @@ test('a JS/TS draft using Node.js APIs is reported', () => {
     [],
   );
 });
+
+test('a JS/TS draft defining readline()/print() itself is reported', () => {
+  const own = "function readline() {\n  return '';\n}\nconst n = Number(readline());\nprint(n);\n";
+  const w = draftWarnings(draft({ language: 'JS', solutionCode: own, starterCode: "const readline = () => '';\n" }));
+  assert.equal(w.length, 1);
+  assert.match(w[0], /解答例（readline）・初期コード（readline）が、入出力用に用意されている関数を自分で定義しています/);
+});

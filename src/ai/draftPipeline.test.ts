@@ -123,6 +123,10 @@ describe('generateBestDraft', () => {
         [2, undefined, undefined, true],
       ],
     );
+    // The report shows what went wrong and the warnings left.
+    assert.equal(calls.candidates[0].problemDetail, 'Boom');
+    assert.match(calls.candidates[0].warnings?.[0] ?? '', /何も出力しません|出力が/);
+    assert.equal(calls.candidates[1].warnings, undefined);
   });
 
   it('stops after MAX_DRAFT_CANDIDATES and keeps the least bad', async () => {
