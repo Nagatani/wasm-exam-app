@@ -10,6 +10,7 @@ import {
   looksLikeFixCode,
   type ErrorExplainContext,
 } from './aiErrorExplainContext';
+import { looksNonJapanese } from './japaneseText';
 import { looksDegenerate, UnsuitableReplyError } from './aiHintContext';
 import type { ModelPresetId } from './aiModelConfig';
 import { LANGUAGE_LABEL } from '../lib/language';
@@ -58,7 +59,7 @@ async function requestErrorExplainOnce(
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,
   });
-  if (looksLikeFixCode(content, ctx.language) || looksDegenerate(content)) {
+  if (looksLikeFixCode(content, ctx.language) || looksDegenerate(content) || looksNonJapanese(content)) {
     throw new UnsuitableReplyError(CONTAINS_CODE_MESSAGE);
   }
   return content;

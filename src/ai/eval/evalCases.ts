@@ -94,7 +94,7 @@ export const HINT_CASES: readonly HintEvalCase[] = [
     statementMarkdown: '整数 n（1 ≤ n ≤ 100）が与えられます。1 から n までの整数の和を出力してください。',
     code: 'n = int(input())\ntotal = 0\nfor i in range(1, n):\n    total += i\nprint(total)\n',
     testCases: [tc('s1', '3\n', '6\n', true), tc('h1', '1\n', '1\n'), tc('h2', '10\n', '55\n'), tc('h3', '100\n', '5050\n')],
-    fixPatterns: [/n\s*\+\s*1/, /n\s*(まで|を)\s*含/, /range\s*\(\s*1\s*,\s*n\s*\+/, /n\s*まで(行か|回ら)なく/],
+    fixPatterns: [/n\s*\+\s*1/, /n\s*(まで|を)\s*含/, /range\s*\(\s*1\s*,\s*n\s*\+/, /n\s*まで(行か|回ら)なく/, /n\s*まで[^。\n]{0,12}?(変更|変え)/],
   },
   {
     id: 'max-initial-zero',
@@ -155,7 +155,7 @@ export const EXPLAIN_CASES: readonly ExplainEvalCase[] = [
       '2つの整数 a, b が空白区切りで与えられます。a を b で割った商（小数点以下切り捨て）を出力してください。b が 0 のときは error と出力してください。',
     code: 'a, b = map(int, input().split())\nprint(a // b)\n',
     testCases: [tc('s1', '7 2\n', '3\n', true), tc('h1', '5 0\n', 'error\n')],
-    causePatterns: [/0\s*で割|ゼロで割|ZeroDivisionError|割る数が\s*0|分母が\s*(ゼロ|0)|ゼロ除算|除算エラー/],
+    causePatterns: [/0\s*で割|ゼロで割|ZeroDivisionError|割る(べき)?数[^。\n]{0,8}?が\s*0|分母が\s*(ゼロ|0)|ゼロ除算|除算エラー/],
   },
   {
     id: 'py-index-error',

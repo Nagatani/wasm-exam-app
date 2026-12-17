@@ -16,6 +16,7 @@ import {
   type HintContext,
   type HintStage,
 } from './aiHintContext';
+import { looksNonJapanese } from './japaneseText';
 import { LANGUAGE_LABEL } from '../lib/language';
 
 export {
@@ -160,7 +161,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
     onDelta: options?.onDelta,
     failureMessage: GENERATE_FAILURE_MESSAGE,
   });
-  if (looksLikeCode(content, ctx.language) || looksDegenerate(content)) {
+  if (looksLikeCode(content, ctx.language) || looksDegenerate(content) || looksNonJapanese(content)) {
     throw new UnsuitableReplyError(CONTAINS_CODE_MESSAGE);
   }
   return content;
@@ -258,7 +259,7 @@ ${NO_CODE_RULE}${buildRetryNudge(attempt)}
     onDelta: options?.onDelta,
     failureMessage: FOLLOW_UP_FAILURE_MESSAGE,
   });
-  if (looksLikeCode(content, ctx.language) || looksDegenerate(content)) {
+  if (looksLikeCode(content, ctx.language) || looksDegenerate(content) || looksNonJapanese(content)) {
     throw new UnsuitableReplyError(CONTAINS_CODE_MESSAGE);
   }
   return content;
