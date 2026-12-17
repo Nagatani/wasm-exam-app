@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from '../lib/router';
+import { nextTaskInOrder, nextUnsolvedTask } from '../lib/practiceNavigation';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
@@ -34,7 +35,7 @@ import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import { formatDateTime } from '../lib/datetime';
 import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
-import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { confirmLeaveIfDirty, guardLeaveClick, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
 import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
@@ -94,6 +95,9 @@ export function PracticeTaskPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [submissions, setSubmissions] = useState<PracticeSubmissionSummary[]>([]);
   const [lastSubmitFlash, setLastSubmitFlash] = useState(false);
+  // The last 提出 on this page was AC: offer the next unsolved task. Cleared
+  // by the next run/submit and on a task change.
+  const [solvedBySubmit, setSolvedBySubmit] = useState(false);
   const [aiHintOptedIn, setAiHintOptedIn] = useState(isAiHintEnabled);
   const [pendingAction, setPendingAction] = useState<
     | { kind: 'navigate'; targetId: string }
@@ -134,6 +138,7 @@ export function PracticeTaskPage() {
     setProgress(null);
     setCustomInput('');
     setSubmissions([]);
+    setSolvedBySubmit(false);
     setError(null);
     Promise.all([getPracticeTask(taskId), getPracticeExam(examId)])
       .then(([{ task }, { exam }]) => {
@@ -200,6 +205,7 @@ export function PracticeTaskPage() {
     if (!task) return;
     taskLayout.showPanel('right');
     setRunning(true);
+    setSolvedBySubmit(false);
     setError(null);
     setVerdict(null);
     setRuntimeStderr({});
@@ -235,6 +241,7 @@ export function PracticeTaskPage() {
     if (!task) return;
     taskLayout.showPanel('right');
     setSubmitting(true);
+    setSolvedBySubmit(false);
     setError(null);
     setVerdict(null);
     setRuntimeStderr({});
@@ -263,6 +270,7 @@ export function PracticeTaskPage() {
       if (result.verdict.overallStatus === 'CE') showCompileError(result.compileStderr ?? '');
       setVerdict(result.verdict);
       markProgress(task.id, result.verdict.overallStatus === 'AC');
+      setSolvedBySubmit(result.verdict.overallStatus === 'AC');
       initialCodeRef.current = code;
       setLastSubmitFlash(true);
       setTimeout(() => setLastSubmitFlash(false), 2000);
@@ -334,6 +342,11 @@ export function PracticeTaskPage() {
     setCustomFocusSignal((n) => n + 1);
   };
 
+  // 次の問題へ: the standing button skips to the next task in order; the
+  // one offered after an AC goes to the next task not yet solved.
+  const nextInOrder = nextTaskInOrder(examTasks, task.id);
+  const nextUnsolved = nextUnsolvedTask(examTasks, task.id);
+
   runActionRef.current = () => {
     if (busy || !languageRunnable) return;
     void handleRun();
@@ -355,6 +368,7 @@ export function PracticeTaskPage() {
           <div className="flex items-center gap-3">
             <Link
               to={`/student/practice/exams/${examId}`}
+              onClick={guardLeaveClick(dirty)}
               className="btn font-normal"
             >
               演習セットに戻る
@@ -489,6 +503,17 @@ export function PracticeTaskPage() {
                 </button>
               )}
               <span className="hidden text-xs text-muted lg:inline">Ctrl / ⌘ + Enter で実行</span>
+              {nextInOrder && (
+                <button
+                  type="button"
+                  onClick={() => goToTask(nextInOrder.id)}
+                  disabled={busy}
+                  title={`問題 ${nextInOrder.order + 1}: ${nextInOrder.title} へ移動します`}
+                  className="btn btn--outline btn--xs text-xs font-normal"
+                >
+                  次の問題へ →
+                </button>
+              )}
               <TaskColumnToggles panels={taskLayout.panels} onToggle={taskLayout.togglePanel} />
             </div>
           </div>
@@ -542,6 +567,35 @@ export function PracticeTaskPage() {
               {submitting ? '提出中...' : '提出する'}
             </button>
           </div>
+
+          {solvedBySubmit && (
+            <div className="callout callout--success flex flex-col gap-2 text-sm">
+              {nextUnsolved ? (
+                <>
+                  <p className="font-bold">✓ 正解です！</p>
+                  <button
+                    type="button"
+                    onClick={() => goToTask(nextUnsolved.id)}
+                    disabled={busy}
+                    className="btn btn--success"
+                  >
+                    次の問題へ →（問題 {nextUnsolved.order + 1}: {nextUnsolved.title}）
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="font-bold">✓ 正解です！この演習セットの問題をすべて解きました。</p>
+                  <Link
+                    to={`/student/practice/exams/${examId}`}
+                    onClick={guardLeaveClick(dirty)}
+                    className="btn btn--success"
+                  >
+                    演習セットに戻る
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
 
           <div
             role="status"
