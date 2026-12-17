@@ -23,7 +23,6 @@ playwright-report
 test-results
 *.log
 .DS_Store
-legacy
 server/runtimes
 # The judge image builds from judge/ as its own context; this one only needs
 # the runner code shared with the browser (the frontend and server import it).

@@ -23,7 +23,6 @@
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
 ├── docker-compose.prod.yml # 運用構成B：server + judge（judge は内部ネットワークのみ）
 ├── docs/                   # ドキュメント
-└── legacy/                 # 初期のモックプロトタイプ（参考用・未使用）
 ```
 
 フロントエンド（リポジトリ直下）と `server/` は別々の npm プロジェクトで、`node_modules` も別です。

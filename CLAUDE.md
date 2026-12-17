@@ -16,8 +16,6 @@ A browser-based coding exam / practice system for a programming course. Each tas
 - **No in-browser Java.** The course wants Java 25 / JEP 512 (compact source files, previewed as JEP 495 in JDK 24); CheerpJ only supports Java ≤17. Java runs on the judge (JDK 24 + `--enable-preview`). Check `https://cheerpj.com/docs/changelog.html` before proposing an in-browser path.
 - New major features get the user's sign-off before starting. Open items live in `docs/roadmap.md`.
 
-`legacy/` holds the original single-file mock prototype, unused.
-
 ## Commands
 
 See `docs/development.md` for the full tables. Essentials:
