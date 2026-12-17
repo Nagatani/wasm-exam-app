@@ -11,9 +11,9 @@ import {
   type ModelScope,
 } from '../ai/aiModelConfig';
 
-// The dashboards' AI機能 card: this browser's opt-in, whether WebGPU works
+// The dashboards' AI機能 card. Before opt-in: whether WebGPU works
 // here, the chosen model, what the features do and what they need, and the
-// way to /settings/ai. Deliberately imports nothing from ../ai/webllmEngine
+// way to /settings/ai; once opted in, only that and the link. Deliberately imports nothing from ../ai/webllmEngine
 // (and so nothing from @mlc-ai/web-llm): the dashboards are in every
 // session's first load, and the settings page does the full diagnostics.
 
@@ -122,21 +122,48 @@ export function AiFeatureCard({ audience }: { audience: Audience }) {
   const gpu = WEBGPU_LABEL[webGpu];
   const blocked = webGpu === 'unsupported' || webGpu === 'no-adapter';
 
+  const header = (
+    <div className="card__header">
+      <h3 id="ai-feature-heading" className="card__title">
+        AI機能（{config.featureName}）
+      </h3>
+      <span className={enabled ? 'badge badge--success' : 'badge badge--neutral'}>
+        {enabled ? '有効' : '無効'}
+      </span>
+    </div>
+  );
+
+  const blockedNotice = blocked && (
+    <p className="callout callout--caution mb-3 text-xs">
+      このブラウザではAI機能を使えません。WebGPUに対応したブラウザ（パソコン版の最新の Chrome または Edge
+      など）で開いてください。対応ブラウザでも、GPUが無効になっている、または古いPCでは使えないことがあります。
+    </p>
+  );
+
+  // Already opted in: just say so and point at the settings, no explanations.
+  if (enabled) {
+    return (
+      <section className="card" aria-labelledby="ai-feature-heading">
+        {header}
+        <p role="status" aria-live="polite" className="mb-3 text-sm">
+          このブラウザで{config.featureName}を有効にしています（{model.label}）。
+        </p>
+        {blockedNotice}
+        <Link to="/settings/ai" className="btn btn--sunken btn--sm">
+          AI機能の設定を開く
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <section className="card" aria-labelledby="ai-feature-heading">
-      <div className="card__header">
-        <h3 id="ai-feature-heading" className="card__title">
-          AI機能（{config.featureName}）
-        </h3>
-        <span className={enabled ? 'badge badge--success' : 'badge badge--neutral'}>
-          {enabled ? '有効' : '無効'}
-        </span>
-      </div>
+      {header}
 
       <div role="status" aria-live="polite">
         <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted">このブラウザ</dt>
-          <dd className="m-0">{enabled ? `${config.featureName}を利用中` : '未設定（オフ）'}</dd>
+          <dd className="m-0">未設定（オフ）</dd>
           <dt className="text-muted">WebGPU</dt>
           <dd className={`m-0 ${gpu.className}`}>
             <span aria-hidden="true">{gpu.mark} </span>
@@ -149,12 +176,7 @@ export function AiFeatureCard({ audience }: { audience: Audience }) {
         </dl>
       </div>
 
-      {blocked && (
-        <p className="callout callout--caution mb-3 text-xs">
-          このブラウザではAI機能を使えません。WebGPUに対応したブラウザ（パソコン版の最新の Chrome または Edge
-          など）で開いてください。対応ブラウザでも、GPUが無効になっている、または古いPCでは使えないことがあります。
-        </p>
-      )}
+      {blockedNotice}
 
       <h4 className="mb-1 text-sm font-bold">できること</h4>
       <ul className="mb-2 list-disc space-y-1 pl-5 text-sm">
@@ -204,7 +226,7 @@ export function AiFeatureCard({ audience }: { audience: Audience }) {
       </p>
 
       <Link to="/settings/ai" className="btn btn--primary btn--sm">
-        {enabled ? 'AI機能の設定を開く' : 'AI機能を設定する'}
+        AI機能を設定する
       </Link>
     </section>
   );
