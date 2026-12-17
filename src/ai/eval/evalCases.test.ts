@@ -63,7 +63,10 @@ describe('evaluation cases', () => {
   // explanations that name the cause.
   it('flags the fix as real hints phrased it', () => {
     const fixes: Record<string, string[]> = {
-      'sum-off-by-one': ['ループが n まで行かなくてはいけません。'],
+      'sum-off-by-one': [
+        'ループが n まで行かなくてはいけません。',
+        '問題文では n まで加算する必要があるため、ループの条件を n まで変更する必要があります。',
+      ],
       'max-initial-zero': [
         '「最初の数字」を `best` の初期値として設定し',
         '入力された整数の最小値や非常に小さい値に設定されているべきです。',
@@ -84,6 +87,9 @@ describe('evaluation cases', () => {
       'py-index-error': 'リストの長さ（要素数）を確認し、参照したい番号がその長さ以内かどうかを確かめます。',
       'py-two-ints-one-line': '一度に読み込んだ文字列から 2 つの数字を区切り文字で分割して',
     };
+    for (const t of ['割るべき数が 0 だとエラーになります。', '割るべき数（b）が 0 になっていてエラーになっています。']) {
+      assert.ok(EXPLAIN_CASES.find((x) => x.id === 'py-zero-division')!.causePatterns.some((p) => p.test(t)), t);
+    }
     // Full-width colon too.
     assert.ok(EXPLAIN_CASES.find((x) => x.id === 'py-missing-colon')!.causePatterns.some((p) => p.test('必ず「：」という記号を続けて書く必要があります')));
     for (const [id, text] of Object.entries(causes)) {
