@@ -60,9 +60,12 @@ const RUNTIME_ROW_LABEL: Record<HeavyRuntime, string> = {
 };
 
 // Shows (and offers to fetch) only the runtimes this student's exams and
-// practice sets actually use; nothing at all when none are needed.
+// practice sets actually use; nothing at all when none are needed or once
+// every needed one is ready (each exam row's start button already reflects
+// readiness, so a "準備完了" card would only take space).
 function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: HeavyRuntime[] }) {
-  if (needed.length === 0) return null;
+  const stateOf = (l: HeavyRuntime) => (l === 'C' ? ready.c : ready.python);
+  if (needed.every((l) => stateOf(l) === 'ready')) return null;
   const row = (label: string, state: RunnerReadiness) => (
     <span className="flex items-center gap-1">
       <span
@@ -93,7 +96,7 @@ function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: Hea
           className="flex flex-wrap items-center gap-x-4 gap-y-1"
         >
           {needed.map((l) => (
-            <span key={l}>{row(RUNTIME_ROW_LABEL[l], l === 'C' ? ready.c : ready.python)}</span>
+            <span key={l}>{row(RUNTIME_ROW_LABEL[l], stateOf(l))}</span>
           ))}
         </div>
         <button
@@ -106,7 +109,7 @@ function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: Hea
       </div>
       <p className="text-xs text-muted">
         C / Python の問題は初回にランタイムのダウンロードが必要です（以降はブラウザにキャッシュ）。
-        受験前にこの表示が「準備完了」になっていると、最初の「実行」で待たされません。
+        準備が終わるとこの表示は消えます。受験前に済ませておくと、最初の「実行」で待たされません。
       </p>
     </section>
   );
