@@ -66,7 +66,9 @@ const AiAssistPanel = lazy(() => import('../components/AiAssistPanel'));
 
 
 const AI_HINT_ENABLED_HELP_TEXT =
-  'この問題を演習モードで解いている生徒に、段階的なAIヒント機能を提供します（試験モードのタスクとして使われている場合は、このチェックの有無にかかわらず影響しません）。ヒントは生徒のブラウザ内で完結するAIモデル（生徒自身がブラウザでオプトインした場合のみ動作）が生成し、問題文・現在のコード・直近の実行結果をもとに作られます。生徒のコードや解答はこのサーバーやAIモデルの外部には送信されません。' +
+  '演習モードの問題でのみ使える機能です。試験モードの問題では、生徒の解答画面にAIヒントは表示されないため、ここは変更できません（演習として複製した問題で設定してください）。' +
+  '\n\n' +
+  'この問題を解いている生徒に、段階的なAIヒント機能を提供します。ヒントは生徒のブラウザ内で完結するAIモデル（生徒自身がブラウザでオプトインした場合のみ動作）が生成し、問題文・現在のコード・直近の実行結果をもとに作られます。生徒のコードや解答はこのサーバーやAIモデルの外部には送信されません。' +
   '\n\n注意: AIモデルは指示に完全には従いません。単純な問題では、ヒントが原因や直し方に触れてしまうことがあります（実際に確認済み）。新しい問題はヒント2までの公開が既定です。';
 
 const AI_HINT_MAX_STAGE_HELP_TEXT =
@@ -598,6 +600,10 @@ export function TaskEditorPage() {
   const showTestCaseLimits = task ? task.language === 'JAVA' : false;
   const anyDirty = basicInfoDirty || dirtyTestCaseIds.size > 0 || solutionDirty;
   const readOnly = task ? !task.canEdit : false;
+  // AI hints are shown only on the practice task page (PracticeTaskPage); an
+  // EXAM task's setting would never reach a student, so it can't be changed
+  // there (the stored value is kept for a copy made as practice).
+  const aiHintAvailable = task?.examMode !== 'EXAM';
   useUnsavedGuard(anyDirty);
 
   useEffect(() => {
@@ -1072,12 +1078,13 @@ export function TaskEditorPage() {
               <input
                 type="checkbox"
                 checked={task.aiHintEnabled}
+                disabled={!aiHintAvailable}
                 onChange={(e) => setTask({ ...task, aiHintEnabled: e.target.checked })}
               />
-              AIヒントを許可する（演習モード）
+              AIヒントを許可する（演習モードのみ）
               <HelpPopover text={AI_HINT_ENABLED_HELP_TEXT} />
             </label>
-            {task.aiHintEnabled && (
+            {task.aiHintEnabled && aiHintAvailable && (
               <div className="mt-2">
                 <label
                   className="mb-1 flex items-center text-sm text-muted"

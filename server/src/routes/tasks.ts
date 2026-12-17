@@ -1,6 +1,6 @@
 import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
-import type { Solution, Task, TestCase } from '../lib/dbTypes.ts';
+import type { ExamMode, Solution, Task, TestCase } from '../lib/dbTypes.ts';
 import { insertTask, taskContent, taskWithChildren, taskWithTestCases } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { isServerExec, languageSchema, parseLanguageParam } from '../lib/language.ts';
@@ -74,10 +74,11 @@ tasksRouter.get('/:taskId', async (req, res) => {
   }
 
   const access = await examAccess(req.user!, task.examId);
-  // examTitle: for the editor's breadcrumbs; objectives: the exam's
-  // 学習のねらい, to choose this task's from.
+  // examTitle: for the editor's breadcrumbs; examMode: AI hints are a
+  // practice-only setting; objectives: the exam's 学習のねらい, to choose
+  // this task's from.
   const [[exam], objectives] = await Promise.all([
-    sql<{ title: string }[]>`SELECT title FROM exams WHERE id = ${task.examId}`,
+    sql<{ title: string; mode: ExamMode }[]>`SELECT title, mode FROM exams WHERE id = ${task.examId}`,
     examObjectives(sql, task.examId),
   ]);
   res.json({
@@ -85,6 +86,7 @@ tasksRouter.get('/:taskId', async (req, res) => {
       ...task,
       canEdit: access?.canEdit ?? false,
       examTitle: exam?.title ?? '',
+      examMode: exam?.mode ?? 'EXAM',
       objectives: objectives.map(({ id, unit, description }) => ({ id, unit, description })),
     },
   });
