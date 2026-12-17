@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { apiLoginTeacher } from './helpers';
 
-// The app shell: ☰ opens the page menu from the left, the avatar opens the
-// account menu from the right, breadcrumbs lead back up, an exam's pages are
+// The app shell: the avatar opens the one menu (pages + account) from the
+// right, breadcrumbs lead back up, an exam's pages are
 // tabs, settings and the admin menu are side-nav sub-pages, and leaving
 // unsaved edits through the shell asks first.
 
@@ -15,17 +15,20 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   await page.goto('/teacher');
   await expect(page.getByRole('heading', { name: '教師ダッシュボード', level: 1 })).toBeVisible();
 
-  // ☰ → the left drawer → クラス管理; navigating closes the drawer.
+  // The avatar → the one menu (from the right) → クラス管理; navigating
+  // closes the drawer. There's no second (☰) menu.
   const menuButton = page.getByRole('button', { name: 'メニューを開く', exact: true });
+  await expect(menuButton).toHaveCount(1);
   await menuButton.click();
   const nav = page.getByRole('dialog', { name: 'メニュー', exact: true });
+  await expect(nav).toContainText('teacher01');
   await expect(nav.getByRole('link', { name: 'ダッシュボード' })).toHaveAttribute('aria-current', 'page');
   await nav.getByRole('link', { name: 'クラス管理' }).click();
   await expect(page).toHaveURL(/\/teacher\/courses$/);
   await expect(page.getByRole('dialog', { name: 'メニュー', exact: true })).toBeHidden();
   await expect(page.getByRole('heading', { name: 'クラス管理', level: 1 })).toBeVisible();
 
-  // Escape closes a drawer and gives focus back to the button that opened it.
+  // Escape closes the drawer and gives focus back to the button that opened it.
   await menuButton.click();
   await expect(nav).toBeVisible();
   await page.keyboard.press('Escape');
@@ -38,11 +41,9 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   await crumbs.getByRole('link', { name: 'ダッシュボード' }).click();
   await expect(page).toHaveURL(/\/teacher$/);
 
-  // The avatar → the right drawer → 設定 → the AI機能 section.
-  await page.getByRole('button', { name: 'アカウントメニューを開く' }).click();
-  const account = page.getByRole('dialog', { name: 'アカウントメニュー' });
-  await expect(account).toContainText('teacher01');
-  await account.getByRole('link', { name: '設定' }).click();
+  // The same menu → 設定 → the AI機能 section.
+  await menuButton.click();
+  await nav.getByRole('link', { name: '設定' }).click();
   await expect(page.getByLabel('文字サイズ')).toBeVisible();
   await page.getByRole('navigation', { name: '設定の項目' }).getByRole('link', { name: 'AI機能' }).click();
   await expect(page).toHaveURL(/\/settings\/ai$/);

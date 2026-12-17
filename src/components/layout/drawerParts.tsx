@@ -7,7 +7,7 @@ import { GuardedLink } from './GuardedLink';
 import { SettingsIcon, HomeIcon, KeyIcon, PeopleIcon, ShieldIcon, SignOutIcon } from './icons';
 import { initialOf, roleLabel, type NavIconName, type NavItem } from './navigation';
 
-/** Pieces shared by NavDrawer, AccountDrawer and the combined UserDrawer. */
+/** Pieces of UserDrawer, the app's menu. */
 
 const ICONS: Record<NavIconName, ComponentType> = {
   home: HomeIcon,

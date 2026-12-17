@@ -3,21 +3,19 @@ import { useAuth } from '../contexts/useAuth';
 import { useLogout } from '../hooks/useLogout';
 import { Drawer } from './layout/Drawer';
 import { AccountSummary, LogoutButton, NavLinks, ThemeRow } from './layout/drawerParts';
-import { MenuIcon } from './layout/icons';
-import { ACCOUNT_NAV, MAIN_NAV } from './layout/navigation';
+import { ACCOUNT_NAV, initialOf, MAIN_NAV } from './layout/navigation';
 
 /**
- * One ☰ button opening a single right-side drawer with everything: the
- * signed-in user, the role's navigation, the account links, the theme, and
- * logout. For the full-height work screens (the exam / practice task pages,
- * the teacher's preview and sandbox, the finished page, the forced password
- * change) that keep their own compact header instead of the app's TopBar,
- * which splits the same pieces into NavDrawer (left) and AccountDrawer
- * (right).
+ * The app's one menu: the avatar at the top right and the drawer it opens
+ * from the right, with the signed-in user, the role's pages (MAIN_NAV), the
+ * account links, the theme and logout. Used by TopBar and by the full-height
+ * work screens that keep their own compact header (the exam / practice task
+ * pages, the teacher's preview and sandbox, the finished page, the forced
+ * password change), so every screen opens the same menu from the same place.
  *
- * `beforeNavigate` lets a page with unsaved state (the exam's draft) persist
- * or confirm it before any drawer navigation or logout; returning false
- * cancels the navigation.
+ * `beforeNavigate` lets a page with unsaved state (the exam's draft, an
+ * editor's form) persist or confirm it before any drawer navigation or
+ * logout; returning false cancels the navigation.
  *
  * Renders nothing without a signed-in user (LoginPage/SignupPage keep their
  * own standalone `<ThemeToggle />`).
@@ -42,13 +40,15 @@ export function UserDrawer({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="メニュー"
+        title={`${profile.displayName}（メニュー）`}
         aria-label="メニューを開く"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="topbar-btn"
+        className="topbar-btn topbar-btn--avatar"
       >
-        <MenuIcon />
+        <span className="avatar" aria-hidden="true">
+          {initialOf(profile)}
+        </span>
       </button>
       <Drawer
         open={open}
@@ -58,10 +58,11 @@ export function UserDrawer({
         header={<AccountSummary profile={profile} />}
         footer={<LogoutButton onClick={() => void handleLogout()} error={error} />}
       >
+        <div className="drawer__divider" />
         <p className="drawer__group-label">ページ</p>
         <NavLinks
           items={MAIN_NAV[profile.role]}
-          label="メインメニュー"
+          label="ページ"
           beforeNavigate={beforeNavigate}
           onNavigate={() => setOpen(false)}
         />
@@ -73,6 +74,7 @@ export function UserDrawer({
           beforeNavigate={beforeNavigate}
           onNavigate={() => setOpen(false)}
         />
+        <div className="drawer__divider" />
         <ThemeRow />
       </Drawer>
     </>

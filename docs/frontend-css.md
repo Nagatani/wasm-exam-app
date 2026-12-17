@@ -71,7 +71,7 @@ src/styles/
 | `.page` / `.page-title` / `.link` / `.skip-link` | ページの枠 / ページ見出し / 本文中のリンク / 「本文へスキップ」 |
 | `.dialog-backdrop` / `.row-striped` / `.progress-indeterminate` | モーダルの外枠 / 表の縞模様 / 進み具合が分からない処理の進捗バー |
 | `.markdown-body` / `.auth-bg` / `.auth-card` | 問題文 / ログイン系画面の背景とカード |
-| `.topbar`（`__brand`・`__end`）/ `.topbar-btn`（`--avatar`）/ `.brand-mark` / `.avatar`（`--lg`） | 画面上部のバー（`.page` の余白 `--page-pad` を打ち消して画面幅いっぱいに広がる。印刷時は非表示）/ ☰ とアカウントのボタン / アプリのマーク / 頭文字のアイコン |
+| `.topbar`（`__brand`・`__end`）/ `.topbar-btn`（`--avatar`）/ `.brand-mark` / `.avatar`（`--lg`） | 画面上部のバー（`.page` の余白 `--page-pad` を打ち消して画面幅いっぱいに広がる。印刷時は非表示）/ メニュー（アバター）のボタン / アプリのマーク / 頭文字のアイコン |
 | `.breadcrumbs`（`__item`・`__link`・`__current`） | パンくずリスト。狭い画面では親と現在の2つだけ表示 |
 | `.drawer`（`--left`・`--right`、`.is-open`）/ `.nav-list`（`__link`・`__count`） | 画面端から出るメニュー（`__scrim`・`__panel`・`__header`・`__body`・`__footer`・`__divider`・`__group-label`・`__row`）/ メニューやサイドメニューの縦のリンク一覧（現在のページは `aria-current="page"` で強調） |
 | `.page-header`（`__title`・`__titles`・`__actions`・`__description`）/ `.underline-nav` | ページの見出し行 / 下線のタブ（リンク。現在のタブは `aria-current="page"`） |
@@ -96,8 +96,8 @@ src/styles/
 
 | 部品 | 役割 |
 |---|---|
-| `TopBar` | ☰（`NavDrawer`、左から開く）・アプリのマーク・パンくず（`Breadcrumbs`）・アカウント（`AccountDrawer`、右から開く）。未保存の変更がある画面は `beforeNavigate={confirmLeaveIfDirty(dirty)}` を渡す（バー・ドロワー内のリンクすべてに効く） |
-| `Drawer` | 画面端のメニューの土台（背景・✕・Esc で閉じる、開いている間はフォーカスを閉じ込める、閉じたら開いたボタンに戻す、`<body>` 直下に描画）。`NavDrawer` / `AccountDrawer` / `UserDrawer` が使う |
+| `TopBar` | アプリのマーク・パンくず（`Breadcrumbs`）・メニュー（`UserDrawer`、アバターから右に開く。ページとアカウントの項目をまとめた唯一のメニュー）。未保存の変更がある画面は `beforeNavigate={confirmLeaveIfDirty(dirty)}` を渡す（バー・ドロワー内のリンクすべてに効く） |
+| `Drawer` | 画面端のメニューの土台（背景・✕・Esc で閉じる、開いている間はフォーカスを閉じ込める、閉じたら開いたボタンに戻す、`<body>` 直下に描画）。`UserDrawer` が使う |
 | `navigation.ts` | メニューの行き先（役割ごとの `MAIN_NAV`、アカウントの `ACCOUNT_NAV`）。行き先を増やすときはここに足す |
 | `PageHeader` / `UnderlineNav` | ページの見出し行 / ページを切り替えるタブ（各タブが別の URL）。試験の画面は `ExamPageHeader`（`components/examDetail/`）でタブ「問題・成績（演習の状況）・印刷・設定」をそろえる |
 | `SideNavLayout` / `SettingsSection` | 設定・管理者メニューの「左にサイドメニュー・右に内容」と、その中の節（各項目は別の URL：`/settings/:section`、`/teacher/admin/:section`） |
