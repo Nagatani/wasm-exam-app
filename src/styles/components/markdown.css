@@ -122,3 +122,20 @@
   background-color: color-mix(in srgb, var(--color-text) 7%, transparent);
   font-weight: 700;
 }
+
+/* Math (MathTex, rendered by KaTeX). A wide display formula scrolls inside its
+   own box instead of widening the statement column. */
+.markdown-body .math-block {
+  margin: 0.8em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.markdown-body .math--display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.markdown-body .math-block .katex-display,
+.markdown-body .math--display .katex-display {
+  margin: 0;
+}

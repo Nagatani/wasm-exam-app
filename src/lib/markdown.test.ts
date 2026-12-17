@@ -304,3 +304,99 @@ describe('parseInline — formatting, links, images, and XSS safety', () => {
     ]);
   });
 });
+
+describe('math ($…$ and $$…$$)', () => {
+  it('parses inline math without touching its underscores, backslashes or asterisks', () => {
+    assert.deepEqual(parseInline('$N$ 個の整数 $A_1, A_2, \\dots, A_N$ と $a*b*c$'), [
+      { type: 'math', tex: 'N', display: false },
+      { type: 'text', value: ' 個の整数 ' },
+      { type: 'math', tex: 'A_1, A_2, \\dots, A_N', display: false },
+      { type: 'text', value: ' と ' },
+      { type: 'math', tex: 'a*b*c', display: false },
+    ]);
+  });
+
+  it('keeps dollar amounts, a lone $ and an escaped \\$ as text', () => {
+    assert.deepEqual(parseInline('$5 と $10 です'), [{ type: 'text', value: '$5 と $10 です' }]);
+    assert.deepEqual(parseInline('$ x $'), [{ type: 'text', value: '$ x $' }]);
+    assert.deepEqual(parseInline('価格は \\$3、\\$4'), [{ type: 'text', value: '価格は $3、$4' }]);
+    assert.deepEqual(parseInline('$$ だけ'), [{ type: 'text', value: '$$ だけ' }]);
+  });
+
+  it('lets \\$ appear inside math without closing it', () => {
+    assert.deepEqual(parseInline('$\\$100$'), [{ type: 'math', tex: '\\$100', display: false }]);
+  });
+
+  it('leaves $ inside a code span alone and puts code inside math as TeX', () => {
+    assert.deepEqual(parseInline('`$x$` と $`y`$'), [
+      { type: 'code', value: '$x$' },
+      { type: 'text', value: ' と ' },
+      { type: 'math', tex: '`y`', display: false },
+    ]);
+  });
+
+  it('does not let emphasis or a link label close inside math', () => {
+    assert.deepEqual(parseInline('*値 $a*b$ を出力*'), [
+      {
+        type: 'em',
+        children: [
+          { type: 'text', value: '値 ' },
+          { type: 'math', tex: 'a*b', display: false },
+          { type: 'text', value: ' を出力' },
+        ],
+      },
+    ]);
+    assert.deepEqual(parseInline('[$a]$](https://example.com)'), [
+      {
+        type: 'link',
+        href: 'https://example.com',
+        children: [{ type: 'math', tex: 'a]', display: false }],
+      },
+    ]);
+  });
+
+  it('parses $$…$$ inside a paragraph as display math', () => {
+    assert.deepEqual(parseInline('式 $$\\sum_{i=1}^N A_i$$ を求める'), [
+      { type: 'text', value: '式 ' },
+      { type: 'math', tex: '\\sum_{i=1}^N A_i', display: true },
+      { type: 'text', value: ' を求める' },
+    ]);
+  });
+
+  it('parses display-math blocks, fenced by $$ lines or on one line', () => {
+    assert.deepEqual(parseMarkdown('前\n$$\n\\sum_{i=1}^{N} A_i\n= S\n$$\n後\n\n$$ x^2 $$'), [
+      { type: 'paragraph', children: [{ type: 'text', value: '前' }] },
+      { type: 'math', tex: '\\sum_{i=1}^{N} A_i\n= S' },
+      { type: 'paragraph', children: [{ type: 'text', value: '後' }] },
+      { type: 'math', tex: 'x^2' },
+    ]);
+  });
+
+  it('keeps $ inside fenced code blocks verbatim', () => {
+    assert.deepEqual(parseMarkdown('```\n$$\n$N$\n```'), [{ type: 'code', value: '$$\n$N$' }]);
+  });
+
+  it('parses math in headings, list items and table cells', () => {
+    assert.deepEqual(parseMarkdown('## $N$ の制約\n- $1 \\le N \\le 1000$'), [
+      {
+        type: 'heading',
+        depth: 2,
+        children: [
+          { type: 'math', tex: 'N', display: false },
+          { type: 'text', value: ' の制約' },
+        ],
+      },
+      {
+        type: 'list',
+        ordered: false,
+        items: [
+          {
+            children: [
+              { type: 'paragraph', children: [{ type: 'math', tex: '1 \\le N \\le 1000', display: false }] },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+});

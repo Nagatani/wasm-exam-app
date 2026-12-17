@@ -7,6 +7,7 @@ export type InlineNode =
   | { type: 'em'; children: InlineNode[] }
   | { type: 'link'; href: string; children: InlineNode[] }
   | { type: 'image'; src: string; alt: string }
+  | { type: 'math'; tex: string; display: boolean }
   | { type: 'break' };
 
 export interface ListItem {
@@ -20,9 +21,10 @@ export type BlockNode =
   | { type: 'list'; ordered: boolean; start?: number; items: ListItem[] }
   | { type: 'blockquote'; children: BlockNode[] }
   | { type: 'hr' }
+  | { type: 'math'; tex: string }
   | { type: 'table'; align: TableAlign[]; header: InlineNode[][]; rows: InlineNode[][][] };
 
-const ESCAPABLE_PUNCTUATION = new Set('\\`*_{}[]()#+-.!|~<>');
+const ESCAPABLE_PUNCTUATION = new Set('\\`*_{}[]()#+-.!|~<>$');
 
 function hasControlChar(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
@@ -69,6 +71,10 @@ export function parseMarkdown(input: string): BlockNode[] {
 
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)[ \t]*$/;
 const HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
+/** A line that is only `$$`: opens or closes a display-math block. */
+const MATH_FENCE_RE = /^ {0,3}\$\$[ \t]*$/;
+/** A whole line `$$ … $$`: a one-line display-math block. */
+const MATH_LINE_RE = /^ {0,3}\$\$(.*\S.*)\$\$[ \t]*$/;
 const HR_RE = /^ {0,3}(?:(-[ \t]*){3,}|(\*[ \t]*){3,}|(_[ \t]*){3,})$/;
 const BLOCKQUOTE_RE = /^ {0,3}> ?(.*)$/;
 const UL_ITEM_RE = /^( *)([-*+])[ \t]+(.*)$/;
@@ -166,6 +172,7 @@ function startsBlock(lines: string[], index: number): boolean {
   const line = lines[index];
   if (isBlank(line)) return true;
   if (FENCE_OPEN_RE.test(line)) return true;
+  if (MATH_FENCE_RE.test(line) || MATH_LINE_RE.test(line)) return true;
   if (HEADING_RE.test(line)) return true;
   if (HR_RE.test(line)) return true;
   if (BLOCKQUOTE_RE.test(line)) return true;
@@ -204,6 +211,27 @@ function parseBlocks(lines: string[]): BlockNode[] {
         ...(lang ? { lang } : {}),
         value: codeLines.join('\n'),
       });
+      continue;
+    }
+
+    // Display math: `$$` on its own line … `$$`, or `$$ … $$` on one line.
+    // An unclosed `$$` runs to the end, like an unclosed code fence.
+    const mathLine = MATH_LINE_RE.exec(line);
+    if (mathLine) {
+      blocks.push({ type: 'math', tex: mathLine[1].trim() });
+      i++;
+      continue;
+    }
+    if (MATH_FENCE_RE.test(line)) {
+      const texLines: string[] = [];
+      i++;
+      while (i < lines.length && !MATH_FENCE_RE.test(lines[i])) {
+        texLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++; // consume closing $$
+      const tex = texLines.join('\n').trim();
+      if (tex) blocks.push({ type: 'math', tex });
       continue;
     }
 
@@ -351,6 +379,49 @@ function parseBlocks(lines: string[]): BlockNode[] {
   return blocks;
 }
 
+/**
+ * Matches math starting at the `$` at `start`: `$$…$$` (display) or `$…$`
+ * (inline). Pandoc's rules keep a plain dollar amount text: an inline opener
+ * can't be followed by whitespace, its closer can't follow whitespace or be
+ * followed by a digit (`$5 と $10` stays text), and the content isn't empty.
+ * `\$` inside the content doesn't close it. Returns the TeX and the index
+ * just past the closer, or null.
+ */
+function matchMath(
+  text: string,
+  start: number,
+): { tex: string; display: boolean; end: number } | null {
+  if (text[start] !== '$') return null;
+  if (text[start + 1] === '$') {
+    const from = start + 2;
+    for (let i = from; i < text.length - 1; i++) {
+      if (text[i] === '\\') {
+        i++;
+        continue;
+      }
+      if (text[i] === '$' && text[i + 1] === '$') {
+        const tex = text.slice(from, i).trim();
+        return tex ? { tex, display: true, end: i + 2 } : null;
+      }
+    }
+    return null;
+  }
+  const first = text[start + 1];
+  if (first === undefined || /\s/.test(first)) return null;
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '\n' && text[i + 1] === '\n') return null;
+    if (ch !== '$') continue;
+    if (/\s/.test(text[i - 1]) || /[0-9]/.test(text[i + 1] ?? '')) continue;
+    return { tex: text.slice(start + 1, i), display: false, end: i + 1 };
+  }
+  return null;
+}
+
 function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && /[a-zA-Z0-9]/.test(ch);
 }
@@ -383,6 +454,13 @@ function findClosingBracket(text: string, start: number): number {
       const close = findClosingBackticks(text, i + ticks, ticks);
       if (close !== -1) {
         i = close + ticks - 1;
+        continue;
+      }
+    }
+    if (ch === '$') {
+      const math = matchMath(text, i);
+      if (math) {
+        i = math.end - 1;
         continue;
       }
     }
@@ -486,6 +564,13 @@ function findClosingDelimiter(text: string, from: number, delim: string): number
         continue;
       }
     }
+    if (text[i] === '$') {
+      const math = matchMath(text, i);
+      if (math) {
+        i = math.end - 1;
+        continue;
+      }
+    }
     if (text.startsWith(delim, i)) {
       const prev = text[i - 1];
       const next = text[i + len];
@@ -536,6 +621,21 @@ export function parseInline(text: string): InlineNode[] {
         i += spaces + 1;
         continue;
       }
+    }
+
+    // Math: `$…$` inline, `$$…$$` display
+    if (ch === '$') {
+      const math = matchMath(text, i);
+      if (math) {
+        nodes.push({ type: 'math', tex: math.tex, display: math.display });
+        i = math.end;
+        continue;
+      }
+      // An unmatched `$$` stays text as a whole, so its second `$` can't open one.
+      const run = text[i + 1] === '$' ? 2 : 1;
+      pushText(nodes, text.slice(i, i + run));
+      i += run;
+      continue;
     }
 
     // Inline code span
