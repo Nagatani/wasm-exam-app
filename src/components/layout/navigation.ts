@@ -1,7 +1,7 @@
 /**
- * The app shell's destinations, in one place: the main navigation (left
- * drawer, by role) and the account links (right drawer). Add a destination
- * here rather than as a header button. Icons are named, not imported, so this
+ * The app shell's destinations, in one place: the role's pages and the
+ * account links, both shown in UserDrawer (the avatar's menu). Add a
+ * destination here rather than as a header button. Icons are named, not imported, so this
  * module exports no components (Fast Refresh).
  */
 

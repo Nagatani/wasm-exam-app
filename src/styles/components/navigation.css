@@ -64,7 +64,7 @@
     letter-spacing: -0.05em;
   }
 
-  /* The ☰ and avatar triggers: square, quiet until hovered. */
+  /* The top bar's buttons (the avatar menu): square, quiet until hovered. */
   .topbar-btn {
     display: inline-flex;
     width: var(--space-8);

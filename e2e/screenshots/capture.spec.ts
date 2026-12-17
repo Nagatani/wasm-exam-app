@@ -337,19 +337,11 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await settle(page);
   await snap(page, 'teacher-dashboard.png');
 
-  // ☰ opens the navigation drawer from the left
+  // The avatar opens the menu (pages + account) from the right
   await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
   await expect(page.getByRole('link', { name: 'クラス管理' })).toBeVisible();
   await page.waitForTimeout(300);
   await snap(page, 'teacher-menu.png');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
-
-  // The avatar opens the account drawer from the right
-  await page.getByRole('button', { name: 'アカウントメニューを開く' }).click();
-  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible();
-  await page.waitForTimeout(300);
-  await snap(page, 'teacher-account-menu.png');
   await page.keyboard.press('Escape');
 
   // Courses & roster (expand the demo course)

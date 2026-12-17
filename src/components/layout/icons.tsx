@@ -24,14 +24,6 @@ function Svg({ children, size = 16 }: { children: ReactNode; size?: number }) {
   );
 }
 
-export function MenuIcon() {
-  return (
-    <Svg>
-      <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
-    </Svg>
-  );
-}
-
 export function CloseIcon() {
   return (
     <Svg>
