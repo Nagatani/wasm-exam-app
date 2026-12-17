@@ -1,4 +1,5 @@
 import { Fragment, useMemo, type ReactNode } from 'react';
+import { MathTex } from './MathTex';
 import {
   parseMarkdown,
   type BlockNode,
@@ -30,6 +31,8 @@ function renderInline(nodes: InlineNode[]): ReactNode[] {
         return <em key={idx}>{renderInline(node.children)}</em>;
       case 'break':
         return <br key={idx} />;
+      case 'math':
+        return <MathTex key={idx} tex={node.tex} display={node.display} />;
       case 'link': {
         const isExternal = node.href.startsWith('http://') || node.href.startsWith('https://');
         return (
@@ -124,6 +127,12 @@ function renderBlocks(blocks: BlockNode[], headingOffset: number): ReactNode[] {
         );
       case 'hr':
         return <hr key={idx} />;
+      case 'math':
+        return (
+          <div key={idx} className="math-block">
+            <MathTex tex={block.tex} display />
+          </div>
+        );
       case 'blockquote':
         return <blockquote key={idx}>{renderBlocks(block.children, headingOffset)}</blockquote>;
       case 'list':

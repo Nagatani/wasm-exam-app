@@ -31,7 +31,7 @@ async function seed(request: APIRequestContext) {
   const { task } = await post(`/api/exams/${exam.id}/tasks`, {
     order: 0,
     title: '2つの整数の和',
-    statementMarkdown: '空白区切りの2つの整数を読み、その和を出力してください。',
+    statementMarkdown: '空白区切りの2つの整数 $A, B$ を読み、その和 $A + B$ を出力してください。',
     points: 10,
     language: 'JS',
   });
@@ -136,6 +136,10 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await startDialog.getByRole('button', { name: '開始する' }).click();
 
   await expect(page.getByText('問題 1: 2つの整数の和')).toBeVisible();
+  // Statement math goes through KaTeX (lazily loaded, under the enforced CSP).
+  const statement = page.locator('.markdown-body').first();
+  await expect(statement.locator('.katex')).toHaveCount(2);
+  await expect(statement).not.toContainText('$');
   // Language, points and the fixed per-test-case time limit above the statement.
   const limits = page.getByRole('list', { name: '問題の条件' });
   await expect(limits).toContainText('言語: JavaScript');

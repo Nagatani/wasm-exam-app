@@ -38,7 +38,7 @@ src/styles/
 | `components` | 名前のある部品 |
 | `utilities` | 補助クラス。部品の既定を上書きできる（例：`btn btn--sm w-full`） |
 
-`markdown.css` だけはレイヤーに入れていません。問題文の組版（行間など）を、外側の要素に付いた補助クラスより優先させるためです。
+`markdown.css` だけはレイヤーに入れていません。問題文の組版（行間など）を、外側の要素に付いた補助クラスより優先させるためです。数式（`.math` / `.math-block`）の配置もここにあります。KaTeX 自身の CSS（`katex/dist/katex.min.css`）は `src/lib/katexRender.ts` が読み込み、数式を含む問題文を開いたときだけ別ファイルとして届きます。
 
 ## デザイントークン
 

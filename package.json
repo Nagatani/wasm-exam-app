@@ -27,6 +27,7 @@
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.89",
     "@wasmer/sdk": "^0.10.0",
+    "katex": "^0.19.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "sucrase": "^3.35.1"
