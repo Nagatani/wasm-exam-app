@@ -174,10 +174,11 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   // Copying a question (with the code) is a practice-only aid.
   await expect(page.getByRole('button', { name: '質問用にコピー' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: '下書き保存', exact: true }).click();
-  await expect(page.getByText('● 保存しました')).toBeVisible();
+  // The draft saves itself a few seconds after the last edit.
+  await expect(page.getByText('✓ 下書きを保存しました')).toBeVisible();
 
-  await page.getByRole('button', { name: '試験を提出する' }).click();
+  // The only task: the button after 実行 leads to the review.
+  await page.getByRole('button', { name: '提出前の確認へ →' }).click();
   await expect(page.getByRole('heading', { name: '提出前の確認' })).toBeVisible();
   await expect(page.getByText('保存済み')).toBeVisible();
   await page.getByRole('button', { name: '最終提出する' }).click();
@@ -203,13 +204,14 @@ test('exam: the task navigation marks the last run, and unsaved code is saved at
   const nav = page.getByRole('navigation', { name: '問題一覧' });
   await expect(nav.getByRole('button', { name: '問題 1（最後の実行: AC）' })).toBeVisible();
 
-  // Move on (saving task 1), then write task 2 but never press 下書き保存.
-  await nav.getByRole('button', { name: /^問題 2/ }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: '保存して移動' }).click();
+  // 次の問題へ saves task 1 first (no waiting for the autosave), then task 2
+  // is written and time runs out before its autosave.
+  await page.getByRole('button', { name: '次の問題へ →' }).click();
   await expect(page.getByText('問題 2: 和（2）')).toBeVisible();
   await expect(nav.getByRole('button', { name: '問題 1（下書き保存済み）（最後の実行: AC）' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '提出前の確認へ →' })).toBeVisible();
   await setEditorCode(page, SOLUTION);
-  await expect(page.getByText('● 未保存')).toBeVisible();
+  await expect(page.getByText('● 未保存の変更があります（まもなく自動保存）')).toBeVisible();
 
   // Time runs out: the unsaved code is saved, then auto-submitted and graded.
   // The pages count the deadline on the server's clock (serverNow in the

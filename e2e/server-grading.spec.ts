@@ -90,8 +90,7 @@ test('the browser preview and the judge agree on C / JS / Python', async ({ page
     const sent = (await runRequest).postDataJSON() as { outcomes: Array<{ stdout: string }> };
     browserStdout[i] = sent.outcomes[0].stdout;
     await expect(page.getByText('AC（全テストケース正解）')).toBeVisible({ timeout: 540_000 });
-    await page.getByRole('button', { name: '下書き保存', exact: true }).click();
-    await expect(page.getByText('● 保存しました')).toBeVisible();
+    await expect(page.getByText('✓ 下書きを保存しました')).toBeVisible();
   }
 
   // Final submit → graded on the judge in the background.
