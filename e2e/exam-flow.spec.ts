@@ -627,8 +627,9 @@ test('the dashboard prepares only the runtimes the student’s exams and practic
   const card = page.getByRole('heading', { name: '実行環境の準備状況' }).locator('..');
   await expect(card).toContainText('Python（~10MB）');
   await expect(card).not.toContainText('C（コンパイラ');
-  // Once the prewarm has finished, nothing asked for clang either.
-  await expect(card.getByRole('status')).toContainText('準備完了', { timeout: 60_000 });
+  // Once the prewarm has finished the card goes away, and nothing asked for
+  // clang either.
+  await expect(page.getByRole('heading', { name: '実行環境の準備状況' })).toHaveCount(0, { timeout: 60_000 });
   expect(webcRequests).toEqual([]);
 });
 
