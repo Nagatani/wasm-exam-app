@@ -560,6 +560,24 @@ export async function unloadWebLlmEngine(): Promise<void> {
 }
 
 /**
+ * Drops the live engine without asking it to unload — for an engine that
+ * may never answer again (WebGPU lost its device while the computer slept:
+ * WebLLM disposed it, and a pending request stays pending). Terminating the
+ * worker frees its GPU memory; the next load starts a new one.
+ */
+export function discardWebLlmEngine(): void {
+  clearIdleTimer();
+  const worker = activeWorker;
+  enginePromise = null;
+  loadedEngine = null;
+  loadedModelId = null;
+  activeWorker = null;
+  activeGenerations = 0;
+  state = 'idle';
+  worker?.terminate();
+}
+
+/**
  * Pre-downloads a catalog model into the browser cache via WebLLM. When
  * `unloadAfter` is true (e.g. from the Settings page), unloads the live engine
  * afterward so GPU VRAM is released immediately while keeping the cached files

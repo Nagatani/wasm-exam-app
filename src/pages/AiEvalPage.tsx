@@ -4,7 +4,8 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { SettingsSection } from '../components/layout/SideNavLayout';
 import { getSelectedModelPresetId, MODEL_CATALOG, type ModelPresetId } from '../ai/aiModelConfig';
 import { interruptGenerate, isWebGpuSupported } from '../ai/webllmEngine';
-import { runAiEval, type EvalConfig, type EvalReport } from '../ai/eval/aiEvalRunner';
+import { runAiEval } from '../ai/eval/aiEvalRunner';
+import { clearProgress, loadProgress, saveProgress, type EvalConfig, type EvalReport } from '../ai/eval/evalProgress';
 import { DRAFT_CASES, EXPLAIN_CASES, HINT_CASES } from '../ai/eval/evalCases';
 import {
   formatRate,
@@ -37,6 +38,44 @@ function download(report: EvalReport) {
   a.download = `ai-eval-${report.startedAt.replace(/[:.]/g, '-')}.json`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// Keeps the screen (and so the computer, on idle) awake while measuring —
+// on battery it would otherwise sleep and WebGPU would lose its device. The
+// browser drops the lock whenever the page is hidden, so it is requested
+// again when the page comes back. Not every browser has it; then the run
+// relies on surviving the sleep (aiEvalRunner.ts).
+function useWakeLock(active: boolean): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!active || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let disposed = false;
+    const acquire = async () => {
+      if (disposed || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      try {
+        const next = await navigator.wakeLock.request('screen');
+        if (disposed) {
+          void next.release();
+          return;
+        }
+        lock = next;
+        setHeld(true);
+        next.addEventListener('release', () => setHeld(false));
+      } catch {
+        setHeld(false);
+      }
+    };
+    void acquire();
+    document.addEventListener('visibilitychange', acquire);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', acquire);
+      void lock?.release();
+      setHeld(false);
+    };
+  }, [active]);
+  return held;
 }
 
 function ModelSelect({
@@ -175,26 +214,44 @@ export function AiEvalPage() {
   const [hintStages, setHintStages] = useState<HintStage[]>([1, 2, 3]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState('');
-  const [report, setReport] = useState<EvalReport | null>(null);
+  // The last run's report, saved after every record: a run that a reload
+  // (or the browser discarding the tab) cut short can be continued.
+  const [report, setReport] = useState<EvalReport | null>(() => loadProgress(localStorage));
   const [error, setError] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
+  const wakeLockHeld = useWakeLock(running);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  async function handleRun() {
+  const unfinished = !running && report !== null && !report.finishedAt;
+
+  async function handleRun(resume?: EvalReport) {
     const controller = new AbortController();
     controllerRef.current = controller;
     setRunning(true);
     setError(null);
-    setReport(null);
+    setSaveFailed(false);
+    if (resume) {
+      setAssistPresetId(resume.config.assistPresetId);
+      setHintPresetId(resume.config.hintPresetId);
+      setSamples(resume.config.samples);
+      setSuites(resume.config.suites);
+      setHintStages(resume.config.hintStages);
+    } else {
+      setReport(null);
+      clearProgress(localStorage);
+    }
     try {
       const final = await runAiEval(
         { assistPresetId, hintPresetId, samples, suites, hintStages },
         (r, text) => {
           setReport(r);
           setProgress(text);
+          if (!saveProgress(localStorage, r)) setSaveFailed(true);
         },
         controller.signal,
+        resume,
       );
       setReport(final);
     } catch (err) {
@@ -203,6 +260,11 @@ export function AiEvalPage() {
       controllerRef.current = null;
       setRunning(false);
     }
+  }
+
+  function handleDiscard() {
+    clearProgress(localStorage);
+    setReport(null);
   }
 
   function handleAbort() {
@@ -226,12 +288,39 @@ export function AiEvalPage() {
           title="AI機能の実機計測"
           description="決まった問題・バグ・エラーの組を、このブラウザで実際のモデルに処理させ、結果を集計します。プロンプトやモデルを変える前後で比べるための開発用ツールです。結果はサーバーに保存されません。"
         />
+        {unfinished && report && (
+          <div className="callout callout--caution mb-4 space-y-2 px-3 py-2 text-sm" role="status">
+            <p>
+              前回の計測（{new Date(report.startedAt).toLocaleString()} 開始）が途中で止まっています。記録済み:
+              下書き {report.drafts.length}件・ヒント {report.hints.length}件・エラー解説 {report.explanations.length}件。
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => void handleRun(report)}
+                disabled={!isWebGpuSupported()}
+              >
+                続きから再開する
+              </button>
+              <button type="button" className="btn btn--sm" onClick={() => download(report)}>
+                途中までを JSON で保存
+              </button>
+              <button type="button" className="btn btn--sm" onClick={handleDiscard}>
+                破棄する
+              </button>
+            </div>
+          </div>
+        )}
         {!isWebGpuSupported() && (
           <p className="callout callout--caution mb-4 px-3 py-2 text-sm" role="status">
             このブラウザは WebGPU に対応していないため、計測できません。
           </p>
         )}
-        <SettingsSection title="計測の設定" description="モデルが未ダウンロードなら、最初にダウンロードします。全部を3回ずつ実行すると、4B モデルで1時間前後かかります。">
+        <SettingsSection
+          title="計測の設定"
+          description="モデルが未ダウンロードなら、最初にダウンロードします。全部を3回ずつ実行すると、4B モデルで1時間前後かかります。計測中は画面がスリープしないようにし、それでもスリープしたら、そのとき処理中だったケースを最初からやり直します。進捗はこのブラウザに保存されるので、ページを再読み込みしても続きから再開できます。"
+        >
           <div className="space-y-3">
             <ModelSelect label="作問サポートのモデル" value={assistPresetId} onChange={setAssistPresetId} disabled={running} />
             <ModelSelect label="ヒント・エラー解説のモデル" value={hintPresetId} onChange={setHintPresetId} disabled={running} />
@@ -284,7 +373,7 @@ export function AiEvalPage() {
                 <button
                   type="button"
                   className="btn btn--primary"
-                  onClick={handleRun}
+                  onClick={() => void handleRun()}
                   disabled={nothingSelected || !isWebGpuSupported()}
                 >
                   計測を始める
@@ -299,6 +388,12 @@ export function AiEvalPage() {
             {running && (
               <p className="text-sm text-muted" role="status">
                 {progress}
+                {!wakeLockHeld && '（画面のスリープを止められていません。電源につなぐか、スリープまでの時間を延ばしてください）'}
+              </p>
+            )}
+            {saveFailed && (
+              <p className="text-sm text-warning">
+                進捗をこのブラウザに保存できませんでした。再読み込みすると続きから再開できません。
               </p>
             )}
             {error && (
@@ -312,7 +407,7 @@ export function AiEvalPage() {
           <>
             <SettingsSection
               title="結果の要約"
-              description={`作問: ${report.models.assist} / ヒント: ${report.models.hint}${report.aborted ? '（中断したため途中まで）' : ''}。「直し方らしき表現」はケースごとの目印に一致したもので、判定ではありません。下の本文を読んで確かめてください。`}
+              description={`作問: ${report.models.assist} / ヒント: ${report.models.hint}${report.aborted || !report.finishedAt ? '（途中まで）' : ''}${report.sleepRetries ? `。スリープのためやり直した処理: ${report.sleepRetries}件` : ''}。「直し方らしき表現」はケースごとの目印に一致したもので、判定ではありません。下の本文を読んで確かめてください。`}
             >
               <Summary report={report} />
             </SettingsSection>
