@@ -4,6 +4,7 @@ import { Link } from '../lib/router';
 import { useNavigate } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
 import { TopBar } from '../components/layout/TopBar';
+import { AiFeatureCard } from '../components/AiFeatureCard';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
@@ -497,6 +498,10 @@ export function TeacherDashboard() {
                 </div>
               </div>
             )}
+
+            <div className="mt-4">
+              <AiFeatureCard audience="TEACHER" />
+            </div>
           </aside>
         </div>
       </main>

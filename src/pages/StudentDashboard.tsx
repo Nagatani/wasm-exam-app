@@ -10,6 +10,7 @@ import { ProgressBar, ScoreBarChart } from '../components/DashboardCharts';
 import { StatStrip } from '../components/layout/StatStrip';
 import { getStudentExam, listStudentExams, startAttempt } from '../api/student';
 import { StartExamDialog } from '../components/StartExamDialog';
+import { AiFeatureCard } from '../components/AiFeatureCard';
 import { listPracticeExams } from '../api/practice';
 import {
   getRuntimeReadiness,
@@ -650,6 +651,8 @@ export function StudentDashboard() {
             {!loading && exams.length === 0 && practiceExams.length === 0 && (
               <p className="text-sm text-muted">試験や演習に取り組むと、ここに成績と進み具合が表示されます。</p>
             )}
+
+            <AiFeatureCard audience="STUDENT" />
           </aside>
         </div>
       </main>
