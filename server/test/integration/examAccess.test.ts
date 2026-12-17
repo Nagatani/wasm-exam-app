@@ -55,7 +55,7 @@ describe('exam edit rights', () => {
     const detail = await other.get(`/api/exams/${exam.examId}`);
     expect(detail.status).toBe(200);
     expect(detail.body.exam).toMatchObject({ canEdit: false, canManageEditors: false, createdBy: { studentNumber: 't-owner' } });
-    expect((await other.get(`/api/tasks/${taskId}`)).body.task).toMatchObject({ canEdit: false, examTitle: 'テスト試験' });
+    expect((await other.get(`/api/tasks/${taskId}`)).body.task).toMatchObject({ canEdit: false, examTitle: 'テスト試験', examMode: 'EXAM' });
     expect((await other.get(`/api/exams/${exam.examId}/results`)).status).toBe(200);
     const list = await other.get('/api/exams');
     expect(list.body.exams.map((e: { canEdit: boolean }) => e.canEdit)).toEqual([false]);

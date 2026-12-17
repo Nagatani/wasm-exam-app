@@ -447,6 +447,8 @@ describe('sample exam / practice sets (作問サポート)', () => {
     const tasks = await all('tasks', { examId: res.body.exam.id });
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((t) => t.language === 'JAVA' && t.aiHintEnabled)).toBe(true);
+    // The task editor learns the mode (AI hints are a practice-only setting).
+    expect((await teacher.get(`/api/tasks/${tasks[0].id}`)).body.task.examMode).toBe('PRACTICE');
   });
 
   it('rejects a bad request and is teacher-only', async () => {
