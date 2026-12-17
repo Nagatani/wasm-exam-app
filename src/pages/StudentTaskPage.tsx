@@ -27,6 +27,7 @@ import type { EditorMarker } from '../components/CodeEditor';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
+import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { clearBackup, examBackupKey } from '../lib/localBackup';
@@ -90,8 +91,8 @@ export function StudentTaskPage() {
   const [noAttempt, setNoAttempt] = useState(false);
 
   const [running, setRunning] = useState(false);
-  const [savingDraft, setSavingDraft] = useState(false);
-  const [draftSavedFlash, setDraftSavedFlash] = useState(false);
+  // A move to another task (or to the review) waiting for its save.
+  const [leaving, setLeaving] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(null);
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
@@ -103,7 +104,6 @@ export function StudentTaskPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [lastRuns, setLastRuns] = useState<LastRunStatuses>({});
   const [draftedTaskIds, setDraftedTaskIds] = useState<string[]>([]);
-  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [timerAlert, setTimerAlert] = useState('');
   const announcedMilestoneRef = useRef<'none' | '5m' | '1m' | 'timeup'>('none');
 
@@ -112,7 +112,7 @@ export function StudentTaskPage() {
   const runActionRef = useRef<() => void>(() => {});
   const handleCmdEnter = useCallback(() => runActionRef.current(), []);
   // The last code value persisted to the server draft — used to detect unsaved
-  // edits (there's a beforeunload guard and an on-navigate save).
+  // edits (autosave, the beforeunload guard and the on-navigate save).
   const savedCodeRef = useRef('');
 
   // Accumulated for the whole time the student spends on this task, seeded
@@ -170,6 +170,10 @@ export function StudentTaskPage() {
       });
     return () => {
       cancelled = true;
+      // Leaving this task some other way than our own buttons (Back/Forward,
+      // unmount): save what's unsaved, best effort. The snapshot is taken
+      // now, so it is still this task's code and metrics.
+      void autosaveRef.current();
     };
   }, [taskId, examId]);
 
@@ -194,12 +198,42 @@ export function StudentTaskPage() {
 
   useUnsavedGuard(code !== savedCodeRef.current);
 
-  // Browser-local copy of edits made since the last 下書き保存, offered back
+  // Browser-local copy of edits not yet saved as the draft, offered back
   // after a crash/reload (lib/localBackup). Cleared once the draft is saved,
   // on final submit, and on logout.
   const backupKey =
     !loading && profile && attemptId && task ? examBackupKey(profile.id, attemptId, task.id) : null;
   const backup = useCodeBackup(backupKey, code, code !== savedCodeRef.current);
+
+  // Draft autosave (hooks/useDraftAutosave): a few seconds after the student
+  // stops typing, and before any move. The snapshot pairs the task with its
+  // code and metrics of the same moment.
+  const autosave = useDraftAutosave({
+    code,
+    dirty: code !== savedCodeRef.current,
+    enabled: !loading && task !== null && !noAttempt && !(deadline !== null && now >= deadline),
+    snapshot: () =>
+      task && code !== savedCodeRef.current
+        ? { taskId: task.id, code, metrics: currentMetrics(), backupKey }
+        : null,
+    persist: async ({ taskId: savedTaskId, code: savedCode, metrics, backupKey: savedBackupKey }) => {
+      await saveTaskDraft(savedTaskId, savedCode, metrics);
+      setDraftedTaskIds((prev) => (prev.includes(savedTaskId) ? prev : [...prev, savedTaskId]));
+      // Only while this task is still the open one, and only up to the code
+      // that was sent: edits typed meanwhile stay unsaved (and backed up).
+      if (taskRef.current?.id !== savedTaskId) return;
+      savedCodeRef.current = savedCode;
+      if (savedBackupKey && codeRef.current === savedCode) clearBackup(savedBackupKey);
+    },
+  });
+  const autosaveRef = useRef(autosave.saveNow);
+  const taskRef = useRef(task);
+  const codeRef = useRef(code);
+  useEffect(() => {
+    autosaveRef.current = autosave.saveNow;
+    taskRef.current = task;
+    codeRef.current = code;
+  });
 
   // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
   // warnings next to any compile-error markers.
@@ -246,22 +280,16 @@ export function StudentTaskPage() {
   // When the clock runs out, hand off to the review page, which auto-submits
   // the current drafts (decision: auto-finalize on time-up). Edits not yet
   // saved as a draft are saved first (best effort — the editor is already
-  // read-only, so this is exactly the code at the deadline); without it a
-  // beginner who never pressed 下書き保存 would be graded on an older draft
-  // or on nothing.
+  // read-only, so this is exactly the code at the deadline); without it the
+  // last few seconds of typing (not yet autosaved) would be lost.
   const timeUpHandledRef = useRef(false);
   useEffect(() => {
     if (!timeUp || !examId || loading || !task || timeUpHandledRef.current) return;
     timeUpHandledRef.current = true;
     void (async () => {
-      if (code !== savedCodeRef.current) {
-        try {
-          await persistDraft();
-        } catch {
-          // The attempt may already be settled server-side; the browser-local
-          // backup still holds the code.
-        }
-      }
+      // A failure is fine here: the attempt may already be settled
+      // server-side, and the browser-local backup still holds the code.
+      await autosave.saveNow();
       navigate(`/student/exams/${examId}/finished`, { replace: true });
     })();
     // Runs once, at the moment time runs out; `code` is frozen by then.
@@ -336,79 +364,36 @@ export function StudentTaskPage() {
     });
   }
 
-  async function persistDraft(): Promise<void> {
-    if (!task) return;
-    await saveTaskDraft(task.id, code, currentMetrics());
-    savedCodeRef.current = code;
-    if (backupKey) clearBackup(backupKey);
-    setDraftedTaskIds((prev) => (prev.includes(task.id) ? prev : [...prev, task.id]));
-  }
-
-  async function handleSaveDraft() {
-    if (!task) return;
-    setSavingDraft(true);
+  // Moves within the exam save first and stay put if the save fails, so a
+  // move never drops typed code.
+  async function saveThenGo(path: string) {
+    setLeaving(true);
     setError(null);
-    try {
-      await persistDraft();
-      setDraftSavedFlash(true);
-      setTimeout(() => setDraftSavedFlash(false), 2000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '下書きの保存に失敗しました。');
-    } finally {
-      setSavingDraft(false);
+    const saved = await autosave.saveNow();
+    setLeaving(false);
+    if (!saved) {
+      setError('下書きの保存に失敗したため移動を中止しました。通信状況を確認して、もう一度お試しください。');
+      return;
     }
+    navigate(path);
   }
 
   function goToTask(targetId: string) {
     if (!examId || targetId === task?.id) return;
-    if (code !== savedCodeRef.current) {
-      setPendingTaskId(targetId);
-      return;
-    }
-    navigate(`/student/exams/${examId}/tasks/${targetId}`);
+    void saveThenGo(`/student/exams/${examId}/tasks/${targetId}`);
   }
 
-  async function confirmGoToTask() {
-    if (!examId || !pendingTaskId) return;
-    const targetId = pendingTaskId;
-    setPendingTaskId(null);
-    setSavingDraft(true);
-    setError(null);
-    try {
-      await persistDraft();
-    } catch {
-      setError('下書きの保存に失敗したため移動を中止しました。');
-      return;
-    } finally {
-      setSavingDraft(false);
-    }
-    navigate(`/student/exams/${examId}/tasks/${targetId}`);
+  function goToReview() {
+    if (!examId) return;
+    void saveThenGo(`/student/exams/${examId}/finished`);
   }
 
   // Drawer navigation / logout mid-exam: save the draft first, same as
   // goToReview, so leaving through the menu never drops typed code.
   async function saveDraftBeforeLeaving(): Promise<boolean> {
-    if (code === savedCodeRef.current || !task) return true;
-    try {
-      await persistDraft();
-      return true;
-    } catch {
-      setError('下書きの保存に失敗したため移動を中止しました。');
-      return false;
-    }
-  }
-
-  async function goToReview() {
-    if (!examId) return;
-    if (code !== savedCodeRef.current && task) {
-      try {
-        await persistDraft();
-      } catch {
-        setError('下書きの保存に失敗しました。もう一度お試しください。');
-        return;
-      }
-    }
-    navigate(`/student/exams/${examId}/finished`);
+    if (await autosave.saveNow()) return true;
+    setError('下書きの保存に失敗したため移動を中止しました。');
+    return false;
   }
 
   if (loading || noAttempt) {
@@ -425,7 +410,8 @@ export function StudentTaskPage() {
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
-  const busy = running || savingDraft || customRunning;
+  // Autosave runs in the background and never blocks running the code.
+  const busy = running || customRunning;
   const customRunAvailable = languageRunnable && !isServerExec(task.language);
   // 「初期コードに戻す」: only offered once the code differs from the task's
   // starter code. The keystroke/paste metrics are cumulative and stay as is.
@@ -440,7 +426,16 @@ export function StudentTaskPage() {
   const timeCritical = remainingMs !== null && !timeUp && remainingMs < 60_000;
   const timeLow = remainingMs !== null && !timeUp && !timeCritical && remainingMs < 5 * 60_000;
   const draftedCount = examTasks.filter((t) => draftedTaskIds.includes(t.id)).length;
-  const dirty = code !== savedCodeRef.current;
+  // 次の問題へ / 提出前の確認へ: the task after this one in exam order, else
+  // the review page.
+  const orderedTasks = [...examTasks].sort((a, b) => a.order - b.order);
+  const nextTask = orderedTasks[orderedTasks.findIndex((t) => t.id === task.id) + 1] ?? null;
+  const moveDisabled = busy || leaving || timeUp;
+  const moveLabel = leaving ? '保存中...' : nextTask ? '次の問題へ →' : '提出前の確認へ →';
+  const moveTitle = nextTask
+    ? `下書きを保存して、問題 ${nextTask.order + 1}: ${nextTask.title} へ移動します`
+    : '下書きを保存して、提出前の確認画面へ移動します';
+  const handleMove = () => (nextTask ? goToTask(nextTask.id) : goToReview());
 
   runActionRef.current = () => {
     if (busy || timeUp || !languageRunnable) return;
@@ -477,7 +472,7 @@ export function StudentTaskPage() {
             <div className="border-l border-default pl-3">
               <button
                 onClick={goToReview}
-                disabled={busy}
+                disabled={busy || leaving}
                 className="btn btn--highlight"
               >
                 試験を提出する
@@ -500,7 +495,7 @@ export function StudentTaskPage() {
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
-                  disabled={busy || isCurrent}
+                  disabled={busy || leaving || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
                   aria-label={`問題 ${t.order + 1}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
                   title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
@@ -537,7 +532,7 @@ export function StudentTaskPage() {
       {backup.pending && (
         <RestoreBackupBanner
           backup={backup.pending}
-          savedLabel="最後に下書き保存した内容"
+          savedLabel="保存されている下書き"
           onRestore={() => {
             const restored = backup.restore();
             if (restored !== null) setCode(restored);
@@ -615,15 +610,16 @@ export function StudentTaskPage() {
               )}
               <span className="hidden text-xs text-muted lg:inline">Ctrl / ⌘ + Enter で実行</span>
               {!taskLayout.panels.right && (
-                // The results column holds 下書き保存; keep it reachable
+                // The results column holds 次の問題へ; keep it reachable
                 // while that column is hidden.
                 <button
                   type="button"
-                  onClick={handleSaveDraft}
-                  disabled={busy || timeUp}
-                  className="btn btn--success btn--xs text-xs"
+                  onClick={handleMove}
+                  disabled={moveDisabled}
+                  title={moveTitle}
+                  className="btn btn--outline btn--xs text-xs"
                 >
-                  {savingDraft ? '保存中...' : dirty ? '● 下書き保存' : '下書き保存'}
+                  {moveLabel}
                 </button>
               )}
               <TaskColumnToggles panels={taskLayout.panels} onToggle={taskLayout.togglePanel} />
@@ -680,26 +676,42 @@ export function StudentTaskPage() {
               {running ? '実行中...' : '▶ コンパイル＆テスト実行'}
             </button>
             <button
-              onClick={handleSaveDraft}
-              disabled={busy || timeUp}
-              className="btn btn--success btn--lg flex-1 text-sm px-3"
+              onClick={handleMove}
+              disabled={moveDisabled}
+              title={moveTitle}
+              className="btn btn--outline btn--lg flex-1 text-sm px-3"
             >
-              {savingDraft ? '保存中...' : '下書き保存'}
+              {moveLabel}
             </button>
           </div>
 
-          <div className="text-xs" role="status" aria-live="polite" aria-atomic="true">
-            {dirty ? (
-              <span className="font-bold text-warning">● 未保存</span>
-            ) : draftSavedFlash ? (
-              <span className="font-bold text-success">● 保存しました</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs" role="status" aria-live="polite" aria-atomic="true">
+            {autosave.status === 'saving' ? (
+              <span className="text-muted">下書きを保存中...</span>
+            ) : autosave.status === 'pending' ? (
+              <span className="text-muted">● 未保存の変更があります（まもなく自動保存）</span>
+            ) : autosave.status === 'error' ? (
+              <span className="font-bold text-danger">
+                ⚠ 下書きを保存できませんでした（{autosave.errorMessage}）。自動で再試行します。
+              </span>
+            ) : draftedTaskIds.includes(task.id) ? (
+              <span className="text-success">✓ 下書きを保存しました</span>
             ) : (
-              <span className="text-muted">● 下書き保存済み</span>
+              <span className="text-muted">編集すると下書きが自動で保存されます</span>
+            )}
+            {autosave.status === 'error' && (
+              <button
+                type="button"
+                onClick={() => void autosave.saveNow()}
+                className="btn btn--outline btn--xs text-xs"
+              >
+                今すぐ再試行
+              </button>
             )}
           </div>
 
           <p className="well p-2 text-xs text-muted">
-            「下書き保存」で解答を一時保存できます。採点は行われません。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。この画面を開いたまま制限時間になると、編集中のコードを保存してから自動で提出します。
+            解答は編集を止めて数秒後に、下書きとして自動で保存されます（採点はされません）。すべての解答を確認したら、右上の「試験を提出する」から最終提出してください（提出後は再提出できません）。この画面を開いたまま制限時間になると、編集中のコードを保存してから自動で提出します。
           </p>
 
           {!languageRunnable && (
@@ -714,7 +726,7 @@ export function StudentTaskPage() {
               code={code}
               input={customInput}
               onInputChange={setCustomInput}
-              disabled={running || savingDraft || timeUp}
+              disabled={running || leaving || timeUp}
               onBusyChange={setCustomRunning}
               focusSignal={customFocusSignal}
             />
@@ -744,7 +756,7 @@ export function StudentTaskPage() {
       <ConfirmDialog
         open={confirmReset}
         title="初期コードに戻す"
-        message="いまのコードを消して、この問題の初期コードに戻します。保存済みの下書きは、下書き保存するまで変わりません。"
+        message="いまのコードを消して、この問題の初期コードに戻します。戻したコードも下書きとして自動で保存されます。"
         confirmLabel="初期コードに戻す"
         onConfirm={() => {
           setConfirmReset(false);
@@ -752,15 +764,6 @@ export function StudentTaskPage() {
           setCompileMarkers([]);
         }}
         onCancel={() => setConfirmReset(false)}
-      />
-
-      <ConfirmDialog
-        open={pendingTaskId !== null}
-        title="未保存の変更を保存して移動"
-        message="このページの編集内容はまだ下書き保存されていません。保存してから移動しますか？"
-        confirmLabel="保存して移動"
-        onConfirm={() => void confirmGoToTask()}
-        onCancel={() => setPendingTaskId(null)}
       />
     </div>
   );

@@ -246,7 +246,7 @@ export function StudentExamFinishedPage() {
   // ---- review (confirm + final submit) ----
   if (mode === 'review' && payload) {
     const pastDeadline = deadlineReached;
-    // Tasks with edits left in this browser that were never 下書き保存'd
+    // Tasks with edits left in this browser that never reached the server draft
     // (e.g. after a crash) — only the saved draft gets submitted.
     const unsavedTaskIds = new Set(
       profile
@@ -309,7 +309,7 @@ export function StudentExamFinishedPage() {
 
           {unsavedTaskIds.size > 0 && !pastDeadline && (
             <p className="callout callout--warning mb-3 px-3 py-2 text-xs text-warning">
-              「保存していない編集あり」の問題は、このブラウザに下書き保存されていない編集が残っています。提出されるのは下書き保存済みの内容だけです。反映したい場合は「受験に戻る」でその問題を開き、復元して下書き保存してください。
+              「保存していない編集あり」の問題は、このブラウザに下書きとして保存されていない編集が残っています。提出されるのは保存済みの下書きだけです。反映したい場合は「受験に戻る」でその問題を開き、「復元する」を押してください（復元した内容は自動で下書きに保存されます）。
             </p>
           )}
 
