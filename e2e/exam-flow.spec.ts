@@ -296,6 +296,13 @@ test('practice mode: unsaved code survives a reload and can be restored, then su
   await expect
     .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wasm-exam-backup:')).length))
     .toBe(0);
+
+  // AC: the next unsolved task is offered (the standing 次の問題へ skips in
+  // order and is gone on the last task).
+  await expect(page.getByRole('button', { name: '次の問題へ →', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '次の問題へ →（問題 2: 和を求める（Python））' }).click();
+  await expect(page.getByText('演習 2: 和を求める（Python）')).toBeVisible();
+  await expect(page.getByRole('button', { name: '次の問題へ →', exact: true })).toHaveCount(0);
 });
 
 test('the teacher sees practice activity and the student’s submission history', async ({ page }) => {
