@@ -35,6 +35,11 @@ export interface StudentExamSummary {
   isNew: boolean;
   // お試し試験: graded, but not counted in the dashboard's record.
   isTrial: boolean;
+  // When latestScore was submitted (null with no score shown).
+  latestSubmittedAt: string | null;
+  // The class's average score — only after the results are released and
+  // with enough graded students (server: CLASS_AVERAGE_MIN_STUDENTS).
+  classAverageScore: number | null;
 }
 
 export interface StudentTaskSummary {

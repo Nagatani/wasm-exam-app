@@ -13,7 +13,7 @@ import { StartExamDialog } from '../components/StartExamDialog';
 import { AiFeatureCard } from '../components/AiFeatureCard';
 import { PracticeShortcuts } from '../components/student/PracticeShortcuts';
 import { AnnouncementsCard } from '../components/student/AnnouncementsCard';
-import { scheduleLabel, sortExamsBySchedule } from '../lib/examSchedule';
+import { scheduleLabel, sortExamsBySchedule, sortExamsForTrend } from '../lib/examSchedule';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../lib/practiceFilter';
 import { listPracticeExams } from '../api/practice';
@@ -237,10 +237,9 @@ export function StudentDashboard() {
       return g;
     };
 
-    // Show exams chronologically (oldest -> newest) in the score chart.
-    const sortedExams = exams.filter((e) => !e.isTrial).sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
+    // The score chart is a trend: exams in the order the student submitted
+    // them, then the ones without a score yet (oldest first).
+    const sortedExams = sortExamsForTrend(exams.filter((e) => !e.isTrial));
     for (const ex of sortedExams) {
       ensure(ex.courseId, ex.courseName).exams.push(ex);
     }
@@ -615,8 +614,12 @@ export function StudentDashboard() {
                   <span className="card__meta">{selectedCourse.exams.length}件</span>
                 </div>
                 <ScoreBarChart
-                  caption={`${selectedCourse.name} の試験ごとの得点率`}
+                  caption={`${selectedCourse.name} の得点率の推移（受験した順）`}
                   primarySeriesName="得点率"
+                  averageLabel="自分の平均"
+                  secondarySeriesName={
+                    selectedCourse.exams.some((ex) => ex.classAverageScore !== null) ? 'クラス平均' : undefined
+                  }
                   emptyMessage="この講義に公開中の試験はありません。"
                   items={selectedCourse.exams.map((ex) => {
                     const hasScore =
@@ -634,6 +637,10 @@ export function StudentDashboard() {
                         : ex.attemptsUsed === 0
                           ? '未受験'
                           : undefined;
+                    const average =
+                      ex.classAverageScore !== null && ex.totalPoints > 0
+                        ? Math.round((ex.classAverageScore / ex.totalPoints) * 1000) / 10
+                        : null;
                     return {
                       id: ex.id,
                       label: ex.title,
@@ -641,6 +648,8 @@ export function StudentDashboard() {
                       primaryLabel: hasScore
                         ? `${rate}%（${ex.latestScore}/${ex.totalPoints}点）`
                         : statusBadge ?? '—',
+                      secondaryValue: average,
+                      secondaryLabel: average !== null ? `${average}%` : '—',
                       href:
                         ex.attemptsUsed > 0 && !ex.hasInProgress
                           ? `/student/exams/${ex.id}/finished`

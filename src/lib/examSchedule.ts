@@ -68,3 +68,16 @@ export function sortExamsBySchedule<T extends ScheduledExam>(exams: readonly T[]
     return 0;
   });
 }
+
+// The score trend's order: exams with a score by when it was submitted, then
+// the rest by creation (oldest first).
+export function sortExamsForTrend<T extends { latestSubmittedAt: string | null; createdAt: string }>(
+  exams: readonly T[],
+): T[] {
+  const key = (e: T) => [e.latestSubmittedAt === null ? 1 : 0, new Date(e.latestSubmittedAt ?? e.createdAt).getTime()];
+  return [...exams].sort((a, b) => {
+    const [ga, ta] = key(a);
+    const [gb, tb] = key(b);
+    return ga - gb || ta - tb;
+  });
+}
