@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatRemaining, scheduleLabel, sortExamsBySchedule, type ScheduledExam } from './examSchedule.ts';
+import {
+  formatRemaining,
+  scheduleLabel,
+  sortExamsBySchedule,
+  sortExamsForTrend,
+  type ScheduledExam,
+} from './examSchedule.ts';
 
 const NOW = Date.parse('2026-12-18T00:00:00Z');
 const at = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
@@ -54,5 +60,18 @@ test('sortExamsBySchedule: answering, then nearest deadline, then upcoming, then
   assert.deepEqual(
     sortExamsBySchedule(list).map((e) => e.id),
     ['answering', 'due-5h', 'due-3d', 'no-deadline', 'opens-soon', 'opens-later', 'done'],
+  );
+});
+
+test('sortExamsForTrend: by submission, then the unscored ones by creation', () => {
+  const list = [
+    { id: 'unscored-new', latestSubmittedAt: null, createdAt: at(-1) },
+    { id: 'taken-late', latestSubmittedAt: at(-2), createdAt: at(-100) },
+    { id: 'unscored-old', latestSubmittedAt: null, createdAt: at(-50) },
+    { id: 'taken-early', latestSubmittedAt: at(-20), createdAt: at(-10) },
+  ];
+  assert.deepEqual(
+    sortExamsForTrend(list).map((e) => e.id),
+    ['taken-early', 'taken-late', 'unscored-old', 'unscored-new'],
   );
 });

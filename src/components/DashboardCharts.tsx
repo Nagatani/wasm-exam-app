@@ -55,12 +55,15 @@ export function ScoreBarChart({
   primarySeriesName,
   secondarySeriesName,
   emptyMessage,
+  averageLabel = '平均',
 }: {
   caption: string;
   items: ScoreChartItem[];
   primarySeriesName: string;
   secondarySeriesName?: string;
   emptyMessage: string;
+  // The legend of the primary series' dashed average line.
+  averageLabel?: string;
 }) {
   if (items.length === 0) {
     return <p className="py-6 text-center text-sm text-muted">{emptyMessage}</p>;
@@ -114,7 +117,7 @@ export function ScoreBarChart({
                 aria-hidden="true"
                 className="inline-block w-3 border-t-2 border-dashed border-caution"
               />
-              平均 {overallAvg}%
+              {averageLabel} {overallAvg}%
             </span>
           )}
         </div>

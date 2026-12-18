@@ -188,6 +188,9 @@ export async function listStudentExams(userId: string) {
   const extraAttemptsByExam = new Map(grants.map((g) => [g.examId, g.extraAttempts]));
 
   const byExam = groupBy(attempts, (a) => a.examId);
+  const classAverages = await classAverageScores(
+    exams.filter((e) => e.resultsReleased && !e.isTrial).map((e) => e.id),
+  );
 
   const now = Date.now();
   return {
@@ -239,9 +242,43 @@ export async function listStudentExams(userId: string) {
         isNew: list.length === 0 && isRecentlyPublished(exam.publishedAt, now),
         // お試し試験: graded, but not counted in the dashboard's averages.
         isTrial: exam.isTrial,
+        // When the score shown was submitted (the score chart's order).
+        latestSubmittedAt: hasInProgress || grading ? null : (latestSubmitted?.submittedAt ?? null),
+        // The class's average score, only once results are released and at
+        // least CLASS_AVERAGE_MIN_STUDENTS have one (see classAverageScores).
+        classAverageScore: classAverages.get(exam.id) ?? null,
       };
     }),
   };
+}
+
+// A class average is shown to students only from this many graded students
+// on, so it can't be used to work out a classmate's score.
+export const CLASS_AVERAGE_MIN_STUDENTS = 5;
+
+// Average of every targeted student's latest SUBMITTED score per exam (the
+// same rule as the teacher's results: STUDENT accounts, the course's
+// enrollees for a course exam), for the exams with enough students.
+async function classAverageScores(examIds: string[]): Promise<Map<string, number>> {
+  if (examIds.length === 0) return new Map();
+  const rows = await sql<{ examId: string; students: number; average: number }[]>`
+    SELECT "examId", count(*)::int AS students, avg(score)::float8 AS average
+    FROM (
+      SELECT DISTINCT ON (a."examId", a."studentId") a."examId", a.score
+      FROM exam_attempts a
+      JOIN users u ON u.id = a."studentId" AND u.role = 'STUDENT'
+      JOIN exams e ON e.id = a."examId"
+      WHERE a."examId" IN ${sql(examIds)} AND a.status = 'SUBMITTED' AND a.score IS NOT NULL
+        AND (e."courseId" IS NULL OR EXISTS (
+          SELECT 1 FROM enrollments en WHERE en."courseId" = e."courseId" AND en."userId" = a."studentId"))
+      ORDER BY a."examId", a."studentId", a."attemptNumber" DESC
+    ) latest
+    GROUP BY "examId"`;
+  return new Map(
+    rows
+      .filter((r) => r.students >= CLASS_AVERAGE_MIN_STUDENTS)
+      .map((r) => [r.examId, Math.round(r.average * 10) / 10]),
+  );
 }
 
 // Begin a new attempt (or resume the in-progress one). Explicit action — not a
