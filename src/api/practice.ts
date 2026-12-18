@@ -3,6 +3,8 @@ import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type {
   PracticeExamDetail,
   PracticeExamSummary,
+  PracticeNote,
+  PracticeReviewTask,
   PracticeSubmissionSummary,
   PracticeSubmitResult,
   PracticeTask,
@@ -55,4 +57,21 @@ export function getPracticeTaskSubmissions(taskId: string) {
   return apiFetch<{ submissions: PracticeSubmissionSummary[] }>(
     `/api/student/practice/tasks/${taskId}/submissions`,
   );
+}
+
+// 復習リスト: tasks submitted but never AC, latest first.
+export function getPracticeReview() {
+  return apiFetch<{ tasks: PracticeReviewTask[] }>('/api/student/practice/review');
+}
+
+// The student's own private note on a task.
+export function getPracticeNote(taskId: string) {
+  return apiFetch<PracticeNote>(`/api/student/practice/tasks/${taskId}/note`);
+}
+
+export function savePracticeNote(taskId: string, note: string) {
+  return apiFetch<PracticeNote>(`/api/student/practice/tasks/${taskId}/note`, {
+    method: 'PUT',
+    body: JSON.stringify({ note }),
+  });
 }

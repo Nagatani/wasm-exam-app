@@ -31,6 +31,8 @@ export interface StudentExamSummary {
   canStart: boolean;
   // Score of the latest submitted attempt, or null if never submitted.
   latestScore: number | null;
+  // Published in the last few days and never started (新着).
+  isNew: boolean;
 }
 
 export interface StudentTaskSummary {

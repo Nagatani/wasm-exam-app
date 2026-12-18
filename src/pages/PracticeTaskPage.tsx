@@ -5,6 +5,9 @@ import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SubmissionDiffDialog } from '../components/SubmissionDiffDialog';
+import { PracticeNotePanel } from '../components/PracticeNotePanel';
+import { writePracticeResume } from '../lib/practiceResume';
 import { UserDrawer } from '../components/UserDrawer';
 import {
   getPracticeExam,
@@ -94,6 +97,8 @@ export function PracticeTaskPage() {
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
   const [submissions, setSubmissions] = useState<PracticeSubmissionSummary[]>([]);
+  // 前の提出との差分: the index (in `submissions`, latest first) of the newer one.
+  const [diffIndex, setDiffIndex] = useState<number | null>(null);
   const [lastSubmitFlash, setLastSubmitFlash] = useState(false);
   // The last 提出 on this page was AC: offer the next unsolved task. Cleared
   // by the next run/submit and on a task change.
@@ -138,6 +143,7 @@ export function PracticeTaskPage() {
     setProgress(null);
     setCustomInput('');
     setSubmissions([]);
+    setDiffIndex(null);
     setSolvedBySubmit(false);
     setError(null);
     Promise.all([getPracticeTask(taskId), getPracticeExam(examId)])
@@ -165,6 +171,14 @@ export function PracticeTaskPage() {
   useEffect(() => {
     if (task) prewarmClientRunner(task.language);
   }, [task]);
+
+  // 続きから on the dashboard.
+  const profileId = profile?.id;
+  useEffect(() => {
+    if (profileId && task && examId && setTitle) {
+      writePracticeResume(profileId, { examId, examTitle: setTitle, taskId: task.id, taskTitle: task.title });
+    }
+  }, [profileId, task, examId, setTitle]);
 
   const dirty = code !== initialCodeRef.current;
   useUnsavedGuard(dirty);
@@ -456,21 +470,34 @@ export function PracticeTaskPage() {
             <p className="text-sm text-muted">まだ提出していません。</p>
           ) : (
             <ul className="space-y-1">
-              {submissions.map((s) => (
-                <li key={s.id}>
+              {submissions.map((s, i) => (
+                <li key={s.id} className="flex items-center gap-1">
                   <button
                     onClick={() => loadSubmissionCode(s)}
-                    className="flex w-full items-center justify-between gap-2 rounded bg-base px-2 py-1.5 text-left text-xs hover:bg-raised"
+                    title="このコードをエディタに読み込む"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded bg-base px-2 py-1.5 text-left text-xs hover:bg-raised"
                   >
                     <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
                     <span className={`font-bold ${statusTextColor(s.overallStatus)}`}>
                       {s.overallStatus}（{s.score}点）
                     </span>
                   </button>
+                  {i < submissions.length - 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setDiffIndex(i)}
+                      aria-label={`${formatDateTime(s.submittedAt)} の提出と、その前の提出との差分`}
+                      title="前の提出との差分"
+                      className="btn btn--outline btn--xs shrink-0 text-xs font-normal"
+                    >
+                      差分
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
+          <PracticeNotePanel key={task.id} taskId={task.id} />
         </div>
 
         {taskLayout.panels.left && (
@@ -676,6 +703,16 @@ export function PracticeTaskPage() {
         </div>
       </main>
 
+      {diffIndex !== null && submissions[diffIndex + 1] && (
+        <SubmissionDiffDialog
+          open
+          oldLabel={formatDateTime(submissions[diffIndex + 1]!.submittedAt)}
+          newLabel={formatDateTime(submissions[diffIndex]!.submittedAt)}
+          oldCode={submissions[diffIndex + 1]!.code}
+          newCode={submissions[diffIndex]!.code}
+          onClose={() => setDiffIndex(null)}
+        />
+      )}
       <ConfirmDialog
         open={confirmReset}
         title="初期コードに戻す"
