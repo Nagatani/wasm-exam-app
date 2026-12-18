@@ -80,6 +80,11 @@ export function compareOutput(expected, actual, cmp) {
 
 const DEFAULT_COMPARISON = { mode: 'EXACT', floatTolerance: 1e-6 };
 
+// Lines of an output, not counting trailing newlines.
+function lineCount(text) {
+  return text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').length;
+}
+
 // Non-revealing WA diagnosis: try each looser comparison mode (skipping
 // whichever one `judgeSubmission` was already using — that one just failed)
 // and report only the *category* of the closest one that would have passed,
@@ -95,7 +100,10 @@ function computeWaHint(expected, actual, cmp) {
   if (tryMode('TRIM_TRAILING_WS')) return '行末の空白や改行の違いの可能性があります。';
   if (tryMode('IGNORE_BLANK_LINES')) return '空行の有無や位置の違いの可能性があります。';
   if (tryMode('IGNORE_CASE')) return '大文字・小文字の違いの可能性があります。';
-  if (expected.split('\n').length !== actual.split('\n').length) {
+  // A program's output almost always ends with a newline and a stored
+  // expected output doesn't: count lines without the trailing newlines, or
+  // every wrong answer would get this hint.
+  if (lineCount(expected) !== lineCount(actual)) {
     return '出力の行数が期待と異なります。';
   }
   return undefined;
