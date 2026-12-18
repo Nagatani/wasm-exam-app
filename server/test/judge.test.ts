@@ -178,6 +178,12 @@ describe('judgeSubmission: non-revealing WA hints', () => {
     expect(r.hint).toBeUndefined();
   });
 
+  it('a trailing newline (as print() writes) is not a line count difference', () => {
+    expect(hintFor('42', '41\n').hint).toBeUndefined();
+    expect(hintFor('3', '-1\r\n').hint).toBeUndefined();
+    expect(hintFor('1\n2', '1 2\n').hint).toBe('出力の行数が期待と異なります。');
+  });
+
   it('no hint on AC', () => {
     expect(hintFor('ok', 'ok').hint).toBeUndefined();
   });
