@@ -15,6 +15,7 @@ import { PageSkeleton } from './components/Skeleton';
 // when first visited. Keeps the first load light for a whole class logging in
 // at once, and keeps teacher-only code out of students' downloads.
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard').then((m) => ({ default: m.StudentDashboard })));
+const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })));
 const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard })));
 const ExamDetailPage = lazy(() => import('./pages/ExamDetailPage').then((m) => ({ default: m.ExamDetailPage })));
 const TaskEditorPage = lazy(() => import('./pages/TaskEditorPage').then((m) => ({ default: m.TaskEditorPage })));
@@ -336,6 +337,24 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <CoursesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/help"
+            title="ヘルプ"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <HelpPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/help/:doc"
+            title="ヘルプ"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <HelpPage />
               </ProtectedRoute>
             }
           />

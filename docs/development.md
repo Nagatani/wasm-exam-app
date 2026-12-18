@@ -109,6 +109,8 @@
 
 ## ドキュメント用スクリーンショットの更新
 
+`docs/lecture-preparation.md`・`docs/teacher-guide.md`・`docs/languages.md` は、講師向けの「ヘルプ」画面（`/teacher/help`）にもそのまま表示されます（`src/lib/helpDocs.ts` がリンクと画像をアプリ用に書き換えます）。これらのファイルでは、リンクは相対パスと GitHub の見出しアンカーで書き、Mermaid の図や HTML は使わないでください（アプリでは表示されません）。リンク先の見出しと画像の存在は `src/lib/helpDocs.test.ts` が確認します。
+
 `docs/teacher-guide.md` や `docs/lecture-preparation.md` で参照している画面キャプチャ（`docs/images/*.png`）は、Playwright で自動生成・更新できます。UI を変更したときは、以下のコマンドで最新の画面に差し替えてください。
 
 ```bash

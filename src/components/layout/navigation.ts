@@ -19,7 +19,8 @@ export type NavIconName =
   | 'key'
   | 'exam'
   | 'practice'
-  | 'chart';
+  | 'chart'
+  | 'help';
 
 export interface NavItem {
   to: string;
@@ -43,6 +44,7 @@ export const MAIN_NAV: Record<Role, NavItem[]> = {
     { to: '/teacher/courses', label: 'クラス管理', icon: 'people' },
     { to: '/teacher/announcements', label: 'お知らせ', icon: 'bell' },
     { to: '/playground', label: '自由に試す', icon: 'code' },
+    { to: '/teacher/help', label: 'ヘルプ', icon: 'help' },
     { to: '/teacher/admin', label: '管理者メニュー', icon: 'shield' },
   ],
   STUDENT: [

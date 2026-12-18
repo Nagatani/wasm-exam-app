@@ -25,6 +25,9 @@ RUN npm ci
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
 COPY public ./public
 COPY src ./src
+# ヘルプ (src/pages/HelpPage.tsx) bundles the teacher documents and their screenshots.
+COPY docs/lecture-preparation.md docs/teacher-guide.md docs/languages.md ./docs/
+COPY docs/images ./docs/images
 # Runner code shared by the browser and the judge (src/runner imports it),
 # and code/types shared with the server (shared/README.md).
 COPY judge/runner/shared ./judge/runner/shared
