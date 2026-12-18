@@ -279,6 +279,8 @@ export interface StudentResultRow {
   extraAttempts: number;
   // Newest attempt submitted and still being graded on the judge.
   grading: boolean;
+  // 操作の記録 of the graded attempt, summed over its tasks; null without one.
+  activity: ActivitySummary | null;
 }
 
 export interface ExamResults {
@@ -337,6 +339,8 @@ export interface SubmissionDetail {
   latestAttemptNumber: number | null;
   attempts: SubmissionDetailAttempt[];
   tasks: SubmissionDetailTask[];
+  // 操作の記録 of the shown attempt, per task (only tasks with a record).
+  activity: TaskActivity[];
 }
 
 // GET /api/exams/:examId/practice-stats — activity overview of a PRACTICE-mode
@@ -368,6 +372,8 @@ export interface PracticeStudentRow {
   solvedCount: number;
   submissionCount: number;
   lastSubmittedAt: string | null;
+  // 操作の記録 summed over the set's tasks; null if none.
+  activity: ActivitySummary | null;
 }
 
 export interface PracticeStats {
@@ -388,4 +394,34 @@ export interface PracticeHistoryEntry {
 export interface PracticeHistory {
   task: { id: string; title: string; points: number };
   submissions: PracticeHistoryEntry[];
+  // 操作の記録 of the student on this task; null if none.
+  activity: TaskActivity | null;
+}
+
+// 操作の記録 (server/src/lib/activityLog.ts, src/lib/activityTracker.ts).
+export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE';
+
+export interface ActivityEvent {
+  at: string;
+  type: ActivityEventType;
+  chars?: number;
+  seconds?: number;
+}
+
+export interface ActivitySummary {
+  copyCount: number;
+  cutCount: number;
+  pageCopyCount: number;
+  internalPasteCount: number;
+  externalPasteCount: number;
+  externalPastedChars: number;
+  leaveCount: number;
+  leaveSeconds: number;
+  // Older events whose time was let go (the counts still include them).
+  droppedEvents: number;
+}
+
+export interface TaskActivity extends ActivitySummary {
+  taskId: string;
+  events: ActivityEvent[];
 }

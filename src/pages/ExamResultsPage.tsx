@@ -321,6 +321,7 @@ export function ExamResultsPage() {
                       個別対応
                     </th>
                     <SortHeader label="所要時間" sortKey="elapsedSeconds" sort={sort} onSort={handleSort} />
+                    <SortHeader label="操作の記録" sortKey="activity" sort={sort} onSort={handleSort} />
                     <SortHeader
                       label="最終提出日時"
                       sortKey="lastSubmittedAt"

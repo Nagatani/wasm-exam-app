@@ -6,6 +6,7 @@ import { statusGlyph } from '../../lib/status';
 import { formatDateTime, formatDuration } from './format';
 import { statusTextColor } from '../../lib/status';
 import { SubmissionDetailView } from './SubmissionDetailView';
+import { ActivityCompact } from '../ActivityLogView';
 
 // One student's row in ExamResultsPage: the row shows the scores and a
 // summary of any accommodation; the accordion holds the accommodations
@@ -175,13 +176,16 @@ export function StudentResultRowGroup({
         >
           {formatDuration(student.elapsedSeconds)}
         </td>
+        <td className="px-3 py-2 text-xs">
+          {student.activity ? <ActivityCompact activity={student.activity} /> : <span className="text-muted">-</span>}
+        </td>
         <td className="whitespace-nowrap px-3 py-2 text-muted">
           {formatDateTime(student.lastSubmittedAt)}
         </td>
       </tr>
       {expanded && (
         <tr className="border-t border-default bg-base">
-          <td colSpan={8} className="px-3 py-3">
+          <td colSpan={9} className="px-3 py-3">
             <section aria-label={`${student.displayName}の個別対応`} className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
               <div>
                 <p className="field-label field-label--sm">時間延長</p>

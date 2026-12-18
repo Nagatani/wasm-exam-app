@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from '../lib/router';
 import { nextTaskInOrder, nextUnsolvedTask } from '../lib/practiceNavigation';
 import { useNavigate, useParams } from '../lib/routerContext';
+import { useActivityLog } from '../hooks/useActivityLog';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -77,6 +78,8 @@ export function PracticeTaskPage() {
   const { profile } = useAuth();
 
   const [task, setTask] = useState<PracticeTask | null>(null);
+  // 操作の記録 of the loaded task (hooks/useActivityLog.ts).
+  const { onEditorCopy } = useActivityLog(task ? `/api/student/practice/tasks/${task.id}/activity` : null);
   const [examTasks, setExamTasks] = useState<PracticeTaskSummary[]>([]);
   const [setTitle, setSetTitle] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -547,6 +550,7 @@ export function PracticeTaskPage() {
           <div className="task-editor-slot">
             <CodeEditor
               value={code}
+              onCopyText={onEditorCopy}
               onChange={(v) => {
                 setCode(v);
                 if (compileMarkers.length > 0) setCompileMarkers([]);

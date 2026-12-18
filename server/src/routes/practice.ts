@@ -7,6 +7,7 @@ import { runAndJudge } from '../lib/execution.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
 import { createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { isRecentlyPublished } from '../lib/newMark.ts';
+import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
 // support. Deliberately routes around every ExamAttempt/TaskDraft concept —
@@ -239,6 +240,16 @@ async function loadPracticeTask(taskId: string, userId: string) {
   const { examMode: _mode, examStatus: _status, examCourseId: _courseId, editorCompletion, ...plain } = task;
   return { ...(await withTestCases(sql, [plain]))[0]!, editorCompletion };
 }
+
+// 操作の記録 (lib/activityLog.ts) of a practice task: one row per student × task.
+practiceRouter.post('/tasks/:taskId/activity', async (req, res) => {
+  const userId = req.user!.id;
+  const batch = parseRequest(activityBatchSchema, req.body);
+  const task = await loadPracticeTask(req.params.taskId, userId);
+  if (!task) throw notFound('問題が見つかりません。');
+  await recordActivity({ studentId: userId, examId: task.examId, taskId: task.id, attemptId: null }, batch);
+  res.json({ ok: true });
+});
 
 // Ephemeral preview — judges but never persists, identical semantics to the
 // exam flow's POST /api/student/tasks/:taskId/run.

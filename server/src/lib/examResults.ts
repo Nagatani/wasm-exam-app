@@ -3,6 +3,7 @@ import { sql } from './db.ts';
 import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission, SubmissionStatus } from './dbTypes.ts';
 import { audienceStudents } from './audience.ts';
 import { settleExpiredAttemptsForExam } from './attempts.ts';
+import { attemptActivityTotals, type ActivitySummary } from './activityLog.ts';
 
 export interface TaskColumn {
   id: string;
@@ -46,6 +47,9 @@ export interface StudentResultRow {
   // judge (lib/grading.ts). The row's cells/score still show the previous
   // graded attempt (if any) until grading finishes, normally within seconds.
   grading: boolean;
+  // 操作の記録 of the graded attempt, summed over its tasks (lib/activityLog);
+  // null without a submitted attempt.
+  activity: ActivitySummary | null;
 }
 
 export interface ExamResults {
@@ -100,6 +104,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   const submissions = attemptIds.length
     ? await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" IN ${sql(attemptIds)}`
     : [];
+  const activityByAttempt = await attemptActivityTotals(attemptIds);
   const submissionByStudentTask = new Map<string, (typeof submissions)[number]>();
   for (const s of submissions) {
     submissionByStudentTask.set(`${s.studentId}:${s.taskId}`, s);
@@ -155,6 +160,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       grading: gradingStudents.has(student.id),
       extraMinutes: extraByStudent.get(student.id) ?? 0,
       extraAttempts: extraAttemptsByStudent.get(student.id) ?? 0,
+      activity: attempt ? (activityByAttempt.get(attempt.id) ?? emptyActivity()) : null,
     };
   });
 
@@ -162,6 +168,20 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     exam: { id: exam.id, title: exam.title, maxAttempts: exam.maxAttempts },
     tasks: exam.tasks,
     students: studentRows,
+  };
+}
+
+function emptyActivity(): ActivitySummary {
+  return {
+    copyCount: 0,
+    cutCount: 0,
+    pageCopyCount: 0,
+    internalPasteCount: 0,
+    externalPasteCount: 0,
+    externalPastedChars: 0,
+    leaveCount: 0,
+    leaveSeconds: 0,
+    droppedEvents: 0,
   };
 }
 
@@ -180,6 +200,13 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     '所要時間（秒）',
     ...results.tasks.map((t) => `${t.title}（解答時間・秒）`),
     ...results.tasks.map((t) => `${t.title}（打鍵数）`),
+    'コピー・切り取り回数',
+    '問題文などのコピー回数',
+    'ページ内からの貼り付け回数',
+    '外部からの貼り付け回数',
+    '外部からの貼り付け文字数',
+    '画面を離れた回数',
+    '画面を離れた時間（秒）',
   ];
 
   const rows = results.students.map((student) => [
@@ -194,6 +221,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     student.elapsedSeconds !== null ? String(student.elapsedSeconds) : '',
     ...student.results.map((r) => (r.timeSpentSeconds !== null ? String(r.timeSpentSeconds) : '')),
     ...student.results.map((r) => (r.keystrokeCount !== null ? String(r.keystrokeCount) : '')),
+    ...activityCsvCells(student.activity),
   ]);
 
   return {
@@ -201,4 +229,17 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     asciiFilename: `exam-results-${results.exam.id}.csv`,
     utf8Filename: `${results.exam.title}-成績.csv`,
   };
+}
+
+function activityCsvCells(a: ActivitySummary | null): string[] {
+  if (!a) return ['', '', '', '', '', '', ''];
+  return [
+    a.copyCount + a.cutCount,
+    a.pageCopyCount,
+    a.internalPasteCount,
+    a.externalPasteCount,
+    a.externalPastedChars,
+    a.leaveCount,
+    a.leaveSeconds,
+  ].map(String);
 }

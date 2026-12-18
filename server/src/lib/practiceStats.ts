@@ -1,6 +1,7 @@
 import { sql } from './db.ts';
 import type { Exam, SubmissionStatus } from './dbTypes.ts';
 import { audienceStudents } from './audience.ts';
+import { practiceActivityTotals, type ActivitySummary } from './activityLog.ts';
 
 // Teacher-facing overview of a PRACTICE-mode exam ("演習の状況"). Practice has
 // no attempts and unlimited resubmission (PracticeSubmission is append-only),
@@ -35,6 +36,8 @@ export interface PracticeStudentRow {
   solvedCount: number;
   submissionCount: number;
   lastSubmittedAt: Date | null;
+  // 操作の記録 summed over the set's tasks (lib/activityLog); null if none.
+  activity: ActivitySummary | null;
 }
 
 export interface PracticeStats {
@@ -97,6 +100,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
     };
   });
 
+  const activityByStudent = await practiceActivityTotals(examId);
   const students: PracticeStudentRow[] = audience.map((u) => {
     const row = exam.tasks.map(
       (t) =>
@@ -121,6 +125,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
       solvedCount: row.filter((c) => c.solved).length,
       submissionCount: row.reduce((n, c) => n + c.submissionCount, 0),
       lastSubmittedAt: last ?? null,
+      activity: activityByStudent.get(u.id) ?? null,
     };
   });
 

@@ -1,3 +1,4 @@
+import { practiceTaskActivity } from '../lib/activityLog.ts';
 import { z } from '../lib/schema.ts';
 import { defined, sql, updateById } from '../lib/db.ts';
 import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
@@ -445,7 +446,9 @@ examsRouter.get('/:examId/practice-stats/students/:studentId/tasks/:taskId', asy
     SELECT id, language, code, "overallStatus", score, "submittedAt" FROM practice_submissions
     WHERE "taskId" = ${taskId} AND "studentId" = ${studentId}
     ORDER BY "submittedAt" DESC`;
-  res.json({ task: { id: task.id, title: task.title, points: task.points }, submissions });
+  // 操作の記録 of this student on this task (lib/activityLog.ts).
+  const activity = await practiceTaskActivity(studentId, taskId);
+  res.json({ task: { id: task.id, title: task.title, points: task.points }, submissions, activity });
 });
 
 // Per-student extra attempts ("もう1回受けさせる", lib/studentAccommodations.ts).

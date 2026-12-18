@@ -83,6 +83,30 @@ export async function findStudentExamTask(taskId: string, userId: string, graceM
   return { task, attempt };
 }
 
+// How long after an attempt ended its task page may still report 操作の記録
+// (the report sent when the page is left can arrive after the submit).
+export const ACTIVITY_GRACE_MS = 2 * 60 * 1000;
+
+// The task and attempt an exam task page's 操作の記録 belongs to: the caller's
+// latest attempt while it is in progress or ended under ACTIVITY_GRACE_MS ago.
+// 404 like findStudentExamTask for a task the caller can't see, 409 otherwise.
+export async function findActivityAttempt(taskId: string, userId: string, now: Date = new Date()) {
+  const [row] = await sql<{ examId: string; status: string; mode: string; courseId: string | null }[]>`
+    SELECT t."examId", e.status, e.mode, e."courseId"
+    FROM tasks t JOIN exams e ON e.id = t."examId"
+    WHERE t.id = ${taskId}`;
+  if (!row || row.status !== 'PUBLISHED' || row.mode !== 'EXAM' || !(await examVisibleTo(row.courseId, userId))) {
+    throw notFound('問題が見つかりません。');
+  }
+  const attempt = await latestAttempt(row.examId, userId);
+  const open =
+    attempt &&
+    (attempt.status === 'IN_PROGRESS' ||
+      (attempt.submittedAt !== null && now.getTime() - attempt.submittedAt.getTime() <= ACTIVITY_GRACE_MS));
+  if (!open) throw new HttpError(409, '進行中の受験がありません。');
+  return { examId: row.examId, attemptId: attempt.id };
+}
+
 // Upsert a draft only while its attempt is still IN_PROGRESS. The attempt row
 // is locked for the write, so a concurrent submit / settle (beginGrading's
 // guarded UPDATE of the same row) waits for it and then grades this draft —

@@ -15,6 +15,7 @@ import type {
   ExamTimeExtension,
   PasswordResetRequest,
   PracticeNote,
+  ActivityLog,
   PracticeSubmission,
   RecoveryCode,
   Session,
@@ -50,6 +51,7 @@ interface Tables {
   submissions: Submission;
   practice_submissions: PracticeSubmission;
   practice_notes: PracticeNote;
+  activity_logs: ActivityLog;
   submission_feedback: SubmissionFeedback;
   announcements: Announcement;
 }

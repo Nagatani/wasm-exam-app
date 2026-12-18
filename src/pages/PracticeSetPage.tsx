@@ -57,6 +57,9 @@ export function PracticeSetPage() {
           description={`時間制限はありません。何度でも実行・提出できます。合計 ${exam.totalPoints}点 ・ 問題数 ${exam.tasks.length}`}
         />
         {exam.description && <p className="mb-4 text-muted">{exam.description}</p>}
+        <p className="mb-3 text-xs text-muted">
+          問題に取り組んでいる間のコピー・貼り付け・画面から離れた操作（ほかのタブやアプリへの切り替え）の回数と時刻が記録され、先生が確認できます。
+        </p>
 
         <ul className="card card--flush card--divided">
           {exam.tasks.map((task) => (
