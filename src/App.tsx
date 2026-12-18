@@ -28,6 +28,14 @@ const StudentResultTaskPage = lazy(() => import('./pages/StudentResultTaskPage')
 const PracticeSetPage = lazy(() => import('./pages/PracticeSetPage').then((m) => ({ default: m.PracticeSetPage })));
 const PracticeTaskPage = lazy(() => import('./pages/PracticeTaskPage').then((m) => ({ default: m.PracticeTaskPage })));
 const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage').then((m) => ({ default: m.ExamResultsPage })));
+const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
+const StudentPracticePage = lazy(() =>
+  import('./pages/StudentPracticePage').then((m) => ({ default: m.StudentPracticePage })),
+);
+const StudentRecordsPage = lazy(() => import('./pages/StudentRecordsPage').then((m) => ({ default: m.StudentRecordsPage })));
+const StudentAnnouncementsPage = lazy(() =>
+  import('./pages/StudentAnnouncementsPage').then((m) => ({ default: m.StudentAnnouncementsPage })),
+);
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage })));
 const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })));
 const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
@@ -245,6 +253,42 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <PracticeStatsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/exams"
+            title="試験"
+            element={
+              <ProtectedRoute role="STUDENT">
+                <StudentExamsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/practice"
+            title="演習"
+            element={
+              <ProtectedRoute role="STUDENT">
+                <StudentPracticePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/records"
+            title="成績・受験記録"
+            element={
+              <ProtectedRoute role="STUDENT">
+                <StudentRecordsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/announcements"
+            title="お知らせ"
+            element={
+              <ProtectedRoute role="STUDENT">
+                <StudentAnnouncementsPage />
               </ProtectedRoute>
             }
           />

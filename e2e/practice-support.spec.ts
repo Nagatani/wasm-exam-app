@@ -4,7 +4,7 @@ import { apiLogin, apiLoginTeacher, PASSWORD } from './helpers';
 // The dashboard's practice support (新着, filter, 続きから, 復習リスト) and the
 // practice task page's diff of two submissions and private note.
 
-test('practice support on the dashboard and the task page', async ({ page, playwright, baseURL }) => {
+test('practice support on the dashboard, the 演習 page and the task page', async ({ page, playwright, baseURL }) => {
   test.setTimeout(120_000);
   const teacher = await playwright.request.newContext({ baseURL });
   await apiLoginTeacher(teacher);
@@ -57,8 +57,15 @@ test('practice support on the dashboard and the task page', async ({ page, playw
   await page.getByRole('button', { name: 'ログイン' }).click();
   await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
 
+  // The dashboard's 演習 block has the 復習リスト and leads to the 演習 page.
+  await expect(
+    page.getByRole('region', { name: '演習', exact: true }).getByRole('region', { name: '復習リスト' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: '演習セットの一覧' }).click();
+  await expect(page.getByRole('heading', { name: '演習', level: 1 })).toBeVisible();
+
   // 新着 only on the untouched set; the 復習リスト has the unsolved task.
-  const practice = page.getByRole('region', { name: '演習', exact: true });
+  const practice = page.getByRole('region', { name: '演習セット', exact: true });
   const untouched = practice.getByRole('link', { name: /E2E 演習サポート（未着手）/ });
   const triedRow = practice.getByRole('link', { name: /E2E 演習サポート（挑戦中）.*問題数/ });
   await expect(untouched.getByText('新着')).toBeVisible();

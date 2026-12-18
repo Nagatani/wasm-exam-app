@@ -342,6 +342,13 @@ describe('retakes', () => {
     const dash = await teacher.get(`/api/exams/${examId}/results`);
     const row = dash.body.students.find((s: { studentNumber: string }) => s.studentNumber === 's001');
     expect(row).toMatchObject({ totalScore: 0, attemptCount: 2 });
+
+    // 受験の記録 lists every attempt, oldest first.
+    const listed = (await student.get('/api/student/exams')).body.exams[0];
+    expect(listed.attempts.map((a: { attemptNumber: number; score: number | null }) => [a.attemptNumber, a.score])).toEqual([
+      [1, 10],
+      [2, 0],
+    ]);
   });
 
   it('hides the previous score on the dashboard while a retake is in progress', async () => {
@@ -353,6 +360,7 @@ describe('retakes', () => {
     const during = (await student.get('/api/student/exams')).body.exams[0];
     expect(during.hasInProgress).toBe(true);
     expect(during.latestScore).toBeNull();
+    expect(during.attempts).toEqual([expect.objectContaining({ attemptNumber: 1, score: null })]);
     // The exam view doesn't leak the prior evaluation either: no evaluation
     // field anywhere in it (keys, not text — a title may say "score").
     const keys: string[] = [];
