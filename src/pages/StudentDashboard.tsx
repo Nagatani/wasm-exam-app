@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from '../lib/router';
 import { useAuth } from '../contexts/useAuth';
 import { TopBar } from '../components/layout/TopBar';
@@ -9,22 +9,25 @@ import { AnnouncementsCard } from '../components/student/AnnouncementsCard';
 import { PracticeShortcuts } from '../components/student/PracticeShortcuts';
 import { RuntimeReadinessCard } from '../components/student/RuntimeReadinessCard';
 import { StudentExamList } from '../components/student/StudentExamList';
-import { StudySummary } from '../components/student/StudyRecord';
+import { PracticeFilterControl, PracticeSetList } from '../components/student/PracticeSetList';
+import { CourseRecord, StudySummary } from '../components/student/StudyRecord';
 import { useStudentOverview } from '../hooks/useStudentOverview';
 import { needsAttention, studentKpi } from '../lib/studentRecord';
+import type { PracticeFilter } from '../lib/practiceFilter';
 
 /**
- * The student's home: what needs doing now (the latest お知らせ, the exams to
- * take or resume, 続きから and the 復習リスト) and the record in brief. Every
- * full list is its own page in the menu — 試験, 演習, 成績・受験記録, お知らせ —
- * and each block here links to it.
+ * The student's home: the latest お知らせ, the exams to take or resume (nearest
+ * deadline first), the practice sets with 続きから / 復習リスト, and the record
+ * (summary + each course's trend). The same blocks are also pages of their
+ * own in the menu — 試験, 演習, 成績・受験記録, お知らせ — built from the same
+ * components, so either way shows the same thing.
  */
 export function StudentDashboard() {
   const { profile } = useAuth();
   const { exams, practiceExams, loading, practiceLoaded, error, ready, neededRuntimes } = useStudentOverview();
   const current = useMemo(() => exams.filter(needsAttention), [exams]);
   const kpi = useMemo(() => studentKpi(exams, practiceExams), [exams, practiceExams]);
-  const solvedSets = practiceExams.filter((p) => p.taskCount > 0 && p.solvedTaskCount >= p.taskCount).length;
+  const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all');
 
   return (
     <div className="page">
@@ -69,17 +72,15 @@ export function StudentDashboard() {
                 <h2 id="practice-heading" className="section-header__title">
                   演習
                 </h2>
-                <Link to="/student/practice" className="link text-sm">
-                  演習セットの一覧
-                </Link>
+                {practiceExams.length > 0 && (
+                  <PracticeFilterControl value={practiceFilter} onChange={setPracticeFilter} />
+                )}
               </div>
               {profile && <PracticeShortcuts userId={profile.id} />}
-              {practiceLoaded && (
-                <p className="text-sm text-muted">
-                  {practiceExams.length === 0
-                    ? '現在利用できる演習セットはありません。'
-                    : `演習セット ${practiceExams.length}件（すべて正解 ${solvedSets}件）。`}
-                </p>
+              {practiceLoaded ? (
+                <PracticeSetList practiceExams={practiceExams} filter={practiceFilter} />
+              ) : (
+                <SkeletonRows />
               )}
             </section>
           </div>
@@ -90,10 +91,15 @@ export function StudentDashboard() {
                 学習の記録
               </h2>
               <Link to="/student/records" className="link text-sm">
-                成績・受験記録
+                受験の記録
               </Link>
             </div>
-            {!loading && practiceLoaded && <StudySummary kpi={kpi} />}
+            {!loading && practiceLoaded && (exams.length > 0 || practiceExams.length > 0) && (
+              <>
+                <StudySummary kpi={kpi} />
+                <CourseRecord exams={exams} practiceExams={practiceExams} />
+              </>
+            )}
             <AiFeatureCard audience="STUDENT" />
           </aside>
         </div>

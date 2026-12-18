@@ -57,11 +57,13 @@ test('practice support on the dashboard, the 演習 page and the task page', asy
   await page.getByRole('button', { name: 'ログイン' }).click();
   await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
 
-  // The dashboard's 演習 block has the 復習リスト and leads to the 演習 page.
-  await expect(
-    page.getByRole('region', { name: '演習', exact: true }).getByRole('region', { name: '復習リスト' }),
-  ).toBeVisible();
-  await page.getByRole('link', { name: '演習セットの一覧' }).click();
+  // The dashboard's 演習 block shows the 復習リスト and every set; the same
+  // list is also the 演習 page in the menu.
+  const dashboardPractice = page.getByRole('region', { name: '演習', exact: true });
+  await expect(dashboardPractice.getByRole('region', { name: '復習リスト' })).toBeVisible();
+  await expect(dashboardPractice.getByRole('link', { name: /E2E 演習サポート（未着手）/ })).toBeVisible();
+  await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
+  await page.getByRole('dialog', { name: 'メニュー', exact: true }).getByRole('link', { name: '演習', exact: true }).click();
   await expect(page.getByRole('heading', { name: '演習', level: 1 })).toBeVisible();
 
   // 新着 only on the untouched set; the 復習リスト has the unsolved task.

@@ -625,6 +625,7 @@ export function TaskEditorPage() {
         message={error ?? '問題が見つかりません。'}
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: '試験', to: `/teacher/exams/${examId}` },
           { label: '問題' },
         ]}
@@ -637,6 +638,7 @@ export function TaskEditorPage() {
       <TopBar
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: task.examTitle || '試験', to: `/teacher/exams/${examId}` },
           { label: task.title || '問題編集' },
         ]}

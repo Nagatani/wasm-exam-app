@@ -93,13 +93,13 @@ async function login(page: Page, studentNumber: string) {
   await page.getByRole('button', { name: 'ログイン' }).click();
 }
 
-// From the student dashboard to the practice set, through the 演習 page.
+// From the student dashboard's 演習 block (the full list of practice sets) to
+// the practice set. The row's link is named by its whole text (title, badges,
+// counts); 問題数 tells it from a 続きから link.
 async function openPracticeSet(page: Page) {
-  await page.getByRole('link', { name: '演習セットの一覧' }).click();
-  // The row's link is named by its whole text (title, badges, counts).
   await page
-    .getByRole('region', { name: '演習セット', exact: true })
-    .getByRole('link', { name: new RegExp(`^${PRACTICE_TITLE}`) })
+    .getByRole('region', { name: '演習', exact: true })
+    .getByRole('link', { name: new RegExp(`^${PRACTICE_TITLE}.*問題数`) })
     .click();
 }
 

@@ -282,7 +282,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     return (
       <PageError
         message={error ?? '試験が見つかりません。'}
-        breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: '試験詳細' }]}
+        breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: '試験・演習', to: '/teacher/exams' }, { label: '試験詳細' }]}
       />
     );
   }
@@ -293,10 +293,11 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     section === 'settings'
       ? [
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: savedTitle || '試験詳細', to: `/teacher/exams/${exam.id}` },
           { label: '設定' },
         ]
-      : [{ label: 'ダッシュボード', to: '/teacher' }, { label: savedTitle || '試験詳細' }];
+      : [{ label: 'ダッシュボード', to: '/teacher' }, { label: '試験・演習', to: '/teacher/exams' }, { label: savedTitle || '試験詳細' }];
 
   return (
     <div className="page">

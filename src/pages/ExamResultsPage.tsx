@@ -181,6 +181,7 @@ export function ExamResultsPage() {
         message={error ?? '試験が見つかりません。'}
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: '試験', to: `/teacher/exams/${examId}` },
           { label: '成績' },
         ]}
@@ -195,6 +196,7 @@ export function ExamResultsPage() {
       <TopBar
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: results.exam.title, to: `/teacher/exams/${results.exam.id}` },
           { label: '成績' },
         ]}
