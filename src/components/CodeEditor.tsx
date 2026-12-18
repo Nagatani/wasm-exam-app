@@ -7,6 +7,7 @@ import {
   type MonacoDisposable,
   type MonacoStandaloneEditor,
 } from '../runner/monacoLoader';
+import { ensureEditorCompletions } from '../runner/monacoCompletions';
 import {
   MONACO_DARK_THEME_NAME,
   MONACO_LIGHT_THEME_NAME,
@@ -60,6 +61,9 @@ interface CodeEditorProps {
   // Accessible name for the editor region and Monaco's internal textarea.
   // Defaults to `${language} コードエディタ`.
   ariaLabel?: string;
+  // 入力補完 allowed here: a task page passes its exam's
+  // exams.editorCompletion. The browser's setting can still turn it off.
+  completion?: boolean;
 }
 
 const LANGUAGE_DISPLAY: Record<NonNullable<CodeEditorProps['language']>, string> = {
@@ -120,6 +124,7 @@ export function CodeEditor({
   onCmdS,
   markers,
   ariaLabel,
+  completion = true,
 }: CodeEditorProps) {
   const readOnlySection = useContext(ReadOnlyContext);
   const readOnly = readOnlyProp || readOnlySection;
@@ -145,6 +150,7 @@ export function CodeEditor({
     markers,
     resolvedAriaLabel,
     settings,
+    completion,
     onChange,
     onKeystroke,
     onPasteText,
@@ -161,6 +167,7 @@ export function CodeEditor({
       markers,
       resolvedAriaLabel,
       settings,
+      completion,
       onChange,
       onKeystroke,
       onPasteText,
@@ -177,13 +184,14 @@ export function CodeEditor({
       .then((monaco) => {
         if (cancelled || !containerRef.current) return;
         ensureEditorThemes(monaco);
+        ensureEditorCompletions(monaco);
         const latest = latestRef.current;
 
         const editor = monaco.editor.create(containerRef.current, {
           value: latest.value,
           language: latest.language,
           theme: latest.themeName,
-          ...toMonacoOptions(latest.settings),
+          ...toMonacoOptions(latest.settings, latest.completion),
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           automaticLayout: true,
@@ -308,8 +316,8 @@ export function CodeEditor({
   useEffect(() => onEditorSettingsChanged(() => setSettings(loadEditorSettings())), []);
 
   useEffect(() => {
-    editorRef.current?.updateOptions(toMonacoOptions(settings));
-  }, [settings]);
+    editorRef.current?.updateOptions(toMonacoOptions(settings, completion));
+  }, [settings, completion]);
 
   const changeFontSize = (delta: number) =>
     saveEditorSettings({ ...settings, fontSize: clampFontSize(settings.fontSize + delta) });

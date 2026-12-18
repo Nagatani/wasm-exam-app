@@ -244,6 +244,7 @@ export function TaskPreviewPage() {
                 if (compileMarkers.length > 0) setCompileMarkers([]);
               }}
               language={MONACO_LANGUAGE[task.language]}
+              completion={task.examEditorCompletion ?? true}
               height="fill"
               markers={compileMarkers}
               onCmdEnter={handleCmdEnter}

@@ -205,6 +205,8 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
       points: task.points,
       aiHintEnabled: task.aiHintEnabled,
       aiHintMaxStage: task.aiHintMaxStage,
+      // 入力補完 in the editor (the practice set's setting).
+      editorCompletion: task.editorCompletion,
       // Hidden (non-sample) test cases expose only `input` — same redaction
       // rule as the exam flow (server/src/routes/student.ts).
       testCases: task.testCases.map((tc) => ({
@@ -219,8 +221,11 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
 });
 
 async function loadPracticeTask(taskId: string, userId: string) {
-  const [task] = await sql<(Task & { examMode: string; examStatus: string; examCourseId: string | null })[]>`
-    SELECT t.*, e.mode AS "examMode", e.status AS "examStatus", e."courseId" AS "examCourseId"
+  const [task] = await sql<
+    (Task & { examMode: string; examStatus: string; examCourseId: string | null; editorCompletion: boolean })[]
+  >`
+    SELECT t.*, e.mode AS "examMode", e.status AS "examStatus", e."courseId" AS "examCourseId",
+      e."editorCompletion"
     FROM tasks t JOIN exams e ON e.id = t."examId"
     WHERE t.id = ${taskId}`;
   if (
@@ -231,8 +236,8 @@ async function loadPracticeTask(taskId: string, userId: string) {
   ) {
     return null;
   }
-  const { examMode: _mode, examStatus: _status, examCourseId: _courseId, ...plain } = task;
-  return (await withTestCases(sql, [plain]))[0]!;
+  const { examMode: _mode, examStatus: _status, examCourseId: _courseId, editorCompletion, ...plain } = task;
+  return { ...(await withTestCases(sql, [plain]))[0]!, editorCompletion };
 }
 
 // Ephemeral preview — judges but never persists, identical semantics to the

@@ -110,6 +110,8 @@ export interface StudentTask {
   language: Language;
   starterCode: string | null;
   points: number;
+  // 入力補完 in the editor (the exam's setting).
+  editorCompletion: boolean;
   testCases: StudentTestCase[];
 }
 

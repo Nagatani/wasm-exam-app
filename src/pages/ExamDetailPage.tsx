@@ -40,6 +40,9 @@ import { ObjectivesSection } from '../components/examDetail/ObjectivesSection';
 import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
 import { objectiveLabel } from '../lib/learningUnits';
 
+const EDITOR_COMPLETION_HELP_TEXT =
+  'オンにすると、解答画面のエディタで、その言語のキーワードや基本的な関数（Java の IO.println、Python の print・input、C の printf・scanf など）とコード中にある名前が入力候補に出ます。オフにすると、入力候補は一切出ません。候補を確定して入力した文字もキー入力数には1回分しか数えられないため、オンの試験ではキー入力数が少なめに出ます。';
+
 // The exam fields the metadata form persists — used to detect unsaved edits.
 function examFormKey(e: ExamDetail): string {
   return JSON.stringify({
@@ -56,6 +59,7 @@ function examFormKey(e: ExamDetail): string {
     resultsReleased: e.resultsReleased,
     solutionsReleased: e.solutionsReleased,
     isTrial: e.isTrial,
+    editorCompletion: e.editorCompletion,
   });
 }
 
@@ -164,6 +168,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         resultsReleased: exam.mode === 'EXAM' && exam.resultsReleased,
         solutionsReleased: exam.mode === 'EXAM' && exam.solutionsReleased,
         isTrial: exam.mode === 'EXAM' && exam.isTrial,
+        editorCompletion: exam.editorCompletion,
       });
       savedSnapshotRef.current = examFormKey({ ...sent, ...updated });
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -700,6 +705,17 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                       </span>
                     </label>
                   )}
+                  <div className="mt-3 flex items-center text-sm">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={exam.editorCompletion}
+                        onChange={(e) => setExam({ ...exam, editorCompletion: e.target.checked })}
+                      />
+                      コードエディタの入力補完を使えるようにする
+                    </label>
+                    <HelpPopover text={EDITOR_COMPLETION_HELP_TEXT} />
+                  </div>
                 </SettingsSection>
 
                 <SettingsSection title="公開">

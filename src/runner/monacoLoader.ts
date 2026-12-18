@@ -60,6 +60,8 @@ export interface MonacoEditorOptions {
   wordBasedSuggestions?: 'off' | 'currentDocument' | 'matchingDocuments';
   autoClosingBrackets?: 'languageDefined' | 'never';
   autoClosingQuotes?: 'languageDefined' | 'never';
+  suggest?: Record<string, boolean>;
+  parameterHints?: { enabled: boolean };
 }
 
 export interface MonacoCreateOptions extends MonacoEditorOptions {
@@ -87,7 +89,52 @@ export interface MonacoStandaloneEditor {
   dispose(): void;
 }
 
+export interface MonacoPosition {
+  lineNumber: number;
+  column: number;
+}
+
+export interface MonacoCompletionItem {
+  label: string;
+  kind: number;
+  detail?: string;
+  insertText: string;
+  range: MonacoRange;
+  sortText?: string;
+}
+
+export interface MonacoCompletionModel {
+  getValue(): string;
+  getLineContent(lineNumber: number): string;
+}
+
+export interface MonacoCompletionProvider {
+  triggerCharacters?: string[];
+  provideCompletionItems(
+    model: MonacoCompletionModel,
+    position: MonacoPosition,
+  ): { suggestions: MonacoCompletionItem[] };
+}
+
+// The parts of monaco.languages.typescript's defaults the app configures.
+export interface MonacoTsDefaults {
+  getCompilerOptions(): Record<string, unknown>;
+  setCompilerOptions(options: Record<string, unknown>): void;
+  addExtraLib(content: string, filePath?: string): MonacoDisposable;
+}
+
 export interface Monaco {
+  languages: {
+    registerCompletionItemProvider(languageId: string, provider: MonacoCompletionProvider): MonacoDisposable;
+    CompletionItemKind: Record<
+      'Keyword' | 'Function' | 'Method' | 'Class' | 'Module' | 'Constant' | 'Property' | 'Text',
+      number
+    >;
+    typescript?: {
+      javascriptDefaults: MonacoTsDefaults;
+      typescriptDefaults: MonacoTsDefaults;
+    };
+  };
   editor: {
     create(domElement: HTMLElement, options?: MonacoCreateOptions): MonacoStandaloneEditor;
     defineTheme(themeName: string, themeData: MonacoThemeData): void;

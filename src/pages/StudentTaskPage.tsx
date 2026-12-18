@@ -633,6 +633,7 @@ export function StudentTaskPage() {
                 if (compileMarkers.length > 0) setCompileMarkers([]);
               }}
               language={MONACO_LANGUAGE[task.language]}
+              completion={task.editorCompletion}
               height="fill"
               markers={editorMarkers}
               readOnly={timeUp}

@@ -55,8 +55,11 @@ function taskSummaries(examId: string) {
 // exam opens, before starting, or after the attempt ended. An attempt past
 // its deadline (+ `graceMs`) is settled here and counts as ended.
 export async function findStudentExamTask(taskId: string, userId: string, graceMs = 0) {
-  const [row] = await sql<(Task & { examStatus: string; examMode: string; examCourseId: string | null })[]>`
-    SELECT t.*, e.status AS "examStatus", e.mode AS "examMode", e."courseId" AS "examCourseId"
+  const [row] = await sql<
+    (Task & { examStatus: string; examMode: string; examCourseId: string | null; editorCompletion: boolean })[]
+  >`
+    SELECT t.*, e.status AS "examStatus", e.mode AS "examMode", e."courseId" AS "examCourseId",
+      e."editorCompletion"
     FROM tasks t JOIN exams e ON e.id = t."examId"
     WHERE t.id = ${taskId}`;
   if (
@@ -67,8 +70,8 @@ export async function findStudentExamTask(taskId: string, userId: string, graceM
   ) {
     throw notFound('問題が見つかりません。');
   }
-  const { examStatus: _status, examMode: _mode, examCourseId: _courseId, ...plain } = row;
-  const task = (await withTestCases(sql, [plain]))[0]!;
+  const { examStatus: _status, examMode: _mode, examCourseId: _courseId, editorCompletion, ...plain } = row;
+  const task = { ...(await withTestCases(sql, [plain]))[0]!, editorCompletion };
   const attempt = await latestAttempt(task.examId, userId);
   if (
     !attempt ||

@@ -75,10 +75,12 @@ tasksRouter.get('/:taskId', async (req, res) => {
 
   const access = await examAccess(req.user!, task.examId);
   // examTitle: for the editor's breadcrumbs; examMode: AI hints are a
-  // practice-only setting; objectives: the exam's 学習のねらい, to choose
+  // practice-only setting; examEditorCompletion: the preview's editor follows
+  // the exam's 入力補完; objectives: the exam's 学習のねらい, to choose
   // this task's from.
   const [[exam], objectives] = await Promise.all([
-    sql<{ title: string; mode: ExamMode }[]>`SELECT title, mode FROM exams WHERE id = ${task.examId}`,
+    sql<{ title: string; mode: ExamMode; editorCompletion: boolean }[]>`
+      SELECT title, mode, "editorCompletion" FROM exams WHERE id = ${task.examId}`,
     examObjectives(sql, task.examId),
   ]);
   res.json({
@@ -87,6 +89,7 @@ tasksRouter.get('/:taskId', async (req, res) => {
       canEdit: access?.canEdit ?? false,
       examTitle: exam?.title ?? '',
       examMode: exam?.mode ?? 'EXAM',
+      examEditorCompletion: exam?.editorCompletion ?? true,
       objectives: objectives.map(({ id, unit, description }) => ({ id, unit, description })),
     },
   });

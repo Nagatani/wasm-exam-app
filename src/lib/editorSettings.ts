@@ -3,16 +3,17 @@ import type { MonacoEditorOptions } from '../runner/monacoLoader';
 // Code-editor display preferences, per browser (localStorage), applied to
 // every CodeEditor (student task pages and teacher editors alike).
 //
-// Deliberately limited to things that don't write code for the student:
-// size, wrapping, and switching Monaco's *existing* typing aids (word
-// suggestions, auto-closed brackets/quotes) off. Nothing here adds input
-// help, so the keystroke/paste metrics keep their meaning; turning the aids
-// off only makes a student type more of the program themselves.
+// Size, wrapping, and switching the typing aids (completion, auto-closed
+// brackets/quotes) off. Whether completion is offered at all is the exam's
+// setting (exams.editorCompletion, the `completionAllowed` argument below);
+// a student can only turn it off for themselves, never on where the exam
+// has it off.
 
 export interface EditorSettings {
   fontSize: number;
   wordWrap: boolean;
-  // Monaco's suggestion popup (keywords / words already in the file).
+  // The completion popup (the language's keywords and basic functions, names
+  // already in the code — src/runner/monacoCompletions.ts).
   suggestions: boolean;
   // Auto-inserting the closing ) ] } " ' after typing the opening one.
   autoClosing: boolean;
@@ -60,14 +61,35 @@ export function parseEditorSettings(raw: string | null): EditorSettings {
   };
 }
 
-export function toMonacoOptions(settings: EditorSettings): MonacoEditorOptions {
+// Every kind of suggestion Monaco can show (its `suggest.show*` options).
+// Turning them all off is what also silences an explicit Ctrl+Space and
+// JS/TS's language service, which quickSuggestions alone don't.
+const SUGGEST_KINDS = [
+  'Methods', 'Functions', 'Constructors', 'Deprecated', 'Fields', 'Variables', 'Classes', 'Structs',
+  'Interfaces', 'Modules', 'Properties', 'Events', 'Operators', 'Units', 'Values', 'Constants', 'Enums',
+  'EnumMembers', 'Keywords', 'Words', 'Colors', 'Files', 'References', 'Customcolors', 'Folders',
+  'TypeParameters', 'Snippets', 'Users', 'Issues',
+] as const;
+
+function suggestKinds(show: boolean): Record<string, boolean> {
+  return Object.fromEntries(SUGGEST_KINDS.map((k) => [`show${k}`, show]));
+}
+
+// `completionAllowed`: the exam's 入力補完 setting (true outside a task page).
+export function toMonacoOptions(settings: EditorSettings, completionAllowed = true): MonacoEditorOptions {
+  const completion = completionAllowed && settings.suggestions;
   return {
     fontSize: settings.fontSize,
     wordWrap: settings.wordWrap ? 'on' : 'off',
     // Monaco's default when on: suggest in code, not in comments/strings.
-    quickSuggestions: settings.suggestions ? { other: 'on', comments: 'off', strings: 'off' } : false,
-    suggestOnTriggerCharacters: settings.suggestions,
-    wordBasedSuggestions: settings.suggestions ? 'matchingDocuments' : 'off',
+    quickSuggestions: completion ? { other: 'on', comments: 'off', strings: 'off' } : false,
+    suggestOnTriggerCharacters: completion,
+    // Monaco's own word list is dropped as soon as a language provider
+    // answers, so the providers (src/runner/monacoCompletions.ts) add the
+    // code's words themselves; off here to avoid listing them twice.
+    wordBasedSuggestions: 'off',
+    suggest: suggestKinds(completion),
+    parameterHints: { enabled: completion },
     autoClosingBrackets: settings.autoClosing ? 'languageDefined' : 'never',
     autoClosingQuotes: settings.autoClosing ? 'languageDefined' : 'never',
   };

@@ -68,6 +68,8 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
       language: task.language,
       starterCode: task.starterCode,
       points: task.points,
+      // 入力補完 in the editor (the exam's setting).
+      editorCompletion: task.editorCompletion,
       // Hidden (non-sample) test cases expose only `input`.
       testCases: task.testCases.map((tc) => ({
         id: tc.id,

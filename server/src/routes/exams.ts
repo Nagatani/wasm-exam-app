@@ -95,6 +95,8 @@ const examInputBaseSchema = z.object({
   solutionsReleased: z.boolean().optional(),
   // お試し試験 (EXAM only): left out of the dashboards' averages.
   isTrial: z.boolean().optional(),
+  // 入力補完 in the students' code editor (both modes); omit to keep.
+  editorCompletion: z.boolean().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
@@ -164,6 +166,7 @@ examsRouter.post('/', async (req, res) => {
     defaultLanguage: input.defaultLanguage,
     status: input.status ?? 'DRAFT',
     mode: input.mode ?? 'EXAM',
+    editorCompletion: input.editorCompletion,
     createdById: req.user!.id,
   });
   const [exam] = await sql<Exam[]>`INSERT INTO exams ${sql(values)} RETURNING *`;
