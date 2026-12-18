@@ -11,6 +11,7 @@ import {
   maybeSettleAttempt,
 } from './attempts.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from './visibility.ts';
+import { isRecentlyPublished } from './newMark.ts';
 
 // The student's timed-exam flow behind routes/student.ts (/api/student):
 // listing, starting / resuming an attempt, the final-submit review, the
@@ -234,6 +235,8 @@ export async function listStudentExams(userId: string) {
         // `latestSubmitted`) — this only ever hides the *old* score during
         // the live retake window, not the student's own just-finished result.
         latestScore: hasInProgress || grading ? null : (latestSubmitted?.score ?? null),
+        // Published recently and never started (新着).
+        isNew: list.length === 0 && isRecentlyPublished(exam.publishedAt, now),
       };
     }),
   };

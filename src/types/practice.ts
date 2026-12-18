@@ -20,6 +20,8 @@ export interface PracticeExamSummary {
   attemptedTaskCount: number;
   submissionCount: number;
   lastSubmittedAt: string | null;
+  // Published in the last few days and never submitted to (新着).
+  isNew: boolean;
 }
 
 export type PracticeTaskProgress = 'solved' | 'attempted' | 'none';
@@ -75,4 +77,21 @@ export interface PracticeSubmitResult {
   // Java (run on the judge): stderr of each test case that didn't finish normally.
   runtimeStderr?: Record<string, string>;
   submittedAt: string;
+}
+
+// GET /api/student/practice/review — a task submitted but never AC.
+export interface PracticeReviewTask {
+  taskId: string;
+  taskTitle: string;
+  taskOrder: number;
+  examId: string;
+  examTitle: string;
+  submissionCount: number;
+  lastSubmittedAt: string;
+  lastStatus: OverallStatus;
+}
+
+export interface PracticeNote {
+  note: string;
+  updatedAt: string | null;
 }

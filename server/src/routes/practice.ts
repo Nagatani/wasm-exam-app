@@ -5,7 +5,8 @@ import { groupBy, withTestCases } from '../lib/taskQueries.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import { runAndJudge } from '../lib/execution.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, notFound, parseRequest } from '../lib/http.ts';
+import { isRecentlyPublished } from '../lib/newMark.ts';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
 // support. Deliberately routes around every ExamAttempt/TaskDraft concept —
@@ -103,7 +104,46 @@ practiceRouter.get('/exams', async (req, res) => {
       attemptedTaskCount: attemptedByExam.get(exam.id)?.size ?? 0,
       submissionCount: subCountByExam.get(exam.id) ?? 0,
       lastSubmittedAt: lastSubByExam.get(exam.id) ?? null,
+      // Published recently and never submitted to (新着).
+      isNew: !subCountByExam.get(exam.id) && isRecentlyPublished(exam.publishedAt),
     })),
+  });
+});
+
+// 復習リスト: the caller's practice tasks that were submitted but never AC,
+// most recently tried first, across the practice sets they can see.
+practiceRouter.get('/review', async (req, res) => {
+  const userId = req.user!.id;
+  const enrolled = await enrolledCourseIds(userId);
+  const rows = await sql<
+    {
+      taskId: string;
+      taskTitle: string;
+      taskOrder: number;
+      examId: string;
+      examTitle: string;
+      courseId: string | null;
+      submissionCount: number;
+      lastSubmittedAt: Date;
+      lastStatus: SubmissionStatus;
+    }[]
+  >`
+    SELECT t.id AS "taskId", t.title AS "taskTitle", t."order" AS "taskOrder",
+           e.id AS "examId", e.title AS "examTitle", e."courseId",
+           count(*)::int AS "submissionCount", max(s."submittedAt") AS "lastSubmittedAt",
+           (array_agg(s."overallStatus" ORDER BY s."submittedAt" DESC))[1] AS "lastStatus"
+    FROM practice_submissions s
+    JOIN tasks t ON t.id = s."taskId"
+    JOIN exams e ON e.id = t."examId"
+    WHERE s."studentId" = ${userId} AND e.status = 'PUBLISHED' AND e.mode = 'PRACTICE'
+    GROUP BY t.id, e.id
+    HAVING NOT bool_or(s."overallStatus" = 'AC')
+    ORDER BY max(s."submittedAt") DESC`;
+  res.json({
+    tasks: rows
+      .filter((r) => examVisible(r.courseId, enrolled))
+      .slice(0, 20)
+      .map(({ courseId: _courseId, ...r }) => r),
   });
 });
 
@@ -252,6 +292,38 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
     runtimeStderr,
     submittedAt: submission.submittedAt,
   });
+});
+
+// The caller's own note on this task (practice_notes; nobody else reads it).
+practiceRouter.get('/tasks/:taskId/note', async (req, res) => {
+  const userId = req.user!.id;
+  const task = await loadPracticeTask(req.params.taskId, userId);
+  if (!task) throw notFound('問題が見つかりません。');
+  const [row] = await sql<{ note: string; updatedAt: Date }[]>`
+    SELECT note, "updatedAt" FROM practice_notes WHERE "studentId" = ${userId} AND "taskId" = ${task.id}`;
+  res.json({ note: row?.note ?? '', updatedAt: row?.updatedAt ?? null });
+});
+
+const noteSchema = z.object({
+  note: z.string().max(5000, 'メモは5000文字以内で入力してください。'),
+});
+
+// Saves (or, when empty, deletes) the caller's note on this task.
+practiceRouter.put('/tasks/:taskId/note', async (req, res) => {
+  const userId = req.user!.id;
+  const task = await loadPracticeTask(req.params.taskId, userId);
+  if (!task) throw notFound('問題が見つかりません。');
+  const { note } = parseRequest(noteSchema, req.body);
+  if (!note.trim()) {
+    await sql`DELETE FROM practice_notes WHERE "studentId" = ${userId} AND "taskId" = ${task.id}`;
+    res.json({ note: '', updatedAt: null });
+    return;
+  }
+  const [row] = await sql<{ note: string; updatedAt: Date }[]>`
+    INSERT INTO practice_notes ("studentId", "taskId", note) VALUES (${userId}, ${task.id}, ${note})
+    ON CONFLICT ("studentId", "taskId") DO UPDATE SET note = EXCLUDED.note
+    RETURNING note, "updatedAt"`;
+  res.json(row);
 });
 
 // The caller's own submission history for this task, most recent first.

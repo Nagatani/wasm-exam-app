@@ -11,6 +11,9 @@ import { StatStrip } from '../components/layout/StatStrip';
 import { getStudentExam, listStudentExams, startAttempt } from '../api/student';
 import { StartExamDialog } from '../components/StartExamDialog';
 import { AiFeatureCard } from '../components/AiFeatureCard';
+import { PracticeShortcuts } from '../components/student/PracticeShortcuts';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../lib/practiceFilter';
 import { listPracticeExams } from '../api/practice';
 import {
   getRuntimeReadiness,
@@ -144,6 +147,7 @@ export function StudentDashboard() {
   const [busyId, setBusyId] = useState<string | null>(null);
   // 受験する → StartExamDialog first; the attempt starts only from its 開始する.
   const [confirmStart, setConfirmStart] = useState<StudentExamSummary | null>(null);
+  const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all');
   const ready = useRuntimeReadiness();
 
   useEffect(() => {
@@ -334,6 +338,7 @@ export function StudentDashboard() {
                             {exam.courseName}
                           </span>
                         )}
+                        {exam.isNew && <span className="badge badge--highlight ml-2 text-xs">新着</span>}
                         {exam.hasInProgress && (
                           <span className="badge badge--accent badge--solid ml-2 text-xs">
                             受験中
@@ -428,12 +433,23 @@ export function StudentDashboard() {
         <section className="page-section" aria-labelledby="practice-list-heading">
           <div className="section-header">
             <h2 id="practice-list-heading" className="section-header__title">演習</h2>
+            {practiceExams.length > 0 && (
+              <SegmentedControl
+                label="演習の絞り込み"
+                options={PRACTICE_FILTER_OPTIONS}
+                value={practiceFilter}
+                onChange={setPracticeFilter}
+              />
+            )}
           </div>
+          {profile && <PracticeShortcuts userId={profile.id} />}
           {practiceExams.length === 0 ? (
             <p className="text-sm text-muted">現在利用できる演習セットはありません。</p>
+          ) : filterPractice(practiceExams, practiceFilter).length === 0 ? (
+            <p className="text-sm text-muted">該当する演習セットはありません。</p>
           ) : (
             <ul className="card card--flush card--divided">
-              {practiceExams.map((exam) => {
+              {filterPractice(practiceExams, practiceFilter).map((exam) => {
                 const pct =
                   exam.taskCount > 0 ? Math.round((exam.solvedTaskCount / exam.taskCount) * 100) : 0;
                 const done = exam.taskCount > 0 && exam.solvedTaskCount >= exam.taskCount;
@@ -451,6 +467,7 @@ export function StudentDashboard() {
                               {exam.courseName}
                             </span>
                           )}
+                          {exam.isNew && <span className="badge badge--highlight ml-2 text-xs">新着</span>}
                         </p>
                         {exam.description && <p className="text-sm text-muted">{exam.description}</p>}
                         <p className="text-sm text-muted">

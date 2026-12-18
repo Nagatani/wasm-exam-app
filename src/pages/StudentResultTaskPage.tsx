@@ -98,7 +98,7 @@ export function StudentResultTaskPage() {
             提出したコード
           </h2>
           {data.code !== null ? (
-            <pre className="well max-h-96 overflow-auto p-3 font-mono text-sm">{data.code || '(空)'}</pre>
+            <pre className="well max-h-72 overflow-auto p-3 font-mono text-sm">{data.code || '(空)'}</pre>
           ) : (
             <p className="text-sm text-muted">この問題は提出していません（下書きが保存されていませんでした）。</p>
           )}
@@ -181,7 +181,7 @@ export function StudentResultTaskPage() {
               <p className="mb-2 text-xs text-muted">
                 解答例は書き方の一例です。同じ結果になれば、別の書き方でも正解です。
               </p>
-              <pre className="well max-h-96 overflow-auto p-3 font-mono text-sm">{data.solution.code}</pre>
+              <pre className="well max-h-72 overflow-auto p-3 font-mono text-sm">{data.solution.code}</pre>
             </>
           ) : (
             <p className="text-sm text-muted">

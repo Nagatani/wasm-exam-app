@@ -13,11 +13,13 @@ import type {
   ExamObjective,
   ExamTimeExtension,
   PasswordResetRequest,
+  PracticeNote,
   PracticeSubmission,
   RecoveryCode,
   Session,
   Solution,
   Submission,
+  SubmissionFeedback,
   Task,
   TaskDraft,
   TestCase,
@@ -46,6 +48,8 @@ interface Tables {
   solutions: Solution;
   submissions: Submission;
   practice_submissions: PracticeSubmission;
+  practice_notes: PracticeNote;
+  submission_feedback: SubmissionFeedback;
 }
 type Table = keyof Tables;
 type Where<T extends Table> = Partial<Tables[T]>;

@@ -127,6 +127,8 @@ export interface Exam {
   // model solutions (lib/studentResultDetail.ts).
   resultsReleased: boolean;
   solutionsReleased: boolean;
+  // Last DRAFT → PUBLISHED (set by a trigger), for the students' 新着 mark.
+  publishedAt: Date | null;
 }
 
 // exam_attempts
@@ -193,6 +195,16 @@ export interface SubmissionFeedback {
   submissionId: string;
   comment: string;
   authorId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// practice_notes — a student's private note on a practice task
+export interface PracticeNote {
+  id: string;
+  studentId: string;
+  taskId: string;
+  note: string;
   createdAt: Date;
   updatedAt: Date;
 }

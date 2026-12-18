@@ -134,7 +134,7 @@ export function AiFeatureCard({ audience }: { audience: Audience }) {
   );
 
   const blockedNotice = blocked && (
-    <p className="callout callout--caution mb-3 text-xs">
+    <p className="callout callout--caution mb-3 p-2 text-xs">
       このブラウザではAI機能を使えません。WebGPUに対応したブラウザ（パソコン版の最新の Chrome または Edge
       など）で開いてください。対応ブラウザでも、GPUが無効になっている、または古いPCでは使えないことがあります。
     </p>
@@ -161,7 +161,7 @@ export function AiFeatureCard({ audience }: { audience: Audience }) {
       {header}
 
       <div role="status" aria-live="polite">
-        <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+        <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted">このブラウザ</dt>
           <dd className="m-0">未設定（オフ）</dd>
           <dt className="text-muted">WebGPU</dt>
