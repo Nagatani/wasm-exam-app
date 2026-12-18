@@ -117,6 +117,8 @@ export interface ExamDetail {
   solutionsReleased: boolean;
   // お試し試験 (EXAM only): graded, but left out of the dashboards' averages.
   isTrial: boolean;
+  // 入力補完 in the students' code editor (src/runner/monacoCompletions.ts).
+  editorCompletion: boolean;
   createdById: string;
   createdAt: string;
   updatedAt: string;
@@ -203,6 +205,9 @@ export interface TaskDetail {
   // Its exam's mode (GET /api/tasks/:taskId only): AI hints are offered only
   // in PRACTICE, so the editor disables that setting for an EXAM task.
   examMode?: ExamMode;
+  // Its exam's 入力補完 setting (GET /api/tasks/:taskId only): the task
+  // preview's editor follows it.
+  examEditorCompletion?: boolean;
   // Its exam's 学習のねらい (GET /api/tasks/:taskId only).
   objectives?: ExamObjective[];
 }

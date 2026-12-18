@@ -33,25 +33,40 @@ describe('parseEditorSettings', () => {
 });
 
 describe('toMonacoOptions', () => {
-  it('the defaults reproduce the editor as it was (aids on, no wrap, 14px)', () => {
-    assert.deepEqual(toMonacoOptions(DEFAULT_EDITOR_SETTINGS), {
-      fontSize: 14,
-      wordWrap: 'off',
-      quickSuggestions: { other: 'on', comments: 'off', strings: 'off' },
-      suggestOnTriggerCharacters: true,
-      wordBasedSuggestions: 'matchingDocuments',
-      autoClosingBrackets: 'languageDefined',
-      autoClosingQuotes: 'languageDefined',
-    });
+  it('the defaults: completion on, auto-closing on, no wrap, 14px', () => {
+    const o = toMonacoOptions(DEFAULT_EDITOR_SETTINGS);
+    assert.equal(o.fontSize, 14);
+    assert.equal(o.wordWrap, 'off');
+    assert.deepEqual(o.quickSuggestions, { other: 'on', comments: 'off', strings: 'off' });
+    assert.equal(o.suggestOnTriggerCharacters, true);
+    assert.ok(Object.values(o.suggest!).every((v) => v === true));
+    assert.deepEqual(o.parameterHints, { enabled: true });
+    assert.equal(o.autoClosingBrackets, 'languageDefined');
+    assert.equal(o.autoClosingQuotes, 'languageDefined');
   });
 
-  it('turning the aids off disables suggestions and auto-closing', () => {
+  it("Monaco's own word list stays off: the providers add the code's words themselves", () => {
+    assert.equal(toMonacoOptions(DEFAULT_EDITOR_SETTINGS).wordBasedSuggestions, 'off');
+  });
+
+  it('turning the aids off disables every suggestion (Ctrl+Space too) and auto-closing', () => {
     const o = toMonacoOptions({ fontSize: 20, wordWrap: true, suggestions: false, autoClosing: false });
     assert.equal(o.wordWrap, 'on');
     assert.equal(o.quickSuggestions, false);
     assert.equal(o.suggestOnTriggerCharacters, false);
-    assert.equal(o.wordBasedSuggestions, 'off');
+    assert.ok(Object.keys(o.suggest!).length > 20);
+    assert.ok(Object.values(o.suggest!).every((v) => v === false));
+    assert.deepEqual(o.parameterHints, { enabled: false });
     assert.equal(o.autoClosingBrackets, 'never');
     assert.equal(o.autoClosingQuotes, 'never');
+  });
+
+  it("an exam with completion off wins over the browser's setting", () => {
+    const o = toMonacoOptions(DEFAULT_EDITOR_SETTINGS, false);
+    assert.equal(o.quickSuggestions, false);
+    assert.equal(o.suggestOnTriggerCharacters, false);
+    assert.ok(Object.values(o.suggest!).every((v) => v === false));
+    // The other aids are the student's own choice.
+    assert.equal(o.autoClosingBrackets, 'languageDefined');
   });
 });

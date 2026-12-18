@@ -1745,6 +1745,7 @@ export function buildSampleExam(mode: SampleMode, language: Language): PortableE
       timeLimitMinutes: set.timeLimitMinutes,
       maxAttempts: set.maxAttempts,
       defaultLanguage: language,
+      editorCompletion: true,
     },
     objectives: set.entries.map((e) => e.problem.objective),
     tasks: set.entries.map((e, i) => toTask(e, language, set.aiHint, i)),

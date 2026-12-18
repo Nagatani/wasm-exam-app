@@ -131,6 +131,8 @@ export interface Exam {
   publishedAt: Date | null;
   // お試し試験 (EXAM only): left out of the dashboards' averages.
   isTrial: boolean;
+  // 入力補完 on the task pages (src/runner/monacoCompletions.ts).
+  editorCompletion: boolean;
 }
 
 // exam_attempts

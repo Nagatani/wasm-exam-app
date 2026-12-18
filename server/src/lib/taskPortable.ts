@@ -82,6 +82,8 @@ const portableExamMetaSchema = z
     timeLimitMinutes: z.number().int().positive().nullable().default(null),
     maxAttempts: z.number().int().positive().nullable().default(1),
     defaultLanguage: languageSchema.default('C'),
+    // 入力補完; defaulted so a file exported before it existed validates.
+    editorCompletion: z.boolean().default(true),
   })
   .superRefine((data, ctx) => {
     if (data.mode !== 'PRACTICE' && data.timeLimitMinutes == null) {
@@ -119,6 +121,7 @@ export interface PortableExamSource {
   timeLimitMinutes: number | null;
   maxAttempts: number | null;
   defaultLanguage: PortableTask['language'];
+  editorCompletion: boolean;
   objectives: Array<{ id: string; unit: string; description: string }>;
   tasks: Array<{
     objectiveId: string | null;
@@ -158,6 +161,7 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
       timeLimitMinutes: src.mode === 'PRACTICE' ? null : src.timeLimitMinutes,
       maxAttempts: src.mode === 'PRACTICE' ? null : src.maxAttempts,
       defaultLanguage: src.defaultLanguage,
+      editorCompletion: src.editorCompletion,
     },
     objectives: src.objectives.map((o) => ({ unit: o.unit, description: o.description })),
     tasks: src.tasks.map((t) => ({

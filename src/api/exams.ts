@@ -39,6 +39,7 @@ interface ExamInput {
   resultsReleased?: boolean;
   solutionsReleased?: boolean;
   isTrial?: boolean;
+  editorCompletion?: boolean;
 }
 
 export function getTeacherDashboard() {

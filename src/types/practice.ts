@@ -58,6 +58,8 @@ export interface PracticeTask {
   aiHintEnabled: boolean;
   // How many of the 3 fixed hint stages (1-3) are exposed when enabled.
   aiHintMaxStage: number;
+  // 入力補完 in the editor (the practice set's setting).
+  editorCompletion: boolean;
   testCases: StudentTestCase[];
 }
 
