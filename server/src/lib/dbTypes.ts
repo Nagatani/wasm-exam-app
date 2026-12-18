@@ -123,6 +123,10 @@ export interface Exam {
   courseId: string | null;
   defaultLanguage: Language;
   mode: ExamMode;
+  // The teacher let the students see their own submissions' detail / the
+  // model solutions (lib/studentResultDetail.ts).
+  resultsReleased: boolean;
+  solutionsReleased: boolean;
 }
 
 // exam_attempts
@@ -179,6 +183,16 @@ export interface ExamObjective {
   order: number;
   unit: string;
   description: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// submission_feedback — a teacher's comment on one submission
+export interface SubmissionFeedback {
+  id: string;
+  submissionId: string;
+  comment: string;
+  authorId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

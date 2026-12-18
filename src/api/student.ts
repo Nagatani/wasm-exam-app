@@ -6,6 +6,7 @@ import type {
   StudentExamResult,
   StudentExamState,
   StudentExamSummary,
+  StudentResultTask,
   StudentTaskResponse,
   AttemptReview,
   TaskDraftMetrics,
@@ -84,4 +85,8 @@ export function submitExam(examId: string) {
 
 export function getStudentExamResult(examId: string) {
   return apiFetch<StudentExamResult>(`/api/student/exams/${examId}/result`);
+}
+
+export function getStudentResultTask(examId: string, taskId: string) {
+  return apiFetch<StudentResultTask>(`/api/student/exams/${examId}/result/tasks/${taskId}`);
 }

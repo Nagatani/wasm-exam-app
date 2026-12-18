@@ -24,6 +24,7 @@ const SandboxPage = lazy(() => import('./pages/SandboxPage').then((m) => ({ defa
 const AiEvalPage = lazy(() => import('./pages/AiEvalPage').then((m) => ({ default: m.AiEvalPage })));
 const StudentTaskPage = lazy(() => import('./pages/StudentTaskPage').then((m) => ({ default: m.StudentTaskPage })));
 const StudentExamFinishedPage = lazy(() => import('./pages/StudentExamFinishedPage').then((m) => ({ default: m.StudentExamFinishedPage })));
+const StudentResultTaskPage = lazy(() => import('./pages/StudentResultTaskPage').then((m) => ({ default: m.StudentResultTaskPage })));
 const PracticeSetPage = lazy(() => import('./pages/PracticeSetPage').then((m) => ({ default: m.PracticeSetPage })));
 const PracticeTaskPage = lazy(() => import('./pages/PracticeTaskPage').then((m) => ({ default: m.PracticeTaskPage })));
 const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage').then((m) => ({ default: m.ExamResultsPage })));
@@ -143,6 +144,15 @@ function App() {
                 <MainLandmark>
                   <StudentExamFinishedPage />
                 </MainLandmark>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/exams/:examId/result/tasks/:taskId"
+            title="試験結果の詳細"
+            element={
+              <ProtectedRoute role="STUDENT">
+                <StudentResultTaskPage />
               </ProtectedRoute>
             }
           />

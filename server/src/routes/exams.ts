@@ -21,7 +21,7 @@ import {
 } from '../lib/examAccess.ts';
 import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
-import { getSubmissionDetail } from '../lib/submissionDetail.ts';
+import { getSubmissionDetail, setSubmissionFeedback } from '../lib/submissionDetail.ts';
 import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
 import {
   examObjectives,
@@ -89,6 +89,10 @@ const examInputBaseSchema = z.object({
   defaultLanguage: languageSchema.optional(),
   status: z.enum(['DRAFT', 'PUBLISHED']).optional(),
   mode: examModeSchema.optional(),
+  // Let students see their submissions' detail / the model solutions
+  // (lib/studentResultDetail.ts). EXAM only; omit to keep.
+  resultsReleased: z.boolean().optional(),
+  solutionsReleased: z.boolean().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
@@ -468,6 +472,19 @@ examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) 
 examsRouter.get('/:examId/students/:studentId/submission-detail', async (req, res) => {
   const { examId, studentId } = req.params;
   res.json(await getSubmissionDetail(examId, studentId, req.query.attempt));
+});
+
+const feedbackSchema = z.object({
+  comment: z.string().max(2000, 'コメントは2000文字以内で入力してください。'),
+});
+
+// A teacher's comment on one submission, shown on the student's result page;
+// an empty comment removes it.
+examsRouter.put('/:examId/submissions/:submissionId/feedback', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { comment } = parseRequest(feedbackSchema, req.body);
+  const feedback = await setSubmissionFeedback(req.params.examId, req.params.submissionId, comment, req.user!.id);
+  res.json({ feedback });
 });
 
 // "差し戻し" (lib/studentAccommodations.ts resetStudentResults): irreversible.

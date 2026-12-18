@@ -52,7 +52,8 @@ type CopiedTask = TaskContent & { objectiveIndex: number | null };
 // Inserts an exam, its objectives and its tasks in one transaction; returns
 // its list row.
 async function insertExam(
-  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt'>,
+  // A copy never carries the release flags (their DB default: off).
+  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased'>,
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],
 ) {
