@@ -53,6 +53,8 @@ function examFormKey(e: ExamDetail): string {
     courseId: e.courseId,
     defaultLanguage: e.defaultLanguage,
     status: e.status,
+    resultsReleased: e.resultsReleased,
+    solutionsReleased: e.solutionsReleased,
   });
 }
 
@@ -158,6 +160,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         courseId: exam.courseId,
         defaultLanguage: exam.defaultLanguage,
         status: exam.status,
+        resultsReleased: exam.mode === 'EXAM' && exam.resultsReleased,
+        solutionsReleased: exam.mode === 'EXAM' && exam.solutionsReleased,
       });
       savedSnapshotRef.current = examFormKey({ ...sent, ...updated });
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -743,6 +747,51 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                     </div>
                   )}
                 </SettingsSection>
+
+                {exam.mode === 'EXAM' && (
+                  <SettingsSection title="結果の公開">
+                    <label className="flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={exam.resultsReleased}
+                        onChange={(e) =>
+                          setExam({
+                            ...exam,
+                            resultsReleased: e.target.checked,
+                            solutionsReleased: e.target.checked ? exam.solutionsReleased : false,
+                          })
+                        }
+                      />
+                      <span>
+                        結果の詳細を生徒に公開する
+                        <span className="block text-xs text-muted">
+                          問題ごとに、問題文・自分の提出コード・テストケースごとの判定を見られます。非公開テストケースは判定だけで、入力・期待出力・実際の出力は表示しません。
+                        </span>
+                      </span>
+                    </label>
+                    <label className="mt-3 flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        disabled={!exam.resultsReleased}
+                        checked={exam.solutionsReleased}
+                        onChange={(e) => setExam({ ...exam, solutionsReleased: e.target.checked })}
+                      />
+                      <span>
+                        解答例（模範解答）も公開する
+                        <span className="block text-xs text-muted">
+                          受付が終了したか、受験回数を使い切った生徒にだけ表示します（再受験に持ち込めないように）。
+                        </span>
+                      </span>
+                    </label>
+                    {exam.solutionsReleased && !exam.closesAt && exam.maxAttempts === null && (
+                      <p className="callout callout--caution mt-3 text-xs">
+                        受付終了日時がなく受験回数も無制限のため、このままでは解答例はどの生徒にも表示されません。
+                      </p>
+                    )}
+                  </SettingsSection>
+                )}
               </fieldset>
 
               {error && <p className="mt-3 text-sm text-danger">{error}</p>}

@@ -1,5 +1,5 @@
 import { sql } from './db.ts';
-import type { Exam, ExamAttempt, Submission } from './dbTypes.ts';
+import type { Exam, ExamAttempt, Submission, SubmissionFeedback } from './dbTypes.ts';
 import { examTasksWithTestCases } from './taskQueries.ts';
 import { notFound } from './http.ts';
 
@@ -43,6 +43,11 @@ export async function getSubmissionDetail(
 
   const submissions = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${attempt.id}`;
   const byTask = new Map(submissions.map((s) => [s.taskId, s]));
+  const feedback = submissions.length
+    ? await sql<SubmissionFeedback[]>`
+        SELECT * FROM submission_feedback WHERE "submissionId" IN ${sql(submissions.map((s) => s.id))}`
+    : [];
+  const feedbackBySubmission = new Map(feedback.map((f) => [f.submissionId, f.comment]));
 
   return {
     attemptNumber: attempt.attemptNumber,
@@ -57,6 +62,8 @@ export async function getSubmissionDetail(
         points: t.points,
         language: t.language,
         submitted: !!s,
+        submissionId: s?.id ?? null,
+        feedback: (s && feedbackBySubmission.get(s.id)) ?? null,
         overallStatus: s?.overallStatus ?? null,
         score: s?.score ?? 0,
         code: s?.code ?? null,
@@ -75,4 +82,27 @@ export async function getSubmissionDetail(
       };
     }),
   };
+}
+
+// PUT /api/exams/:examId/submissions/:submissionId/feedback: the comment the
+// student sees on their result page (trimmed; empty deletes it).
+export async function setSubmissionFeedback(
+  examId: string,
+  submissionId: string,
+  comment: string,
+  authorId: string,
+): Promise<string | null> {
+  const [submission] = await sql<Submission[]>`
+    SELECT * FROM submissions WHERE id = ${submissionId} AND "examId" = ${examId}`;
+  if (!submission) throw notFound('提出が見つかりません。');
+  const text = comment.trim();
+  if (!text) {
+    await sql`DELETE FROM submission_feedback WHERE "submissionId" = ${submissionId}`;
+    return null;
+  }
+  await sql`
+    INSERT INTO submission_feedback ("submissionId", comment, "authorId")
+    VALUES (${submissionId}, ${text}, ${authorId})
+    ON CONFLICT ("submissionId") DO UPDATE SET comment = EXCLUDED.comment, "authorId" = EXCLUDED."authorId"`;
+  return text;
 }

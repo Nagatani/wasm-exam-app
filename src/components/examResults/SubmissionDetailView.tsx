@@ -2,15 +2,20 @@ import type { SubmissionDetail } from '../../types/exam';
 import { statusGlyph } from '../../lib/status';
 import { formatDateTime, formatDuration } from './format';
 import { statusTextColor } from '../../lib/status';
+import { FeedbackEditor } from './FeedbackEditor';
 
 // The submitted code and per-test results of one attempt (teacher view).
 export function SubmissionDetailView({
+  examId,
   detail,
   loading,
+  readOnly,
   onSelectAttempt,
 }: {
+  examId: string;
   detail: SubmissionDetail;
   loading: boolean;
+  readOnly: boolean;
   onSelectAttempt: (attemptNumber: number) => void;
 }) {
   const isLatest = detail.attemptNumber === detail.latestAttemptNumber;
@@ -83,6 +88,17 @@ export function SubmissionDetailView({
             <pre className="mb-2 max-h-64 overflow-auto rounded bg-base p-2 text-xs">
               {t.code || '(空)'}
             </pre>
+          )}
+
+          {t.submissionId && (
+            <FeedbackEditor
+              key={t.submissionId}
+              examId={examId}
+              submissionId={t.submissionId}
+              initial={t.feedback}
+              readOnly={readOnly}
+              label={`${t.title}への生徒へのコメント`}
+            />
           )}
 
           {t.results.length > 0 && (

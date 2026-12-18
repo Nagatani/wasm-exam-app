@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { apiLogin, apiLoginTeacher } from './helpers';
+
+// A released exam result: the student opens a task's detail from the result
+// page and sees their code, the verdicts (a hidden test case without its
+// input / output), the teacher's comment and the model solution.
+
+const HIDDEN_INPUT = '40 2';
+const SOLUTION = 'const [a, b] = readline().split(" ").map(Number);\nprint(a + b); // 解答例';
+
+test('the student reads a released result, comment and solution', async ({ page, playwright, baseURL }) => {
+  test.setTimeout(120_000);
+  const teacher = await playwright.request.newContext({ baseURL });
+  await apiLoginTeacher(teacher);
+  const post = async (url: string, data: unknown, method: 'post' | 'put' | 'patch' = 'post') => {
+    const res = await teacher[method](url, { data });
+    expect(res.ok(), `${url} → ${res.status()} ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const { exam } = await post('/api/exams', { title: 'E2E 結果の公開', mode: 'EXAM', timeLimitMinutes: 30, maxAttempts: 1 });
+  const { task } = await post(`/api/exams/${exam.id}/tasks`, {
+    order: 0,
+    title: '足し算',
+    statementMarkdown: '2つの整数の和を出力してください。',
+    points: 10,
+    language: 'JS',
+  });
+  await post(`/api/tasks/${task.id}/test-cases/bulk`, {
+    cases: [
+      { input: '1 2', expectedOutput: '3', isSample: true },
+      { input: HIDDEN_INPUT, expectedOutput: '42', isSample: false },
+    ],
+  });
+  await post(`/api/tasks/${task.id}/solutions/JS`, { code: SOLUTION }, 'put');
+  await post(`/api/exams/${exam.id}`, { status: 'PUBLISHED' }, 'patch');
+
+  // The student takes it through the API (the exam UI has its own specs).
+  await apiLogin(page.request, 'release01');
+  expect((await page.request.post(`/api/student/exams/${exam.id}/attempts`)).ok()).toBeTruthy();
+  const code = 'const [a, b] = readline().split(" ").map(Number);\nprint(a - b);';
+  const draft = await page.request.put(`/api/student/tasks/${task.id}/draft`, {
+    data: { code, keystrokeCount: 10, pasteCount: 0, pastedCharCount: 0, timeSpentSeconds: 30 },
+  });
+  expect(draft.ok()).toBeTruthy();
+  expect((await page.request.post(`/api/student/exams/${exam.id}/submit`)).status()).toBe(202);
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/student/exams/${exam.id}/result`)).json()).grading, {
+      timeout: 60_000,
+    })
+    .toBe(false);
+
+  // Not released yet: no detail link.
+  await page.goto(`/student/exams/${exam.id}/finished`);
+  await expect(page.getByText('合計: 0 / 10 点')).toBeVisible();
+  await expect(page.getByRole('link', { name: '足し算 の詳細を見る' })).toHaveCount(0);
+
+  // The teacher releases results + solutions and leaves a comment.
+  await post(`/api/exams/${exam.id}`, { resultsReleased: true, solutionsReleased: true }, 'patch');
+  const results = await (await teacher.get(`/api/exams/${exam.id}/results`)).json();
+  const studentId = results.students.find((s: { studentNumber: string }) => s.studentNumber === 'release01').id;
+  const detail = await (await teacher.get(`/api/exams/${exam.id}/students/${studentId}/submission-detail`)).json();
+  await post(`/api/exams/${exam.id}/submissions/${detail.tasks[0].submissionId}/feedback`, { comment: '引き算になっています。' }, 'put');
+
+  await page.reload();
+  await expect(page.getByText('先生からのコメント: 引き算になっています。')).toBeVisible();
+  await page.getByRole('link', { name: '足し算 の詳細を見る' }).click();
+  await expect(page.getByRole('heading', { name: '1. 足し算', level: 1 })).toBeVisible();
+  await expect(page.getByText('2つの整数の和を出力してください。')).toBeVisible();
+  await expect(page.getByText('print(a - b);')).toBeVisible();
+  await expect(page.getByText('非公開テストケース: 0 / 1 件 正解')).toBeVisible();
+  await expect(page.getByText('非公開テストケースの入力と出力は表示されません。')).toBeVisible();
+  await expect(page.getByText(HIDDEN_INPUT)).toHaveCount(0);
+  await expect(page.getByText('引き算になっています。')).toBeVisible();
+  await expect(page.getByText('print(a + b); // 解答例')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('result-detail.png'), fullPage: true });
+  await teacher.dispose();
+});

@@ -35,6 +35,9 @@ interface ExamInput {
   // create).
   defaultLanguage?: Language;
   status?: ExamStatus;
+  // EXAM only: release the submissions' detail / the model solutions.
+  resultsReleased?: boolean;
+  solutionsReleased?: boolean;
 }
 
 export function getTeacherDashboard() {
@@ -160,6 +163,14 @@ export function getSubmissionDetail(examId: string, studentId: string, attemptNu
   return apiFetch<SubmissionDetail>(
     `/api/exams/${examId}/students/${studentId}/submission-detail${query}`,
   );
+}
+
+// The teacher's comment on one submission (empty removes it).
+export function setSubmissionFeedback(examId: string, submissionId: string, comment: string) {
+  return apiFetch<{ feedback: string | null }>(`/api/exams/${examId}/submissions/${submissionId}/feedback`, {
+    method: 'PUT',
+    body: JSON.stringify({ comment }),
+  });
 }
 
 // Deletes every submission + the exam-attempt record for one student on this

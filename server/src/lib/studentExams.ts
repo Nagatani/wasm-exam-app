@@ -28,14 +28,14 @@ export async function latestAttempt(examId: string, studentId: string): Promise<
 }
 
 // Every attempt of the student at the exam, the latest first.
-function attemptsOf(examId: string, studentId: string): Promise<ExamAttempt[]> {
+export function attemptsOf(examId: string, studentId: string): Promise<ExamAttempt[]> {
   return sql<ExamAttempt[]>`
     SELECT * FROM exam_attempts WHERE "examId" = ${examId} AND "studentId" = ${studentId}
     ORDER BY "attemptNumber" DESC`;
 }
 
 // A published timed exam (never a practice set).
-async function publishedExam(examId: string): Promise<Exam | undefined> {
+export async function publishedExam(examId: string): Promise<Exam | undefined> {
   const [exam] = await sql<Exam[]>`
     SELECT * FROM exams WHERE id = ${examId} AND status = 'PUBLISHED' AND mode = 'EXAM'`;
   return exam;
@@ -114,7 +114,7 @@ export async function saveDraft(
 }
 
 // `maxAttempts === null` means unlimited retakes.
-function canStartAnother(maxAttempts: number | null, submittedCount: number): boolean {
+export function canStartAnother(maxAttempts: number | null, submittedCount: number): boolean {
   return maxAttempts === null || submittedCount < maxAttempts;
 }
 
@@ -467,6 +467,7 @@ export async function getStudentResult(examId: string, userId: string) {
       // The latest attempt is submitted and still being graded on the judge —
       // the client polls until this turns false.
       grading: true,
+      resultsReleased: exam.resultsReleased,
       queuePosition: queueInfo?.position ?? null,
       gradingTotal: queueInfo?.total ?? null,
       attempt: {
@@ -491,6 +492,8 @@ export async function getStudentResult(examId: string, userId: string) {
     maxAttempts,
     canRetake,
     grading: false,
+    // The teacher released each task's detail (studentResultDetail.ts).
+    resultsReleased: exam.resultsReleased,
   };
 
   if (!latestSubmitted) {
@@ -498,6 +501,11 @@ export async function getStudentResult(examId: string, userId: string) {
   }
 
   const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${latestSubmitted.id}`;
+  const feedback = subs.length
+    ? await sql<{ submissionId: string; comment: string }[]>`
+        SELECT "submissionId", comment FROM submission_feedback WHERE "submissionId" IN ${sql(subs.map((x) => x.id))}`
+    : [];
+  const feedbackBySubmission = new Map(feedback.map((f) => [f.submissionId, f.comment]));
   return {
     ...base,
     attempt: {
@@ -508,7 +516,14 @@ export async function getStudentResult(examId: string, userId: string) {
     },
     perTask: exam.tasks.map((t) => {
       const s = subs.find((x) => x.taskId === t.id);
-      return { taskId: t.id, status: s?.overallStatus ?? null, score: s?.score ?? 0 };
+      return {
+        taskId: t.id,
+        status: s?.overallStatus ?? null,
+        score: s?.score ?? 0,
+        // The teacher's comment on this answer, shown whether or not the
+        // detail is released.
+        feedback: (s && feedbackBySubmission.get(s.id)) ?? null,
+      };
     }),
   };
 }

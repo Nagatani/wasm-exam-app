@@ -1,4 +1,4 @@
-import type { OverallStatus, PerTestCaseResult } from '../../shared/judging.js';
+import type { OverallStatus, PerTestCaseResult, PerTestCaseStatus } from '../../shared/judging.js';
 import type { Language } from './exam';
 
 export interface StudentExamSummary {
@@ -154,6 +154,8 @@ export interface ExamResultPerTask {
   taskId: string;
   status: OverallStatus | null;
   score: number;
+  // The teacher's comment on this answer.
+  feedback: string | null;
 }
 
 // GET /api/student/exams/:examId/result — the latest submitted attempt.
@@ -172,8 +174,49 @@ export interface StudentExamResult {
   canRetake: boolean;
   // The latest attempt is submitted and still being graded on the judge.
   grading: boolean;
+  // The teacher released each task's detail (StudentResultTaskPage).
+  resultsReleased: boolean;
   // 0 = currently running, >= 1 = 1-based queue position, null = unknown.
   // Present while `grading` is true.
   queuePosition?: number | null;
   gradingTotal?: number | null;
+}
+
+// One test case in a released result. A hidden one carries only its verdict
+// (and the non-revealing WA hint), never its input / expected / actual output.
+export interface StudentResultTestCase {
+  number: number;
+  isSample: boolean;
+  status: PerTestCaseStatus | null;
+  timeMs: number | null;
+  hint: string | null;
+  input: string | null;
+  expectedOutput: string | null;
+  actualOutput: string | null;
+}
+
+// GET /api/student/exams/:examId/result/tasks/:taskId — one task of the
+// latest submitted attempt, once the teacher released the results.
+export interface StudentResultTask {
+  exam: { id: string; title: string };
+  attemptNumber: number;
+  task: {
+    id: string;
+    order: number;
+    title: string;
+    statementMarkdown: string;
+    language: Language;
+    points: number;
+  };
+  submitted: boolean;
+  overallStatus: OverallStatus | null;
+  score: number;
+  code: string | null;
+  feedback: string | null;
+  testCases: StudentResultTestCase[];
+  // available: `solution` is set; not-released: the teacher hasn't released
+  // solutions; after-attempts: released, but shown once this student can't
+  // start another attempt; none: released, but the task has no solution.
+  solutionState: 'available' | 'not-released' | 'after-attempts' | 'none';
+  solution: { language: Language; code: string } | null;
 }

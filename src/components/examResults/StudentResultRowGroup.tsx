@@ -299,6 +299,8 @@ export function StudentResultRowGroup({
                 {detailError && <p className="mt-1 text-xs text-danger">{detailError}</p>}
                 {detail && (
                   <SubmissionDetailView
+                    examId={examId}
+                    readOnly={readOnly}
                     detail={detail}
                     loading={loadingDetail}
                     onSelectAttempt={(n) => void loadDetail(n)}

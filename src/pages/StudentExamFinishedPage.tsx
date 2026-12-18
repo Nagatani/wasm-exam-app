@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { deviceDeadline } from '../lib/serverClock';
 import { useNavigate, useParams } from '../lib/routerContext';
+import { Link } from '../lib/router';
 import {
   getStudentExamResult,
   getSubmitPayload,
@@ -415,15 +416,21 @@ export function StudentExamFinishedPage() {
                       <th className="py-2">問題</th>
                       <th className="py-2">結果</th>
                       <th className="py-2 text-right">得点</th>
+                      {result.resultsReleased && <th className="py-2 text-right">詳細</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {exam.tasks.map((task) => {
                       const cell = perTaskById.get(task.id);
                       return (
-                        <tr key={task.id} className="border-b border-faint">
+                        <tr key={task.id} className="border-b border-faint align-top">
                           <td className="py-2">
                             {task.order + 1}. {task.title}
+                            {cell?.feedback && (
+                              <span className="mt-1 block whitespace-pre-wrap text-xs text-accent">
+                                先生からのコメント: {cell.feedback}
+                              </span>
+                            )}
                           </td>
                           <td
                             className={`py-2 font-bold ${
@@ -437,6 +444,17 @@ export function StudentExamFinishedPage() {
                           <td className="py-2 text-right">
                             {cell?.score ?? 0} / {task.points}
                           </td>
+                          {result.resultsReleased && (
+                            <td className="py-2 text-right">
+                              <Link
+                                to={`/student/exams/${exam.id}/result/tasks/${task.id}`}
+                                className="link"
+                                aria-label={`${task.title} の詳細を見る`}
+                              >
+                                見る
+                              </Link>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -446,6 +464,11 @@ export function StudentExamFinishedPage() {
                 <p className="mb-6 text-right text-lg font-bold">
                   合計: {attempt.score ?? 0} / {exam.totalPoints} 点
                 </p>
+                {!result.resultsReleased && (
+                  <p className="mb-6 text-xs text-muted">
+                    先生が結果を公開すると、問題ごとに自分のコードやテストケースの判定を見られるようになります。
+                  </p>
+                )}
               </>
             ) : (
               <p className="mb-6 text-center text-muted">この試験はまだ受験していません。</p>

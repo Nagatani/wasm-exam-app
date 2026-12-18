@@ -13,6 +13,7 @@ import {
   submitAttempt,
 } from '../lib/studentExams.ts';
 import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution.ts';
+import { getStudentResultTask } from '../lib/studentResultDetail.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 
 export const studentRouter = createRouter();
@@ -131,4 +132,9 @@ studentRouter.post('/exams/:examId/submit', async (req, res) => {
 // Latest SUBMITTED attempt's result — the exam's finished/summary page.
 studentRouter.get('/exams/:examId/result', async (req, res) => {
   res.json(await getStudentResult(req.params.examId, req.user!.id));
+});
+
+// One task's detail of that result, once the teacher released it.
+studentRouter.get('/exams/:examId/result/tasks/:taskId', async (req, res) => {
+  res.json(await getStudentResultTask(req.params.examId, req.params.taskId, req.user!.id));
 });

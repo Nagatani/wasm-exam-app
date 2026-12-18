@@ -109,6 +109,10 @@ export interface ExamDetail {
   // stays freely editable regardless of this value.
   defaultLanguage: Language;
   status: ExamStatus;
+  // EXAM only: students may see their submissions' detail / the model
+  // solutions (after their last possible attempt).
+  resultsReleased: boolean;
+  solutionsReleased: boolean;
   createdById: string;
   createdAt: string;
   updatedAt: string;
@@ -293,6 +297,10 @@ export interface SubmissionDetailTask {
   points: number;
   language: Language;
   submitted: boolean;
+  // null when not submitted.
+  submissionId: string | null;
+  // The teacher's comment the student sees on their result page.
+  feedback: string | null;
   overallStatus: SubmissionOverallStatus | null;
   score: number;
   code: string | null;
