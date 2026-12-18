@@ -246,6 +246,37 @@ export interface Solution {
   code: string;
 }
 
+// activity_logs (操作の記録, lib/activityLog.ts)
+export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE';
+export interface ActivityEvent {
+  /** ISO time on the server's clock. For LEAVE, when the student left. */
+  at: string;
+  type: ActivityEventType;
+  /** Characters copied / pasted. */
+  chars?: number;
+  /** LEAVE only: how long the page was left. */
+  seconds?: number;
+}
+export interface ActivityLog {
+  id: string;
+  studentId: string;
+  examId: string;
+  taskId: string;
+  attemptId: string | null;
+  copyCount: number;
+  cutCount: number;
+  pageCopyCount: number;
+  internalPasteCount: number;
+  externalPasteCount: number;
+  externalPastedChars: number;
+  leaveCount: number;
+  leaveSeconds: number;
+  droppedEvents: number;
+  events: ActivityEvent[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // submissions
 export interface Submission {
   id: string;

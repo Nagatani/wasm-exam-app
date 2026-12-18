@@ -2,6 +2,7 @@ import { sql } from './db.ts';
 import type { Exam, ExamAttempt, Submission, SubmissionFeedback } from './dbTypes.ts';
 import { examTasksWithTestCases } from './taskQueries.ts';
 import { notFound } from './http.ts';
+import { attemptActivity } from './activityLog.ts';
 
 // The submitted code + per-test-case outcomes of one student's *latest
 // submitted attempt* — so a teacher can see why a submission got its verdict
@@ -38,7 +39,7 @@ export async function getSubmissionDetail(
     if (!attempt) throw notFound('指定された回の提出済みの受験が見つかりません。');
   }
   if (!attempt) {
-    return { attemptNumber: null, latestAttemptNumber, attempts, tasks: [] };
+    return { attemptNumber: null, latestAttemptNumber, attempts, tasks: [], activity: [] };
   }
 
   const submissions = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${attempt.id}`;
@@ -48,11 +49,14 @@ export async function getSubmissionDetail(
         SELECT * FROM submission_feedback WHERE "submissionId" IN ${sql(submissions.map((s) => s.id))}`
     : [];
   const feedbackBySubmission = new Map(feedback.map((f) => [f.submissionId, f.comment]));
+  // 操作の記録 of this attempt, per task (lib/activityLog.ts).
+  const activity = await attemptActivity(attempt.id);
 
   return {
     attemptNumber: attempt.attemptNumber,
     latestAttemptNumber,
     attempts,
+    activity,
     tasks: exam.tasks.map((t) => {
       const s = byTask.get(t.id);
       return {

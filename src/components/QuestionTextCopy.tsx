@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { buildQuestionText, type QuestionTextInput } from '../lib/questionText';
+import { rememberAppCopy } from '../hooks/useActivityLog';
 
 // 「質問用にコピー」 on the practice task page (lib/questionText): puts a
 // ready-made question — task, language, last result / error, code — on the
@@ -14,6 +15,8 @@ export function QuestionTextCopy(props: QuestionTextInput) {
     const text = buildQuestionText(props);
     try {
       await navigator.clipboard.writeText(text);
+      // Pasting it back isn't a paste from outside (操作の記録).
+      rememberAppCopy(text);
       setStatus('copied');
       setTimeout(() => setStatus((s) => (s === 'copied' ? 'idle' : s)), 3000);
     } catch {

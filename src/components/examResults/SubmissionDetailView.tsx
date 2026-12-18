@@ -3,6 +3,7 @@ import { statusGlyph } from '../../lib/status';
 import { formatDateTime, formatDuration } from './format';
 import { statusTextColor } from '../../lib/status';
 import { FeedbackEditor } from './FeedbackEditor';
+import { ActivityLogDetail } from '../ActivityLogView';
 
 // The submitted code and per-test results of one attempt (teacher view).
 export function SubmissionDetailView({
@@ -82,6 +83,13 @@ export function SubmissionDetailView({
                 {formatDuration(t.timeSpentSeconds)}
               </span>
             )}
+          </div>
+
+          <div className="mb-2">
+            <ActivityLogDetail
+              activity={detail.activity.find((a) => a.taskId === t.taskId) ?? null}
+              label={t.title}
+            />
           </div>
 
           {t.submitted && t.code !== null && (

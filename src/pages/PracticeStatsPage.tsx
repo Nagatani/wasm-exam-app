@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from '../lib/routerContext';
 import { getPracticeHistory, getPracticeStats } from '../api/exams';
+import { ActivityCompact, ActivityLogDetail } from '../components/ActivityLogView';
 import { ApiError } from '../api/client';
 import type {
   PracticeHistory,
@@ -106,6 +107,11 @@ function HistoryPanel({
       </div>
       {error && <p className="text-sm text-danger">{error}</p>}
       {!history && !error && <p className="text-sm text-muted">読み込み中...</p>}
+      {history && (
+        <div className="mb-2">
+          <ActivityLogDetail activity={history.activity} label={history.task.title} />
+        </div>
+      )}
       {history && (
         <ol className="space-y-2">
           {history.submissions.map((s, i) => (
@@ -296,6 +302,7 @@ export function PracticeStatsPage() {
                 </th>
               ))}
               <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">最終提出</th>
+              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">操作の記録</th>
             </tr>
           </thead>
           <tbody>
@@ -319,6 +326,9 @@ export function PracticeStatsPage() {
                   </td>
                 ))}
                 <td className="whitespace-nowrap px-3 py-2 text-muted">{formatDateTime(s.lastSubmittedAt)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-xs">
+                  {s.activity ? <ActivityCompact activity={s.activity} /> : <span className="text-muted">-</span>}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -3,6 +3,7 @@ import { sql } from '../lib/db.ts';
 import type { TaskDraft } from '../lib/dbTypes.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import {
+  findActivityAttempt,
   findStudentExamTask,
   saveDraft,
   getAttemptReview,
@@ -16,6 +17,7 @@ import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution.ts';
 import { getStudentResultTask } from '../lib/studentResultDetail.ts';
 import { studentAnnouncements } from '../lib/announcements.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
+import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 
 export const studentRouter = createRouter();
 
@@ -109,6 +111,16 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId, DRAFT_GRACE_MS);
   const draft = await saveDraft(attempt.id, task.id, input);
   res.json({ ok: true, updatedAt: draft.updatedAt });
+});
+
+// 操作の記録 (lib/activityLog.ts): the task page's batch of copies, pastes
+// and leaving the page. Accepted until shortly after the attempt ended.
+studentRouter.post('/tasks/:taskId/activity', async (req, res) => {
+  const userId = req.user!.id;
+  const batch = parseRequest(activityBatchSchema, req.body);
+  const { examId, attemptId } = await findActivityAttempt(req.params.taskId, userId);
+  await recordActivity({ studentId: userId, examId, taskId: req.params.taskId, attemptId }, batch);
+  res.json({ ok: true });
 });
 
 // Ephemeral "run" (preview) — judges but never persists. The task fixes the

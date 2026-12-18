@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { deviceDeadline } from '../lib/serverClock';
 import { useNavigate, useParams } from '../lib/routerContext';
+import { useActivityLog } from '../hooks/useActivityLog';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -79,6 +80,8 @@ export function StudentTaskPage() {
   const { profile } = useAuth();
 
   const [task, setTask] = useState<StudentTask | null>(null);
+  // 操作の記録 of the loaded task (hooks/useActivityLog.ts).
+  const { onEditorCopy } = useActivityLog(task ? `/api/student/tasks/${task.id}/activity` : null);
   const [examTasks, setExamTasks] = useState<StudentTaskSummary[]>([]);
   const [deadline, setDeadline] = useState<number | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
@@ -628,6 +631,7 @@ export function StudentTaskPage() {
           <div className="task-editor-slot">
             <CodeEditor
               value={code}
+              onCopyText={onEditorCopy}
               onChange={(v) => {
                 setCode(v);
                 if (compileMarkers.length > 0) setCompileMarkers([]);

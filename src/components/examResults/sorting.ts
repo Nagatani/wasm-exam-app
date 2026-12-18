@@ -1,8 +1,9 @@
 import type { StudentResultRow } from '../../types/exam';
+import { activityAttention } from '../../lib/activityTracker';
 
 // ExamResultsPage's table sorting.
 
-export type SortKey = 'studentNumber' | 'displayName' | 'totalScore' | 'elapsedSeconds' | 'lastSubmittedAt';
+export type SortKey = 'studentNumber' | 'displayName' | 'totalScore' | 'elapsedSeconds' | 'lastSubmittedAt' | 'activity';
 export type SortState = { key: SortKey; dir: 'asc' | 'desc' };
 
 // Sort key -> comparable value. Numbers/strings sort naturally; null always
@@ -19,6 +20,8 @@ export function sortValue(key: SortKey, r: StudentResultRow): string | number | 
       return r.elapsedSeconds;
     case 'lastSubmittedAt':
       return r.lastSubmittedAt ? Date.parse(r.lastSubmittedAt) : null;
+    case 'activity':
+      return activityAttention(r.activity);
   }
 }
 

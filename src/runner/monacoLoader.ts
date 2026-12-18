@@ -19,6 +19,7 @@ export interface MonacoTextModel {
   getValue(): string;
   setValue(newValue: string): void;
   getValueInRange(range: MonacoRange): string;
+  getLineContent(lineNumber: number): string;
   dispose(): void;
 }
 
@@ -85,6 +86,8 @@ export interface MonacoStandaloneEditor {
   onDidChangeModelContent(listener: () => void): MonacoDisposable;
   onKeyDown(listener: (e: { keyCode: number }) => void): MonacoDisposable;
   onDidPaste(listener: (e: { range: MonacoRange }) => void): MonacoDisposable;
+  getSelections(): (MonacoRange & { positionLineNumber: number })[] | null;
+  getDomNode(): HTMLElement | null;
   addAction(descriptor: MonacoActionDescriptor): MonacoDisposable;
   dispose(): void;
 }

@@ -22,6 +22,7 @@ import {
   saveEditorSettings,
   toMonacoOptions,
 } from '../lib/editorSettings';
+import { editorCopyText } from '../lib/activityTracker';
 
 export interface EditorMarker {
   line: number;
@@ -48,6 +49,9 @@ interface CodeEditorProps {
   // Fired once per paste action with the number of characters that landed in
   // the model, so paste volume can be distinguished from a few keystrokes.
   onPasteText?: (charCount: number) => void;
+  // Fired on a copy or cut inside the editor with the text it puts on the
+  // clipboard (操作の記録, hooks/useActivityLog.ts).
+  onCopyText?: (kind: 'copy' | 'cut', text: string) => void;
   // Bound to Ctrl/Cmd+Enter inside the editor. Registered once on mount, so
   // the callback must stay valid for the editor's lifetime (wrap a ref if it
   // needs to see fresh state).
@@ -120,6 +124,7 @@ export function CodeEditor({
   readOnly: readOnlyProp = false,
   onKeystroke,
   onPasteText,
+  onCopyText,
   onCmdEnter,
   onCmdS,
   markers,
@@ -154,6 +159,7 @@ export function CodeEditor({
     onChange,
     onKeystroke,
     onPasteText,
+    onCopyText,
     onCmdEnter,
     onCmdS,
   });
@@ -171,6 +177,7 @@ export function CodeEditor({
       onChange,
       onKeystroke,
       onPasteText,
+      onCopyText,
       onCmdEnter,
       onCmdS,
     };
@@ -224,6 +231,29 @@ export function CodeEditor({
             latestRef.current.onPasteText?.(pastedText.length);
           }),
         );
+
+        // Copy / cut: read the selection before the editor handles the event.
+        const domNode = editor.getDomNode();
+        if (domNode) {
+          const onClipboard = (e: ClipboardEvent) => {
+            const model = editor.getModel();
+            const selections = editor.getSelections() ?? [];
+            if (!model || selections.length === 0) return;
+            const text = editorCopyText(
+              selections.map((r) => model.getValueInRange(r)),
+              selections.map((r) => model.getLineContent(r.positionLineNumber)),
+            );
+            latestRef.current.onCopyText?.(e.type === 'cut' ? 'cut' : 'copy', text);
+          };
+          domNode.addEventListener('copy', onClipboard, true);
+          domNode.addEventListener('cut', onClipboard, true);
+          disposables.push({
+            dispose: () => {
+              domNode.removeEventListener('copy', onClipboard, true);
+              domNode.removeEventListener('cut', onClipboard, true);
+            },
+          });
+        }
 
         if (latest.onCmdEnter) {
           disposables.push(

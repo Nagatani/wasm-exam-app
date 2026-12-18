@@ -89,7 +89,9 @@ export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExam
           <li>解答は自動で下書き保存されます。採点されるのは、最終提出したときの下書きです。</li>
           <li>制限時間になると、その時点の下書きが自動で提出されます。</li>
           <li>「試験を提出する」から最終提出した後は、修正・再提出はできません。</li>
-          <li>解答中のキー入力数・貼り付けの回数・各問題に取り組んだ時間が記録され、先生が確認できます。</li>
+          <li>
+            解答中のキー入力数・各問題に取り組んだ時間と、コピー・貼り付け・試験画面から離れた操作（ほかのタブやアプリへの切り替え）の回数と時刻が記録され、先生が確認できます。
+          </li>
         </ul>
 
         <div className="flex items-center justify-end gap-2">
