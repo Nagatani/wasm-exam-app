@@ -13,6 +13,7 @@ import { StartExamDialog } from '../components/StartExamDialog';
 import { AiFeatureCard } from '../components/AiFeatureCard';
 import { PracticeShortcuts } from '../components/student/PracticeShortcuts';
 import { AnnouncementsCard } from '../components/student/AnnouncementsCard';
+import { scheduleLabel, sortExamsBySchedule } from '../lib/examSchedule';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../lib/practiceFilter';
 import { listPracticeExams } from '../api/practice';
@@ -148,6 +149,12 @@ export function StudentDashboard() {
   const [busyId, setBusyId] = useState<string | null>(null);
   // 受験する → StartExamDialog first; the attempt starts only from its 開始する.
   const [confirmStart, setConfirmStart] = useState<StudentExamSummary | null>(null);
+  // For the countdowns; ticks once a minute (they show minutes at most).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all');
   const ready = useRuntimeReadiness();
 
@@ -323,8 +330,9 @@ export function StudentDashboard() {
             <EmptyState message="現在受験できる試験はありません。" />
           ) : (
             <ul className="card card--flush card--divided">
-              {exams.map((exam) => {
+              {sortExamsBySchedule(exams).map((exam) => {
                 const busy = busyId === exam.id;
+                const schedule = scheduleLabel(exam, now);
                 // Only gate a *fresh* start — an attempt already in progress has
                 // its clock running, so blocking resume would just burn more of
                 // the student's exam time waiting instead of less.
@@ -363,7 +371,9 @@ export function StudentDashboard() {
                           </span>
                         )}
                       </p>
-                      {exam.description && <p className="text-sm text-muted">{exam.description}</p>}
+                      {exam.description && (
+                        <p className="whitespace-pre-wrap text-sm text-muted">{exam.description}</p>
+                      )}
                       <p className="text-sm text-muted">
                         問題数: {exam.taskCount} ・ 制限時間: {exam.timeLimitMinutes}分 ・{' '}
                         {attemptLimitLabel(exam)}
@@ -373,6 +383,19 @@ export function StudentDashboard() {
                       {exam.notYetOpen && (
                         <p className="text-sm font-bold text-warning">
                           公開開始: {formatDateTime(exam.opensAt, '')}
+                        </p>
+                      )}
+                      {schedule && (
+                        <p
+                          className={`text-sm font-bold ${
+                            schedule.tone === 'danger'
+                              ? 'text-danger'
+                              : schedule.tone === 'warning'
+                                ? 'text-warning'
+                                : 'text-muted'
+                          }`}
+                        >
+                          {schedule.text}
                         </p>
                       )}
                       {!exam.notYetOpen && exam.closed && (

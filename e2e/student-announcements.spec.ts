@@ -5,7 +5,8 @@ import { apiLogin, apiLoginTeacher, PASSWORD, TEACHER } from './helpers';
 // student while it runs.)
 //
 // お知らせ: a teacher writes one from the menu's お知らせ page and the student
-// sees it on the dashboard; an お試し試験 is marked on the student's list.
+// sees it on the dashboard; an お試し試験 is marked on the student's list, with
+// its deadline countdown and its description as the pre-exam notice.
 
 async function login(page: import('@playwright/test').Page, studentNumber: string) {
   await page.goto('/login');
@@ -25,7 +26,15 @@ test('a teacher posts an announcement and the student reads it', async ({ page, 
     await request.post(`/api/exams/${exam.id}/tasks`, { data: { order: 0, title: '練習', points: 10, language: 'JS' } })
   ).json();
   await request.post(`/api/tasks/${task.id}/test-cases`, { data: { input: '', expectedOutput: '1', isSample: true, order: 0 } });
-  expect((await request.patch(`/api/exams/${exam.id}`, { data: { status: 'PUBLISHED', isTrial: true } })).ok()).toBeTruthy();
+  const published = await request.patch(`/api/exams/${exam.id}`, {
+    data: {
+      status: 'PUBLISHED',
+      isTrial: true,
+      description: '範囲: 第1〜3回\n筆記用具を用意してください',
+      closesAt: new Date(Date.now() + 3 * 86_400_000 + 3_600_000).toISOString(),
+    },
+  });
+  expect(published.ok()).toBeTruthy();
   await request.post('/api/auth/logout');
   await apiLogin(request, 'notice01');
   await request.dispose();
@@ -51,6 +60,13 @@ test('a teacher posts an announcement and the student reads it', async ({ page, 
   const notices = page.getByRole('region', { name: 'お知らせ' });
   await expect(notices.getByText('E2E 来週は小テストです')).toBeVisible();
   await expect(notices.locator('strong', { hasText: '第3回' })).toBeVisible();
-  await expect(page.getByText('お試し', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'E2E お試し試験' }).getByText('お試し', { exact: true })).toBeVisible();
+  // The deadline countdown, and the description as the pre-exam notice.
+  const trialRow = page.getByRole('listitem').filter({ hasText: 'E2E お試し試験' });
+  await expect(trialRow.getByText('締切まであと3日')).toBeVisible();
+  await trialRow.getByRole('button', { name: '受験する' }).click();
+  const notice = page.getByRole('dialog').getByRole('region', { name: '先生からの連絡' });
+  await expect(notice).toContainText('筆記用具を用意してください');
+  await page.getByRole('dialog').getByRole('button', { name: 'キャンセル' }).click();
   await page.screenshot({ path: test.info().outputPath('student-dashboard.png'), fullPage: true });
 });
