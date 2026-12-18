@@ -418,7 +418,7 @@ describe('sample exam / practice sets (作問サポート)', () => {
     const { client: teacher } = await signupTeacher();
     const res = await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'PYTHON' });
     expect(res.status).toBe(201);
-    expect(res.body.exam).toMatchObject({ mode: 'EXAM', status: 'DRAFT', timeLimitMinutes: 60, taskCount: 3 });
+    expect(res.body.exam).toMatchObject({ mode: 'EXAM', status: 'DRAFT', timeLimitMinutes: 90, taskCount: 8 });
 
     const exam = await examWithTasks(res.body.exam.id);
     expect(exam.title).toContain('Python');

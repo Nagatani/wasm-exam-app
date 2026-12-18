@@ -247,7 +247,7 @@ describe('copies keep the objectives', () => {
     const { client: teacher } = await signupTeacher();
     const res = await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'C' });
     const { objectives, taskObjectives } = await objectivesOf(res.body.exam.id);
-    expect(objectives).toHaveLength(3);
-    expect(taskObjectives).toEqual([0, 1, 2]);
+    expect(objectives).toHaveLength(8);
+    expect(taskObjectives).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 });
