@@ -121,7 +121,7 @@ src/styles/
 - カードの中の見出し行は `.card__header`（`.card__title` と `.card__meta`）でそろえます。
 - 枠（`.card`）を重ねて入れ子にしないでください。一覧・表・目立たせたいもの以外は、見出しと区切り線でまとめます。
 
-全画面で作業する画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`・`SandboxPage`・`StudentExamFinishedPage`・`ChangePasswordPage`）は上部のバーを使わず、自前のヘッダーに `UserDrawer`（右に開く1つのメニューに、ページ・アカウント・テーマ・ログアウトをまとめたもの）を置きます。
+全画面で作業する画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`・`SandboxPage`・`StudentExamFinishedPage`）は上部のバーを使わず、自前のヘッダーに `UserDrawer`（右に開く1つのメニューに、ページ・アカウント・テーマ・ログアウトをまとめたもの）を置きます。初回ログイン時の強制パスワード変更（`ChangePasswordPage`）は、変更を済ませる前にほかの画面へ移れないよう、メニューを置かずログアウトのリンクだけにしています。ふだんのパスワード変更は設定画面の「パスワードの変更」（`/settings/password`）です。
 
 問題を解く3つの画面（`StudentTaskPage`・`PracticeTaskPage`・`TaskPreviewPage`）は `.task-page` > `.task-main` で組みます。`md` 以上ではページがちょうど画面の高さになり、左右の列は自分の中でスクロールし、中央の `.task-editor-slot` に置いた `CodeEditor height="fill"` が残りの高さを埋めます（`md` 未満は縦積みでページがスクロールし、エディタは固定の高さ）。列幅と左右の列の表示は `useTaskLayout`（`src/lib/taskLayout.ts`、ブラウザごとに保存）が持ち、境界は `ColumnDivider`（`.column-divider` と持ち手 `__grip`）、表示切り替えはエディタ上部の `TaskColumnToggles`（`aria-pressed` のボタン）です。隠した列は `hidden` 属性で消すだけで、アンマウントしないので中の状態（自由入力の入力欄など）は残ります。
 

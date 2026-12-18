@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearPlaygrounds, parsePlayground, readPlayground, writePlayground } from './playground.ts';
+import { clearPlaygrounds, parsePlayground, playgroundGeneration, readPlayground, writePlayground } from './playground.ts';
 
 function memoryStore(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial));
@@ -35,4 +35,10 @@ test('write, read per account, and clear every account', () => {
   assert.equal(readPlayground('u3', store), null);
   clearPlaygrounds(store);
   assert.deepEqual([...store.map.keys()], ['other']);
+});
+
+test('clearing moves the generation on, so a write scheduled before it can be dropped', () => {
+  const before = playgroundGeneration();
+  clearPlaygrounds(memoryStore({}));
+  assert.notEqual(playgroundGeneration(), before);
 });

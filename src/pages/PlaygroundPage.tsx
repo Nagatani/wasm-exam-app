@@ -7,7 +7,13 @@ import { FileLoadButton } from '../components/FileLoadButton';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useAuth } from '../contexts/useAuth';
 import { LANGUAGE_FILENAME, LANGUAGE_LABEL, LANGUAGE_TEMPLATE, MONACO_LANGUAGE } from '../lib/language';
-import { PLAYGROUND_LANGUAGES, readPlayground, writePlayground, type PlaygroundState } from '../lib/playground';
+import {
+  PLAYGROUND_LANGUAGES,
+  playgroundGeneration,
+  readPlayground,
+  writePlayground,
+  type PlaygroundState,
+} from '../lib/playground';
 import {
   prewarmClientRunner,
   runClientCustomInput,
@@ -48,8 +54,11 @@ export function PlaygroundPage() {
   const pendingRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!userId || loadedFor !== userId) return;
+    const scheduledIn = playgroundGeneration();
     const write = () => {
       pendingRef.current = null;
+      // Logged out since: the work was wiped on purpose.
+      if (playgroundGeneration() !== scheduledIn) return;
       writePlayground(userId, state);
     };
     pendingRef.current = write;

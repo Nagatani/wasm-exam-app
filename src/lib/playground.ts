@@ -63,8 +63,17 @@ export function writePlayground(userId: string, state: PlaygroundState, store = 
   }
 }
 
+// Bumped by every clearPlaygrounds(): a write scheduled before a logout
+// (the page's debounced save, flushed when the page unmounts right after the
+// logout) checks it and is dropped instead of bringing the work back.
+let generation = 0;
+export function playgroundGeneration(): number {
+  return generation;
+}
+
 // Every account's playground in this browser (logout).
 export function clearPlaygrounds(store = defaultStore()): void {
+  generation += 1;
   if (!store) return;
   try {
     const doomed: string[] = [];

@@ -31,6 +31,11 @@ export function NavLinks({
   beforeNavigate?: () => Promise<boolean>;
 }) {
   const { pathname } = useLocation();
+  // Only the most specific match is current: on /settings/password that's
+  // パスワードを変更, not also 設定.
+  const currentTo = items
+    .filter((item) => isNavLinkActive(item.to, pathname, item.end ?? false))
+    .reduce<string | null>((best, item) => (best && best.length >= item.to.length ? best : item.to), null);
   return (
     <nav aria-label={label}>
       <ul className="nav-list">
@@ -40,7 +45,7 @@ export function NavLinks({
             <li key={item.to}>
               <GuardedLink
                 to={item.to}
-                current={isNavLinkActive(item.to, pathname, item.end ?? false)}
+                current={item.to === currentTo}
                 beforeNavigate={beforeNavigate}
                 onNavigate={onNavigate}
                 className="nav-list__link"
