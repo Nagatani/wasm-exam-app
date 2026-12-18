@@ -578,8 +578,11 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                   />
 
                   <label className="field-label" htmlFor="description">
-                    説明（任意・生徒の一覧に表示）
+                    説明・受験前の連絡（任意）
                   </label>
+                  <p className="mb-1 text-xs text-muted">
+                    生徒の一覧と、試験を開始する前の確認画面に表示されます。試験範囲や持ち込み・準備するものなどを書いておくと便利です（改行はそのまま表示されます）。
+                  </p>
                   <textarea
                     id="description"
                     rows={3}

@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatRemaining, scheduleLabel, sortExamsBySchedule, type ScheduledExam } from './examSchedule.ts';
+
+const NOW = Date.parse('2026-12-18T00:00:00Z');
+const at = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+const exam = (over: Partial<ScheduledExam> & { id?: string } = {}) => ({
+  opensAt: null,
+  closesAt: null,
+  notYetOpen: false,
+  closed: false,
+  hasInProgress: false,
+  canStart: true,
+  ...over,
+});
+
+test('formatRemaining rounds down to days, hours or minutes', () => {
+  assert.equal(formatRemaining(3 * 86_400_000 + 5), '3日');
+  assert.equal(formatRemaining(86_399_999), '23時間');
+  assert.equal(formatRemaining(90_000), '1分');
+  assert.equal(formatRemaining(30_000), '1分未満');
+});
+
+test('scheduleLabel counts down to the opening or the deadline', () => {
+  assert.deepEqual(scheduleLabel(exam({ notYetOpen: true, canStart: false, opensAt: at(50) }), NOW), {
+    text: '開始まであと2日',
+    tone: 'muted',
+  });
+  assert.deepEqual(scheduleLabel(exam({ closesAt: at(72) }), NOW), { text: '締切まであと3日', tone: 'warning' });
+  assert.deepEqual(scheduleLabel(exam({ closesAt: at(5) }), NOW), { text: '締切まであと5時間', tone: 'danger' });
+  assert.deepEqual(scheduleLabel(exam({ closesAt: at(5), canStart: false, hasInProgress: true }), NOW), {
+    text: '締切まであと5時間',
+    tone: 'danger',
+  });
+});
+
+test('scheduleLabel shows nothing when nothing is ahead', () => {
+  assert.equal(scheduleLabel(exam(), NOW), null);
+  assert.equal(scheduleLabel(exam({ closed: true, canStart: false, closesAt: at(-1) }), NOW), null);
+  // Out of attempts: the deadline no longer matters to this student.
+  assert.equal(scheduleLabel(exam({ canStart: false, closesAt: at(5) }), NOW), null);
+});
+
+test('sortExamsBySchedule: answering, then nearest deadline, then upcoming, then the rest', () => {
+  const list = [
+    { ...exam({ canStart: false }), id: 'done' },
+    { ...exam({ notYetOpen: true, canStart: false, opensAt: at(48) }), id: 'opens-later' },
+    { ...exam({ notYetOpen: true, canStart: false, opensAt: at(2) }), id: 'opens-soon' },
+    { ...exam(), id: 'no-deadline' },
+    { ...exam({ closesAt: at(72) }), id: 'due-3d' },
+    { ...exam({ closesAt: at(5) }), id: 'due-5h' },
+    { ...exam({ hasInProgress: true, canStart: false }), id: 'answering' },
+  ];
+  assert.deepEqual(
+    sortExamsBySchedule(list).map((e) => e.id),
+    ['answering', 'due-5h', 'due-3d', 'no-deadline', 'opens-soon', 'opens-later', 'done'],
+  );
+});

@@ -52,7 +52,12 @@ export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExam
         <h2 id="start-exam-title" className="mb-1 text-base font-bold text-default">
           「{exam.title}」を開始します
         </h2>
-        {exam.description && <p className="mb-3 text-sm text-muted">{exam.description}</p>}
+        {exam.description && (
+          <section className="callout callout--accent mb-3 p-3 text-sm" aria-label="先生からの連絡">
+            <h3 className="mb-1 text-xs font-bold">先生からの連絡</h3>
+            <p className="whitespace-pre-wrap">{exam.description}</p>
+          </section>
+        )}
 
         <dl className="well mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 p-3 text-sm">
           <dt className="text-muted">制限時間</dt>
@@ -81,7 +86,7 @@ export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExam
         <h3 className="mb-1 text-sm font-bold">注意</h3>
         <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-muted">
           <li>開始すると、ページを閉じても時間は進みます。</li>
-          <li>解答はこまめに「下書き保存」してください。採点されるのは、最終提出したときの下書きです。</li>
+          <li>解答は自動で下書き保存されます。採点されるのは、最終提出したときの下書きです。</li>
           <li>制限時間になると、その時点の下書きが自動で提出されます。</li>
           <li>「試験を提出する」から最終提出した後は、修正・再提出はできません。</li>
           <li>解答中のキー入力数・貼り付けの回数・各問題に取り組んだ時間が記録され、先生が確認できます。</li>
