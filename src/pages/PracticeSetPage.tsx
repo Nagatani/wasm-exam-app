@@ -36,14 +36,20 @@ export function PracticeSetPage() {
     return (
       <PageError
         message={error ?? '演習セットが見つかりません。'}
-        breadcrumbs={[{ label: 'ダッシュボード', to: '/student' }, { label: '演習' }]}
+        breadcrumbs={[{ label: 'ダッシュボード', to: '/student' }, { label: '演習', to: '/student/practice' }]}
       />
     );
   }
 
   return (
     <div className="page">
-      <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/student' }, { label: exam.title }]} />
+      <TopBar
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/student' },
+          { label: '演習', to: '/student/practice' },
+          { label: exam.title },
+        ]}
+      />
       <main id="main-content" tabIndex={-1} className="outline-none">
         <PageHeader
           title={exam.title}

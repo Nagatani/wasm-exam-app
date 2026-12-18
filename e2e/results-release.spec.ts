@@ -3,7 +3,8 @@ import { apiLogin, apiLoginTeacher } from './helpers';
 
 // A released exam result: the student opens a task's detail from the result
 // page and sees their code, the verdicts (a hidden test case without its
-// input / output), the teacher's comment and the model solution.
+// input / output), the teacher's comment and the model solution; then finds
+// the attempt again in 成績・受験記録 from the menu.
 
 const HIDDEN_INPUT = '40 2';
 const SOLUTION = 'const [a, b] = readline().split(" ").map(Number);\nprint(a + b); // 解答例';
@@ -73,5 +74,28 @@ test('the student reads a released result, comment and solution', async ({ page,
   await expect(page.getByText('引き算になっています。')).toBeVisible();
   await expect(page.getByText('print(a + b); // 解答例')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('result-detail.png'), fullPage: true });
+
+  // The menu leads to every student page; 成績・受験記録 lists the attempt.
+  await page.goto('/student');
+  await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('dashboard.png'), fullPage: true });
+  await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'メニュー', exact: true });
+  for (const name of ['試験', '演習', 'お知らせ', '自由に試す']) {
+    await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  await menu.getByRole('link', { name: '成績・受験記録' }).click();
+  await expect(page.getByRole('heading', { name: '成績・受験記録', level: 1 })).toBeVisible();
+  const row = page.getByRole('table', { name: '受験の記録' }).getByRole('row', { name: /E2E 結果の公開/ });
+  await expect(row).toContainText('1回目');
+  await expect(row).toContainText('0 / 10点');
+  await page.screenshot({ path: test.info().outputPath('records.png'), fullPage: true });
+  await row.getByRole('link', { name: '結果を見る' }).click();
+  await expect(page.getByText('合計: 0 / 10 点')).toBeVisible();
+
+  // The closed-to-retakes exam is still on the 試験 page.
+  await page.goto('/student/exams');
+  await expect(page.getByRole('heading', { name: '試験', level: 1 })).toBeVisible();
+  await expect(page.getByText('E2E 結果の公開')).toBeVisible();
   await teacher.dispose();
 });

@@ -49,6 +49,34 @@ export function CodeIcon() {
   );
 }
 
+export function ExamIcon() {
+  return (
+    <Svg>
+      <path d="M5.5 2.5h5v2h-5z" />
+      <path d="M5.5 3.5H3.5v10h9v-10h-2" />
+      <path d="M5.5 8l1.5 1.5L10.5 6.5" />
+    </Svg>
+  );
+}
+
+export function PracticeIcon() {
+  return (
+    <Svg>
+      <path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" />
+      <path d="M9 4l3 3" />
+    </Svg>
+  );
+}
+
+export function ChartIcon() {
+  return (
+    <Svg>
+      <path d="M2.5 2.5v11h11" />
+      <path d="M5 10.5l3-3 2 2 3.5-4" />
+    </Svg>
+  );
+}
+
 export function BellIcon() {
   return (
     <Svg>

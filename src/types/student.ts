@@ -40,6 +40,16 @@ export interface StudentExamSummary {
   // The class's average score — only after the results are released and
   // with enough graded students (server: CLASS_AVERAGE_MIN_STUDENTS).
   classAverageScore: number | null;
+  // 受験の記録: every finished attempt, oldest first (score null while it's
+  // being graded or while a retake is in progress).
+  attempts: StudentAttemptRecord[];
+}
+
+export interface StudentAttemptRecord {
+  attemptNumber: number;
+  submittedAt: string | null;
+  grading: boolean;
+  score: number | null;
 }
 
 export interface StudentTaskSummary {

@@ -37,7 +37,12 @@ export function StudentResultTaskPage() {
     return (
       <PageError
         message={error ?? '結果が見つかりません。'}
-        breadcrumbs={[{ label: 'ダッシュボード', to: '/student' }, resultCrumb, { label: '問題の詳細' }]}
+        breadcrumbs={[
+          { label: 'ダッシュボード', to: '/student' },
+          { label: '試験', to: '/student/exams' },
+          resultCrumb,
+          { label: '問題の詳細' },
+        ]}
       />
     );
   }
@@ -51,6 +56,7 @@ export function StudentResultTaskPage() {
       <TopBar
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/student' },
+          { label: '試験', to: '/student/exams' },
           { label: `${data.exam.title} の結果`, to: `/student/exams/${data.exam.id}/finished` },
           { label: `${task.order + 1}. ${task.title}` },
         ]}

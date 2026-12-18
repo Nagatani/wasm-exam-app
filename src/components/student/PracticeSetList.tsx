@@ -1,0 +1,90 @@
+import { Link } from '../../lib/router';
+import { ProgressBar } from '../DashboardCharts';
+import { SegmentedControl } from '../SegmentedControl';
+import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../../lib/practiceFilter';
+import type { PracticeExamSummary } from '../../types/practice';
+
+// The 演習 page's filter (未着手 / 挑戦中 / 完了, practiceFilter.ts), shown
+// in its section header.
+export function PracticeFilterControl({
+  value,
+  onChange,
+}: {
+  value: PracticeFilter;
+  onChange: (v: PracticeFilter) => void;
+}) {
+  return (
+    <SegmentedControl label="演習の絞り込み" options={PRACTICE_FILTER_OPTIONS} value={value} onChange={onChange} />
+  );
+}
+
+// The practice sets with their progress, filtered.
+export function PracticeSetList({
+  practiceExams,
+  filter,
+}: {
+  practiceExams: PracticeExamSummary[];
+  filter: PracticeFilter;
+}) {
+  if (practiceExams.length === 0) {
+    return <p className="text-sm text-muted">現在利用できる演習セットはありません。</p>;
+  }
+  const shown = filterPractice(practiceExams, filter);
+  if (shown.length === 0) return <p className="text-sm text-muted">該当する演習セットはありません。</p>;
+  return (
+    <ul className="card card--flush card--divided">
+      {shown.map((exam) => {
+        const pct =
+          exam.taskCount > 0 ? Math.round((exam.solvedTaskCount / exam.taskCount) * 100) : 0;
+        const done = exam.taskCount > 0 && exam.solvedTaskCount >= exam.taskCount;
+        return (
+          <li key={exam.id}>
+            <Link
+              to={`/student/practice/exams/${exam.id}`}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-raised"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-bold">
+                  {exam.title}
+                  {exam.courseName && (
+                    <span className="well ml-2 px-1.5 py-0.5 text-xs font-normal text-muted">
+                      {exam.courseName}
+                    </span>
+                  )}
+                  {exam.isNew && <span className="badge badge--highlight ml-2 text-xs">新着</span>}
+                </p>
+                {exam.description && <p className="text-sm text-muted">{exam.description}</p>}
+                <p className="text-sm text-muted">
+                  問題数: {exam.taskCount} ・ 合計 {exam.totalPoints}点 ・ 時間制限なし
+                  {exam.submissionCount > 0 && ` ・ 提出 ${exam.submissionCount}回`}
+                </p>
+                {exam.taskCount > 0 && (
+                  <div className="mt-2 flex max-w-xs items-center gap-2">
+                    <ProgressBar
+                      value={pct}
+                      label={`${exam.title} の正解進捗 ${pct}%`}
+                      colorClass={done ? 'bg-success' : 'bg-accent'}
+                      size="sm"
+                    />
+                    <span className="shrink-0 text-xs font-semibold tabular-nums text-muted">
+                      {exam.solvedTaskCount}/{exam.taskCount}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <span
+                className={`rounded border px-2 py-1 text-xs font-bold ${
+                  done
+                    ? 'border-success-soft bg-success-soft text-success'
+                    : 'border-accent-soft text-accent'
+                }`}
+              >
+                {done ? '完了' : '演習'}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -93,6 +93,16 @@ async function login(page: Page, studentNumber: string) {
   await page.getByRole('button', { name: 'ログイン' }).click();
 }
 
+// From the student dashboard to the practice set, through the 演習 page.
+async function openPracticeSet(page: Page) {
+  await page.getByRole('link', { name: '演習セットの一覧' }).click();
+  // The row's link is named by its whole text (title, badges, counts).
+  await page
+    .getByRole('region', { name: '演習セット', exact: true })
+    .getByRole('link', { name: new RegExp(`^${PRACTICE_TITLE}`) })
+    .click();
+}
+
 
 // Record CSP violations in every page (the server runs with CSP_MODE=enforce)
 // and fail the test if any occurred.
@@ -270,7 +280,7 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
 
 test('practice mode: unsaved code survives a reload and can be restored, then submitted', async ({ page }) => {
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
 
   await setEditorCode(page, SOLUTION);
@@ -437,7 +447,7 @@ test('the teacher creates a sample practice set (作問サポート) and lands o
 
 test('practice helpers: full-width warning and running with your own input', async ({ page }) => {
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
 
   // A full-width semicolon in code is flagged; inside a string it is not.
@@ -489,7 +499,7 @@ test('practice helpers: full-width warning and running with your own input', asy
 
 test('editor settings: font size from the editor footer, aids from /settings', async ({ page }) => {
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
   await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
   const editorOption = (name: string) =>
@@ -520,7 +530,7 @@ test('editor settings: font size from the editor footer, aids from /settings', a
 
 test('task page columns can be resized by dragging or with the keyboard, and stay resized', async ({ page }) => {
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
   const divider = page.getByRole('separator', { name: '問題文とエディタの境界' });
   await expect(divider).toHaveAttribute('aria-valuenow', '33');
@@ -553,7 +563,7 @@ test('task page columns can be resized by dragging or with the keyboard, and sta
 
 test('task page side columns can be hidden, the editor fills the height, and a run reopens the results', async ({ page }) => {
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
   await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
 
@@ -603,7 +613,7 @@ test('a Python task runs in the browser through Pyodide', async ({ page }) => {
     await route.continue();
   });
   await login(page, 's001');
-  await page.getByRole('link', { name: PRACTICE_TITLE, exact: true }).click();
+  await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（Python）/ }).click();
   await expect(page.getByRole('heading', { name: /演習 2: 和を求める（Python）/ })).toBeVisible();
   await setEditorCode(page, 'a, b = map(int, input().split())\nprint(a + b)\n');

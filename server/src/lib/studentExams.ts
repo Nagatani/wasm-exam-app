@@ -247,6 +247,17 @@ export async function listStudentExams(userId: string) {
         // The class's average score, only once results are released and at
         // least CLASS_AVERAGE_MIN_STUDENTS have one (see classAverageScores).
         classAverageScore: classAverages.get(exam.id) ?? null,
+        // 受験の記録: every finished attempt, oldest first. Scores are hidden
+        // while a retake is in progress, like latestScore; a GRADING one has
+        // no score yet.
+        attempts: [...finished]
+          .sort((a, b) => a.attemptNumber - b.attemptNumber)
+          .map((a) => ({
+            attemptNumber: a.attemptNumber,
+            submittedAt: a.submittedAt,
+            grading: a.status === 'GRADING',
+            score: hasInProgress || a.status !== 'SUBMITTED' ? null : a.score,
+          })),
       };
     }),
   };
