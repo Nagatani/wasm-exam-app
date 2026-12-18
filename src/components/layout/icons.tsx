@@ -41,6 +41,14 @@ export function HomeIcon() {
   );
 }
 
+export function CodeIcon() {
+  return (
+    <Svg>
+      <path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" />
+    </Svg>
+  );
+}
+
 export function BellIcon() {
   return (
     <Svg>

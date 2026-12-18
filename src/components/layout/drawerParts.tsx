@@ -4,7 +4,7 @@ import { isNavLinkActive } from '../../lib/routerMatch';
 import type { UserProfile } from '../../types/user';
 import { ThemeToggle } from '../ThemeToggle';
 import { GuardedLink } from './GuardedLink';
-import { BellIcon, SettingsIcon, HomeIcon, KeyIcon, PeopleIcon, ShieldIcon, SignOutIcon } from './icons';
+import { BellIcon, CodeIcon, SettingsIcon, HomeIcon, KeyIcon, PeopleIcon, ShieldIcon, SignOutIcon } from './icons';
 import { initialOf, roleLabel, type NavIconName, type NavItem } from './navigation';
 
 /** Pieces of UserDrawer, the app's menu. */
@@ -12,6 +12,7 @@ import { initialOf, roleLabel, type NavIconName, type NavItem } from './navigati
 const ICONS: Record<NavIconName, ComponentType> = {
   home: HomeIcon,
   bell: BellIcon,
+  code: CodeIcon,
   people: PeopleIcon,
   shield: ShieldIcon,
   settings: SettingsIcon,

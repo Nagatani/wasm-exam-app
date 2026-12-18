@@ -9,7 +9,7 @@ import type { UserProfile } from '../../types/user';
 
 export type Role = UserProfile['role'];
 
-export type NavIconName = 'home' | 'bell' | 'people' | 'shield' | 'settings' | 'key';
+export type NavIconName = 'home' | 'bell' | 'code' | 'people' | 'shield' | 'settings' | 'key';
 
 export interface NavItem {
   to: string;
@@ -32,7 +32,10 @@ export const MAIN_NAV: Record<Role, NavItem[]> = {
     { to: '/teacher/announcements', label: 'お知らせ', icon: 'bell' },
     { to: '/teacher/admin', label: '管理者メニュー', icon: 'shield' },
   ],
-  STUDENT: [{ to: '/student', label: 'ダッシュボード', icon: 'home', end: true }],
+  STUDENT: [
+    { to: '/student', label: 'ダッシュボード', icon: 'home', end: true },
+    { to: '/playground', label: '自由に試す', icon: 'code' },
+  ],
 };
 
 export const ACCOUNT_NAV: NavItem[] = [

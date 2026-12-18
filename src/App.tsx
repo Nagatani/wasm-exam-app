@@ -28,6 +28,7 @@ const StudentResultTaskPage = lazy(() => import('./pages/StudentResultTaskPage')
 const PracticeSetPage = lazy(() => import('./pages/PracticeSetPage').then((m) => ({ default: m.PracticeSetPage })));
 const PracticeTaskPage = lazy(() => import('./pages/PracticeTaskPage').then((m) => ({ default: m.PracticeTaskPage })));
 const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage').then((m) => ({ default: m.ExamResultsPage })));
+const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage })));
 const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })));
 const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -244,6 +245,15 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <PracticeStatsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/playground"
+            title="自由に試す"
+            element={
+              <ProtectedRoute>
+                <PlaygroundPage />
               </ProtectedRoute>
             }
           />
