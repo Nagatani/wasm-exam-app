@@ -38,8 +38,11 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const MAIN_NAV: Record<Role, NavItem[]> = {
   TEACHER: [
     { to: '/teacher', label: 'ダッシュボード', icon: 'home', end: true },
+    { to: '/teacher/exams', label: '試験・演習', icon: 'exam' },
+    { to: '/teacher/class-status', label: 'クラスの状況', icon: 'chart' },
     { to: '/teacher/courses', label: 'クラス管理', icon: 'people' },
     { to: '/teacher/announcements', label: 'お知らせ', icon: 'bell' },
+    { to: '/playground', label: '自由に試す', icon: 'code' },
     { to: '/teacher/admin', label: '管理者メニュー', icon: 'shield' },
   ],
   STUDENT: [

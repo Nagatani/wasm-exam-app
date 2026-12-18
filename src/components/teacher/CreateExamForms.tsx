@@ -1,0 +1,291 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { NumberInput } from '../NumberInput';
+import { HelpPopover } from '../HelpPopover';
+import { useNavigate } from '../../lib/routerContext';
+import { EXAM_MODE_HELP_TEXT } from '../../lib/examModeHelp';
+import { createExam, createSampleExam } from '../../api/exams';
+import { listCourses } from '../../api/courses';
+import { ApiError } from '../../api/client';
+import { datetimeLocalToIso } from '../../lib/datetime';
+import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../../lib/language';
+import type { ExamMode, Language } from '../../types/exam';
+import type { CourseSummary } from '../../types/course';
+
+const SAMPLE_CONTENTS: Record<ExamMode, string> = {
+  EXAM: '制限時間60分・受験1回の試験。「2つの整数の和」「偶数か奇数か」「最大値」（部分点あり）の3問、合計100点。',
+  PRACTICE: '時間制限なしの演習（AIヒント2段階まで）。「Hello, World!」「1 から N までの合計」「FizzBuzz」の3問。',
+};
+
+// 作問サポート: one-click sample exam / practice set (server-side fixed content),
+// created as DRAFT and opened for editing.
+function FormHeader({ title, onCancel }: { title: string; onCancel: () => void }) {
+  return (
+    <div className="card__header">
+      <h3 className="card__title">{title}</h3>
+      <button type="button" onClick={onCancel} className="btn btn--sm">
+        キャンセル
+      </button>
+    </div>
+  );
+}
+
+export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<ExamMode>('EXAM');
+  const [language, setLanguage] = useState<Language>('C');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { exam } = await createSampleExam(mode, language);
+      navigate(`/teacher/exams/${exam.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'サンプルの作成に失敗しました。');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} aria-label="サンプルから作成" className="card mb-4">
+      <FormHeader title="サンプルから作成" onCancel={onCancel} />
+      <p className="mb-3 text-sm text-muted">
+        問題文・テストケース・解答例がそろったサンプルを下書きとして作成します。作成後に自由に編集できます。
+      </p>
+      <div className="mb-3 flex flex-wrap gap-4">
+        <div>
+          <label className="field-label" htmlFor="sample-mode">
+            種類
+          </label>
+          <select id="sample-mode" className="input" value={mode} onChange={(e) => setMode(e.target.value as ExamMode)}>
+            <option value="EXAM">サンプル試験</option>
+            <option value="PRACTICE">サンプル演習</option>
+          </select>
+        </div>
+        <div>
+          <label className="field-label" htmlFor="sample-language">
+            解答言語
+          </label>
+          <select
+            id="sample-language"
+            className="input"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as Language)}
+          >
+            {ALL_LANGUAGES.map((lang) => (
+              <option key={lang} value={lang}>
+                {LANGUAGE_LABEL[lang]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <p className="mb-3 text-sm">{SAMPLE_CONTENTS[mode]}</p>
+
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      <button type="submit" disabled={submitting} className="btn btn--primary btn--lg">
+        {submitting ? '作成中...' : 'サンプルを作成する'}
+      </button>
+    </form>
+  );
+}
+
+export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [mode, setMode] = useState<ExamMode>('EXAM');
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState(60);
+  const [unlimitedAttempts, setUnlimitedAttempts] = useState(false);
+  const [maxAttempts, setMaxAttempts] = useState(1);
+  const [opensAt, setOpensAt] = useState('');
+  const [closesAt, setClosesAt] = useState('');
+  const [courseId, setCourseId] = useState('');
+  const [defaultLanguage, setDefaultLanguage] = useState<Language>('C');
+  const [courses, setCourses] = useState<CourseSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    listCourses()
+      .then(({ courses }) => setCourses(courses))
+      .catch(() => setCourses([]));
+  }, []);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await createExam({
+        title,
+        description: description || null,
+        mode,
+        timeLimitMinutes: mode === 'PRACTICE' ? null : timeLimitMinutes,
+        maxAttempts: mode === 'PRACTICE' ? null : unlimitedAttempts ? null : maxAttempts,
+        opensAt: mode === 'PRACTICE' ? null : datetimeLocalToIso(opensAt),
+        closesAt: mode === 'PRACTICE' ? null : datetimeLocalToIso(closesAt),
+        courseId: courseId || null,
+        defaultLanguage,
+      });
+      onCreated();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '作成に失敗しました。');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} aria-label="新しい試験・演習" className="card mb-4">
+      <FormHeader title="新しい試験・演習" onCancel={onCancel} />
+      <label className="field-label" htmlFor="exam-title">
+        タイトル
+      </label>
+      <input
+        id="exam-title"
+        className="input mb-3 w-full"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        required
+      />
+
+      <label className="field-label" htmlFor="exam-description">
+        説明（任意）
+      </label>
+      <textarea
+        id="exam-description"
+        className="input mb-3 w-full"
+        rows={2}
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+
+      <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-mode">
+        モード
+        <HelpPopover text={EXAM_MODE_HELP_TEXT} />
+      </label>
+      <select id="exam-mode" className="input mb-3" value={mode} onChange={(e) => setMode(e.target.value as ExamMode)}>
+        <option value="EXAM">試験（時間制限あり）</option>
+        <option value="PRACTICE">演習（時間制限なし・何度でも挑戦可）</option>
+      </select>
+
+      {mode === 'EXAM' && (
+        <>
+          <label className="field-label" htmlFor="exam-time-limit">
+            制限時間（分）
+          </label>
+          <NumberInput
+            id="exam-time-limit"
+            integer
+            min={1}
+            max={10080}
+            className="well mb-3 w-32 px-3 py-2 text-default"
+            value={timeLimitMinutes}
+            onValueChange={setTimeLimitMinutes}
+            required
+          />
+
+          <label className="field-label" htmlFor="exam-max-attempts">
+            受験可能回数
+          </label>
+          <div className="mb-3 flex items-center gap-3">
+            <NumberInput
+              id="exam-max-attempts"
+              integer
+              min={1}
+              max={100}
+              disabled={unlimitedAttempts}
+              className="well w-24 px-3 py-2 text-default disabled:opacity-50"
+              value={maxAttempts}
+              onValueChange={setMaxAttempts}
+            />
+            <label className="flex items-center gap-1.5 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={unlimitedAttempts}
+                onChange={(e) => setUnlimitedAttempts(e.target.checked)}
+              />
+              無制限
+            </label>
+          </div>
+          <p className="mb-3 text-xs text-muted">複数回受験できる場合、最後に提出した回の点数が成績になります。</p>
+        </>
+      )}
+
+      <label className="field-label" htmlFor="exam-default-language">
+        既定の解答言語
+      </label>
+      <select
+        id="exam-default-language"
+        className="input mb-1"
+        value={defaultLanguage}
+        onChange={(e) => setDefaultLanguage(e.target.value as Language)}
+      >
+        {ALL_LANGUAGES.map((lang) => (
+          <option key={lang} value={lang}>
+            {LANGUAGE_LABEL[lang]}
+          </option>
+        ))}
+      </select>
+      <p className="mb-3 text-xs text-muted">
+        新しく追加する問題の初期値として使われます（問題ごとに個別に変更できます）。
+      </p>
+
+      <label className="field-label" htmlFor="exam-course">
+        クラス（任意）
+      </label>
+      <select id="exam-course" className="input mb-3" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+        <option value="">（クラスなし・全生徒に公開）</option>
+        {courses.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+            {c.term ? `（${c.term}）` : ''}
+          </option>
+        ))}
+      </select>
+
+      {mode === 'EXAM' && (
+        <div className="mb-3 flex flex-wrap gap-4">
+          <div>
+            <label className="field-label" htmlFor="exam-opens-at">
+              公開開始日時（任意）
+            </label>
+            <input
+              id="exam-opens-at"
+              type="datetime-local"
+              className="input"
+              value={opensAt}
+              onChange={(e) => setOpensAt(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="exam-closes-at">
+              受付終了日時（任意）
+            </label>
+            <input
+              id="exam-closes-at"
+              type="datetime-local"
+              className="input"
+              value={closesAt}
+              onChange={(e) => setClosesAt(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
+
+      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+
+      <button type="submit" disabled={submitting} className="btn btn--primary btn--lg">
+        {submitting ? '作成中...' : '作成する'}
+      </button>
+    </form>
+  );
+}

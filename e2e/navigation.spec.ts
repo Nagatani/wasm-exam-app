@@ -41,6 +41,26 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   await crumbs.getByRole('link', { name: 'ダッシュボード' }).click();
   await expect(page).toHaveURL(/\/teacher$/);
 
+  // The dashboard's blocks are also pages of their own: 試験・演習 (the
+  // same list, with 新規作成) and クラスの状況.
+  await menuButton.click();
+  await nav.getByRole('link', { name: '試験・演習' }).click();
+  await expect(page).toHaveURL(/\/teacher\/exams$/);
+  await expect(page.getByRole('heading', { name: '試験・演習', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ 新規作成' })).toBeVisible();
+  await page.getByRole('link', { name: /^E2E ナビゲーション/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}$`));
+  // On an exam's page the menu marks 試験・演習, and the crumbs lead back to it.
+  await menuButton.click();
+  await expect(nav.getByRole('link', { name: '試験・演習' })).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('link', { name: 'クラスの状況' }).click();
+  await expect(page).toHaveURL(/\/teacher\/class-status$/);
+  await expect(page.getByRole('heading', { name: 'クラスの状況', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'クラスごとの状況' })).toBeVisible();
+  await page.goto(`/teacher/exams/${exam.id}`);
+  await crumbs.getByRole('link', { name: '試験・演習' }).click();
+  await expect(page).toHaveURL(/\/teacher\/exams$/);
+
   // The same menu → 設定 → the AI機能 section.
   await menuButton.click();
   await nav.getByRole('link', { name: '設定' }).click();

@@ -178,6 +178,7 @@ export function PracticeStatsPage() {
         message={error}
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: '試験', to: `/teacher/exams/${examId}` },
           { label: '演習の状況' },
         ]}
@@ -196,6 +197,7 @@ export function PracticeStatsPage() {
       <TopBar
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: stats.exam.title, to: `/teacher/exams/${examId}` },
           { label: '演習の状況' },
         ]}

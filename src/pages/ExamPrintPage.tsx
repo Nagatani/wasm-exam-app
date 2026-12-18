@@ -41,6 +41,7 @@ export function ExamPrintPage() {
         message={error}
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: '試験', to: `/teacher/exams/${examId}` },
           { label: '印刷' },
         ]}
@@ -56,6 +57,7 @@ export function ExamPrintPage() {
       <TopBar
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
+          { label: '試験・演習', to: '/teacher/exams' },
           { label: exam.title, to: `/teacher/exams/${exam.id}` },
           { label: '印刷' },
         ]}

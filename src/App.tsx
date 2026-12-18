@@ -32,6 +32,8 @@ const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) 
 const StudentPracticePage = lazy(() =>
   import('./pages/StudentPracticePage').then((m) => ({ default: m.StudentPracticePage })),
 );
+const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
+const TeacherClassStatusPage = lazy(() => import('./pages/TeacherClassStatusPage').then((m) => ({ default: m.TeacherClassStatusPage })));
 const StudentRecordsPage = lazy(() => import('./pages/StudentRecordsPage').then((m) => ({ default: m.StudentRecordsPage })));
 const StudentAnnouncementsPage = lazy(() =>
   import('./pages/StudentAnnouncementsPage').then((m) => ({ default: m.StudentAnnouncementsPage })),
@@ -190,6 +192,24 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <TeacherDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/exams"
+            title="試験・演習"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <TeacherExamsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/class-status"
+            title="クラスの状況"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <TeacherClassStatusPage />
               </ProtectedRoute>
             }
           />
