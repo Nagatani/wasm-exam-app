@@ -30,8 +30,16 @@ test('the playground runs code with your own input and keeps it until logout', a
     'true',
   );
   await expect(page.getByLabel('標準入力')).toHaveValue('6 7\n');
+  // Monaco loads after the page: undefined until it has.
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as { monaco: { editor: { getModels(): { getValue(): string }[] } } }).monaco.editor.getModels()[0]?.getValue()))
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { monaco?: { editor: { getModels(): { getValue(): string }[] } } }).monaco?.editor
+            .getModels()[0]
+            ?.getValue() ?? '',
+      ),
+    )
     .toContain('print(a * b)');
 
   await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
