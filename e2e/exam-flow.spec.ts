@@ -429,12 +429,12 @@ test('the teacher creates a sample practice set (作問サポート) and lands o
   const form = page.getByRole('form', { name: 'サンプルから作成' });
   await form.getByLabel('種類').selectOption('PRACTICE');
   await form.getByLabel('解答言語').selectOption('JS');
-  await expect(form).toContainText('FizzBuzz');
+  await expect(form).toContainText('かっこの対応');
   await form.getByRole('button', { name: 'サンプルを作成する' }).click();
 
   await expect(page).toHaveURL(/\/teacher\/exams\/[^/]+$/);
   await expect(page.getByRole('heading', { name: 'サンプル演習（JavaScript）' })).toBeVisible();
-  await expect(page.getByText('FizzBuzz').first()).toBeVisible();
+  await expect(page.getByText('かっこの対応').first()).toBeVisible();
 
   // 演習として複製: a timed exam copied as an untimed, private practice set.
   await page.goto('/teacher');

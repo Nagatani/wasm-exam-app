@@ -12,8 +12,8 @@ import type { ExamMode, Language } from '../../types/exam';
 import type { CourseSummary } from '../../types/course';
 
 const SAMPLE_CONTENTS: Record<ExamMode, string> = {
-  EXAM: '制限時間60分・受験1回の試験。「2つの整数の和」「偶数か奇数か」「最大値」（部分点あり）の3問、合計100点。',
-  PRACTICE: '時間制限なしの演習（AIヒント2段階まで）。「Hello, World!」「1 から N までの合計」「FizzBuzz」の3問。',
+  EXAM: '制限時間90分・受験1回の試験。入出力・演算・条件分岐・繰り返し・文字列・配列の基本を1問ずつ確かめる、やさしい8問（「2つの整数の和」〜「素数判定」）、合計100点。',
+  PRACTICE: '時間制限なしの演習（AIヒント2段階まで）。入出力例と「考えてみよう」付きで、境界やつまずきやすい点まで考えさせる5問（「おつりの硬貨」「1年の何日目？」「気温が上がり続けた日数」「文字列の圧縮」「かっこの対応」）。',
 };
 
 // 作問サポート: one-click sample exam / practice set (server-side fixed content),
