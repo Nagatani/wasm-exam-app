@@ -9,6 +9,7 @@ import { homeCrumb } from '../components/layout/navigation';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PasswordField } from '../components/PasswordField';
 import { EditorSettingsSection } from '../components/EditorSettingsSection';
+import { ChangePasswordForm } from '../components/ChangePasswordForm';
 import { getRecoveryCodesStatus, regenerateRecoveryCodes } from '../api/auth';
 import { ApiError } from '../api/client';
 
@@ -135,19 +136,36 @@ function RecoveryCodesSection() {
   );
 }
 
-type SettingsSectionId = 'appearance' | 'ai' | 'account';
+type SettingsSectionId = 'appearance' | 'ai' | 'account' | 'password';
 
 const SECTIONS: { id: SettingsSectionId; label: string; path: string }[] = [
   { id: 'appearance', label: '表示とエディタ', path: '/settings' },
   { id: 'ai', label: 'AI機能', path: '/settings/ai' },
   { id: 'account', label: 'アカウント', path: '/settings/account' },
+  { id: 'password', label: 'パスワードの変更', path: '/settings/password' },
 ];
+
+function PasswordSection() {
+  const [changed, setChanged] = useState(false);
+  return (
+    <div className="max-w-sm">
+      {changed && (
+        <p role="status" className="callout callout--success mb-4 p-2 text-sm">
+          パスワードを変更しました。ほかの端末やブラウザでのログインは解除されています。
+        </p>
+      )}
+      <ChangePasswordForm onChanged={() => setChanged(true)} />
+    </div>
+  );
+}
 
 /**
  * Per-user / per-browser settings, reached from the account drawer. A side
  * navigation of sub-pages, each its own URL: 表示とエディタ (/settings, the
  * default), AI機能 (/settings/ai: the bulky model opt-in/download/delete
- * panels) and アカウント (/settings/account: password and recovery codes).
+ * panels), アカウント (/settings/account: name, number, recovery codes) and
+ * パスワードの変更 (/settings/password; the forced first-login change is
+ * ChangePasswordPage instead).
  */
 export function SettingsPage() {
   const { profile } = useAuth();
@@ -192,6 +210,15 @@ export function SettingsPage() {
             </SettingsSection>
           )}
 
+          {current.id === 'password' && (
+            <SettingsSection
+              title="パスワードの変更"
+              description="変更すると、この画面以外でのログイン（ほかの端末・ブラウザ）はすべて解除されます。"
+            >
+              <PasswordSection />
+            </SettingsSection>
+          )}
+
           {current.id === 'account' && (
             <>
               <SettingsSection title="アカウント">
@@ -201,7 +228,7 @@ export function SettingsPage() {
                   <dt className="text-muted">学籍番号</dt>
                   <dd>{profile.studentNumber}</dd>
                 </dl>
-                <Link to="/change-password" className="btn btn--sunken inline-block font-normal">
+                <Link to="/settings/password" className="btn btn--sunken inline-block font-normal">
                   パスワードを変更
                 </Link>
               </SettingsSection>

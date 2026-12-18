@@ -40,7 +40,7 @@ export const MAIN_NAV: Record<Role, NavItem[]> = {
 
 export const ACCOUNT_NAV: NavItem[] = [
   { to: '/settings', label: '設定', icon: 'settings' },
-  { to: '/change-password', label: 'パスワードを変更', icon: 'key' },
+  { to: '/settings/password', label: 'パスワードを変更', icon: 'key' },
 ];
 
 export function homePath(role: Role): string {
