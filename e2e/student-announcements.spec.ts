@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { apiLogin, apiLoginTeacher, PASSWORD, TEACHER } from './helpers';
 
+// (Named to run after exam-flow.spec.ts, which counts on s001 being the only
+// student while it runs.)
+//
 // お知らせ: a teacher writes one from the menu's お知らせ page and the student
 // sees it on the dashboard; an お試し試験 is marked on the student's list.
 
