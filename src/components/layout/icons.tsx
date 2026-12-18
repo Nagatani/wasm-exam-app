@@ -77,6 +77,15 @@ export function ChartIcon() {
   );
 }
 
+export function HelpIcon() {
+  return (
+    <Svg>
+      <path d="M2.5 3.25c1.9-.6 3.75-.4 5.5.75v9c-1.75-1.15-3.6-1.35-5.5-.75v-9z" />
+      <path d="M13.5 3.25c-1.9-.6-3.75-.4-5.5.75v9c1.75-1.15 3.6-1.35 5.5-.75v-9z" />
+    </Svg>
+  );
+}
+
 export function BellIcon() {
   return (
     <Svg>

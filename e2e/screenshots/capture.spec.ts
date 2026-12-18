@@ -410,7 +410,9 @@ test('capture teacher documentation screenshots', async ({ page }) => {
 test('capture student dashboard screenshot', async ({ page }) => {
   await loginAs(page, '2026001', STUDENT_PW);
   await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
-  await expect(page.locator('li p.font-bold', { hasText: '第3回 確認テスト（条件分岐と繰り返し）' }).first()).toBeVisible();
+  // The seeded exam is already submitted, so the dashboard shows it only in
+  // the record; wait for the practice block and the record instead.
+  await expect(page.getByRole('region', { name: '演習' }).getByText('第3回 演習問題（標準入出力の練習）')).toBeVisible();
   await settle(page);
   await snap(page, 'student-dashboard.png');
 });

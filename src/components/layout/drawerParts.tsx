@@ -9,6 +9,7 @@ import {
   ChartIcon,
   CodeIcon,
   ExamIcon,
+  HelpIcon,
   HomeIcon,
   KeyIcon,
   PeopleIcon,
@@ -32,6 +33,7 @@ const ICONS: Record<NavIconName, ComponentType> = {
   exam: ExamIcon,
   practice: PracticeIcon,
   chart: ChartIcon,
+  help: HelpIcon,
 };
 
 export function NavLinks({

@@ -6,6 +6,7 @@ import {
   type InlineNode,
   type ListItem,
 } from '../lib/markdown';
+import { HeadingSlugger, inlineText } from '../lib/helpDocs';
 
 interface MarkdownBodyProps {
   children: string;
@@ -16,7 +17,18 @@ interface MarkdownBodyProps {
    * `data-md-depth`.
    */
   headingOffset?: number;
+  /**
+   * Give each heading GitHub's anchor id (lib/helpDocs), so `#…` links into
+   * a long document work. Off for statements (ids would repeat across tasks).
+   */
+  headingIds?: boolean;
 }
+
+interface RenderOptions {
+  headingOffset: number;
+  slugger: HeadingSlugger | null;
+}
+
 
 function renderInline(nodes: InlineNode[]): ReactNode[] {
   return nodes.map((node, idx) => {
@@ -51,7 +63,7 @@ function renderInline(nodes: InlineNode[]): ReactNode[] {
   });
 }
 
-function renderListItem(item: ListItem, key: number, headingOffset: number): ReactNode {
+function renderListItem(item: ListItem, key: number, opts: RenderOptions): ReactNode {
   const { children } = item;
   // Unwrap a leading paragraph when the item is tight (a single paragraph, or a
   // paragraph followed only by nested lists) so CSS like `.markdown-body li > ul`
@@ -64,54 +76,55 @@ function renderListItem(item: ListItem, key: number, headingOffset: number): Rea
     return (
       <li key={key}>
         {renderInline(children[0].children)}
-        {children.length > 1 ? renderBlocks(children.slice(1), headingOffset) : null}
+        {children.length > 1 ? renderBlocks(children.slice(1), opts) : null}
       </li>
     );
   }
-  return <li key={key}>{renderBlocks(children, headingOffset)}</li>;
+  return <li key={key}>{renderBlocks(children, opts)}</li>;
 }
 
-function renderBlocks(blocks: BlockNode[], headingOffset: number): ReactNode[] {
+function renderBlocks(blocks: BlockNode[], opts: RenderOptions): ReactNode[] {
   return blocks.map((block, idx) => {
     switch (block.type) {
       case 'heading': {
         const content = renderInline(block.children);
-        const level = Math.min(6, Math.max(1, block.depth + headingOffset));
+        const level = Math.min(6, Math.max(1, block.depth + opts.headingOffset));
         const depthAttr = block.depth;
+        const id = opts.slugger ? opts.slugger.slug(inlineText(block.children)) : undefined;
         switch (level) {
           case 1:
             return (
-              <h1 key={idx} data-md-depth={depthAttr}>
+              <h1 key={idx} id={id} data-md-depth={depthAttr}>
                 {content}
               </h1>
             );
           case 2:
             return (
-              <h2 key={idx} data-md-depth={depthAttr}>
+              <h2 key={idx} id={id} data-md-depth={depthAttr}>
                 {content}
               </h2>
             );
           case 3:
             return (
-              <h3 key={idx} data-md-depth={depthAttr}>
+              <h3 key={idx} id={id} data-md-depth={depthAttr}>
                 {content}
               </h3>
             );
           case 4:
             return (
-              <h4 key={idx} data-md-depth={depthAttr}>
+              <h4 key={idx} id={id} data-md-depth={depthAttr}>
                 {content}
               </h4>
             );
           case 5:
             return (
-              <h5 key={idx} data-md-depth={depthAttr}>
+              <h5 key={idx} id={id} data-md-depth={depthAttr}>
                 {content}
               </h5>
             );
           default:
             return (
-              <h6 key={idx} data-md-depth={depthAttr}>
+              <h6 key={idx} id={id} data-md-depth={depthAttr}>
                 {content}
               </h6>
             );
@@ -134,15 +147,15 @@ function renderBlocks(blocks: BlockNode[], headingOffset: number): ReactNode[] {
           </div>
         );
       case 'blockquote':
-        return <blockquote key={idx}>{renderBlocks(block.children, headingOffset)}</blockquote>;
+        return <blockquote key={idx}>{renderBlocks(block.children, opts)}</blockquote>;
       case 'list':
         return block.ordered ? (
           <ol key={idx} start={block.start}>
-            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx, headingOffset))}
+            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx, opts))}
           </ol>
         ) : (
           <ul key={idx}>
-            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx, headingOffset))}
+            {block.items.map((item, itemIdx) => renderListItem(item, itemIdx, opts))}
           </ul>
         );
       case 'table':
@@ -183,7 +196,7 @@ function renderBlocks(blocks: BlockNode[], headingOffset: number): ReactNode[] {
   });
 }
 
-export function MarkdownBody({ children, headingOffset = 0 }: MarkdownBodyProps) {
+export function MarkdownBody({ children, headingOffset = 0, headingIds = false }: MarkdownBodyProps) {
   const blocks = useMemo(() => parseMarkdown(children), [children]);
-  return <>{renderBlocks(blocks, headingOffset)}</>;
+  return <>{renderBlocks(blocks, { headingOffset, slugger: headingIds ? new HeadingSlugger() : null })}</>;
 }

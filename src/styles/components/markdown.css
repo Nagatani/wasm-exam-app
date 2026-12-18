@@ -139,3 +139,15 @@
 .markdown-body .math--display .katex-display {
   margin: 0;
 }
+
+/* ヘルプ (HelpPage): a long document with linked headings and screenshots. */
+.help-doc :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: var(--space-4);
+}
+.help-doc img {
+  display: block;
+  max-width: 100%;
+  margin: 0.75em 0;
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+}
