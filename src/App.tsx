@@ -28,6 +28,7 @@ const StudentResultTaskPage = lazy(() => import('./pages/StudentResultTaskPage')
 const PracticeSetPage = lazy(() => import('./pages/PracticeSetPage').then((m) => ({ default: m.PracticeSetPage })));
 const PracticeTaskPage = lazy(() => import('./pages/PracticeTaskPage').then((m) => ({ default: m.PracticeTaskPage })));
 const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage').then((m) => ({ default: m.ExamResultsPage })));
+const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })));
 const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const PracticeStatsPage = lazy(() => import('./pages/PracticeStatsPage').then((m) => ({ default: m.PracticeStatsPage })));
@@ -243,6 +244,15 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <PracticeStatsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/announcements"
+            title="お知らせ"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <AnnouncementsPage />
               </ProtectedRoute>
             }
           />

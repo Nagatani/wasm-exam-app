@@ -22,6 +22,8 @@ export interface ExamSummary {
   timeLimitMinutes: number | null;
   mode: ExamMode;
   status: ExamStatus;
+  // お試し試験 (left out of the dashboards' averages).
+  isTrial: boolean;
   createdAt: string;
   updatedAt: string;
   taskCount: number;
@@ -113,6 +115,8 @@ export interface ExamDetail {
   // solutions (after their last possible attempt).
   resultsReleased: boolean;
   solutionsReleased: boolean;
+  // お試し試験 (EXAM only): graded, but left out of the dashboards' averages.
+  isTrial: boolean;
   createdById: string;
   createdAt: string;
   updatedAt: string;

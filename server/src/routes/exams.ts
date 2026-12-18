@@ -93,6 +93,8 @@ const examInputBaseSchema = z.object({
   // (lib/studentResultDetail.ts). EXAM only; omit to keep.
   resultsReleased: z.boolean().optional(),
   solutionsReleased: z.boolean().optional(),
+  // お試し試験 (EXAM only): left out of the dashboards' averages.
+  isTrial: z.boolean().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {

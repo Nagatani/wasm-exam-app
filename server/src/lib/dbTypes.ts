@@ -129,6 +129,8 @@ export interface Exam {
   solutionsReleased: boolean;
   // Last DRAFT → PUBLISHED (set by a trigger), for the students' 新着 mark.
   publishedAt: Date | null;
+  // お試し試験 (EXAM only): left out of the dashboards' averages.
+  isTrial: boolean;
 }
 
 // exam_attempts
@@ -205,6 +207,19 @@ export interface PracticeNote {
   studentId: string;
   taskId: string;
   note: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// announcements — a teacher's notice on the students' dashboards
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  // null = every student.
+  courseId: string | null;
+  expiresAt: Date | null;
+  createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

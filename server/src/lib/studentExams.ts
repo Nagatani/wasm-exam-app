@@ -237,6 +237,8 @@ export async function listStudentExams(userId: string) {
         latestScore: hasInProgress || grading ? null : (latestSubmitted?.score ?? null),
         // Published recently and never started (新着).
         isNew: list.length === 0 && isRecentlyPublished(exam.publishedAt, now),
+        // お試し試験: graded, but not counted in the dashboard's averages.
+        isTrial: exam.isTrial,
       };
     }),
   };

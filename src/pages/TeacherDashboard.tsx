@@ -353,6 +353,11 @@ export function TeacherDashboard() {
                       </span>
                     </Link>
                     <span className="list-row__badges">
+                      {exam.isTrial && (
+                        <span className="badge badge--neutral" title="操作体験用の試験。成績の平均・提出率には含めません。">
+                          お試し
+                        </span>
+                      )}
                       {!exam.canEdit && (
                         <span
                           className="badge badge--warning"
