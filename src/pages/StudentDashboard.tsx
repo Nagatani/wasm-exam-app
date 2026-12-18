@@ -12,6 +12,7 @@ import { getStudentExam, listStudentExams, startAttempt } from '../api/student';
 import { StartExamDialog } from '../components/StartExamDialog';
 import { AiFeatureCard } from '../components/AiFeatureCard';
 import { PracticeShortcuts } from '../components/student/PracticeShortcuts';
+import { AnnouncementsCard } from '../components/student/AnnouncementsCard';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../lib/practiceFilter';
 import { listPracticeExams } from '../api/practice';
@@ -230,7 +231,7 @@ export function StudentDashboard() {
     };
 
     // Show exams chronologically (oldest -> newest) in the score chart.
-    const sortedExams = [...exams].sort(
+    const sortedExams = exams.filter((e) => !e.isTrial).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
     );
     for (const ex of sortedExams) {
@@ -253,10 +254,12 @@ export function StudentDashboard() {
   }, [courseGroups, selectedCourseKey]);
 
   const kpi = useMemo(() => {
-    const submittedExams = exams.filter((e) => e.attemptsUsed > 0);
+    // お試し試験 don't count toward the record.
+    const graded = exams.filter((e) => !e.isTrial);
+    const submittedExams = graded.filter((e) => e.attemptsUsed > 0);
     const inProgressCount = exams.filter((e) => e.hasInProgress).length;
     const gradingCount = exams.filter((e) => e.grading).length;
-    const scoredExams = exams.filter(
+    const scoredExams = graded.filter(
       (e) => e.latestScore !== null && e.totalPoints > 0 && !e.hasInProgress && !e.grading,
     );
     const avgExamRate =
@@ -279,6 +282,7 @@ export function StudentDashboard() {
 
     return {
       submittedExamCount: submittedExams.length,
+      gradedExamCount: graded.length,
       inProgressCount,
       gradingCount,
       avgExamRate,
@@ -300,6 +304,7 @@ export function StudentDashboard() {
 
         <div className="main-aside">
           <div className="main-aside__main">
+        <AnnouncementsCard />
         <RuntimeReadinessCard ready={ready} needed={neededRuntimes} />
 
         {error && (
@@ -339,6 +344,14 @@ export function StudentDashboard() {
                           </span>
                         )}
                         {exam.isNew && <span className="badge badge--highlight ml-2 text-xs">新着</span>}
+                        {exam.isTrial && (
+                          <span
+                            className="badge badge--neutral ml-2 text-xs"
+                            title="操作に慣れるための試験です。成績の平均には含まれません。"
+                          >
+                            お試し
+                          </span>
+                        )}
                         {exam.hasInProgress && (
                           <span className="badge badge--accent badge--solid ml-2 text-xs">
                             受験中
@@ -518,7 +531,7 @@ export function StudentDashboard() {
               items={[
                 {
                   label: '受験済み試験',
-                  value: `${kpi.submittedExamCount} / ${exams.length}`,
+                  value: `${kpi.submittedExamCount} / ${kpi.gradedExamCount}`,
                   sub:
                     kpi.inProgressCount > 0
                       ? `受験中 ${kpi.inProgressCount}件`

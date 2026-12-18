@@ -17,6 +17,7 @@ export function examSummary(exam: Exam & { taskCount: number; courseName: string
     timeLimitMinutes: exam.timeLimitMinutes,
     mode: exam.mode,
     status: exam.status,
+    isTrial: exam.isTrial,
     createdAt: exam.createdAt,
     updatedAt: exam.updatedAt,
     taskCount: exam.taskCount,
@@ -53,7 +54,7 @@ type CopiedTask = TaskContent & { objectiveIndex: number | null };
 // its list row.
 async function insertExam(
   // A copy never carries the release flags (their DB default: off).
-  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased' | 'publishedAt'>,
+  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased' | 'publishedAt' | 'isTrial'>,
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],
 ) {

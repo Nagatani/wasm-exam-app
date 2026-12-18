@@ -4,6 +4,7 @@
 // `sql`.
 import { sql } from '../../src/lib/db.ts';
 import type {
+  Announcement,
   Course,
   Enrollment,
   Exam,
@@ -50,6 +51,7 @@ interface Tables {
   practice_submissions: PracticeSubmission;
   practice_notes: PracticeNote;
   submission_feedback: SubmissionFeedback;
+  announcements: Announcement;
 }
 type Table = keyof Tables;
 type Where<T extends Table> = Partial<Tables[T]>;

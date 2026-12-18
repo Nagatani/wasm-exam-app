@@ -14,6 +14,7 @@ import {
 } from '../lib/studentExams.ts';
 import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution.ts';
 import { getStudentResultTask } from '../lib/studentResultDetail.ts';
+import { studentAnnouncements } from '../lib/announcements.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 
 export const studentRouter = createRouter();
@@ -26,6 +27,11 @@ studentRouter.use(requireAuth);
 
 studentRouter.get('/exams', async (req, res) => {
   res.json(await listStudentExams(req.user!.id));
+});
+
+// お知らせ for the dashboard (lib/announcements.ts).
+studentRouter.get('/announcements', async (req, res) => {
+  res.json({ announcements: await studentAnnouncements(req.user!.id) });
 });
 
 // Begin a new attempt (or resume the in-progress one). Explicit action — not a

@@ -33,6 +33,8 @@ export interface StudentExamSummary {
   latestScore: number | null;
   // Published in the last few days and never started (新着).
   isNew: boolean;
+  // お試し試験: graded, but not counted in the dashboard's record.
+  isTrial: boolean;
 }
 
 export interface StudentTaskSummary {

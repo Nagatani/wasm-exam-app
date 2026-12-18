@@ -61,12 +61,13 @@ interface DashboardExam {
   mode: ExamMode;
   status: ExamStatus;
   courseId: string | null;
+  isTrial: boolean;
   tasks: { id: string; points: number }[];
 }
 
 async function loadExams(): Promise<DashboardExam[]> {
   const exams = await sql<Omit<DashboardExam, 'tasks'>[]>`
-    SELECT id, title, mode, status, "courseId" FROM exams ORDER BY "createdAt"`;
+    SELECT id, title, mode, status, "courseId", "isTrial" FROM exams ORDER BY "createdAt"`;
   const tasks = await sql<{ examId: string; id: string; points: number }[]>`SELECT "examId", id, points FROM tasks`;
   const byExam = groupBy(tasks, (t) => t.examId);
   return exams.map((e) => ({ ...e, tasks: (byExam.get(e.id) ?? []).map(({ id, points }) => ({ id, points })) }));
@@ -93,7 +94,9 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   const publishedPractices = exams.filter((e) => e.status === 'PUBLISHED' && e.mode === 'PRACTICE');
   const draftCount = exams.filter((e) => e.status === 'DRAFT').length;
 
-  const publishedExamIds = publishedExams.map((e) => e.id);
+  // お試し試験 are left out of the scores and submission rates.
+  const gradedExams = publishedExams.filter((e) => !e.isTrial);
+  const publishedExamIds = gradedExams.map((e) => e.id);
   const practiceTaskIds = publishedPractices.flatMap((e) => e.tasks.map((t) => t.id));
 
   const [attempts, practiceSubmissions] = await Promise.all([
@@ -178,7 +181,7 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   ): CourseDashboardSummary {
     const studentCount = targetStudents.size;
 
-    const courseExams: CourseExamAnalytics[] = publishedExams
+    const courseExams: CourseExamAnalytics[] = gradedExams
       .filter((e) => e.courseId === id)
       .map((e) => {
         const totalPoints = e.tasks.reduce((sum, t) => sum + t.points, 0);

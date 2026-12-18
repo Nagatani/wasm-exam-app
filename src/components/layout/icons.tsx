@@ -41,6 +41,15 @@ export function HomeIcon() {
   );
 }
 
+export function BellIcon() {
+  return (
+    <Svg>
+      <path d="M4 11V7a4 4 0 018 0v4l1.25 1.5H2.75L4 11z" />
+      <path d="M6.75 14a1.4 1.4 0 002.5 0" />
+    </Svg>
+  );
+}
+
 export function PeopleIcon() {
   return (
     <Svg>

@@ -55,6 +55,7 @@ function examFormKey(e: ExamDetail): string {
     status: e.status,
     resultsReleased: e.resultsReleased,
     solutionsReleased: e.solutionsReleased,
+    isTrial: e.isTrial,
   });
 }
 
@@ -162,6 +163,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         status: exam.status,
         resultsReleased: exam.mode === 'EXAM' && exam.resultsReleased,
         solutionsReleased: exam.mode === 'EXAM' && exam.solutionsReleased,
+        isTrial: exam.mode === 'EXAM' && exam.isTrial,
       });
       savedSnapshotRef.current = examFormKey({ ...sent, ...updated });
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -677,6 +679,22 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                         </div>
                       </div>
                     </div>
+                  )}
+                  {exam.mode === 'EXAM' && (
+                    <label className="mt-3 flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={exam.isTrial}
+                        onChange={(e) => setExam({ ...exam, isTrial: e.target.checked })}
+                      />
+                      <span>
+                        お試し試験にする
+                        <span className="block text-xs text-muted">
+                          タイマー・自動保存・最終提出の流れに慣れるための試験です。採点はされますが、ダッシュボードの成績の平均や提出率には含めません。生徒の一覧には「お試し」と表示されます。
+                        </span>
+                      </span>
+                    </label>
                   )}
                 </SettingsSection>
 

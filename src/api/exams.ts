@@ -38,6 +38,7 @@ interface ExamInput {
   // EXAM only: release the submissions' detail / the model solutions.
   resultsReleased?: boolean;
   solutionsReleased?: boolean;
+  isTrial?: boolean;
 }
 
 export function getTeacherDashboard() {

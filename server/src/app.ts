@@ -13,6 +13,7 @@ import { authRouter } from './routes/auth.ts';
 import { adminRouter } from './routes/admin.ts';
 import { examsRouter } from './routes/exams.ts';
 import { coursesRouter } from './routes/courses.ts';
+import { announcementsRouter } from './routes/announcements.ts';
 import { studentsRouter } from './routes/students.ts';
 import { tasksRouter } from './routes/tasks.ts';
 import { taskBankRouter } from './routes/taskBank.ts';
@@ -102,6 +103,7 @@ export function createApp() {
   app.use('/api/admin', adminRouter);
   app.use('/api/exams', examsRouter);
   app.use('/api/courses', coursesRouter);
+  app.use('/api/announcements', announcementsRouter);
   app.use('/api/students', studentsRouter);
   app.use('/api/tasks', tasksRouter);
   app.use('/api/task-bank', taskBankRouter);
