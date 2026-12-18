@@ -3,6 +3,7 @@ import { logOut } from '../api/auth';
 import { useAuth } from '../contexts/useAuth';
 import { useNavigate } from '../lib/routerContext';
 import { clearBackups } from '../lib/localBackup';
+import { clearPlaygrounds } from '../lib/playground';
 
 /**
  * Logout as the drawers do it: let the page persist or confirm first
@@ -22,6 +23,7 @@ export function useLogout(beforeNavigate?: () => Promise<boolean>) {
     // Don't leave unsaved answers behind for the next person on a shared PC
     // — even if the server can't be reached.
     clearBackups();
+    clearPlaygrounds();
     try {
       await logOut();
     } catch {

@@ -5,7 +5,7 @@ import {
   type CustomRunResult,
 } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
-import { ErrorHints } from './ErrorHints';
+import { CustomRunOutput } from './CustomRunOutput';
 
 // "自由入力で実行": the student types any stdin and runs their current code
 // once against it — stdout, stderr, how it ended and the time, like
@@ -13,20 +13,6 @@ import { ErrorHints } from './ErrorHints';
 // the server, nothing is judged or recorded, so it adds no judge load during
 // an exam. Typing in this textarea is not editor typing and is deliberately
 // not counted in the keystroke metrics.
-
-const STAGE_LABEL: Record<NonNullable<CustomRunResult['outcome']>['stage'], string> = {
-  success: '正常終了',
-  runtime_error: '実行時エラー',
-  tle: '実行時間の上限を超えました',
-  mle: 'メモリの上限を超えました',
-};
-
-const STAGE_COLOR: Record<NonNullable<CustomRunResult['outcome']>['stage'], string> = {
-  success: 'text-success',
-  runtime_error: 'text-caution',
-  tle: 'text-warning',
-  mle: 'text-warning',
-};
 
 interface CustomInputRunnerProps {
   language: Language;
@@ -82,8 +68,6 @@ export function CustomInputRunner({
     }
   }
 
-  const outcome = result?.outcome ?? null;
-
   return (
     <details
       open={open}
@@ -130,48 +114,7 @@ export function CustomInputRunner({
 
         <div role="status" aria-live="polite" className="space-y-2">
           {error && <p className="text-xs text-danger">{error}</p>}
-          {result?.compileFailed && (
-            <div>
-              <p className="text-xs font-bold text-caution">⚠️ コンパイルエラー</p>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 text-xs text-danger">
-                {result.compileStderr}
-              </pre>
-              <div className="mt-2">
-                <ErrorHints language={language} message={result.compileStderr} />
-              </div>
-            </div>
-          )}
-          {outcome && (
-            <div className="space-y-2">
-              <p className="text-xs">
-                <span className={`font-bold ${STAGE_COLOR[outcome.stage]}`}>
-                  {STAGE_LABEL[outcome.stage]}
-                </span>
-                {outcome.timeMs !== undefined && (
-                  <span className="ml-2 text-muted" title="実行時間（この端末での目安）">
-                    {outcome.timeMs}ms
-                  </span>
-                )}
-              </p>
-              <div>
-                <p className="text-xs font-semibold text-muted">標準出力</p>
-                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-xs">
-                  {outcome.stdout === '' ? <span className="text-muted">(出力なし)</span> : outcome.stdout}
-                </pre>
-              </div>
-              {outcome.stderr !== '' && (
-                <div>
-                  <p className="text-xs font-semibold text-muted">エラー出力</p>
-                  <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-xs text-danger">
-                    {outcome.stderr}
-                  </pre>
-                  <div className="mt-2">
-                    <ErrorHints language={language} message={outcome.stderr} />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {result && <CustomRunOutput language={language} result={result} />}
         </div>
       </div>
     </details>

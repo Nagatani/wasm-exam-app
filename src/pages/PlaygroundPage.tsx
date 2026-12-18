@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from 'react';
+import { TopBar } from '../components/layout/TopBar';
+import { PageHeader } from '../components/layout/PageHeader';
+import { CodeEditor } from '../components/CodeEditor';
+import { CustomRunOutput } from '../components/CustomRunOutput';
+import { FileLoadButton } from '../components/FileLoadButton';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { useAuth } from '../contexts/useAuth';
+import { LANGUAGE_FILENAME, LANGUAGE_LABEL, LANGUAGE_TEMPLATE, MONACO_LANGUAGE } from '../lib/language';
+import { PLAYGROUND_LANGUAGES, readPlayground, writePlayground, type PlaygroundState } from '../lib/playground';
+import {
+  prewarmClientRunner,
+  runClientCustomInput,
+  type ClientProgress,
+  type CustomRunResult,
+} from '../runner/clientRunner';
+import type { Language } from '../types/exam';
+
+// 自由に試す: write any program in a browser-run language and run it with your
+// own input — no task, no grading, nothing sent to the server. The work stays
+// in this browser (lib/playground.ts) until logout.
+
+const LANGUAGE_OPTIONS = PLAYGROUND_LANGUAGES.map((l) => [l, LANGUAGE_LABEL[l]] as const);
+const DEFAULT_STATE: PlaygroundState = { language: 'PYTHON', codes: {}, input: '' };
+
+export function PlaygroundPage() {
+  const { profile } = useAuth();
+  const userId = profile?.id ?? null;
+  const [state, setState] = useState<PlaygroundState>(DEFAULT_STATE);
+  // The account whose stored work `state` was loaded from; nothing is written
+  // before that, or the default would overwrite it.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  if (userId && loadedFor !== userId) {
+    setLoadedFor(userId);
+    setState(readPlayground(userId) ?? DEFAULT_STATE);
+  }
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<ClientProgress | null>(null);
+  const [result, setResult] = useState<{ language: Language; result: CustomRunResult } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const runRef = useRef<() => void>(() => {});
+
+  const language = state.language;
+  const code = state.codes[language] ?? LANGUAGE_TEMPLATE[language];
+
+  // Debounced, so typing doesn't write on every key; a write still waiting
+  // is flushed when the page goes away (reload, close, navigation).
+  const pendingRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!userId || loadedFor !== userId) return;
+    const write = () => {
+      pendingRef.current = null;
+      writePlayground(userId, state);
+    };
+    pendingRef.current = write;
+    const timer = window.setTimeout(write, 500);
+    return () => window.clearTimeout(timer);
+  }, [userId, loadedFor, state]);
+  useEffect(() => {
+    const flush = () => pendingRef.current?.();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  useEffect(() => {
+    prewarmClientRunner(language);
+  }, [language]);
+
+  async function handleRun() {
+    if (running) return;
+    setRunning(true);
+    setResult(null);
+    setError(null);
+    try {
+      setResult({ language, result: await runClientCustomInput(language, code, state.input, setProgress) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '実行に失敗しました。');
+    } finally {
+      setRunning(false);
+      setProgress(null);
+    }
+  }
+  runRef.current = () => void handleRun();
+
+  function setCode(next: string) {
+    setState((s) => ({ ...s, codes: { ...s.codes, [s.language]: next } }));
+  }
+
+  function download() {
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = LANGUAGE_FILENAME[language];
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="page">
+      <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/' }, { label: '自由に試す' }]} />
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <PageHeader
+          title="自由に試す"
+          description="問題とは関係なく、好きなプログラムを書いて実行できます。採点・記録はされず、サーバーにも送られません。"
+        />
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <SegmentedControl
+            label="言語"
+            options={LANGUAGE_OPTIONS}
+            value={language}
+            onChange={(l) => {
+              setState((s) => ({ ...s, language: l }));
+              setResult(null);
+            }}
+          />
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <FileLoadButton
+              label="ファイルを開く"
+              accept=".py,.js,.ts,.c,.h,.txt,text/plain"
+              maxBytes={200_000}
+              onLoaded={(text) => setCode(text)}
+            />
+            <button type="button" className="btn btn--sm" onClick={download}>
+              ファイルに保存
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => setCode(LANGUAGE_TEMPLATE[language])}
+              disabled={code === LANGUAGE_TEMPLATE[language]}
+            >
+              ひな形に戻す
+            </button>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <CodeEditor
+              key={language}
+              value={code}
+              onChange={setCode}
+              language={MONACO_LANGUAGE[language]}
+              height={420}
+              onCmdEnter={() => runRef.current()}
+            />
+            <p className="mt-1 text-xs text-muted">
+              書いたコードはこのブラウザに残ります（ログアウトすると消えます。残したいときは「ファイルに保存」）。Java は試験・演習の問題でだけ実行できます。
+            </p>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="playground-input" className="field-label">
+                標準入力
+              </label>
+              <textarea
+                id="playground-input"
+                rows={5}
+                spellCheck={false}
+                className="input w-full resize-y p-2 font-mono text-xs"
+                placeholder={'例:\n3 5'}
+                value={state.input}
+                onChange={(e) => setState((s) => ({ ...s, input: e.target.value }))}
+              />
+            </div>
+            <button type="button" className="btn btn--primary btn--block" onClick={() => void handleRun()} disabled={running}>
+              {running ? (progress?.phase === 'compiling' ? '準備・コンパイル中...' : '実行中...') : '▶ 実行（Ctrl / ⌘ + Enter）'}
+            </button>
+            <div role="status" aria-live="polite" aria-label="実行結果" className="space-y-2">
+              {error && <p className="text-sm text-danger">{error}</p>}
+              {result && <CustomRunOutput language={result.language} result={result.result} />}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
