@@ -407,12 +407,53 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await snap(page, 'teacher-admin.png', { fullPage: true });
 });
 
-test('capture student dashboard screenshot', async ({ page }) => {
+test('capture student dashboard screenshot', async ({ page, playwright, baseURL }) => {
+  // An open Python exam the student hasn't taken yet: the dashboard lists it
+  // and shows the runtime readiness card (Python is one of the downloaded
+  // runtimes). Added only now so the teacher screenshots stay as they were.
+  const teacherApi = await playwright.request.newContext({ baseURL });
+  await apiPost(teacherApi, '/api/auth/login', { studentNumber: TEACHER_ID, password: TEACHER_PW });
+  const { exam } = await apiPost(teacherApi, '/api/exams', {
+    title: '第4回 確認テスト（リストと文字列）',
+    description: 'リストと文字列の操作を確認する小テストです。全1問・制限時間20分。',
+    mode: 'EXAM',
+    timeLimitMinutes: 20,
+    maxAttempts: 1,
+    defaultLanguage: 'PYTHON',
+    courseId: ids.courseId,
+  });
+  const { task } = await apiPost(teacherApi, `/api/exams/${exam.id}/tasks`, {
+    order: 0,
+    title: '最大値と最小値',
+    language: 'PYTHON',
+    points: 10,
+    statementMarkdown: '空白区切りの整数の列を読み込み、最大値と最小値を空白区切りで1行に出力してください。',
+  });
+  await apiPost(teacherApi, `/api/tasks/${task.id}/test-cases`, {
+    order: 0,
+    input: '3 1 4 1 5\n',
+    expectedOutput: '5 1',
+    isSample: true,
+  });
+  await apiPatch(teacherApi, `/api/exams/${exam.id}`, {
+    status: 'PUBLISHED',
+    closesAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+  });
+  await teacherApi.dispose();
+
+  // Hold Pyodide's download so the card stays in its "準備中" state (on a
+  // fast connection it would be gone before the capture).
+  await page.route(/pyodide/, () => {});
+
   await loginAs(page, '2026001', STUDENT_PW);
   await expect(page.getByRole('heading', { name: '生徒ダッシュボード' })).toBeVisible();
-  // The seeded exam is already submitted, so the dashboard shows it only in
-  // the record; wait for the practice block and the record instead.
   await expect(page.getByRole('region', { name: '演習' }).getByText('第3回 演習問題（標準入出力の練習）')).toBeVisible();
-  await settle(page);
+  await expect(page.getByRole('region', { name: '受験する試験' }).getByText('第4回 確認テスト（リストと文字列）')).toBeVisible();
+  await expect(page.getByText('実行環境の準備状況')).toBeVisible();
+  await expect(page.getByText('Python（~10MB）: 準備中...')).toBeVisible();
+  // Not settle(): the held request keeps the network busy.
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500);
   await snap(page, 'student-dashboard.png');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
