@@ -49,6 +49,7 @@ export function TaskPreviewPage() {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(null);
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
+  const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
 
@@ -99,6 +100,9 @@ export function TaskPreviewPage() {
           setVerdict({ overallStatus: 'CE', score: 0, results: [] });
           return;
         }
+        setRuntimeStderr(
+          Object.fromEntries(run.outcomes.flatMap((o) => (o.stderr ? [[o.testCaseId, o.stderr]] : []))),
+        );
         setVerdict(previewVerdict(task, run.outcomes));
         return;
       }
@@ -114,6 +118,7 @@ export function TaskPreviewPage() {
         setVerdict({ overallStatus: 'CE', score: 0, results: [] });
         return;
       }
+      setRuntimeStderr(run.runtimeStderr);
       setVerdict(previewVerdict(task, run.outcomes));
     } catch (err) {
       setError(err instanceof Error ? err.message : '実行に失敗しました。');
@@ -305,7 +310,7 @@ export function TaskPreviewPage() {
           />
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} runtimeStderr={runtimeStderr} />
           )}
         </div>
       </main>

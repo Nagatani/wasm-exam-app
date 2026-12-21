@@ -46,13 +46,14 @@ export function parseCompileErrors(language: Language, stderr: string): EditorMa
   }
 
   if (language === 'JS' || language === 'TS') {
-    // sucrase / V8 SyntaxError: `... (line:col)` — take the first hit.
+    // jsPrepare's SyntaxError: `... (line:col)`, both 1-based (sucrase's
+    // position) — take the first hit.
     for (const l of lines) {
       const m = l.match(/\((\d+):(\d+)\)/);
       if (m) {
         markers.push({
           line: Number(m[1]),
-          column: Number(m[2]) + 1,
+          column: Number(m[2]),
           message: l.trim(),
           severity: 'error',
         });

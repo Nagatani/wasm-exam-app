@@ -692,7 +692,7 @@ export function PracticeTaskPage() {
           )}
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} runtimeStderr={runtimeStderr} />
           )}
 
           <QuestionTextCopy

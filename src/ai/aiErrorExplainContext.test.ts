@@ -283,7 +283,7 @@ describe('runtime error output', () => {
     assert.ok(!msg.includes('エラー出力'));
   });
 
-  it('runtimeErrorLine reads the innermost <main> frame / the top Main.java frame', () => {
+  it('runtimeErrorLine reads the innermost main.py frame / the top Main.java / main.js frame', () => {
     assert.equal(runtimeErrorLine('PYTHON', pyTrace), 3);
     assert.equal(
       runtimeErrorLine('PYTHON', 'Traceback:\n  File "<main>", line 7, in <module>\n  File "<main>", line 2, in f\nValueError'),
@@ -293,7 +293,13 @@ describe('runtime error output', () => {
       runtimeErrorLine('JAVA', 'java.lang.NullPointerException\n\tat Main.helper(Main.java:12)\n\tat Main.main(Main.java:4)'),
       12,
     );
+    assert.equal(
+      runtimeErrorLine('PYTHON', 'Traceback:\n  File "main.py", line 7, in <module>\n    f()\n  File "main.py", line 4, in f\nValueError'),
+      4,
+    );
     assert.equal(runtimeErrorLine('JS', 'TypeError: x is undefined'), null);
+    assert.equal(runtimeErrorLine('JS', 'TypeError: x is undefined\n    at f (main.js:5:3)\n    at main.js:9:1'), 5);
+    assert.equal(runtimeErrorLine('TS', 'ReferenceError: y is not defined\n    at f (main.ts:3)'), 3);
   });
 
   it('runtimeStderrExcerpt keeps Python\'s tail, the others\' head, and drops asset URLs', () => {
@@ -314,6 +320,11 @@ describe('runtime error output', () => {
       "SyntaxError: Identifier 'readline' has already been declared\n    at new Function (<anonymous>)\n    at runJsProgram (http://localhost:5173/judge/runner/shared/jsHarness.js:41:14)\n    at self.onmessage (http://localhost:5173/src/runner/js.worker.ts?worker_file&type=module:12:19)",
     );
     assert.equal(harness, "SyntaxError: Identifier 'readline' has already been declared");
+    // The harness's own frames of the program are kept.
+    assert.equal(
+      runtimeStderrExcerpt('TS', 'ReferenceError: y is not defined\n    at f (main.ts:3)\n    at main.ts:5'),
+      'ReferenceError: y is not defined\n    at f (main.ts:3)\n    at main.ts:5',
+    );
     // Java keeps its frames: they name the program's own lines.
     assert.match(runtimeStderrExcerpt('JAVA', 'java.lang.ArithmeticException: / by zero\n\tat Main.main(Main.java:4)'), /Main\.java:4/);
   });

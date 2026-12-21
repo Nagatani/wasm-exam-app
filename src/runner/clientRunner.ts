@@ -161,7 +161,7 @@ async function executeClientSide(
     }
     for (const [index, tc] of testCases.entries()) {
       onProgress({ phase: 'running', current: index + 1, total });
-      const [result, ms] = await timed(() => runJsOnce(prepared.js, tc.input));
+      const [result, ms] = await timed(() => runJsOnce(prepared.js, tc.input, language));
       record(tc.id, result, ms);
     }
     return { compileFailed: false, compileStderr: '', outcomes };

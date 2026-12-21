@@ -49,7 +49,7 @@ async function runJs(language, code, tests) {
     const started = performance.now();
     const outcome = await new Promise((resolve) => {
       const worker = new Worker(new URL('./jsWorker.mjs', import.meta.url), {
-        workerData: { code: prepared.js, stdin: test.stdin },
+        workerData: { code: prepared.js, stdin: test.stdin, language },
         resourceLimits: { maxOldGenerationSizeMb: JS_WORKER_HEAP_MB },
       });
       const timer = setTimeout(() => {

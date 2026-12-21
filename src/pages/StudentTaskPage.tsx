@@ -41,6 +41,7 @@ interface ExecutionResult {
   compileFailed: boolean;
   compileStderr: string;
   outcomes: JudgeOutcome[];
+  runtimeStderr: Record<string, string>;
 }
 
 // Result of the last 実行 per task in this attempt, for the ✓/✗ in the task
@@ -98,6 +99,8 @@ export function StudentTaskPage() {
   const [leaving, setLeaving] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(null);
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
+  // stderr of the last run's test cases that ended in RE / TLE / MLE.
+  const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
@@ -334,13 +337,14 @@ export function StudentTaskPage() {
     try {
       if (isServerExec(task.language)) {
         setProgress({ phase: 'server' });
-        const { verdict, compileStderr } = await runTask(task.id, { code });
+        const { verdict, compileStderr, runtimeStderr } = await runTask(task.id, { code });
         if (verdict.overallStatus === 'CE') showCompileError(compileStderr ?? '');
+        setRuntimeStderr(runtimeStderr ?? {});
         setVerdict(verdict);
         recordLastRun(task.id, verdict.overallStatus);
         return;
       }
-      const { compileFailed, compileStderr, outcomes } = await executeAgainstAllTestCases(task);
+      const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
       if (compileFailed) {
         showCompileError(compileStderr);
         setVerdict({ overallStatus: 'CE', results: [], score: 0 });
@@ -348,6 +352,7 @@ export function StudentTaskPage() {
         return;
       }
       const { verdict } = await runTask(task.id, { compileFailed: false, outcomes });
+      setRuntimeStderr(runtimeStderr);
       setVerdict(verdict);
       recordLastRun(task.id, verdict.overallStatus);
     } catch (err) {
@@ -753,7 +758,7 @@ export function StudentTaskPage() {
           />
 
           {verdict && verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={verdict} />
+            <TestCaseResultList testCases={task.testCases} verdict={verdict} runtimeStderr={runtimeStderr} />
           )}
         </div>
       </main>

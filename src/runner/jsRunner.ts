@@ -35,6 +35,7 @@ export function prepareJs(source: string, language: 'JS' | 'TS'): JsPrepareResul
 export async function runJsOnce(
   js: string,
   stdin: string,
+  language: 'JS' | 'TS',
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<JsRunResult> {
   // A module worker: js.worker.ts imports the harness shared with the judge,
@@ -58,7 +59,7 @@ export async function runJsOnce(
         resolve({ ok: false, stdout: '', stderr: e.message || 'worker error', timedOut: false });
       };
 
-      worker.postMessage({ code: js, stdin });
+      worker.postMessage({ code: js, stdin, language });
     });
   } finally {
     worker.terminate();

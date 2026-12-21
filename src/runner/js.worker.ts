@@ -6,7 +6,7 @@
 // formatting on both sides.
 import { runJsProgram } from '../../judge/runner/shared/jsHarness.js';
 
-self.onmessage = (e: MessageEvent<{ code: string; stdin: string }>) => {
-  const { code, stdin } = e.data;
-  self.postMessage(runJsProgram(code, stdin));
+self.onmessage = (e: MessageEvent<{ code: string; stdin: string; language: 'JS' | 'TS' }>) => {
+  const { code, stdin, language } = e.data;
+  self.postMessage(runJsProgram(code, stdin, language));
 };

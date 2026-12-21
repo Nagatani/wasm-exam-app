@@ -6,7 +6,7 @@
 // readline()/read() pair exposes stdin. Node-only globals are shadowed with
 // undefined so a program behaves the same in the judge as in the browser
 // (where they never existed).
-export function runJsProgram(code, stdin) {
+export function runJsProgram(code, stdin, language = 'JS') {
   const raw = typeof stdin === 'string' ? stdin : '';
   const lines = raw.length ? raw.split('\n') : [];
   // "a\nb\n" -> ["a","b"] rather than ["a","b",""].
@@ -51,7 +51,43 @@ export function runJsProgram(code, stdin) {
     fn(readline, readline, read, print, write, consoleShim, undefined, undefined, undefined, undefined, undefined);
     return { ok: true, stdout: out, stderr: '' };
   } catch (err) {
-    const stderr = err instanceof Error ? (err.stack ?? err.message) : String(err);
-    return { ok: false, stdout: out, stderr };
+    return { ok: false, stdout: out, stderr: formatRuntimeError(err, language) };
   }
+}
+
+// Lines `new Function` puts before the student's first line: its own
+// `function anonymous(…\n) {\n` and the "use strict" line above.
+const WRAPPER_LINES = 3;
+const MAX_FRAMES = 8;
+
+// The error as a student can use it: `TypeError: …` and the frames in their
+// own program, as `main.js:LINE:COL` of their code — the raw V8 stack points
+// into the harness and the worker, with line numbers shifted by the wrapper.
+// TS keeps only the line: sucrase strips types without keeping columns.
+// Repeats (a runaway recursion) collapse into one frame and a count.
+function formatRuntimeError(err, language) {
+  if (!(err instanceof Error)) return `Uncaught ${String(err)}`;
+  const head = `${err.name}: ${err.message}`;
+  const file = language === 'TS' ? 'main.ts' : 'main.js';
+  const frames = [];
+  for (const line of String(err.stack ?? '').split('\n')) {
+    // `    at f (eval at runJsProgram (…), <anonymous>:6:7)`; top-level code
+    // is the function itself, named `eval`.
+    const m = line.match(/^\s*at (?:(.+?) \()?eval at .*<anonymous>:(\d+):(\d+)\)?$/);
+    if (!m) continue;
+    const lineNo = Number(m[2]) - WRAPPER_LINES;
+    if (lineNo < 1) continue;
+    const where = language === 'TS' ? `${file}:${lineNo}` : `${file}:${lineNo}:${m[3]}`;
+    const name = m[1] && m[1] !== 'eval' ? m[1] : null;
+    frames.push(name ? `    at ${name} (${where})` : `    at ${where}`);
+  }
+  const lines = [head];
+  for (let i = 0; i < frames.length && lines.length <= MAX_FRAMES; ) {
+    let j = i + 1;
+    while (j < frames.length && frames[j] === frames[i]) j++;
+    lines.push(frames[i]);
+    if (j - i > 1) lines.push(`    （同じ呼び出しが さらに ${j - i - 1} 回続きます）`);
+    i = j;
+  }
+  return lines.join('\n');
 }
