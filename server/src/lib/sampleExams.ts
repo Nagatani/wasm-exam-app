@@ -27,7 +27,7 @@ interface SampleProblem {
 
 const ints = (s: string) => s.trim().split(/\s+/).map(Number);
 
-const JAVA_HEAD = '// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main\n';
+const JAVA_HEAD = '// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main\n';
 
 const SUM: SampleProblem = {
   title: '2つの整数の和',

@@ -349,17 +349,16 @@ public final class Judge {
         Iterable<? extends JavaFileObject> units =
             fm.getJavaFileObjectsFromPaths(List.of(mainJava));
         List<String> options = List.of(
-            "--release", "24",
-            "--enable-preview",
+            "--release", "25",
             "-encoding", "UTF-8",
             "-d", classesDir.toString());
         StringWriterSink sink = new StringWriterSink();
         boolean ok = compiler.getTask(sink, fm, diagnostics, options, null, units).call();
         StringBuilder sb = new StringBuilder();
         for (Diagnostic<? extends JavaFileObject> d : diagnostics.getDiagnostics()) {
-          // On a successful compile, drop the informational "uses preview
-          // features" / "Recompile with -Xlint" notes — they're just noise to
-          // a student whose code built fine.
+          // On a successful compile, drop informational notes such as
+          // "Recompile with -Xlint" — they're just noise to a student whose
+          // code built fine.
           if (ok && d.getKind() == Diagnostic.Kind.NOTE) {
             continue;
           }
@@ -538,18 +537,6 @@ public final class Judge {
     return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8) + TRUNCATED_MARKER;
   }
 
-  // Java only: a non-empty stdin gets a trailing newline if it lacks one.
-  // JDK 24's IO.readln() returns null for a last line without a newline, so a
-  // test case typed without one would turn a correct IO.readln() program into
-  // an NPE. Java has no browser runtime to stay byte-identical with; C (and
-  // JS/TS/Python, which don't come through here) keep the stdin as given so
-  // they match the browser exactly.
-  static String javaStdin(boolean isC, String raw) {
-    String stdin = raw != null ? raw : "";
-    if (isC || stdin.isEmpty() || stdin.endsWith("\n")) return stdin;
-    return stdin + "\n";
-  }
-
   private static TestOutcome runOne(Path jobDir, String language, Path artifact, TestSpec test)
       throws IOException, InterruptedException {
     boolean isC = "C".equals(language);
@@ -559,7 +546,8 @@ public final class Judge {
         : clamp(test.timeLimitMs, SHARED.javaTimeLimitMs);
     long memLimitMb = clamp(test.memoryLimitMb, SHARED.javaMemoryLimitMb);
     long cpuSeconds = (timeLimitMs / 1000) + 2;
-    String stdin = javaStdin(isC, test.stdin);
+    // Every language gets the test case's stdin exactly as stored.
+    String stdin = test.stdin != null ? test.stdin : "";
 
     // ulimit gives cheap secondary guards (file size, CPU seconds, and for C
     // also address space) on top of the wall-clock kill below; `exec`
@@ -576,7 +564,6 @@ public final class Judge {
         : List.of(
             "/bin/sh", "-c", shell, "sh",
             "java",
-            "--enable-preview",
             "-XX:+UseSerialGC",
             "-XX:ActiveProcessorCount=1",
             "-XX:-UsePerfData",

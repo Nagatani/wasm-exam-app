@@ -52,7 +52,7 @@ int main(void) {
     return 0;
 }
 `,
-      JAVA: `// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main
+      JAVA: `// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main
 void main() {
     String[] parts = IO.readln().trim().split("\\\\s+");
     int a = Integer.parseInt(parts[0]);
@@ -130,7 +130,7 @@ int main(void) {
     return 0;
 }
 `,
-      JAVA: `// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main
+      JAVA: `// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main
 void main() {
     int n = Integer.parseInt(IO.readln().trim());
     String[] parts = IO.readln().trim().split("\\\\s+");
@@ -217,7 +217,7 @@ int main(void) {
     return 0;
 }
 `,
-      JAVA: `// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main
+      JAVA: `// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main
 void main() {
     int x = Integer.parseInt(IO.readln().trim());
 
@@ -307,7 +307,7 @@ int main(void) {
     return 0;
 }
 `,
-      JAVA: `// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main
+      JAVA: `// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main
 void main() {
     String s = IO.readln().trim();
 
@@ -372,7 +372,7 @@ int main(void) {
     return 0;
 }
 `,
-      JAVA: `// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main
+      JAVA: `// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main
 void main() {
     String[] parts = IO.readln().trim().split("\\\\s+");
     double a = Double.parseDouble(parts[0]);
