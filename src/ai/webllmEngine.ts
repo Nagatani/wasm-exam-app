@@ -21,6 +21,7 @@ import {
   type ModelScope,
 } from './aiModelConfig';
 import { PromptTooLongError } from './promptBudget';
+import { screenWakeLock } from '../lib/screenWakeLock';
 import {
   GenerationAbortedError,
   isContextWindowExceeded,
@@ -252,6 +253,19 @@ let activeWorker: Worker | null = null;
 let activeGenerations = 0;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let lifecycleHookInstalled = false;
+// While a model is loading or loaded (until the idle unload), the screen is
+// kept awake: a sleeping display can put the computer to sleep, and WebGPU
+// then loses its device and the model with it.
+let releaseWakeLock: (() => void) | null = null;
+
+function syncWakeLock(): void {
+  if (enginePromise && !releaseWakeLock) {
+    releaseWakeLock = screenWakeLock.hold();
+  } else if (!enginePromise && releaseWakeLock) {
+    releaseWakeLock();
+    releaseWakeLock = null;
+  }
+}
 
 const progressListeners = new Set<(report: InitProgressReport) => void>();
 
@@ -383,6 +397,7 @@ export async function loadWebLlmEngine(
       (err) => {
         state = 'error';
         enginePromise = null;
+        syncWakeLock();
         loadedEngine = null;
         loadedModelId = null;
         activeWorker?.terminate();
@@ -398,6 +413,7 @@ export async function loadWebLlmEngine(
     });
 
   enginePromise = promise;
+  syncWakeLock();
   return promise;
 }
 
@@ -547,6 +563,7 @@ export async function unloadWebLlmEngine(): Promise<void> {
   loadedModelId = null;
   activeWorker = null;
   state = 'idle';
+  syncWakeLock();
 
   if (pending) {
     try {
@@ -574,6 +591,7 @@ export function discardWebLlmEngine(): void {
   activeWorker = null;
   activeGenerations = 0;
   state = 'idle';
+  syncWakeLock();
   worker?.terminate();
 }
 

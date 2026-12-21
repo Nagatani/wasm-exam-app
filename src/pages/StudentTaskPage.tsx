@@ -36,6 +36,7 @@ import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type { StudentTask, StudentTaskSummary } from '../types/student';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 interface ExecutionResult {
   compileFailed: boolean;
@@ -76,6 +77,9 @@ function formatRemaining(ms: number): string {
 }
 
 export function StudentTaskPage() {
+  // A coding page: keep the screen from dimming while the student (or
+  // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
+  useScreenWakeLock();
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();

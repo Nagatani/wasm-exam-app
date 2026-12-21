@@ -49,6 +49,7 @@ import { ApiError } from '../api/client';
 import { statusTextColor } from '../lib/status';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 // Lazy: HintPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/aiHint —
 // only worth fetching once we already know both the task allows it and this
@@ -73,6 +74,9 @@ interface ExecutionResult {
 }
 
 export function PracticeTaskPage() {
+  // A coding page: keep the screen from dimming while the student (or
+  // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
+  useScreenWakeLock();
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();
