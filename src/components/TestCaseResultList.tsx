@@ -9,10 +9,9 @@ import type { JudgeVerdict, StudentTestCase } from '../types/student';
 // On top of the per-case cards: a one-line summary ("3 / 5 件 通過") and a
 // row of status tiles; clicking a tile scrolls to and focuses that case's
 // card, so a failing case further down a long list is one click away.
-// Hidden cases still show only their status (and the non-revealing WA hint),
-// plus — like every case that ended in RE / TLE / MLE — the program's own
-// error output (`runtimeStderr`: it comes from the student's code and an
-// input the student already has, never from an expected output).
+// Hidden cases show only their status (and the non-revealing WA hint) — never
+// their error output. A sample that ended in RE also shows the program's own
+// error output (`runtimeStderr`), so students learn to read runtime errors.
 
 const TILE_COLOR: Record<string, string> = {
   AC: 'border-success-soft bg-success-soft text-success',
@@ -25,7 +24,8 @@ const TILE_COLOR: Record<string, string> = {
 interface TestCaseResultListProps {
   testCases: StudentTestCase[];
   verdict: JudgeVerdict;
-  // stderr of each test case that didn't finish normally, by test case id.
+  // stderr of each test case that didn't finish normally, by test case id;
+  // shown only for a sample that ended in RE.
   runtimeStderr?: Record<string, string>;
 }
 
@@ -115,7 +115,7 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
             {!tc.isSample && result?.status === 'WA' && result.hint && (
               <p className="text-muted">ヒント: {result.hint}</p>
             )}
-            {result && result.status !== 'AC' && result.status !== 'WA' && runtimeStderr?.[tc.id] && (
+            {tc.isSample && result?.status === 'RE' && runtimeStderr?.[tc.id] && (
               <div className="mt-1">
                 <p className="font-semibold text-muted">エラー出力</p>
                 <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-danger">
