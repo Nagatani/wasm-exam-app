@@ -24,6 +24,7 @@ import {
 } from '../lib/language';
 import type { TaskDetail } from '../types/exam';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 // What grading would decide: the same judgeSubmission as the server's.
 function previewVerdict(task: TaskDetail, outcomes: JudgeOutcome[]): JudgeVerdict {
@@ -37,6 +38,9 @@ function previewVerdict(task: TaskDetail, outcomes: JudgeOutcome[]): JudgeVerdic
 }
 
 export function TaskPreviewPage() {
+  // A coding page: keep the screen from dimming while the student (or
+  // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
+  useScreenWakeLock();
   const { taskId } = useParams<{ taskId: string }>();
 
   const [task, setTask] = useState<TaskDetail | null>(null);

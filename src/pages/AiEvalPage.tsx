@@ -15,6 +15,7 @@ import {
   summarizeTokens,
 } from '../ai/eval/evalScoring';
 import type { HintStage } from '../ai/aiHintContext';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 // The real-model evaluation (src/ai/eval/): fixed cases through the app's
 // own AI code on a chosen model, in this browser, so that a prompt or model
@@ -41,42 +42,9 @@ function download(report: EvalReport) {
 }
 
 // Keeps the screen (and so the computer, on idle) awake while measuring —
-// on battery it would otherwise sleep and WebGPU would lose its device. The
-// browser drops the lock whenever the page is hidden, so it is requested
-// again when the page comes back. Not every browser has it; then the run
-// relies on surviving the sleep (aiEvalRunner.ts).
-function useWakeLock(active: boolean): boolean {
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let disposed = false;
-    const acquire = async () => {
-      if (disposed || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
-      try {
-        const next = await navigator.wakeLock.request('screen');
-        if (disposed) {
-          void next.release();
-          return;
-        }
-        lock = next;
-        setHeld(true);
-        next.addEventListener('release', () => setHeld(false));
-      } catch {
-        setHeld(false);
-      }
-    };
-    void acquire();
-    document.addEventListener('visibilitychange', acquire);
-    return () => {
-      disposed = true;
-      document.removeEventListener('visibilitychange', acquire);
-      void lock?.release();
-      setHeld(false);
-    };
-  }, [active]);
-  return held;
-}
+// on battery it would otherwise sleep and WebGPU would lose its device. Not
+// every browser has it; then the run relies on surviving the sleep
+// (aiEvalRunner.ts). useScreenWakeLock re-requests it when the page is shown.
 
 function ModelSelect({
   label,
@@ -220,7 +188,7 @@ export function AiEvalPage() {
   const [error, setError] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
-  const wakeLockHeld = useWakeLock(running);
+  const wakeLockHeld = useScreenWakeLock(running);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 

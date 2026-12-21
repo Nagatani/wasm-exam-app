@@ -56,6 +56,7 @@ import { useStatementImages } from '../hooks/useStatementImages';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
 import { objectiveLabel } from '../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -107,6 +108,9 @@ function parseTagsInput(text: string): string[] {
 const COLLAPSE_TEST_CASES_ABOVE = 5;
 
 export function TaskEditorPage() {
+  // A coding page: keep the screen from dimming while the student (or
+  // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
+  useScreenWakeLock();
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
   const navigate = useNavigate();
   const [task, setTask] = useState<TaskDetail | null>(null);

@@ -21,6 +21,7 @@ import {
   type CustomRunResult,
 } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 // 自由に試す: write any program in a browser-run language and run it with your
 // own input — no task, no grading, nothing sent to the server. The work stays
@@ -30,6 +31,9 @@ const LANGUAGE_OPTIONS = PLAYGROUND_LANGUAGES.map((l) => [l, LANGUAGE_LABEL[l]] 
 const DEFAULT_STATE: PlaygroundState = { language: 'PYTHON', codes: {}, input: '' };
 
 export function PlaygroundPage() {
+  // A coding page: keep the screen from dimming while the student (or
+  // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
+  useScreenWakeLock();
   const { profile } = useAuth();
   const userId = profile?.id ?? null;
   const [state, setState] = useState<PlaygroundState>(DEFAULT_STATE);
