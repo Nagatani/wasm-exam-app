@@ -255,7 +255,7 @@ describe('runtime error output', () => {
     assert.ok(msg.includes('3: print(xs[n])'));
   });
 
-  it('falls back to a hidden test case\'s stderr when no sample failed', () => {
+  it('never uses a hidden test case\'s stderr, even when no sample failed', () => {
     const msg = buildErrorExplainContext(
       makeCtx({
         language: 'JAVA',
@@ -268,7 +268,9 @@ describe('runtime error output', () => {
         runtimeStderr: { h: 'Exception in thread "main" java.lang.ArithmeticException: / by zero\n\tat Main.main(Main.java:2)' },
       }),
     );
-    assert.match(msg, /非公開テストケースでのエラー出力（抜粋）:\nException in thread "main" java\.lang\.ArithmeticException/);
+    assert.ok(msg.includes('非公開テストケースで実行時エラー（RE）が発生しました。'));
+    assert.ok(!msg.includes('エラー出力'));
+    assert.ok(!msg.includes('ArithmeticException'));
     assert.ok(!msg.includes('HIDDEN_ACTUAL'));
   });
 
