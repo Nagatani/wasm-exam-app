@@ -49,9 +49,9 @@ export const LANGUAGE_FILENAME: Record<Language, string> = {
 
 // Skeleton starter code the task editor pre-fills when a teacher picks a
 // language, so the "初期テンプレートコード" field is never blank. The I/O helpers
-// referenced here match each runner: C reads real stdin; Java is a JEP 495
-// compact source file (JDK 24 --enable-preview in the judge) with an instance
-// main() and the auto-imported java.io.IO helpers; the JS/TS worker exposes
+// referenced here match each runner: C reads real stdin; Java is a JEP 512
+// compact source file (JDK 25 in the judge) with an instance main() and
+// java.lang.IO; the JS/TS worker exposes
 // readline()/print(); Python runs under a redirected sys.stdin so
 // input()/print() work normally.
 export const LANGUAGE_TEMPLATE: Record<Language, string> = {
@@ -63,7 +63,7 @@ int main(void) {
     return 0;
 }
 `,
-  JAVA: `// JEP 495: クラス宣言なしの簡易ソースファイル + インスタンス main
+  JAVA: `// Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル + インスタンス main
 void main() {
     // IO.readln() で標準入力を1行読み、IO.println(...) で出力する
     String line = IO.readln();
@@ -85,7 +85,15 @@ line = input()
 `,
 };
 
-const TEMPLATE_VALUES = new Set(Object.values(LANGUAGE_TEMPLATE));
+// The Java skeleton's comment before the judge moved to JDK 25: tasks saved
+// with it still count as untouched.
+const LEGACY_TEMPLATES = [
+  LANGUAGE_TEMPLATE.JAVA.replace(
+    'Java 25（JEP 512）: クラス宣言なしのコンパクトソースファイル',
+    'JEP 495: クラス宣言なしの簡易ソースファイル',
+  ),
+];
+const TEMPLATE_VALUES = new Set([...Object.values(LANGUAGE_TEMPLATE), ...LEGACY_TEMPLATES]);
 
 // True when `code` is blank or still one of the untouched per-language
 // templates — i.e. it's safe to swap in a different language's template

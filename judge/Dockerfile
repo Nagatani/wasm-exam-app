@@ -3,7 +3,7 @@
 # flags (cap_drop, read_only, tmpfs, pids_limit, mem_limit, no outbound
 # network). Nothing here runs on the host.
 #
-# Runtimes (2026-09-26): Java (JDK 24, --enable-preview) as before, plus the
+# Runtimes: Java (JDK 25 — compact source files are standard, JEP 512), plus the
 # same runtimes the browser uses for the C / JS / TS / Python preview, so the
 # server-side grading can't disagree with it:
 #   - clang 16 → wasm32-wasi + wasi-libc, run under Node's WASI (C)
@@ -24,7 +24,9 @@ COPY runner/ ./
 # instead of booting Pyodide (~1.1s) — the main grading-throughput win.
 RUN node makeSnapshot.mjs
 
-FROM eclipse-temurin:24.0.2_12-jdk
+# The -noble (Ubuntu 24.04) variant: the default tag moved to Ubuntu 26.04,
+# which no longer packages clang-16, and C must stay on the browser's clang 16.
+FROM eclipse-temurin:25.0.5_8-jdk-noble
 
 # clang 16 + lld (wasm-ld) + wasi-libc (sysroot) + the wasm32 compiler-rt
 # builtins: the browser's @wasmer/sdk clang is 16.0.0, so this matches its

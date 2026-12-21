@@ -53,8 +53,8 @@ public class Main {
     System.out.println(s.nextInt() + s.nextInt());
   }
 }`;
-// JEP 512 (compact source file + instance main) — the reason Java runs
-// server-side with --enable-preview at all (see CLAUDE.md).
+// JEP 512 (compact source file + instance main, standard since JDK 25) — the
+// reason Java runs server-side at all (see CLAUDE.md).
 const JAVA_COMPACT_SUM = `void main() {
   var s = new java.util.Scanner(System.in);
   System.out.println(s.nextInt() + s.nextInt());
@@ -97,9 +97,9 @@ describe('Java: preview run', () => {
     });
   }
 
-  it('IO.readln() reads a last line that has no trailing newline (the judge appends one for Java)', async () => {
-    // DEFAULT_CASES inputs ('1 2', '10 20') end without a newline; on JDK 24
-    // IO.readln() would return null for them without the judge's fix.
+  it('IO.readln() reads a last line that has no trailing newline', async () => {
+    // DEFAULT_CASES inputs ('1 2', '10 20') end without a newline; JDK 24's
+    // IO.readln() returned null for them, JDK 25's reads them.
     const code = `void main() {
     String[] p = IO.readln().trim().split(" ");
     IO.println(Integer.parseInt(p[0]) + Integer.parseInt(p[1]));

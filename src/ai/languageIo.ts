@@ -5,7 +5,7 @@ import type { Language } from '../types/exam';
 // some of them don't work here: JS/TS run as a function body in a worker where
 // `process` / `require` are undefined (judge/runner/shared/jsHarness.js), so a
 // solution using `require('readline')` is an RE on every input and AI作問
-// サポート's verification keeps no test case at all. Java is JDK 24 with
+// サポート's verification keeps no test case at all. Java is JDK 25 with
 // compact source files, which the models barely know. Pure, so the wording is
 // unit-tested; docs/languages.md is the human-facing version.
 
@@ -16,7 +16,7 @@ const IO_RULES: Record<Language, string[]> = {
     'WebAssembly（wasm32）で動くため long は4バイト。32ビットを超える整数は long long（%lld）を使う。',
   ],
   JAVA: [
-    'JDK 24 で動く。クラス宣言を省略した書き方（void main() { ... }）で書き、IO.readln() で標準入力を1行読み、IO.println(...) で出力する。',
+    'JDK 25 で動く。クラス宣言を省略した書き方（void main() { ... }）で書き、IO.readln() で標準入力を1行読み、IO.println(...) で出力する。',
     'クラスを宣言する場合は、名前を必ず Main にする（public class Main）。Main 以外の公開クラス名はコンパイルエラーになる。',
     'JDK 標準ライブラリだけを使う。',
   ],
