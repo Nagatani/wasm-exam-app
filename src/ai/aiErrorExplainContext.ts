@@ -16,9 +16,9 @@ export interface ErrorExplainContext {
   verdict: JudgeVerdict;
   compileStderr: string | null;
   // stderr of the last run's failing test cases, by test case id (the
-  // browser's runner, or the judge for Java). Not secret: it comes from the
-  // student's own code and a test's input, and every input is sent to the
-  // student anyway; no expected output ever reaches a runner.
+  // browser's runner, or the judge for Java). Only a sample's is used: a
+  // hidden test case's error output is never shown to the student, so it
+  // doesn't reach the explanation either.
   runtimeStderr?: Record<string, string>;
 }
 
@@ -147,8 +147,7 @@ export function runtimeErrorLine(language: Language, stderr: string): number | n
  * Builds the user message for `explainErrorStream`.
  * Strictly omits:
  * - Problem statement / reference solutions
- * - Any hidden test case's actualOutput, expectedOutput, or WA hint (its
- *   stderr may appear: see `runtimeStderr`)
+ * - Any hidden test case's actualOutput, expectedOutput, WA hint or stderr
  * - Passing (AC) and wrong-answer (WA) test cases
  */
 export function buildErrorExplainContext(ctx: ErrorExplainContext): string {
@@ -184,18 +183,19 @@ export function buildErrorExplainContext(ctx: ErrorExplainContext): string {
     lines.push(`エラー種別: ${RUNTIME_STATUS_DESC[ctx.verdict.overallStatus]}`);
   }
 
-  // The error output of one failing test case (a sample first): the
-  // exception and where it happened are what an explanation needs most.
-  const failing = ctx.verdict.results
-    .filter((r) => RUNTIME_ERROR_STATUSES.has(r.status) && ctx.runtimeStderr?.[r.testCaseId]?.trim())
-    .sort((a, b) => Number(b.isSample) - Number(a.isSample));
+  // The error output of the first failing sample: the exception and where
+  // it happened are what an explanation needs most. Hidden test cases'
+  // error output is never used (the student doesn't see it either).
+  const failing = ctx.verdict.results.filter(
+    (r) => r.isSample && RUNTIME_ERROR_STATUSES.has(r.status) && ctx.runtimeStderr?.[r.testCaseId]?.trim(),
+  );
   let runtimeLine: number | null = null;
   if (failing.length > 0) {
     const r = failing[0];
     const stderr = ctx.runtimeStderr![r.testCaseId];
     lines.push(
       '',
-      `${r.isSample ? 'サンプル' : '非公開'}テストケースでのエラー出力（抜粋）:`,
+      'サンプルテストケースでのエラー出力（抜粋）:',
       runtimeStderrExcerpt(ctx.language, stderr),
     );
     runtimeLine = runtimeErrorLine(ctx.language, stderr);
