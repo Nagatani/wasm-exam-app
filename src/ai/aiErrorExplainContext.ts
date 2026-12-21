@@ -97,18 +97,18 @@ const MAX_RUNTIME_EXCERPT_CHARS = 600;
 /**
  * The part of a runtime error's stderr worth showing the model: Python's
  * traceback ends with the exception (keep the tail), Java's stack trace and
- * JS's error start with it (keep the head). A JS/TS stack's frames are
- * dropped: they point into the runner (jsHarness.js, the worker, `new
- * Function`), and a frame in the program itself has a line number shifted by
- * the harness's wrapper, so they only cost tokens and mislead. Asset URLs
- * elsewhere are noise and are dropped too.
+ * JS's error start with it (keep the head). Of a JS/TS stack only the
+ * program's own frames are kept (`at f (main.js:3:7)`, as the harness writes
+ * them); any other `at …` line points into the runner (an older or raw V8
+ * stack) and only costs tokens. Asset URLs elsewhere are noise and are
+ * dropped too.
  */
 export function runtimeStderrExcerpt(language: Language, stderr: string): string {
   let text = stderr;
   if (language === 'JS' || language === 'TS') {
     text = text
       .split('\n')
-      .filter((line) => !/^\s*at\s/.test(line))
+      .filter((line) => !/^\s*at\s/.test(line) || /\bmain\.(?:js|ts):\d+/.test(line))
       .join('\n');
   }
   text = text.replace(/\b(?:https?|blob):[^\s)]+/g, '…').trim();
@@ -125,15 +125,19 @@ export function runtimeStderrExcerpt(language: Language, stderr: string): string
 
 /**
  * The line of the student's code a runtime error points at, when the
- * language's trace says so: the innermost `<main>` frame of a Python
- * traceback (the last one), the top `Main.java` frame of a Java trace.
+ * language's trace says so: the innermost `main.py` frame of a Python
+ * traceback (the last one; `<main>` in older runners), the top `Main.java`
+ * frame of a Java trace, the top `main.js` / `main.ts` frame of a JS/TS
+ * error.
  */
 export function runtimeErrorLine(language: Language, stderr: string): number | null {
   let m: RegExpMatchArray | null | undefined = null;
   if (language === 'PYTHON') {
-    m = [...stderr.matchAll(/File "<main>", line (\d+)/g)].at(-1);
+    m = [...stderr.matchAll(/File "(?:main\.py|<main>)", line (\d+)/g)].at(-1);
   } else if (language === 'JAVA') {
     m = stderr.match(/\(Main\.java:(\d+)\)/);
+  } else if (language === 'JS' || language === 'TS') {
+    m = stderr.match(/\bmain\.(?:js|ts):(\d+)/);
   }
   const n = m ? Number(m[1]) : NaN;
   return Number.isInteger(n) && n > 0 ? n : null;

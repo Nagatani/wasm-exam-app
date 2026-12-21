@@ -1,25 +1,16 @@
-import { init, Wasmer, Directory } from '@wasmer/sdk';
 import {
-  C_COMPILE_FLAGS,
   C_MEMORY_LIMIT_BYTES as SHARED_C_MEMORY_LIMIT_BYTES,
   RUN_TIME_LIMIT_MS,
 } from '../../judge/runner/shared/limits.js';
+import type { CompileReply, CompileRequest } from './cCompile.worker';
+import { withExitExplanation } from './cExit';
 import { RUNTIME_SOURCES } from './runtimeSources';
-import { CLANG_WEBC_SHA256 } from './runtimeVersions.js';
-import { loadVerifiedWebc, RUNTIME_CACHE_NAME } from './webcCache';
 
-// Both the SDK init and the ~100MB clang/clang WASIX package fetch are
-// memoized module-wide: they only need to happen once per page load no
-// matter how many times a student clicks "run".
-let initPromise: ReturnType<typeof init> | null = null;
-let clangPromise: Promise<Wasmer> | null = null;
-
-function ensureInit(): ReturnType<typeof init> {
-  if (!initPromise) {
-    initPromise = init();
-  }
-  return initPromise;
-}
+// C runs in two dedicated workers, each with its own @wasmer/sdk: clang in
+// cCompile.worker.ts and the compiled program in cRun.worker.ts. Nothing of
+// the SDK runs on the page itself, so a compile never freezes the page, and a
+// worker that hangs can be terminate()d and replaced (the SDK has no kill
+// API).
 
 export type RunnerReadiness = 'idle' | 'loading' | 'ready' | 'error';
 let clangState: RunnerReadiness = 'idle';
@@ -30,59 +21,94 @@ export function cRunnerState(): RunnerReadiness {
   return clangState;
 }
 
-// The pinned clang package (.webc) from the Wasmer registry's CDN or a
-// self-hosted copy (VITE_RUNTIMES_BASE_URL, see runtimeSources.ts), kept in
-// Cache Storage and checked against the pinned SHA-256 (webcCache.ts) — so a
-// truncated or wrong file fails here with a clear cause instead of as a
-// strange compile error.
-async function fetchClangPackage(webcUrl: string): Promise<Wasmer> {
-  const { bytes } = await loadVerifiedWebc(webcUrl, CLANG_WEBC_SHA256, {
-    fetch: (url) => fetch(url),
-    openCache: async () => (typeof caches === 'undefined' ? null : caches.open(RUNTIME_CACHE_NAME)),
-  });
-  return Wasmer.fromFile(bytes);
+const CLANG_LOAD_FAILURE_MESSAGE =
+  'C の実行環境（clang）の読み込みに失敗しました。再度お試しください。解決しない場合はページを再読み込みしてください。';
+
+// Where the worker downloads the package from, made absolute (a self-hosted
+// `/runtimes/…` path would otherwise resolve against the worker's own URL).
+function clangWebcUrl(): string {
+  return new URL(RUNTIME_SOURCES.clangWebcUrl, globalThis.location?.href).href;
 }
 
-function loadClang(): Promise<Wasmer> {
-  if (!clangPromise) {
-    clangState = 'loading';
-    clangPromise = ensureInit()
-      .then(() => fetchClangPackage(RUNTIME_SOURCES.clangWebcUrl))
-      .then(
-        (w) => {
-          clangState = 'ready';
-          return w;
-        },
-        (err) => {
-          clangState = 'error';
-          // The SDK/registry's own rejection reason is internal/technical
-          // (a fetch failure, a WASI init error, ...) — replace it with one
-          // friendly, actionable message so it doesn't leak raw SDK text to
-          // students. This is a *load* failure, distinct from a compile
-          // error in the student's own code (compileC below still throws its
-          // own message for that case).
-          //
-          // clangPromise stays memoized even on rejection (by design — see
-          // its declaration), so a *retry within the same page* re-awaits
-          // this same failed promise instead of re-fetching; the message
-          // therefore points at reloading, not just "click run again".
-          console.error('clang toolchain load failed:', err);
-          throw new Error(
-            'C の実行環境（clang）の読み込みに失敗しました。ページを再読み込みしてから再度お試しください。',
-          );
-        },
-      );
+// The compile worker and how many compiles it has run. Each clang run leaves
+// something behind in the SDK (see cCompile.worker.ts): about ten compiles in
+// one worker and the next one hangs. So the worker is replaced after
+// COMPILES_PER_WORKER compiles — right away, in the background, so the next
+// compile finds the new one loaded (~2 s: the package comes from Cache
+// Storage) — and on a compile that doesn't finish in time.
+const COMPILES_PER_WORKER = 4;
+
+interface CompileWorker {
+  worker: Worker;
+  // Resolves once clang is loaded in it; rejects with the load error.
+  loaded: Promise<void>;
+  compiles: number;
+}
+
+let current: CompileWorker | null = null;
+let nextRequestId = 0;
+
+function startCompileWorker(): CompileWorker {
+  current?.worker.terminate();
+  const worker = new Worker(new URL('./cCompile.worker.ts', import.meta.url), { type: 'module' });
+  const id = ++nextRequestId;
+  const loaded = new Promise<void>((resolve, reject) => {
+    const onMessage = (e: MessageEvent<CompileReply>) => {
+      if (e.data.id !== id) return;
+      cleanup();
+      if ('loadError' in e.data) reject(new Error(e.data.loadError));
+      else resolve();
+    };
+    const onError = (e: ErrorEvent) => {
+      cleanup();
+      reject(new Error(e.message || 'compile worker failed'));
+    };
+    function cleanup() {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    }
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+  });
+  const request: CompileRequest = { id, type: 'load', webcUrl: clangWebcUrl() };
+  worker.postMessage(request);
+  const entry: CompileWorker = { worker, loaded, compiles: 0 };
+  current = entry;
+  // Only an optimization here; whoever awaits `loaded` sees the error.
+  loaded.catch(() => {});
+  return entry;
+}
+
+function dropCompileWorker(entry: CompileWorker): void {
+  entry.worker.terminate();
+  if (current === entry) current = null;
+}
+
+// The current worker once clang is loaded in it (a first load downloads the
+// package, so there is no time limit on it). A failed load drops the worker,
+// so the next call — the student's next 実行 — loads again.
+async function loadedCompileWorker(): Promise<CompileWorker> {
+  const entry = current ?? startCompileWorker();
+  if (clangState !== 'ready') clangState = 'loading';
+  try {
+    await entry.loaded;
+  } catch (err) {
+    console.error('clang toolchain load failed:', err);
+    dropCompileWorker(entry);
+    clangState = 'error';
+    throw new Error(CLANG_LOAD_FAILURE_MESSAGE);
   }
-  return clangPromise;
+  clangState = 'ready';
+  return entry;
 }
 
 // Kick off the SDK init + ~100MB clang toolchain download ahead of time (e.g.
 // on the student dashboard / when a task page mounts) so the first real
-// compile isn't the thing that pays for it. Safe to call repeatedly — the
-// underlying promise is memoized — and failures are swallowed here since this
-// is only an optimization; the actual compile path surfaces real errors.
+// compile isn't the thing that pays for it. Safe to call repeatedly, and
+// failures are swallowed here since this is only an optimization; the actual
+// compile path surfaces real errors.
 export function prewarmCRunner(): void {
-  loadClang().catch(() => {});
+  loadedCompileWorker().catch(() => {});
 }
 
 export type RunCStage = 'compile_error' | 'runtime_error' | 'success';
@@ -93,7 +119,7 @@ export type RunCStage = 'compile_error' | 'runtime_error' | 'success';
 // client languages.
 export const C_TIME_LIMIT_MS = RUN_TIME_LIMIT_MS.C; // shared with the judge
 
-// Linear-memory cap for compiled C programs (see compileC).
+// Linear-memory cap for compiled C programs (C_COMPILE_FLAGS).
 export const C_MEMORY_LIMIT_BYTES = SHARED_C_MEMORY_LIMIT_BYTES;
 
 export interface CompileResult {
@@ -122,54 +148,79 @@ export interface RunCResult {
   exitCode: number | null;
 }
 
+// One compile, from clang's start: a compile normally takes 0.3–2 s, so this
+// only catches a hung worker. The compile is then tried once more on a fresh
+// worker before it is reported as too slow.
+const C_COMPILE_ATTEMPT_TIMEOUT_MS = 25_000;
+
+const COMPILE_TIMEOUT_MESSAGE = 'コンパイルが制限時間内に終わりませんでした。もう一度実行してください。';
+
+type AttemptResult = CompileResult | 'timeout';
+
+async function compileOnce(source: string): Promise<AttemptResult> {
+  const entry = await loadedCompileWorker();
+  const { worker } = entry;
+  const id = ++nextRequestId;
+  const reply = await new Promise<CompileReply | 'timeout' | { id: number; crashed: string }>((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onMessage = (e: MessageEvent<CompileReply>) => {
+      if (e.data.id !== id) return;
+      if ('started' in e.data) {
+        timer = setTimeout(() => {
+          cleanup();
+          resolve('timeout');
+        }, C_COMPILE_ATTEMPT_TIMEOUT_MS);
+        return;
+      }
+      cleanup();
+      resolve(e.data);
+    };
+    const onError = (e: ErrorEvent) => {
+      cleanup();
+      resolve({ id, crashed: e.message || 'compile worker failed' });
+    };
+    function cleanup() {
+      clearTimeout(timer);
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    }
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    const request: CompileRequest = { id, type: 'compile', webcUrl: clangWebcUrl(), source };
+    worker.postMessage(request);
+  });
+
+  if (reply === 'timeout' || 'crashed' in reply || 'loadError' in reply) {
+    if (reply !== 'timeout') console.error('C compile worker failed:', reply);
+    dropCompileWorker(entry);
+    return 'timeout';
+  }
+  if (!('ok' in reply)) throw new Error('unexpected compile worker reply');
+
+  entry.compiles++;
+  if (entry.compiles >= COMPILES_PER_WORKER && current === entry) startCompileWorker();
+  return { ok: reply.ok, wasmBinary: reply.wasm, stderr: reply.stderr, exitCode: reply.exitCode };
+}
+
+// Compiles serially (one clang at a time in the one worker).
+let compileQueue: Promise<unknown> = Promise.resolve();
+
 // Compiles once; the resulting wasmBinary can be run against many different
 // stdin values via runCompiledC without paying the compile cost again — used
 // by the student judge, which runs one program against every test case.
-export async function compileC(sourceCode: string): Promise<CompileResult> {
-  const clang = await loadClang();
-  if (!clang.entrypoint) {
-    throw new Error('clang パッケージにエントリーポイントが見つかりません。');
-  }
-
-  const project = new Directory();
-  await project.writeFile('main.c', sourceCode);
-
-  const compileInstance = await clang.entrypoint.run({
-    // Cap the program's linear memory at 256MB (the judge's default
-    // memoryLimitMb), so a runaway allocation fails (malloc → NULL, or a
-    // trap) instead of growing toward 4GB in the student's browser. It can't
-    // be told apart from other crashes reliably, so it surfaces as RE, not MLE.
-    // Same flags as the judge's clang (judge/runner/shared/limits.js).
-    args: ['/project/main.c', '-o', '/project/main.wasm', ...C_COMPILE_FLAGS],
-    mount: { '/project': project },
-  });
-  let compileTimer: ReturnType<typeof setTimeout> | undefined;
-  const compileOutput = await Promise.race([
-    compileInstance.wait(),
-    new Promise<'timeout'>((resolve) => {
-      compileTimer = setTimeout(() => resolve('timeout'), C_COMPILE_TIMEOUT_MS);
-    }),
-  ]).finally(() => clearTimeout(compileTimer));
-  if (compileOutput === 'timeout') {
-    return {
-      ok: false,
-      wasmBinary: null,
-      stderr: 'コンパイルが制限時間内に終わりませんでした。',
-      exitCode: null,
-    };
-  }
-
-  if (!compileOutput.ok) {
-    return {
-      ok: false,
-      wasmBinary: null,
-      stderr: compileOutput.stderr,
-      exitCode: compileOutput.code,
-    };
-  }
-
-  const wasmBinary = await project.readFile('main.wasm');
-  return { ok: true, wasmBinary, stderr: compileOutput.stderr, exitCode: compileOutput.code };
+// Diagnostics are clang's own (`main.c:LINE:COL: error: …` with the line and
+// a caret), exactly as it prints them.
+export function compileC(sourceCode: string): Promise<CompileResult> {
+  const run = async (): Promise<CompileResult> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await compileOnce(sourceCode);
+      if (result !== 'timeout') return result;
+    }
+    return { ok: false, wasmBinary: null, stderr: COMPILE_TIMEOUT_MESSAGE, exitCode: null };
+  };
+  const result = compileQueue.then(run, run);
+  compileQueue = result.catch(() => {});
+  return result;
 }
 
 // Runs the program with a wall-clock timeout in a dedicated worker
@@ -196,11 +247,6 @@ function killRunWorker(): void {
 // The SDK init + module load before a run starts (first run, or after a
 // timeout replaced the worker) — far more than any run, but bounded.
 const C_RUN_SETUP_TIMEOUT_MS = 60_000;
-
-// A compile that hasn't finished by then is reported as a compile failure
-// (the judge's clang has a limit too). The SDK can't kill it, so it may keep
-// a thread busy until the page is reloaded.
-const C_COMPILE_TIMEOUT_MS = 60_000;
 
 interface RunReply {
   id: number;
@@ -270,12 +316,14 @@ export async function runCompiledC(
   if (reply.error !== undefined) {
     throw new Error(reply.error);
   }
+  const ok = reply.ok ?? false;
+  const exitCode = reply.exitCode ?? null;
   return {
-    ok: reply.ok ?? false,
+    ok,
     timedOut: false,
     stdout: reply.stdout ?? '',
-    stderr: reply.stderr ?? '',
-    exitCode: reply.exitCode ?? null,
+    stderr: ok ? (reply.stderr ?? '') : withExitExplanation(reply.stderr ?? '', exitCode),
+    exitCode,
   };
 }
 

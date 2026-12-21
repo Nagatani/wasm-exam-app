@@ -9,15 +9,23 @@
 // stderr and flips ok to false, matching how the C/JS runners report a
 // runtime error, and so does sys.exit() with a non-zero / message status;
 // MemoryError additionally sets oom (→ MLE).
+//
+// The program is compiled as "main.py" and its lines are put in linecache, so
+// a traceback shows each frame's source line (and Python's ~~~^^^ markers)
+// like running `python main.py`; the template's own frame is left out
+// (tb_next), so every frame shown is the student's.
 const RUN_TEMPLATE = `
-import sys, io, traceback
+import sys, io, traceback, linecache
 __out__, __err__ = io.StringIO(), io.StringIO()
 __saved__ = (sys.stdin, sys.stdout, sys.stderr)
 sys.stdin, sys.stdout, sys.stderr = io.StringIO(__stdin__), __out__, __err__
+linecache.cache["main.py"] = (len(__src__), None, __src__.splitlines(True), "main.py")
 __ok__ = True
 __oom__ = False
+def __report__(e):
+    traceback.print_exception(type(e), e, e.__traceback__.tb_next if e.__traceback__ else None, file=__err__)
 try:
-    exec(compile(__src__, "<main>", "exec"), {"__name__": "__main__"})
+    exec(compile(__src__, "main.py", "exec"), {"__name__": "__main__"})
 except SystemExit as __e__:
     # Like CPython's exit status: None / 0 is success; any other int, or a
     # message (printed to stderr), is a failure — a runtime error, as a
@@ -27,28 +35,41 @@ except SystemExit as __e__:
         __ok__ = False
         if not isinstance(__code__, int):
             print(__code__, file=__err__)
-except MemoryError:
+except MemoryError as __e__:
     __ok__ = False
     __oom__ = True
-    traceback.print_exc()
-except BaseException:
+    __report__(__e__)
+except BaseException as __e__:
     __ok__ = False
-    traceback.print_exc()
+    __report__(__e__)
 finally:
     sys.stdin, sys.stdout, sys.stderr = __saved__
 __result__ = [__ok__, __out__.getvalue(), __err__.getvalue(), __oom__]
 `;
 
-// Syntax check only (a SyntaxError here is reported as a compile error).
+// Syntax check only (a SyntaxError here is reported as a compile error), in
+// the form Python prints it: `File "main.py", line N`, the line with a caret,
+// then `SyntaxError: …` — without the Pyodide frames around the check.
+const CHECK_TEMPLATE = `
+import traceback
+try:
+    compile(__src__, "main.py", "exec")
+    __syntax_error__ = ""
+except Exception as __e__:
+    __syntax_error__ = "".join(traceback.format_exception_only(type(__e__), __e__))
+`;
+
 export function checkPythonSyntax(py, source) {
   py.globals.set('__src__', source ?? '');
   try {
-    py.runPython('compile(__src__, "<main>", "exec")');
-    return { ok: true, error: '' };
+    py.runPython(CHECK_TEMPLATE);
+    const error = String(py.globals.get('__syntax_error__') ?? '');
+    return { ok: error === '', error };
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
   } finally {
     py.globals.delete('__src__');
+    if (py.globals.has('__syntax_error__')) py.globals.delete('__syntax_error__');
   }
 }
 

@@ -9,7 +9,10 @@ import type { JudgeVerdict, StudentTestCase } from '../types/student';
 // On top of the per-case cards: a one-line summary ("3 / 5 件 通過") and a
 // row of status tiles; clicking a tile scrolls to and focuses that case's
 // card, so a failing case further down a long list is one click away.
-// Hidden cases still show only their status (and the non-revealing WA hint).
+// Hidden cases still show only their status (and the non-revealing WA hint),
+// plus — like every case that ended in RE / TLE / MLE — the program's own
+// error output (`runtimeStderr`: it comes from the student's code and an
+// input the student already has, never from an expected output).
 
 const TILE_COLOR: Record<string, string> = {
   AC: 'border-success-soft bg-success-soft text-success',
@@ -22,9 +25,11 @@ const TILE_COLOR: Record<string, string> = {
 interface TestCaseResultListProps {
   testCases: StudentTestCase[];
   verdict: JudgeVerdict;
+  // stderr of each test case that didn't finish normally, by test case id.
+  runtimeStderr?: Record<string, string>;
 }
 
-export function TestCaseResultList({ testCases, verdict }: TestCaseResultListProps) {
+export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCaseResultListProps) {
   const idPrefix = useId();
   const cardId = (index: number) => `${idPrefix}-case-${index}`;
   const resultFor = (id: string) => verdict.results.find((r) => r.testCaseId === id);
@@ -109,6 +114,14 @@ export function TestCaseResultList({ testCases, verdict }: TestCaseResultListPro
             )}
             {!tc.isSample && result?.status === 'WA' && result.hint && (
               <p className="text-muted">ヒント: {result.hint}</p>
+            )}
+            {result && result.status !== 'AC' && result.status !== 'WA' && runtimeStderr?.[tc.id] && (
+              <div className="mt-1">
+                <p className="font-semibold text-muted">エラー出力</p>
+                <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-danger">
+                  {runtimeStderr[tc.id]}
+                </pre>
+              </div>
             )}
           </div>
         );

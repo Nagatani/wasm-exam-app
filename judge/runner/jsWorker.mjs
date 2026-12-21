@@ -4,4 +4,4 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { runJsProgram } from './shared/jsHarness.js';
 
-parentPort.postMessage(runJsProgram(workerData.code, workerData.stdin));
+parentPort.postMessage(runJsProgram(workerData.code, workerData.stdin, workerData.language));

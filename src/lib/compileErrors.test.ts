@@ -28,15 +28,22 @@ describe('parseCompileErrors', () => {
     ]);
   });
 
-  it('JS/TS: first (line:col) hit, column converted to 1-based', () => {
-    const markers = parseCompileErrors('TS', 'SyntaxError: Unexpected token (2:4)\nother (9:9)');
+  it('JS/TS: first (line:col) hit, both already 1-based (sucrase)', () => {
+    const markers = parseCompileErrors('TS', 'SyntaxError: Unexpected token (2:4)\n2 | a +* (9:9)\n  |    ^');
     assert.deepEqual(markers, [
-      { line: 2, column: 5, message: 'SyntaxError: Unexpected token (2:4)', severity: 'error' },
+      { line: 2, column: 4, message: 'SyntaxError: Unexpected token (2:4)', severity: 'error' },
     ]);
   });
 
   it('JS without a location yields no marker', () => {
     assert.deepEqual(parseCompileErrors('JS', 'SyntaxError: Unexpected end of input'), []);
+  });
+
+  it('Python: the runner\'s SyntaxError report (main.py)', () => {
+    const report = ['  File "main.py", line 2', '    if n > 1', '            ^', "SyntaxError: expected ':'"].join('\n');
+    assert.deepEqual(parseCompileErrors('PYTHON', report), [
+      { line: 2, column: 1, endColumn: 1000, message: "SyntaxError: expected ':'", severity: 'error' },
+    ]);
   });
 
   it('Python: last line number + the error message', () => {
