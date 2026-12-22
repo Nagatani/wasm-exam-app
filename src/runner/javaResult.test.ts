@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initSync, EspressoSession } from 'espresso-wasm';
-import { OUTPUT_LIMIT_BYTES, OUTPUT_LIMIT_MESSAGE } from '../../judge/runner/shared/output.js';
-import { formatCompileErrors, interpretEspressoReply, type EspressoReply } from './javaResult.ts';
+import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
+import { formatCompileErrors, interpretEspressoReply, JAVA_OUTPUT_CAP_BYTES, type EspressoReply } from './javaResult.ts';
 import { parseCompileErrors } from '../lib/compileErrors.ts';
 import { runtimeErrorLine } from '../ai/aiErrorExplainContext.ts';
 
@@ -15,7 +15,7 @@ initSync({ module: readFileSync(wasmPath) });
 function runEspresso(source: string, stdin = '', maxSteps = 1_000_000_000n) {
   const session = new EspressoSession(source, 0, 1);
   try {
-    session.set_limits(maxSteps, 500_000, 0, OUTPUT_LIMIT_BYTES + 4096);
+    session.set_limits(maxSteps, 500_000, 0, JAVA_OUTPUT_CAP_BYTES);
     return interpretEspressoReply(JSON.parse(session.run_with_stdin(stdin)) as EspressoReply, source);
   } finally {
     session.free();
@@ -90,14 +90,18 @@ test('System.err stays out of stdout; System.exit(n) with n != 0 is a runtime er
   assert.equal(ok.kind === 'run' && ok.ok, true);
 });
 
-test('the step limit is a time-out; an endless print stops at the output limit', () => {
+test('the step limit is a time-out, and so is an endless print, as on the judge', () => {
   const tle = runEspresso('void main() { IO.println("start"); while (true) {} }', '', 1_000_000n);
   assert.equal(tle.kind === 'run' && tle.timedOut, true);
   assert.equal(tle.kind === 'run' && tle.stdout, 'start\n');
-  const r = runEspresso('void main() { while (true) IO.println("spam"); }');
-  assert.equal(r.kind === 'run' && r.ok, false);
+  const endless = runEspresso('void main() { int i = 0; while (i < 3) IO.println(i); }');
+  assert.equal(endless.kind === 'run' && endless.timedOut, true);
+});
+
+test('an output past the shared limit that ends is kept whole for clientRunner to cut (a RE)', () => {
+  const r = runEspresso('void main() { for (int i = 0; i < 20000; i++) IO.println("0123456789"); }');
+  assert.equal(r.kind === 'run' && r.ok, true);
   assert.ok(r.kind === 'run' && Buffer.byteLength(r.stdout) > OUTPUT_LIMIT_BYTES);
-  assert.ok(r.kind === 'run' && r.stderr.endsWith(OUTPUT_LIMIT_MESSAGE));
 });
 
 test('deep recursion the judge (-Xss16m) handles is fine; endless recursion is a StackOverflowError', () => {

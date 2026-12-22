@@ -1,4 +1,4 @@
-import { OUTPUT_LIMIT_MESSAGE } from '../../judge/runner/shared/output.js';
+import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
 
 // Turns Espresso's JSON reply (run_with_stdin) into the runner shape the
 // other browser languages use. Pure, so it is unit-tested without a worker.
@@ -41,6 +41,13 @@ const FILE_NAME = 'Main.java';
 const STEP_LIMIT_EXCEPTION = 'StepLimitExceeded';
 const OUTPUT_LIMIT_EXCEPTION = 'OutputLimitExceeded';
 
+// Espresso's output cap (set_limits). Far past the shared 64KB limit: a
+// program that prints too much but ends is cut by clientRunner and is a RE,
+// as on the judge. One that reaches this cap is printing endlessly — the
+// judge keeps running it (its output already cut) until the time limit, so
+// it is a TLE there, and here too.
+export const JAVA_OUTPUT_CAP_BYTES = 128 * OUTPUT_LIMIT_BYTES;
+
 export function interpretEspressoReply(reply: EspressoReply, source: string): JavaRunResult {
   if (reply.status === 'compile_error') {
     return { kind: 'compile_error', stderr: formatCompileErrors(reply.errors ?? [], source) };
@@ -63,7 +70,8 @@ export function interpretEspressoReply(reply: EspressoReply, source: string): Ja
     return { ...run(false, stdout, joinLines(programStderr, '実行時間の上限を超えました。')), timedOut: true };
   }
   if (error.exception === OUTPUT_LIMIT_EXCEPTION) {
-    return run(false, stdout, joinLines(programStderr, OUTPUT_LIMIT_MESSAGE));
+    const stderr = joinLines(programStderr, '出力が終わらないため止めました。無限ループになっていませんか？');
+    return { ...run(false, stdout, stderr), timedOut: true };
   }
   const result = run(false, stdout, joinLines(programStderr, formatRuntimeError(error, message)));
   return error.exception === 'OutOfMemoryError' ? { ...result, oom: true } : result;
