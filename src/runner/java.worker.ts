@@ -1,0 +1,57 @@
+import init, { EspressoSession } from 'espresso-wasm';
+import wasmUrl from 'espresso-wasm/espresso_wasm_bg.wasm?url';
+
+// Java for the browser's 実行 / 自由入力で実行: Espresso (a Java 25 subset
+// compiler + VM in wasm, ~1MB, bundled under /assets — no CDN) in a module
+// worker. javaRunner.ts reuses it across test cases and terminate()s it on
+// its wall-clock limit (Espresso's own step limit is set high, so the wall
+// clock is what stops a long run, as for the other browser languages).
+// Grading never comes through here: it runs on the judge's JDK 25.
+
+interface RunMessage {
+  id: number;
+  op: 'prepare' | 'run';
+  source?: string;
+  stdin?: string;
+  limits?: { maxSteps: number; maxCallDepth: number; maxOutputBytes: number };
+}
+
+let ready: Promise<unknown> | null = null;
+function load() {
+  if (!ready) {
+    ready = init({ module_or_path: wasmUrl });
+    // A failed load must be retryable by a fresh worker; this one is reset.
+    ready.catch(() => {});
+  }
+  return ready;
+}
+
+self.onmessage = async (e: MessageEvent<RunMessage>) => {
+  const msg = e.data;
+  try {
+    await load();
+  } catch (err) {
+    self.postMessage({ id: msg.id, fatal: true, error: String(err) });
+    return;
+  }
+  if (msg.op === 'prepare') {
+    self.postMessage({ id: msg.id, ok: true });
+    return;
+  }
+  const session = new EspressoSession(msg.source ?? '', 0, 1);
+  try {
+    const limits = msg.limits;
+    if (limits) session.set_limits(BigInt(limits.maxSteps), limits.maxCallDepth, 0, limits.maxOutputBytes);
+    const reply: unknown = JSON.parse(session.run_with_stdin(msg.stdin ?? ''));
+    self.postMessage({ id: msg.id, reply });
+  } catch (err) {
+    // A trap inside Espresso: the worker's state can't be trusted any more.
+    self.postMessage({ id: msg.id, fatal: true, error: String(err) });
+  } finally {
+    try {
+      session.free();
+    } catch {
+      // Already broken by the trap above.
+    }
+  }
+};

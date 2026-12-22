@@ -5,7 +5,9 @@ import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, TEACHER } from './h
 // (final submit), and must get the same verdicts and byte-identical output.
 // The programs deliberately touch behaviour that differs between runtimes if
 // they aren't matched: C type sizes (wasm32 vs native), JS output
-// formatting of objects/floats, Python float/bigint/rounding.
+// formatting of objects/floats, Python float/bigint/rounding. Java is the one
+// language whose browser runtime (Espresso) isn't the judge's (JDK 25): its
+// case covers long overflow, Double.toString, String.format and HashMap order.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -30,6 +32,23 @@ const CASES = [
     title: 'Python の数値',
     code: 'print(1 / 3, 10 ** 20, round(2.5), round(3.5), 7 // -2)\n',
     expected: '0.3333333333333333 100000000000000000000 2 4 -4',
+  },
+  {
+    language: 'JAVA',
+    title: 'Java の数値と HashMap',
+    code: [
+      'import java.util.*;',
+      '',
+      'void main() {',
+      '    Map<String, Integer> m = new HashMap<>();',
+      '    for (String s : new String[] { "banana", "apple", "cherry", "date" }) m.put(s, s.length());',
+      '    IO.println(Long.MAX_VALUE + 1);',
+      '    IO.println(1e10 + " " + 0.1f + " " + 1.0 / 3 + " " + String.format("%.2f|%,d", 2.345, 1234567));',
+      '    IO.println(m);',
+      '}',
+      '',
+    ].join('\n'),
+    expected: '-9223372036854775808\n1.0E10 0.1 0.3333333333333333 2.35|1,234,567\n{banana=6, date=4, apple=5, cherry=6}',
   },
 ] as const;
 
@@ -64,7 +83,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await request.dispose();
 });
 
-test('the browser preview and the judge agree on C / JS / Python', async ({ page }) => {
+test('the browser preview and the judge agree on C / JS / Python / Java', async ({ page }) => {
   test.setTimeout(600_000); // first clang (~106MB) + Pyodide downloads
   await page.goto('/login');
   await page.getByLabel('学籍番号').fill('parity01');
@@ -98,7 +117,7 @@ test('the browser preview and the judge agree on C / JS / Python', async ({ page
   await page.getByRole('button', { name: '最終提出する' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '提出する' }).click();
   await expect(page.getByText('提出完了')).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByText('合計: 30 / 30 点')).toBeVisible();
+  await expect(page.getByText(`合計: ${CASES.length * 10} / ${CASES.length * 10} 点`)).toBeVisible();
 });
 
 test('the judge’s stored output is byte-identical to what the browser printed', async ({ playwright, baseURL }) => {

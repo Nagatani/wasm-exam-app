@@ -1,0 +1,109 @@
+import { OUTPUT_LIMIT_MESSAGE } from '../../judge/runner/shared/output.js';
+
+// Turns Espresso's JSON reply (run_with_stdin) into the runner shape the
+// other browser languages use. Pure, so it is unit-tested without a worker.
+//
+// Espresso (github.com/Nagatani/Espresso) is a Java 25 subset compiler + VM in
+// wasm. It is only the browser's 実行 / 自由入力で実行: practice submits and
+// exam grading still run on the judge's JDK 25 (docs/languages.md).
+
+export interface EspressoDiagnostic {
+  kind?: string;
+  label?: string;
+  file?: string | null;
+  line?: number | null;
+  column?: number | null;
+  message?: string;
+  exception?: string | null;
+}
+
+export type EspressoReply =
+  | { status: 'finished'; output?: string; stderr?: string; exit_code?: number; steps?: number }
+  | { status: 'compile_error'; errors?: EspressoDiagnostic[] }
+  | { status: 'runtime_error'; output?: string; stderr?: string; error?: EspressoDiagnostic }
+  | { status: 'waiting_input'; output?: string; stderr?: string };
+
+export interface JavaProgramRun {
+  kind: 'run';
+  ok: boolean;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  oom: boolean;
+}
+
+export type JavaRunResult = { kind: 'compile_error'; stderr: string } | JavaProgramRun;
+
+const FILE_NAME = 'Main.java';
+
+// Espresso's non-Java stop reasons (its docs/wasm-api.md lists them); the
+// others in `exception` are Java exception class names.
+const STEP_LIMIT_EXCEPTION = 'StepLimitExceeded';
+const OUTPUT_LIMIT_EXCEPTION = 'OutputLimitExceeded';
+
+export function interpretEspressoReply(reply: EspressoReply, source: string): JavaRunResult {
+  if (reply.status === 'compile_error') {
+    return { kind: 'compile_error', stderr: formatCompileErrors(reply.errors ?? [], source) };
+  }
+  const stdout = reply.output ?? '';
+  const programStderr = reply.stderr ?? '';
+  if (reply.status === 'finished') {
+    const exitCode = reply.exit_code ?? 0;
+    if (exitCode === 0) return run(true, stdout, programStderr);
+    return run(false, stdout, joinLines(programStderr, `System.exit(${exitCode}) で終了しました（終了コード ${exitCode}）。`));
+  }
+  if (reply.status === 'waiting_input') {
+    // run_with_stdin gives EOF at the end of the input, so this shouldn't
+    // happen; never leave the student without an answer if it does.
+    return run(false, stdout, joinLines(programStderr, '入力待ちのまま止まりました。'));
+  }
+  const error = reply.error ?? {};
+  const message = error.message ?? '実行時エラーが発生しました。';
+  if (error.exception === STEP_LIMIT_EXCEPTION) {
+    return { ...run(false, stdout, joinLines(programStderr, '実行時間の上限を超えました。')), timedOut: true };
+  }
+  if (error.exception === OUTPUT_LIMIT_EXCEPTION) {
+    return run(false, stdout, joinLines(programStderr, OUTPUT_LIMIT_MESSAGE));
+  }
+  const result = run(false, stdout, joinLines(programStderr, formatRuntimeError(error, message)));
+  return error.exception === 'OutOfMemoryError' ? { ...result, oom: true } : result;
+}
+
+function run(ok: boolean, stdout: string, stderr: string): JavaProgramRun {
+  return { kind: 'run', ok, stdout, stderr, timedOut: false, oom: false };
+}
+
+function joinLines(a: string, b: string): string {
+  if (!a) return b;
+  return a.endsWith('\n') ? a + b : `${a}\n${b}`;
+}
+
+// Shaped like a JDK trace's head, so the error explanation and
+// runtimeErrorLine() (`(Main.java:N)`) read it the same way.
+function formatRuntimeError(error: EspressoDiagnostic, message: string): string {
+  const head = error.exception
+    ? `Exception in thread "main" ${error.exception}: ${message}`
+    : `実行時エラー: ${message}`;
+  return error.line ? `${head}\n\tat (${FILE_NAME}:${error.line})` : head;
+}
+
+// javac's layout (`Main.java:5: error: …`, the line, a caret), which
+// parseCompileErrors() turns into editor markers; Espresso's message stays
+// Japanese.
+export function formatCompileErrors(errors: EspressoDiagnostic[], source: string): string {
+  if (errors.length === 0) return 'コンパイルエラーが発生しました。';
+  const lines = source.split('\n');
+  const parts = errors.map((e) => {
+    const label = e.label ? `${e.label}: ` : '';
+    if (!e.line) return `${FILE_NAME}: error: ${label}${e.message ?? ''}`;
+    const out = [`${FILE_NAME}:${e.line}: error: ${label}${e.message ?? ''}`];
+    const text = lines[e.line - 1];
+    if (text !== undefined) {
+      out.push(text.replace(/\r$/, ''));
+      if (e.column && e.column > 0) out.push(`${' '.repeat(e.column - 1)}^`);
+    }
+    return out.join('\n');
+  });
+  const count = errors.length === 1 ? '1 error' : `${errors.length} errors`;
+  return `${parts.join('\n')}\n${count}`;
+}

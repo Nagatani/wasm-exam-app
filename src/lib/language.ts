@@ -6,14 +6,17 @@ export const ALL_LANGUAGES: Language[] = ['C', 'JAVA', 'JS', 'TS', 'PYTHON'];
 
 // Languages that can actually be compiled/run. If a task's language isn't here
 // (e.g. its `judge` service is down / not configured), the student UI disables
-// run+submit. C/JS/TS/Python run in the browser; Java is compiled and run
-// server-side in the sandboxed judge container.
+// run+submit. Every language's 実行 runs in the browser (Java on Espresso);
+// Java's submits and grading run on the judge (see SERVER_EXEC_LANGUAGES).
 export const RUNNABLE_LANGUAGES: Language[] = ['C', 'JAVA', 'JS', 'TS', 'PYTHON'];
 
-// Languages the browser cannot execute — the client sends source to the
-// server, which compiles and runs it in the judge sandbox and returns the
-// verdict directly. Everything else runs client-side and the client reports
-// per-test outcomes.
+// Languages whose browser runtime is not the judge's, so the browser's
+// outcomes never grade anything: a practice submit sends the source and the
+// judge (JDK 25) runs it, and the teacher's solution checks / preview run
+// there too. Java's 実行 and 自由入力で実行 still run in the browser on
+// Espresso, a quick preview whose result may rarely differ from the JDK's.
+// For the other languages the browser and the judge share one runtime, so
+// the browser's outcomes are what grading would see.
 export const SERVER_EXEC_LANGUAGES: Language[] = ['JAVA'];
 
 export function isServerExec(language: Language): boolean {

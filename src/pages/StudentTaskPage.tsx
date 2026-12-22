@@ -9,14 +9,13 @@ import { UserDrawer } from '../components/UserDrawer';
 import { getStudentExam, getStudentTask, runTask, saveTaskDraft } from '../api/student';
 import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
 import {
-  isServerExec,
   LANGUAGE_FILENAME,
   LANGUAGE_LABEL,
   MONACO_LANGUAGE,
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
-import { RunStatus, type RunProgress } from '../components/RunStatus';
+import { JAVA_BROWSER_RUN_NOTE, RunStatus, type RunProgress } from '../components/RunStatus';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
 import { TestCaseResultList } from '../components/TestCaseResultList';
@@ -339,15 +338,8 @@ export function StudentTaskPage() {
     setCompileError(null);
     setCompileMarkers([]);
     try {
-      if (isServerExec(task.language)) {
-        setProgress({ phase: 'server' });
-        const { verdict, compileStderr, runtimeStderr } = await runTask(task.id, { code });
-        if (verdict.overallStatus === 'CE') showCompileError(compileStderr ?? '');
-        setRuntimeStderr(runtimeStderr ?? {});
-        setVerdict(verdict);
-        recordLastRun(task.id, verdict.overallStatus);
-        return;
-      }
+      // Every language runs in the browser here, Java on Espresso; the server
+      // compares the outcomes with the (hidden) expected outputs.
       const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
       if (compileFailed) {
         showCompileError(compileStderr);
@@ -424,7 +416,7 @@ export function StudentTaskPage() {
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
   // Autosave runs in the background and never blocks running the code.
   const busy = running || customRunning;
-  const customRunAvailable = languageRunnable && !isServerExec(task.language);
+  const customRunAvailable = languageRunnable;
   // 「初期コードに戻す」: only offered once the code differs from the task's
   // starter code. The keystroke/paste metrics are cumulative and stay as is.
   const starterCode = task.starterCode ?? '';
@@ -759,6 +751,7 @@ export function StudentTaskPage() {
             progress={progress}
             verdict={verdict}
             compileError={compileError}
+            note={task.language === 'JAVA' ? JAVA_BROWSER_RUN_NOTE : undefined}
           />
 
           {verdict && verdict.overallStatus !== 'CE' && (

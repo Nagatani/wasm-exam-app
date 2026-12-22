@@ -5,7 +5,7 @@ import type { Language } from '../types/exam';
 // Nothing reaches the server. Wiped on logout like the code backups
 // (useLogout), so the next person on a shared PC can't read it.
 
-export const PLAYGROUND_LANGUAGES: Language[] = ['PYTHON', 'JS', 'TS', 'C'];
+export const PLAYGROUND_LANGUAGES: Language[] = ['PYTHON', 'JS', 'TS', 'C', 'JAVA'];
 
 export interface PlaygroundState {
   language: Language;

@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { initSync, EspressoSession } from 'espresso-wasm';
+import { OUTPUT_LIMIT_BYTES, OUTPUT_LIMIT_MESSAGE } from '../../judge/runner/shared/output.js';
+import { formatCompileErrors, interpretEspressoReply, type EspressoReply } from './javaResult.ts';
+import { parseCompileErrors } from '../lib/compileErrors.ts';
+import { runtimeErrorLine } from '../ai/aiErrorExplainContext.ts';
+
+// The real Espresso build the app bundles, run the way java.worker.ts does.
+const wasmPath = createRequire(import.meta.url).resolve('espresso-wasm/espresso_wasm_bg.wasm');
+initSync({ module: readFileSync(wasmPath) });
+
+function runEspresso(source: string, stdin = '', maxSteps = 1_000_000_000n) {
+  const session = new EspressoSession(source, 0, 1);
+  try {
+    session.set_limits(maxSteps, 500_000, 0, OUTPUT_LIMIT_BYTES + 4096);
+    return interpretEspressoReply(JSON.parse(session.run_with_stdin(stdin)) as EspressoReply, source);
+  } finally {
+    session.free();
+  }
+}
+
+test('a compact source file reads stdin to the end and prints', () => {
+  const source = `void main() {
+    String line;
+    long sum = 0;
+    while ((line = IO.readln()) != null) {
+        for (String t : line.trim().split("\\\\s+")) sum += Long.parseLong(t);
+    }
+    IO.println(sum);
+}`;
+  assert.deepEqual(runEspresso(source, '3000000000 4\n5'), {
+    kind: 'run', ok: true, stdout: '3000000009\n', stderr: '', timedOut: false, oom: false,
+  });
+});
+
+test('a classic Main with Scanner(System.in)', () => {
+  const source = `import java.util.Scanner;
+public class Main {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        System.out.println(sc.nextInt() * 2);
+    }
+}`;
+  const r = runEspresso(source, '21\n');
+  assert.equal(r.kind === 'run' && r.stdout, '42\n');
+});
+
+test('a compile error is laid out like javac, so the editor gets a marker', () => {
+  const source = 'void main() {\n    int x = 1\n    IO.println(x);\n}';
+  const r = runEspresso(source);
+  assert.equal(r.kind, 'compile_error');
+  const stderr = r.kind === 'compile_error' ? r.stderr : '';
+  assert.match(stderr, /^Main\.java:\d+: error: 構文エラー: /);
+  assert.match(stderr, /\n1 error$/);
+  assert.ok(parseCompileErrors('JAVA', stderr).length >= 1);
+});
+
+test('formatCompileErrors adds the source line and a caret under the column', () => {
+  assert.equal(
+    formatCompileErrors([{ label: '型エラー', line: 2, column: 5, message: '未定義の変数 y です' }], 'a\n    y;\n'),
+    'Main.java:2: error: 型エラー: 未定義の変数 y です\n    y;\n    ^\n1 error',
+  );
+});
+
+test('an uncaught exception is a runtime error whose trace names the line', () => {
+  const source = 'void main() {\n    IO.println("before");\n    int z = Integer.parseInt("0");\n    IO.println(10 / z);\n}';
+  const r = runEspresso(source);
+  assert.equal(r.kind, 'run');
+  if (r.kind !== 'run') return;
+  assert.equal(r.ok, false);
+  assert.equal(r.stdout, 'before\n');
+  assert.match(r.stderr, /^Exception in thread "main" ArithmeticException: /);
+  assert.equal(runtimeErrorLine('JAVA', r.stderr), 4);
+});
+
+test('strings read from input or built at run time are not == to a literal, as on the JDK', () => {
+  const r = runEspresso('void main() { String s = IO.readln(); IO.println(s == "yes"); IO.println(s.equals("yes")); }', 'yes\n');
+  assert.equal(r.kind === 'run' && r.stdout, 'false\ntrue\n');
+});
+
+test('System.err stays out of stdout; System.exit(n) with n != 0 is a runtime error', () => {
+  const r = runEspresso('void main() { System.err.println("debug"); IO.println("out"); System.exit(3); }');
+  assert.equal(r.kind === 'run' && r.ok, false);
+  assert.equal(r.kind === 'run' && r.stdout, 'out\n');
+  assert.equal(r.kind === 'run' && r.stderr, 'debug\nSystem.exit(3) で終了しました（終了コード 3）。');
+  const ok = runEspresso('void main() { IO.println("a"); System.exit(0); }');
+  assert.equal(ok.kind === 'run' && ok.ok, true);
+});
+
+test('the step limit is a time-out; an endless print stops at the output limit', () => {
+  const tle = runEspresso('void main() { IO.println("start"); while (true) {} }', '', 1_000_000n);
+  assert.equal(tle.kind === 'run' && tle.timedOut, true);
+  assert.equal(tle.kind === 'run' && tle.stdout, 'start\n');
+  const r = runEspresso('void main() { while (true) IO.println("spam"); }');
+  assert.equal(r.kind === 'run' && r.ok, false);
+  assert.ok(r.kind === 'run' && Buffer.byteLength(r.stdout) > OUTPUT_LIMIT_BYTES);
+  assert.ok(r.kind === 'run' && r.stderr.endsWith(OUTPUT_LIMIT_MESSAGE));
+});
+
+test('deep recursion the judge (-Xss16m) handles is fine; endless recursion is a StackOverflowError', () => {
+  const deep = runEspresso('int f(int n) { return n == 0 ? 0 : f(n - 1) + 1; } void main() { IO.println(f(100000)); }');
+  assert.equal(deep.kind === 'run' && deep.stdout, '100000\n');
+  const endless = runEspresso('int f(int n) { return f(n + 1) + 1; } void main() { IO.println(f(0)); }');
+  assert.match(endless.kind === 'run' ? endless.stderr : '', /StackOverflowError/);
+});
+
+test('an over-large array is reported as out of memory (MLE, like -Xmx on the judge)', () => {
+  const r = runEspresso('void main() { long[] a = new long[500_000_000]; IO.println(a.length); }');
+  assert.equal(r.kind === 'run' && r.oom, true);
+});

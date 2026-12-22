@@ -78,13 +78,21 @@ export interface ResolvedOutcomes {
 // innermost frames.
 export const MAX_RUNTIME_STDERR_CHARS = 2000;
 
+// `previewOnly`: an ephemeral 実行 (the exam preview, practice's run), where
+// a server-exec language (Java) may also bring the browser's own outcomes
+// (Espresso) — the verdict is only shown, never stored. A recorded submit
+// passes false, so Java is always run on the judge from its source.
 export async function resolveOutcomes(
   body: unknown,
   task: TaskWithTestCases,
   userId: string,
   signal?: AbortSignal,
+  previewOnly = false,
 ): Promise<ResolvedOutcomes> {
-  if (!isServerExec(task.language)) {
+  const browserReported =
+    !isServerExec(task.language) ||
+    (previewOnly && typeof body === 'object' && body !== null && 'compileFailed' in body);
+  if (browserReported) {
     const parsed = clientExecSchema.safeParse(body);
     if (!parsed.success) {
       throw new RunRequestError(400, parsed.error.issues[0]?.message ?? 'invalid_request');
@@ -157,17 +165,19 @@ export interface RunAndJudgeResult {
 // The "run" both flows share — the exam preview (POST /api/student/tasks/:id/run)
 // and practice's run and submit: resolve the outcomes from the request body
 // (browser-reported, or run on the judge for Java; canceled if the client
-// disconnects) and judge them with the task's settings. Throws RunRequestError.
+// disconnects) and judge them with the task's settings. `previewOnly` as in
+// resolveOutcomes. Throws RunRequestError.
 export async function runAndJudge(
   req: Request,
   res: Response,
   task: TaskWithTestCases,
   userId: string,
+  { previewOnly }: { previewOnly: boolean },
 ): Promise<RunAndJudgeResult> {
   const { signal, cleanup } = attachRequestAbort(req, res);
   let resolved: ResolvedOutcomes;
   try {
-    resolved = await resolveOutcomes(req.body, task, userId, signal);
+    resolved = await resolveOutcomes(req.body, task, userId, signal, previewOnly);
   } finally {
     cleanup();
   }

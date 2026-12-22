@@ -257,14 +257,42 @@ describe('attempt lifecycle', () => {
 });
 
 describe('Java preview', () => {
-  it('rejects client-reported outcomes: the server runs Java itself', async () => {
+  it("judges the browser's outcomes (Espresso), even while the judge is down", async () => {
     const { student, examId, tasks } = await setup({ tasks: [{ language: 'JAVA' }] });
     await student.post(`/api/student/exams/${examId}/attempts`);
+    fakeJudge.down = true;
     const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
       compileFailed: false,
       outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']),
     });
-    expect(res.status).toBe(400);
+    fakeJudge.down = false;
+    expect(res.status).toBe(200);
+    expect(res.body.verdict.overallStatus).toBe('AC');
+    expect(fakeJudge.runs).toEqual([]);
+  });
+
+  it('still runs a source-only request on the judge', async () => {
+    const { student, examId, tasks } = await setup({ tasks: [{ language: 'JAVA' }] });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    const res = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
+      code: fakeProgram({ out: ['3', '30'] }),
+    });
+    expect(res.body.verdict.overallStatus).toBe('AC');
+    expect(fakeJudge.runs.length).toBe(1);
+  });
+
+  it('grades the saved Java draft on the judge, never from a preview', async () => {
+    const { student, examId, tasks } = await setup({ tasks: [{ language: 'JAVA' }] });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    // The preview (browser outcomes) said AC; the judge runs the draft: WA.
+    const preview = await student.post(`/api/student/tasks/${tasks[0].id}/run`, {
+      compileFailed: false,
+      outcomes: outcomes(tasks[0].testCaseIds, ['3', '30']),
+    });
+    expect(preview.body.verdict.overallStatus).toBe('AC');
+    await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(fakeProgram({ out: 'wrong' })));
+    const result = await submitAndGrade(student, examId);
+    expect(result.perTask[0].status).toBe('WA');
   });
 
   it("returns each failing test case's stderr (capped) for the student's own page", async () => {

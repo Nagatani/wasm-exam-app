@@ -162,7 +162,7 @@ export function PlaygroundPage() {
               onCmdEnter={() => runRef.current()}
             />
             <p className="mt-1 text-xs text-muted">
-              書いたコードはこのブラウザに残ります（ログアウトすると消えます。残したいときは「ファイルに保存」）。Java は試験・演習の問題でだけ実行できます。
+              書いたコードはこのブラウザに残ります（ログアウトすると消えます。残したいときは「ファイルに保存」）。Java はブラウザ上の簡易実行です（試験・演習の採点は JDK 25 で行います）。
             </p>
           </div>
           <div className="space-y-3">

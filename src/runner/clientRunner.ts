@@ -3,6 +3,7 @@ import type { JudgeOutcome } from '../types/student';
 import { compileC, cRunnerState, prewarmCRunner, runCompiledC, type RunnerReadiness } from './cRunner';
 import { prepareJs, runJsOnce } from './jsRunner';
 import { preparePy, prewarmPyRunner, pyRunnerState, runPyOnce } from './pyRunner';
+import { prewarmJavaRunner, runJavaOnce } from './javaRunner';
 import {
   OUTPUT_LIMIT_MESSAGE,
   capOutput,
@@ -12,14 +13,17 @@ import {
 export type { RunnerReadiness };
 
 // Readiness of the two heavy client runtimes (C toolchain, Pyodide) so a
-// warm-up UI can gate / reassure before an exam. JS/TS and server-exec Java
-// need no preparation.
+// warm-up UI can gate / reassure before an exam. JS/TS and Java (Espresso,
+// ~1MB bundled with the app) need no warm-up gate.
 export function getRuntimeReadiness(): { c: RunnerReadiness; python: RunnerReadiness } {
   return { c: cRunnerState(), python: pyRunnerState() };
 }
 
-// One entry point for every browser-executed language (C, JS, TS, Python).
-// Java is server-executed and never comes through here. The shape it returns
+// One entry point for every browser-executed language. C, JS, TS and Python
+// run on the same runtimes as the judge, so their outcomes also grade
+// practice submits. Java runs on Espresso (javaRunner.ts) for the student's
+// 実行 / 自由入力で実行 only — its submits and grading go to the judge's
+// JDK 25 (isServerExec). The shape it returns
 // is exactly what the student flow feeds to the server's judge:
 // { compileFailed, compileStderr, outcomes[] } — a self-declared verdict is
 // never produced here.
@@ -48,7 +52,8 @@ interface RunnableTestCase {
 export function prewarmClientRunner(language: Language): void {
   if (language === 'C') prewarmCRunner();
   else if (language === 'PYTHON') prewarmPyRunner();
-  // JS/TS need no warm-up; Java isn't client-side.
+  else if (language === 'JAVA') prewarmJavaRunner();
+  // JS/TS need no warm-up.
 }
 
 export async function runClientSide(
@@ -175,6 +180,20 @@ async function executeClientSide(
     for (const [index, tc] of testCases.entries()) {
       onProgress({ phase: 'running', current: index + 1, total });
       const [result, ms] = await timed(() => runPyOnce(source, tc.input));
+      record(tc.id, result, ms);
+    }
+    return { compileFailed: false, compileStderr: '', outcomes };
+  }
+
+  if (language === 'JAVA') {
+    // Espresso has no compile-only call: each test compiles and runs, and a
+    // compile error shows up on the first.
+    for (const [index, tc] of testCases.entries()) {
+      onProgress({ phase: 'running', current: index + 1, total });
+      const [result, ms] = await timed(() => runJavaOnce(source, tc.input));
+      if (result.kind === 'compile_error') {
+        return { compileFailed: true, compileStderr: result.stderr, outcomes: [] };
+      }
       record(tc.id, result, ms);
     }
     return { compileFailed: false, compileStderr: '', outcomes };

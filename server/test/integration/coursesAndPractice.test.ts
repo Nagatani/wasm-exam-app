@@ -4,6 +4,8 @@ import {
   Client,
   createExam,
   draftBody,
+  fakeJudge,
+  fakeProgram,
   outcomes,
   resetDb,
   signup,
@@ -277,6 +279,34 @@ describe('practice mode', () => {
     expect(otherTasks.map((x: { progress: string }) => x.progress)).toEqual(['none']);
     // Practice submissions never touch the exam flow's tables.
     expect(await count('submissions')).toBe(0);
+  });
+
+  it("Java: run judges the browser's outcomes; submit always runs the code on the judge", async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const set = await createExam(teacher, { mode: 'PRACTICE', tasks: [{ language: 'JAVA' }] });
+    const t = set.tasks[0];
+    const claimed = { compileFailed: false, outcomes: outcomes(t.testCaseIds, ['3', '30']) };
+    const run = await student.post(`/api/student/practice/tasks/${t.id}/run`, claimed);
+    expect(run.body.verdict.overallStatus).toBe('AC');
+    expect(fakeJudge.runs).toEqual([]);
+    // Outcomes sent with a submit are ignored: the judge runs the code.
+    const submit = await student.post(`/api/student/practice/tasks/${t.id}/submit`, {
+      ...claimed,
+      code: fakeProgram({ out: 'wrong' }),
+    });
+    expect(submit.status).toBe(201);
+    expect(submit.body.verdict.overallStatus).toBe('WA');
+    expect(fakeJudge.runs.length).toBe(1);
+    // Without a judge a Java submit is refused, never judged from the browser.
+    fakeJudge.down = true;
+    const down = await student.post(`/api/student/practice/tasks/${t.id}/submit`, {
+      ...claimed,
+      code: fakeProgram({ out: ['3', '30'] }),
+    });
+    fakeJudge.down = false;
+    expect(down.status).toBe(502);
+    expect(await count('practice_submissions')).toBe(1);
   });
 
   it('submit requires code', async () => {
