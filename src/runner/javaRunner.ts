@@ -1,5 +1,4 @@
-import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
-import { interpretEspressoReply, type EspressoReply, type JavaRunResult } from './javaResult.ts';
+import { interpretEspressoReply, JAVA_OUTPUT_CAP_BYTES, type EspressoReply, type JavaRunResult } from './javaResult.ts';
 
 // Java in the browser (java.worker.ts, Espresso). Only the student's 実行 and
 // 自由入力で実行 use it; practice submits, exam grading and the teacher's
@@ -15,9 +14,8 @@ const LIMITS = {
   // The judge runs with -Xss16m; plain recursion that deep must not be a
   // false StackOverflowError here.
   maxCallDepth: 500_000,
-  // Past the shared output limit, so clientRunner cuts and reports it like
-  // every other language, while an endless print still stops early.
-  maxOutputBytes: OUTPUT_LIMIT_BYTES + 4096,
+  // See JAVA_OUTPUT_CAP_BYTES: too much output → RE, endless output → TLE.
+  maxOutputBytes: JAVA_OUTPUT_CAP_BYTES,
 };
 
 const LOAD_FAILURE_MESSAGE =
