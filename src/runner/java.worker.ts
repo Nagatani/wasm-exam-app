@@ -1,5 +1,6 @@
 import init, { EspressoSession } from 'espresso-wasm';
 import wasmUrl from 'espresso-wasm/espresso_wasm_bg.wasm?url';
+import { JAVA_FILE_NAME } from './javaResult.ts';
 
 // Java for the browser's 実行 / 自由入力で実行: Espresso (a Java 25 subset
 // compiler + VM in wasm, ~1MB, bundled under /assets — no CDN) in a module
@@ -38,7 +39,7 @@ self.onmessage = async (e: MessageEvent<RunMessage>) => {
     self.postMessage({ id: msg.id, ok: true });
     return;
   }
-  const session = new EspressoSession(msg.source ?? '', 0, 1);
+  const session = EspressoSession.from_files([JAVA_FILE_NAME], [msg.source ?? ''], 0, 1);
   try {
     const limits = msg.limits;
     if (limits) session.set_limits(BigInt(limits.maxSteps), limits.maxCallDepth, 0, limits.maxOutputBytes);

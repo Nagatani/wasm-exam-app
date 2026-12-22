@@ -34,7 +34,11 @@ export interface JavaProgramRun {
 
 export type JavaRunResult = { kind: 'compile_error'; stderr: string } | JavaProgramRun;
 
-const FILE_NAME = 'Main.java';
+// The file the source is compiled as, as on the judge (javac Main.java): a
+// `public class` with another name is a compile error there, so Espresso is
+// given the name too (EspressoSession.from_files).
+export const JAVA_FILE_NAME = 'Main.java';
+const FILE_NAME = JAVA_FILE_NAME;
 
 // Espresso's non-Java stop reasons (its docs/wasm-api.md lists them); the
 // others in `exception` are Java exception class names.
