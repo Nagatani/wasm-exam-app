@@ -261,7 +261,7 @@ practiceRouter.post('/tasks/:taskId/run', async (req, res) => {
     return;
   }
 
-  res.json(await runAndJudge(req, res, task, userId));
+  res.json(await runAndJudge(req, res, task, userId, { previewOnly: true }));
 });
 
 // Judges the same way as /run, but records the result as a PracticeSubmission
@@ -288,7 +288,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
     return;
   }
 
-  const { verdict, compileStderr, runtimeStderr } = await runAndJudge(req, res, task, userId);
+  const { verdict, compileStderr, runtimeStderr } = await runAndJudge(req, res, task, userId, { previewOnly: false });
 
   const [submission] = await sql<{ submittedAt: Date }[]>`
     INSERT INTO practice_submissions ${sql({

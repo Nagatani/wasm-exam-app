@@ -75,7 +75,7 @@ cp server/.env.example server/.env
 #    PORT=4000
 #    CORS_ORIGIN=https://exam.example.ac.jp      # 画面を配信するオリジン
 #    NODE_ENV=production                         # セッション Cookie に Secure が付く（HTTPS 必須）
-#    JUDGE_URL=http://localhost:4001             # 本採点・Java 実行用
+#    JUDGE_URL=http://localhost:4001             # 本採点・Java の提出用
 #    JUDGE_CONCURRENCY=2                         # judge の JUDGE_MAX_CONCURRENT と同じ値に
 #    ALLOW_SIGNUP=false                          # 名簿から一括作成で運用する場合
 #    TRUST_PROXY=1                               # リバースプロキシ経由の場合
@@ -140,18 +140,18 @@ Cross-Origin-Embedder-Policy: require-corp
 | `off` | 送らない |
 
 - まず `report` のまま授業で一通り使い（C・Python・AI 機能を使うならそれも）、ログに `CSP violation` が出ないことを確認してから `enforce` にしてください。
-- Monaco・JS/TS・Python・C は `enforce` で動作することを自動テストで確認しています。AI 機能（WebLLM）も、実際のモデル（Qwen3.5 4B）のダウンロードと AI作問サポートの下書き生成（Java の解答例を judge で実行して期待値を求める流れを含む）で、`enforce` のまま違反が出ないことを確認しています（自動テストではありません）。学内ミラーなど既定以外の配信元を使う場合は、まず `report` で確かめてください。
+- Monaco・JS/TS・Python・C・Java（Espresso）は `enforce` で動作することを自動テストで確認しています。AI 機能（WebLLM）も、実際のモデル（Qwen3.5 4B）のダウンロードと AI作問サポートの下書き生成（Java の解答例を judge で実行して期待値を求める流れを含む）で、`enforce` のまま違反が出ないことを確認しています（自動テストではありません）。学内ミラーなど既定以外の配信元を使う場合は、まず `report` で確かめてください。
 - Pyodide を別ホストに置いた場合は、`CSP_EXTRA_SOURCES` にその origin を空白区切りで追加してください（同一オリジンなら不要）。
 
 ## judge（採点・Java 実行）
 
 judge は生徒のコードをコンパイル・実行するサンドボックスのコンテナです。
 
-- **本採点はすべて judge で行います**。試験の最終提出・時間切れの自動提出・再採点では、全言語（C / Java / JS / TS / Python）の下書きを judge が実行して採点します。生徒の「実行」（お試し）は Java 以外はブラウザ内です。
-- **judge はブラウザと同じ実行環境で採点**するので、「実行」と本採点で結果がずれません。C は clang 16 で WebAssembly（wasm32-wasi）にして Node の WASI で実行、Python はブラウザと同じ版の Pyodide、JS/TS はブラウザと共通の入出力コード（`judge/runner/shared/`）を使います。時間制限もブラウザと同じ（C/JS/TS 10秒・Python 15秒。テストケースごとの設定は Java のみ有効）。
+- **本採点はすべて judge で行います**。試験の最終提出・時間切れの自動提出・再採点では、全言語（C / Java / JS / TS / Python）の下書きを judge が実行して採点します。生徒の「実行」（お試し）はすべてブラウザ内です（Java は Espresso による簡易実行）。
+- **judge はブラウザと同じ実行環境で採点**するので、「実行」と本採点で結果がずれません（Java を除く。Java は「実行」が Espresso、採点が JDK 25 です）。C は clang 16 で WebAssembly（wasm32-wasi）にして Node の WASI で実行、Python はブラウザと同じ版の Pyodide、JS/TS はブラウザと共通の入出力コード（`judge/runner/shared/`）を使います。時間制限もブラウザと同じ（C/JS/TS 10秒・Python 15秒。テストケースごとの設定は Java のみ有効）。
 - 最終提出は押した時点で確定し（提出時刻もその時点）、採点は裏で行います（生徒の画面は待ち順付きの「採点中」→数秒で結果）。**judge が止まっていても提出は失われません**。「採点中」のまま `GRADING_RETRY_MS`（既定5秒）を基底とした指数バックオフ（ジッター付き・上限60秒）で再試行し、それでも駄目なら次項の見回りが judge の復旧後に採点し直します。サーバーを再起動しても、採点中の受験は起動時に再開されます。
 - **採点の見回り**：1分ごと（`GRADING_SWEEP_INTERVAL_SECONDS`）に、①制限時間を過ぎたのに誰も画面を開いていない受験を締切時刻で自動提出し、②再試行を使い切った「採点中」の受験を、judge が応答するようになっていれば採点し直します。サーバーの再起動や誰かのアクセスを待たずに結果がそろいます。
-- **試験には judge が必須です**。`JUDGE_URL` が空だと、試験の最終提出は受け付けますが「採点中」のまま採点されず（judge を設定して再起動すると採点されます）、Java は実行できません。公開前チェックでもエラーになります。演習の C / JS / TS / Python は生徒のブラウザの実行結果で判定するので、judge がなくても使えます。
+- **試験には judge が必須です**。`JUDGE_URL` が空だと、試験の最終提出は受け付けますが「採点中」のまま採点されず（judge を設定して再起動すると採点されます）。公開前チェックでもエラーになります。演習の C / JS / TS / Python は生徒のブラウザの実行結果で判定するので、judge がなくても使えます（Java は「実行」だけでき、提出には judge が必要です）。
 - **サンドボックスはコンテナ自体**です。`cap_drop: ALL`・`read_only`・tmpfs の作業領域（`noexec`）・`pids_limit`・`mem_limit`・`cpus`・`no-new-privileges`・非 root ユーザーで動かし、生徒のコードはホストでは一切実行しません。
 - **生徒どうしの分離**：コンテナの中では、すべての生徒のプログラムが同じユーザーで動きます（生徒ごとにユーザーやコンテナを分けると、上の権限を緩める必要があり、採点も遅くなるため）。その代わり、プログラムが終わるたびに、実行中の採点に属さないプロセス（Java から起動して残したプロセスなど）をすべて止めます。後の生徒の採点まで残って、その提出を覗くことはできません。同時に採点されている相手（既定で最大2件）とは、その数秒間だけ同じ環境にいます。止めたときは judge のログに `killed N leftover process(es)` と出ます。
 - **イメージの中身**：JDK 25（Java）、clang 16 + wasi-libc（C）、Node 22 + `judge/runner/`（JS/TS/Python。Pyodide と sucrase はブラウザと同じ版に固定）。Python はビルド時に作る Pyodide のメモリスナップショットから提出ごとに新しいインタープリタを復元します（生徒のコードを動かす前の状態なので、提出どうしが影響し合うことはありません）。
@@ -186,15 +186,15 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 | `JUDGE_CONCURRENCY` | server | 2 | server が同時に judge へ送る最大数。**judge の `JUDGE_MAX_CONCURRENT` と同じ値に**（構成B は compose が揃えます） |
 | `GRADING_CONCURRENCY` | server | `JUDGE_CONCURRENCY` の2倍 | 同時に採点処理を進める受験の数 |
 | `JUDGE_REQUEST_TIMEOUT_MS` | server | 60000 | judge への1リクエストのタイムアウトの下限（テストケース数・言語の制限時間から長めに自動計算） |
-| `JUDGE_INTERACTIVE_MAX_QUEUE` | server | 30 | 「実行」（Java）の待ち行列の上限（超過は 429） |
-| `JUDGE_INTERACTIVE_WAIT_TIMEOUT_MS` | server | 25000 | 「実行」（Java）の待ち時間の上限 |
+| `JUDGE_INTERACTIVE_MAX_QUEUE` | server | 30 | Java の演習の提出・講師の解答例検証の待ち行列の上限（超過は 429） |
+| `JUDGE_INTERACTIVE_WAIT_TIMEOUT_MS` | server | 25000 | Java の演習の提出・講師の解答例検証の待ち時間の上限 |
 | `GRADING_RETRY_MS` / `GRADING_MAX_RETRIES` | server | 5000 / 8 | 採点失敗時の再試行の間隔（指数バックオフの基底）と回数 |
 | `GRADING_SWEEP_INTERVAL_SECONDS` | server | 60 | 採点の見回りの間隔（0 で無効） |
 | `JUDGE_MAX_CONCURRENT` | judge（compose） | 2 | コンテナ内の同時コンパイル・実行数 |
 | `JUDGE_CPUS` | judge（compose） | 2.0 | judge に割り当てる CPU |
 | `JUDGE_MEM_LIMIT` | judge（compose） | 1g | judge のメモリ上限 |
 
-- 生徒の「実行」（Java）と講師の解答例検証は、裏の採点より**優先して**処理されます（最終提出が殺到しても「実行」が採点待ちの後ろに並びません）。講師の再採点（`regrade`）はバックグラウンド優先度で実行されるため、生徒の Java「実行」を妨げません。
+- Java の演習の提出と講師の解答例検証は、裏の採点より**優先して**処理されます（最終提出が殺到しても採点待ちの後ろに並びません）。講師の再採点（`regrade`）はバックグラウンド優先度で実行されるため、これらを妨げません。生徒の「実行」は Java もブラウザ内なので judge を使いません。
 - 「実行」はユーザーあたり同時1件までです（超過は即 429）。裏の採点は順番待ちになるだけです。
 - `server` は**単一インスタンスで運用してください**。同時実行の制御・ログイン試行の記録はプロセスのメモリ上にあるため、複数インスタンスにすると制限が正しく効きません。
 - judge も1台です。処理能力は judge に割り当てる CPU（`JUDGE_CPUS` と `JUDGE_MAX_CONCURRENT`）で調整します（下記）。
@@ -216,7 +216,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - **数十人〜100人規模なら既定（2コア）でも1分前後で全員の採点が終わります**。早く結果を返したい場合は、サーバーのコア数に余裕があれば judge に多く割り当ててください（例：8コアのサーバーなら4〜6コア）。
 - 変更方法（構成A）：`JUDGE_CPUS=4 JUDGE_MAX_CONCURRENT=4 JUDGE_MEM_LIMIT=2g docker compose up -d judge` とし、`server/.env` の `JUDGE_CONCURRENCY=4` に揃えてサーバーを再起動。構成B：同じ変数を `docker compose -f docker-compose.prod.yml` の実行時（シェルまたは `.env`）に指定すれば、server 側も自動で揃います。
 - メモリの目安は同時実行1つあたり最大 300MB 程度（Python。Java はヒープ上限 128MB と JVM 自体のぶんで 250MB 程度）。judge 自身も 300MB ほど使うため、`JUDGE_MEM_LIMIT` は「同時実行数 × 0.4GB」程度にしてください（既定の同時2・1GB はこの範囲です）。足りないと、コンテナのメモリ不足で別の生徒の実行が強制終了され、RE になることがあります。
-- 採点が混んでいる間も、Java の「実行」は優先処理されて約0.5秒で返ります。
+- 採点が混んでいる間も、Java の演習の提出・講師の解答例検証は優先処理されて約0.5秒で返ります（生徒の「実行」はブラウザ内なので採点の混雑に影響されません）。
 - 自分の環境で測る場合は `server/scripts/loadtest-grading.ts`（使い方はファイル冒頭）を使ってください。
 
 ### judge のネットワーク遮断
@@ -363,9 +363,9 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 | 症状 | 原因 / 対処 |
 |---|---|
 | C や Python の「実行」が動かない | COOP/COEP ヘッダーがない。DevTools で `self.crossOriginIsolated` が `true` か、リバースプロキシがヘッダーを消していないか確認 |
-| Java の問題が「準備中」のまま | `JUDGE_URL` が空、または judge が停止。「管理者メニュー」の「サービス状態」か judge のヘルスチェックで確認 |
+| Java の演習の提出が失敗する | `JUDGE_URL` が空、または judge が停止。「管理者メニュー」の「サービス状態」か judge のヘルスチェックで確認 |
 | 提出が「採点中」のまま進まない | judge が停止している。復旧すれば自動で採点される（提出は失われない）。server のログに `grading attempt ... failed` が出ていないか確認 |
-| Java の実行が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
+| Java の提出・解答例検証が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
 | 429（前の実行がまだ処理中）が頻発する | 同じ生徒が連続で「実行」している。受験者数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
 | DB に繋がらない（`role "…" does not exist`・`password authentication failed` など） | 接続先のポート違い（開発環境は 5433。5432 だと別の PostgreSQL に繋がることがある）。`DATABASE_URL` を確認 |
 | `npm install` 後に `build` / `lint` / テストが失敗する | Node が古い（`engines` は 26 以降）。`node -v` を確認し、26 以降に上げる |

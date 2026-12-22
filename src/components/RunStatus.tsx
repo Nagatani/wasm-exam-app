@@ -27,12 +27,18 @@ interface RunStatusProps {
   progress: RunProgress;
   verdict: JudgeVerdict | null;
   compileError: string | null;
+  // A short caveat under the verdict, e.g. JAVA_BROWSER_RUN_NOTE.
+  note?: string;
 }
+
+// Java's 実行 runs on Espresso in the browser, its grading on the judge's JDK.
+export const JAVA_BROWSER_RUN_NOTE =
+  'Java の「実行」はブラウザ上の簡易実行です。提出・採点は JDK 25 で行うため、まれに結果が異なることがあります。';
 
 // The live region of the task pages (exam, practice, the teacher's preview):
 // the progress of a run, then its verdict banner, and on a compile error the
 // compiler output with hints. The per-test-case list is TestCaseResultList.
-export function RunStatus({ language, points, busy, progress, verdict, compileError }: RunStatusProps) {
+export function RunStatus({ language, points, busy, progress, verdict, compileError, note }: RunStatusProps) {
   return (
     <div role="status" aria-live="polite" className={(busy && progress) || verdict ? 'space-y-3' : 'sr-only'}>
       {busy && progress && (
@@ -76,6 +82,8 @@ export function RunStatus({ language, points, busy, progress, verdict, compileEr
               （{verdict.score}/{points}点）
             </span>
           )}
+
+      {verdict && note && <p className="text-xs text-muted">{note}</p>}
         </div>
       )}
 

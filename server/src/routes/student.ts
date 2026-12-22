@@ -128,7 +128,7 @@ studentRouter.post('/tasks/:taskId/activity', async (req, res) => {
 // runAndJudge, shared with practice mode's run and submit).
 studentRouter.post('/tasks/:taskId/run', async (req, res) => {
   const { task } = await findStudentExamTask(req.params.taskId, req.user!.id);
-  res.json(await runAndJudge(req, res, task, req.user!.id));
+  res.json(await runAndJudge(req, res, task, req.user!.id, { previewOnly: true }));
 });
 
 // ---------------------------------------------------------------------------

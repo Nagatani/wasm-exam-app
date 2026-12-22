@@ -19,10 +19,10 @@ function memoryStore(initial: Record<string, string> = {}) {
 test('parsePlayground keeps only what the page wrote', () => {
   assert.equal(parsePlayground(null), null);
   assert.equal(parsePlayground('not json'), null);
-  assert.equal(parsePlayground(JSON.stringify({ language: 'JAVA', codes: {} })), null);
-  assert.deepEqual(parsePlayground(JSON.stringify({ language: 'JS', codes: { JS: 'x', PYTHON: 1, JAVA: 'y' } })), {
+  assert.equal(parsePlayground(JSON.stringify({ language: 'COBOL', codes: {} })), null);
+  assert.deepEqual(parsePlayground(JSON.stringify({ language: 'JS', codes: { JS: 'x', PYTHON: 1, JAVA: 'y', COBOL: 'z' } })), {
     language: 'JS',
-    codes: { JS: 'x' },
+    codes: { JS: 'x', JAVA: 'y' },
     input: '',
   });
 });
