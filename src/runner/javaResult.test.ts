@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initSync, EspressoSession } from 'espresso-wasm';
 import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
-import { formatCompileErrors, interpretEspressoReply, JAVA_OUTPUT_CAP_BYTES, type EspressoReply } from './javaResult.ts';
+import { formatCompileErrors, interpretEspressoReply, JAVA_FILE_NAME, JAVA_OUTPUT_CAP_BYTES, type EspressoReply } from './javaResult.ts';
 import { parseCompileErrors } from '../lib/compileErrors.ts';
 import { runtimeErrorLine } from '../ai/aiErrorExplainContext.ts';
 
@@ -13,7 +13,7 @@ const wasmPath = createRequire(import.meta.url).resolve('espresso-wasm/espresso_
 initSync({ module: readFileSync(wasmPath) });
 
 function runEspresso(source: string, stdin = '', maxSteps = 1_000_000_000n) {
-  const session = new EspressoSession(source, 0, 1);
+  const session = EspressoSession.from_files([JAVA_FILE_NAME], [source], 0, 1);
   try {
     session.set_limits(maxSteps, 500_000, 0, JAVA_OUTPUT_CAP_BYTES);
     return interpretEspressoReply(JSON.parse(session.run_with_stdin(stdin)) as EspressoReply, source);
@@ -114,4 +114,12 @@ test('deep recursion the judge (-Xss16m) handles is fine; endless recursion is a
 test('an over-large array is reported as out of memory (MLE, like -Xmx on the judge)', () => {
   const r = runEspresso('void main() { long[] a = new long[500_000_000]; IO.println(a.length); }');
   assert.equal(r.kind === 'run' && r.oom, true);
+});
+
+test('the source is compiled as Main.java, so a public class with another name is a compile error, as with javac', () => {
+  const wrong = runEspresso('public class Test {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
+  assert.equal(wrong.kind, 'compile_error');
+  assert.match(wrong.kind === 'compile_error' ? wrong.stderr : '', /^Main\.java:1: error: /);
+  const right = runEspresso('public class Main {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
+  assert.equal(right.kind === 'run' && right.stdout, 'a\n');
 });
