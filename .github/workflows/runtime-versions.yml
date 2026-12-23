@@ -1,0 +1,46 @@
+name: Runtime versions
+
+# The runtimes Dependabot leaves out (scripts/check-runtimes.mjs): once a month,
+# keep one issue listing what is behind or near its end of support.
+on:
+  schedule:
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check the pinned runtimes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Report into the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 実行環境の版の確認（自動）
+        run: |
+          code=0
+          node scripts/check-runtimes.mjs --check > table.md || code=$?
+          cat table.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 0 ]; then exit 0; fi
+          if [ "$code" -ne 2 ]; then exit "$code"; fi
+          {
+            echo '手動で上げる実行環境のうち、新しい版があるもの、サポート終了が近いもの、確認できなかったものがあります。'
+            echo
+            cat table.md
+            echo
+            echo '上げ方は `docs/development.md` の「依存の更新」を参照してください。見送る場合は、理由と版を `scripts/check-runtimes.mjs` の `reviewed` に書くと、次の版が出るまで通知されません。'
+          } > body.md
+          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" -R "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md
+          fi

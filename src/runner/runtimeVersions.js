@@ -5,7 +5,7 @@
 import { PYODIDE_VERSION } from '../../judge/runner/shared/limits.js';
 
 // Monaco editor, loaded through its AMD loader (src/runner/monacoLoader.ts).
-export const MONACO_VERSION = '0.55.1';
+export const MONACO_VERSION = '0.58.0';
 
 // C toolchain: the Wasmer registry package clang/clang (clang 16, like the
 // judge's clang-16), pinned so the browser always compiles with the same clang.

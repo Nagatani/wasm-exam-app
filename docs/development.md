@@ -183,3 +183,7 @@ npm run docs:screenshots
 | `@wasmer/sdk`（ブラウザの C の実行） | `package.json`（judge 側に対応するものはない。`E2E_WITH_C=1` の E2E で確認する） |
 | Demitasse（ブラウザの Java） | `package.json`（配布ファイルの URL） |
 | judge の Node・JDK | `judge/Dockerfile` |
+
+これらの版が古くなっていないかは、`node scripts/check-runtimes.mjs` で確認できます（最新の版とサポート期限の表を出すだけで、何も変えません）。GitHub Actions（`runtime-versions.yml`）が毎月1日に実行し、更新があるもの・サポート終了が近いものがあれば、Issue「実行環境の版の確認（自動）」に書きます。上げずに見送るときは、理由と版をスクリプトの `reviewed` に書いてください。
+
+judge の Node・JDK を上げたときは、`server/scripts/loadtest-grading.ts` で採点の速さも比べてください。

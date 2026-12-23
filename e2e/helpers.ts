@@ -7,7 +7,11 @@ export const TEACHER = 'teacher01';
 // auto-close, see CLAUDE.md). Re-applies until it sticks: the page may still
 // be loading the task and overwrite the editor with the starter code.
 export async function setEditorCode(page: Page, code: string) {
-  await page.waitForFunction(() => (window as any).monaco?.editor.getModels().length > 0);
+  // An editor on the page first: `window.monaco` appears before Monaco has
+  // loaded completely, and calling it that early leaves parts of it out (the
+  // suggestions, for one).
+  await page.locator('.monaco-editor').first().waitFor();
+  await page.waitForFunction(() => (window as any).monaco.editor.getModels().length > 0);
   await expect
     .poll(async () => {
       await page.evaluate((c) => {
