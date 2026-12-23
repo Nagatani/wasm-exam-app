@@ -26,6 +26,7 @@ import {
 import { LANGUAGES } from '../../src/lib/language.ts';
 import type { Submission, Task } from '../../src/lib/dbTypes.ts';
 import { taskWithTestCases, withTestCases } from '../../src/lib/taskQueries.ts';
+import { runOnJudge } from '../../src/lib/judgeClient.ts';
 
 // A student's submissions, each with its task's position in the exam.
 function submissionsWithTaskOrder(studentId: string) {
@@ -142,6 +143,17 @@ describe('Java: preview run', () => {
       expect(text).toContain('java.lang.RuntimeException: x');
       expect(text).toContain('Main.java:1');
     }
+  });
+});
+
+describe('a program killed from outside', () => {
+  it('is run again, then reported as killed; a plain failing exit is not', async () => {
+    const tests = [{ id: 'a', stdin: '', timeLimitMs: 2000, memoryLimitMb: 128 }];
+    const killed = await runOnJudge({ language: 'JAVA', code: 'void main() { System.exit(137); }', tests });
+    expect(killed.results[0]).toMatchObject({ exitCode: 137, killed: true });
+    const failed = await runOnJudge({ language: 'JAVA', code: 'void main() { System.exit(3); }', tests });
+    expect(failed.results[0].exitCode).toBe(3);
+    expect(failed.results[0].killed).toBe(undefined);
   });
 });
 

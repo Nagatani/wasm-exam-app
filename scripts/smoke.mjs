@@ -52,6 +52,7 @@ await section('サーバー', async () => {
   const body = await res.json().catch(() => ({}));
   check(body.db === 'ok', 'DB に接続できる', `db=${body.db}`);
   check(body.judge === 'ok', 'judge に接続できる（試験の採点・Java の実行）', `judge=${body.judge}`);
+  check(body.grading !== 'delayed', '採点が滞っていない', '10分以上採点待ちの受験があります（管理者メニューで確認）');
 });
 
 let indexHtml = '';

@@ -39,6 +39,9 @@ export interface PerTestCaseResult {
   // is safe to show even for a hidden test case. Only on a WA from an actual
   // output mismatch (computeWaHint in judging.js).
   hint?: string;
+  // An RE that may be the judge's fault, not the program's: it was killed from
+  // outside (out of memory), also when run again. Shown to teachers.
+  killed?: boolean;
 }
 
 // What a runner reports for one test case (browser or judge) — never a verdict.
@@ -50,6 +53,8 @@ export interface ClientTestCaseOutcome {
   // 'mle'          — hit the memory limit
   stage: 'success' | 'runtime_error' | 'tle' | 'mle';
   stdout: string;
+  // Judge only: see PerTestCaseResult.killed.
+  killed?: boolean;
   // Wall-clock run time of this test case (ms). Informational only — never
   // affects the verdict (limits are enforced by the runners themselves). For
   // client-exec languages it's self-reported by the browser, same trust level

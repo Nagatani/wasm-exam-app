@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import {
   JUDGE_COMPILE_TIMEOUT_MS,
+  JUDGE_MAX_KILLED_RERUNS,
   JUDGE_NODE_RUNNER_BASE_MS,
   JUDGE_SLOT_WAIT_MS,
 } from '../src/lib/judgeClient.ts';
@@ -65,6 +66,7 @@ describe('browser ↔ judge runtime parity', () => {
     const ms = (n: number) => n.toLocaleString('en-US').replace(/,/g, '_');
     expect(java).toContain(`COMPILE_TIMEOUT_MS = ${ms(JUDGE_COMPILE_TIMEOUT_MS)};`);
     expect(java).toContain(`NODE_RUNNER_BASE_TIMEOUT_MS = ${ms(JUDGE_NODE_RUNNER_BASE_MS)};`);
+    expect(java).toContain(`MAX_KILLED_RERUNS = ${JUDGE_MAX_KILLED_RERUNS};`);
     expect(java).toContain(`RUN_SLOTS.tryAcquire(${JUDGE_SLOT_WAIT_MS / 1000}, TimeUnit.SECONDS)`);
   });
 

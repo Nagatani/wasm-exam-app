@@ -43,7 +43,8 @@ import java.util.concurrent.TimeUnit;
  *                    "timeLimitMs": 2000, "memoryLimitMb": 256 } ] }
  *   200 { "compile": { "ok": bool, "stderr": "..." },
  *         "results": [ { "id", "stdout", "stderr", "exitCode",
- *                        "timedOut": bool, "oom": bool, "timeMs": long } ] }
+ *                        "timedOut": bool, "oom": bool, "timeMs": long,
+ *                        "killed": true (only when killed from outside) } ] }
  *   timeMs = wall-clock from process start to exit (for Java this includes
  *   JVM startup, typically a few hundred ms).
  *
@@ -97,6 +98,9 @@ public final class Judge {
   private static final long NODE_RUNNER_BASE_TIMEOUT_MS = 95_000;
   // Grace for Node startup + wasm instantiation on top of the C time limit.
   private static final long C_RUN_GRACE_MS = 300;
+  // Runs of killed programs again, per request (server: judgeClient.ts, checked by runtimeParity.test).
+  private static final int MAX_KILLED_RERUNS = 2;
+  private static final java.util.concurrent.atomic.AtomicLong KILLED_RUNS = new java.util.concurrent.atomic.AtomicLong();
 
   private static SharedLimits SHARED;
 
@@ -191,9 +195,20 @@ public final class Judge {
     final boolean timedOut;
     final boolean oom;
     final long timeMs;
+    // Ended by SIGKILL from outside, reruns included (runTest).
+    final boolean killed;
 
     TestOutcome(String id, String stdout, String stderr, Integer exitCode,
         boolean timedOut, boolean oom, long timeMs) {
+      this(id, stdout, stderr, exitCode, timedOut, oom, timeMs, false);
+    }
+
+    TestOutcome asKilled() {
+      return new TestOutcome(id, stdout, stderr, exitCode, timedOut, oom, timeMs, true);
+    }
+
+    private TestOutcome(String id, String stdout, String stderr, Integer exitCode,
+        boolean timedOut, boolean oom, long timeMs, boolean killed) {
       this.id = id;
       this.stdout = stdout;
       this.stderr = stderr;
@@ -201,6 +216,7 @@ public final class Judge {
       this.timedOut = timedOut;
       this.oom = oom;
       this.timeMs = timeMs;
+      this.killed = killed;
     }
   }
 
@@ -305,8 +321,9 @@ public final class Judge {
         }
 
         List<TestOutcome> outcomes = new ArrayList<>();
+        int[] reruns = {MAX_KILLED_RERUNS};
         for (TestSpec test : req.tests) {
-          outcomes.add(runOne(jobDir, language, binary, test));
+          outcomes.add(runTest(jobDir, language, binary, test, reruns));
         }
         return new RunResponse(compile, outcomes);
       }
@@ -322,8 +339,9 @@ public final class Judge {
       }
 
       List<TestOutcome> outcomes = new ArrayList<>();
+      int[] reruns = {MAX_KILLED_RERUNS};
       for (TestSpec test : req.tests) {
-        outcomes.add(runOne(jobDir, language, classesDir, test));
+        outcomes.add(runTest(jobDir, language, classesDir, test, reruns));
       }
       return new RunResponse(compile, outcomes);
     } finally {
@@ -539,6 +557,25 @@ public final class Judge {
     // Cut + marked like StreamDrainer.text(), so an over-limit output stays
     // over the limit (shared/output.js isOutputOverLimit → RE).
     return b.length <= MAX_STREAM_BYTES ? s : new String(b, 0, MAX_STREAM_BYTES, StandardCharsets.UTF_8) + TRUNCATED_MARKER;
+  }
+
+  // A program that ends by SIGKILL (137) though this service didn't stop it
+  // was most likely killed for the container's memory while other jobs ran:
+  // the environment's fault, so it is run again. Only a few times per request
+  // (the server's timeout allows for them): a program can also exit with 137
+  // by itself. Still killed → the outcome stands, marked `killed`.
+  private static TestOutcome runTest(Path jobDir, String language, Path artifact, TestSpec test, int[] reruns)
+      throws IOException, InterruptedException {
+    while (true) {
+      TestOutcome o = runOne(jobDir, language, artifact, test);
+      boolean killed = o.exitCode != null && o.exitCode == 137 && !o.timedOut && !o.oom;
+      if (!killed) return o;
+      System.err.println("a program was killed (137), " + KILLED_RUNS.incrementAndGet()
+          + " time(s) since the start; reruns left for this request: " + reruns[0]);
+      if (reruns[0] == 0) return o.asKilled();
+      reruns[0]--;
+      Thread.sleep(500);
+    }
   }
 
   private static TestOutcome runOne(Path jobDir, String language, Path artifact, TestSpec test)
@@ -958,6 +995,7 @@ public final class Judge {
       om.put("timedOut", o.timedOut);
       om.put("oom", o.oom);
       om.put("timeMs", o.timeMs);
+      if (o.killed) om.put("killed", true);
       results.add(om);
     }
 

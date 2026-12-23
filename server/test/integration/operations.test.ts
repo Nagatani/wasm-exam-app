@@ -15,10 +15,13 @@ import {
   startServer,
   stopServer,
   waitForGradingIdle,
+  PASSWORD,
 } from './helpers.ts';
 import { sweepGrading } from '../../src/lib/gradingSweeper.ts';
 import { clearHealthCache } from '../../src/lib/health.ts';
 import { SELF_TEST_LANGUAGES } from '../../src/lib/selfTest.ts';
+import { createSql } from '../../src/lib/db.ts';
+import { isDbUnavailable } from '../../src/lib/http.ts';
 
 // Operational safety nets: health endpoints, the grading self-test, the
 // grading sweeper, and what happens without a judge.
@@ -31,7 +34,7 @@ describe('GET /api/health', () => {
   it('is public and reports DB + judge', async () => {
     const res = await new Client().get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true, db: 'ok', judge: 'ok' });
+    expect(res.body).toEqual({ ok: true, db: 'ok', judge: 'ok', grading: 'ok' });
   });
 
   it('answers 503 while the judge is down', async () => {
@@ -39,7 +42,7 @@ describe('GET /api/health', () => {
     clearHealthCache();
     const res = await new Client().get('/api/health');
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ ok: false, db: 'ok', judge: 'error' });
+    expect(res.body).toEqual({ ok: false, db: 'ok', judge: 'error', grading: 'ok' });
   });
 });
 
@@ -112,6 +115,53 @@ describe('grading sweeper', () => {
     await waitForGradingIdle();
     expect((await one('exam_attempts', { studentId })).status).toBe('SUBMITTED');
   });
+
+  it('a stuck attempt is reported with its reason, and can be graded again at once', async () => {
+    const { studentId } = await inProgressAttempt(10);
+    const teacher = new Client();
+    await teacher.post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD });
+    const student = new Client();
+    await student.post('/api/auth/login', { studentNumber: 's001', password: PASSWORD });
+
+    fakeJudge.down = true;
+    const attempt = await one('exam_attempts', { studentId });
+    await student.post(`/api/student/exams/${attempt.examId}/submit`);
+    await waitForGradingIdle();
+    await update('exam_attempts', { studentId }, { submittedAt: new Date(Date.now() - 11 * 60_000) });
+
+    clearHealthCache();
+    expect((await new Client().get('/api/health')).body).toMatchObject({ grading: 'delayed' });
+    const { body } = await teacher.get('/api/admin/service-health');
+    expect(body.backlog).toMatchObject({ waiting: 1, delayed: true });
+    expect(body.waitingAttempts[0]).toMatchObject({ attemptId: attempt.id, studentNumber: 's001' });
+    expect(body.waitingAttempts[0].failure).toMatchObject({ count: 1 });
+    expect(body.waitingAttempts[0].failure.message).toContain('judge_');
+
+    expect((await student.post('/api/admin/grading/retry')).status).toBe(403);
+    fakeJudge.down = false;
+    expect(await teacher.post('/api/admin/grading/retry')).toMatchObject({ status: 202, body: { queued: 1 } });
+    await waitForGradingIdle();
+    expect((await one('exam_attempts', { studentId })).status).toBe('SUBMITTED');
+    clearHealthCache();
+    expect((await teacher.get('/api/admin/service-health')).body).toMatchObject({
+      backlog: { waiting: 0, oldestSubmittedAt: null, delayed: false },
+      waitingAttempts: [],
+    });
+  });
+});
+
+describe('database time limits', () => {
+  it('a slow statement is canceled, and counts as "the database is unavailable"', async () => {
+    const limited = createSql(process.env.DATABASE_URL!, { max: 1, timeoutSeconds: 1 });
+    try {
+      const err = await limited`SELECT pg_sleep(5)`.then(() => null, (e: unknown) => e);
+      expect(isDbUnavailable(err)).toBe(true);
+      // The connection goes on working.
+      expect((await limited`SELECT 1 AS one`)[0].one).toBe(1);
+    } finally {
+      await limited.end();
+    }
+  });
 });
 
 describe('without a judge', () => {
@@ -148,7 +198,7 @@ describe('without a judge', () => {
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
     expect((await one('exam_attempts', { studentId })).status).toBe('GRADING');
     expect(await count('task_drafts')).toBe(1);
-    expect((await new Client().get('/api/health')).body).toEqual({ ok: false, db: 'ok', judge: 'disabled' });
+    expect((await new Client().get('/api/health')).body).toEqual({ ok: false, db: 'ok', judge: 'disabled', grading: 'ok' });
   });
 
   it('browser-run practice submits still work', async () => {

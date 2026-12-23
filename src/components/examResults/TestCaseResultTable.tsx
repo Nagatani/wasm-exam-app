@@ -55,6 +55,14 @@ export function TestCaseResultTable({
                   {r ? (
                     <span className={`font-bold ${statusTextColor(r.status)}`}>
                       {statusGlyph(r.status)} {r.status}
+                      {r.killed && (
+                        <span
+                          className="block font-sans font-normal text-caution"
+                          title="採点サーバーのメモリ不足などで、プログラムが外から止められました（やり直しても同じ）。再採点すると変わることがあります"
+                        >
+                          環境による強制終了の可能性
+                        </span>
+                      )}
                     </span>
                   ) : (
                     NO_VALUE

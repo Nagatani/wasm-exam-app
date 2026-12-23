@@ -36,6 +36,8 @@ import { usePolledData } from '../hooks/usePolledData';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useUrlParams } from '../hooks/useUrlParams';
 import { NAME_LEFT, pinStyle, TOGGLE_WIDTH } from '../components/examResults/pinnedColumns';
+import { CrashPanel } from '../components/CrashNotice';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 const AiMisconceptionPanel = lazy(() => import('../components/AiMisconceptionPanel'));
 
@@ -232,13 +234,15 @@ export function ExamResultsPage() {
           <ResultsOverview results={results} />
 
           {aiAssistEnabled && results.tasks.length > 0 && (
-            <Suspense fallback={null}>
+            <ErrorBoundary fallback={<CrashPanel name="AIによるつまずきの要約" />}>
+          <Suspense fallback={null}>
               <AiMisconceptionPanel
                 examId={examId!}
                 tasks={results.tasks}
                 students={results.students}
               />
             </Suspense>
+          </ErrorBoundary>
           )}
 
           <Section

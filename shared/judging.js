@@ -172,6 +172,7 @@ export function judgeSubmission(
         status: STAGE_TO_STATUS[outcome.stage],
         actualOutput: outcome.stdout,
         ...timing,
+        ...(outcome.killed && { killed: true }),
       };
     }
     const matched = compareOutput(tc.expectedOutput, outcome.stdout, comparison);

@@ -53,6 +53,8 @@ import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } fro
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { useOnChange } from '../hooks/useOnChange';
+import { CrashPanel } from '../components/CrashNotice';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 // Lazy: HintPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/aiHint —
 // only worth fetching once we already know both the task allows it and this
@@ -479,7 +481,9 @@ export function PracticeTaskPage() {
               ))}
             </ul>
           )}
-          <PracticeNotePanel key={task.id} taskId={task.id} />
+          <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="自分用メモ" />}>
+            <PracticeNotePanel key={task.id} taskId={task.id} />
+          </ErrorBoundary>
         </div>
 
         {taskLayout.panels.left && (
@@ -628,11 +632,12 @@ export function PracticeTaskPage() {
 
           {!languageRunnable && (
             <p className="well p-2 text-xs text-muted">
-              {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当の先生に問い合わせください。
+              {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当の先生にお問い合わせください。
             </p>
           )}
 
           {customRunAvailable && (
+            <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="自由入力で実行" />}>
             <CustomInputRunner
               key={task.id}
               language={task.language}
@@ -643,6 +648,7 @@ export function PracticeTaskPage() {
               onBusyChange={setCustomRunning}
               focusSignal={customFocusSignal}
             />
+            </ErrorBoundary>
           )}
 
           {(error ?? run.error) && (
@@ -663,6 +669,7 @@ export function PracticeTaskPage() {
           />
 
           {task.aiHintEnabled && aiHintOptedIn && (
+            <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="AI学習サポート" />}>
             <Suspense
               fallback={<p className="text-xs text-muted">読み込み中...</p>}
             >
@@ -676,10 +683,13 @@ export function PracticeTaskPage() {
                 isAc={run.verdict?.overallStatus === 'AC'}
               />
             </Suspense>
+            </ErrorBoundary>
           )}
 
           {run.verdict && run.verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
+            <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="テストケースごとの結果" />}>
+              <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
+            </ErrorBoundary>
           )}
 
           <QuestionTextCopy

@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   clearIpLockout,
   getServiceHealth,
+  retryGrading,
   listTeachers,
   promoteToTeacher,
   runSelfTest,
@@ -45,9 +46,75 @@ function MessageLine({ id, message }: { id?: string; message: Message }) {
   );
 }
 
+// What a failed try's message (server/src/lib/judgeClient.ts) means.
+function failureReason(message: string): string {
+  if (message.startsWith('judge_unreachable')) return 'judge に接続できない、または応答が時間内に返らない';
+  if (message.startsWith('judge_status_')) return 'judge が採点に失敗した';
+  if (message.startsWith('judge_bad_response')) return 'judge の応答が正しくない';
+  return 'サーバー側のエラー';
+}
+
+// Attempts waiting to be graded, why, and trying again at once.
+function GradingBacklogPanel({ health, onRetried }: { health: ServiceHealth; onRetried: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<Message>(null);
+  const { backlog, waitingAttempts = [] } = health;
+
+  async function retry() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { queued } = await retryGrading();
+      setMessage({ ok: true, text: queued > 0 ? `${queued}件の採点をやり直しています。` : 'すでに採点中です。' });
+      setTimeout(onRetried, 2_000);
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : '採点をやり直せませんでした。' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!backlog || (backlog.waiting === 0 && !message)) return null;
+  return (
+    <section aria-label="採点待ちの受験" className={`callout ${backlog.delayed ? 'callout--danger' : 'callout--accent'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold">
+          採点待ち {backlog.waiting}件
+          {backlog.oldestSubmittedAt && `（最も古い提出: ${formatDateTime(backlog.oldestSubmittedAt)}）`}
+        </h3>
+        <button type="button" className="btn btn--sm" onClick={() => void retry()} disabled={busy || backlog.waiting === 0}>
+          {busy ? '処理中...' : '今すぐ採点し直す'}
+        </button>
+      </div>
+      <MessageLine id="grading-retry-message" message={message} />
+      {waitingAttempts.length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs">
+          {waitingAttempts.map((a) => (
+            <li key={a.attemptId}>
+              <Link to={`/teacher/exams/${a.examId}/results`} className="link">
+                {a.examTitle}
+              </Link>{' '}
+              {a.studentNumber} {a.displayName}（提出 {formatDateTime(a.submittedAt)}）
+              {a.failure && (
+                <span className="block text-caution" title={a.failure.message}>
+                  {a.failure.count}回失敗：{failureReason(a.failure.message)}（{formatDateTime(a.failure.at)}）
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {backlog.waiting > waitingAttempts.length && waitingAttempts.length > 0 && (
+        <p className="mt-1 text-xs text-muted">古い順に{waitingAttempts.length}件を表示しています。</p>
+      )}
+    </section>
+  );
+}
+
 function ServiceStatus() {
   const [health, setHealth] = useState<ServiceHealth | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     const tick = () =>
@@ -60,7 +127,7 @@ function ServiceStatus() {
     tick();
     const id = setInterval(tick, 30_000);
     return () => clearInterval(id);
-  }, []);
+  }, [reloads]);
 
   const dot = (state: string) =>
     state === 'ok' ? 'text-success' : state === 'disabled' ? 'text-muted' : 'text-danger';
@@ -85,6 +152,8 @@ function ServiceStatus() {
           {word[health.judge] ?? health.judge}
         </span>
       </div>
+
+      <GradingBacklogPanel health={health} onRetried={() => setReloads((n) => n + 1)} />
 
       {metrics && (
         <div className="grid gap-3 sm:grid-cols-2">

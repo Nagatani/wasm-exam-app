@@ -1,4 +1,5 @@
 import { sql } from './db.ts';
+import { getGradingBacklog } from './gradingBacklog.ts';
 import { checkJudgeHealth, type JudgeHealth } from './judgeClient.ts';
 
 // Backing-service health for GET /api/health (public: Docker healthcheck,
@@ -12,23 +13,46 @@ export interface Health {
   ok: boolean;
   db: 'ok' | 'error';
   judge: JudgeHealth;
+  // 'delayed': an exam attempt has been waiting too long to be graded. Not
+  // part of `ok`: everything may be up again by now, and one attempt that
+  // can't be graded must not look like an outage.
+  grading: 'ok' | 'delayed' | 'unknown';
 }
 
 const CACHE_MS = 5_000;
+// A database that answers nothing must not hold the answer back.
+const DB_TIMEOUT_MS = 3_000;
 let cached: { at: number; value: Promise<Health> } | null = null;
 
-export async function checkDb(): Promise<'ok' | 'error'> {
+async function withinDbTimeout<T>(query: Promise<T>, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), DB_TIMEOUT_MS);
+  });
   try {
-    await sql`SELECT 1`;
-    return 'ok';
-  } catch {
-    return 'error';
+    return await Promise.race([query.catch(() => fallback), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
+export function checkDb(): Promise<'ok' | 'error'> {
+  return withinDbTimeout<'ok' | 'error'>(
+    sql`SELECT 1`.then(() => 'ok'),
+    'error',
+  );
+}
+
+function checkGrading(): Promise<Health['grading']> {
+  return withinDbTimeout<Health['grading']>(
+    getGradingBacklog().then((b) => (b.delayed ? 'delayed' : 'ok')),
+    'unknown',
+  );
+}
+
 async function probe(): Promise<Health> {
-  const [db, judge] = await Promise.all([checkDb(), checkJudgeHealth()]);
-  return { ok: db === 'ok' && judge === 'ok', db, judge };
+  const [db, judge, grading] = await Promise.all([checkDb(), checkJudgeHealth(), checkGrading()]);
+  return { ok: db === 'ok' && judge === 'ok', db, judge, grading };
 }
 
 export function getHealth(now = Date.now()): Promise<Health> {

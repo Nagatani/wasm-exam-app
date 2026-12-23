@@ -35,7 +35,8 @@ async function main(): Promise<void> {
   const sql = createSql(url, { max: 1 });
   try {
     if (command === 'status') {
-      const { pending, changed } = await migrationStatus(sql);
+      const { pending, changed, isNew } = await migrationStatus(sql);
+      if (isNew) console.log('new database');
       for (const name of changed) console.log(`changed after it was applied: ${name}`);
       for (const name of pending) console.log(`pending: ${name}`);
       console.log(pending.length || changed.length ? '適用されていない、または変更されたマイグレーションがあります。' : 'すべて適用済みです。');

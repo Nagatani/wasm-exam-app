@@ -1,6 +1,7 @@
 import { prewarmClientRunner, type RunnerReadiness } from '../../runner/clientRunner';
 import type { HeavyRuntime } from '../../lib/runtimeNeeds';
 import type { Readiness } from '../../hooks/useStudentOverview';
+import { loadMonaco } from '../../runner/monacoLoader';
 
 const READINESS_LABEL: Record<RunnerReadiness, string> = {
   idle: '未取得',
@@ -20,7 +21,8 @@ const RUNTIME_ROW_LABEL: Record<HeavyRuntime, string> = {
 // readiness, so a "準備完了" card would only take space).
 export function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; needed: HeavyRuntime[] }) {
   const stateOf = (l: HeavyRuntime) => (l === 'C' ? ready.c : ready.python);
-  if (needed.every((l) => stateOf(l) === 'ready')) return null;
+  const editorFailed = ready.editor === 'error';
+  if (needed.every((l) => stateOf(l) === 'ready') && !editorFailed) return null;
   const row = (label: string, state: RunnerReadiness) => (
     <span className="flex items-center gap-1">
       <span
@@ -49,19 +51,28 @@ export function RuntimeReadinessCard({ ready, needed }: { ready: Readiness; need
           {needed.map((l) => (
             <span key={l}>{row(RUNTIME_ROW_LABEL[l], stateOf(l))}</span>
           ))}
+          {editorFailed && row('コードのエディタ', 'error')}
         </div>
         <button
           type="button"
-          onClick={() => needed.forEach((l) => prewarmClientRunner(l))}
+          onClick={() => {
+            needed.forEach((l) => prewarmClientRunner(l));
+            if (editorFailed) loadMonaco().catch(() => {});
+          }}
           className="btn btn--sunken btn--xs text-xs"
         >
           今すぐ準備する
         </button>
       </div>
-      <p className="text-xs text-muted">
+      {editorFailed && (
+        <p className="text-xs text-caution">
+          エディタを取得できませんでした。このまま受験しても、簡易入力欄で入力・実行・提出できます。
+        </p>
+      )}
+      {needed.length > 0 && <p className="text-xs text-muted">
         C / Python の問題は初回にランタイムのダウンロードが必要です（以降はブラウザにキャッシュ）。
         準備が終わるとこの表示は消えます。受験前に済ませておくと、最初の「実行」で待たされません。
-      </p>
+      </p>}
     </section>
   );
 }

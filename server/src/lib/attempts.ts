@@ -61,6 +61,7 @@ export function judgeInputFromContainer(jr: Awaited<ReturnType<typeof runOnJudge
             : ('success' as const),
       stdout: r.stdout,
       timeMs: r.timeMs,
+      ...(r.killed && { killed: true }),
     })),
   };
 }

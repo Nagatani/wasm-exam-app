@@ -5,6 +5,7 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { ClassOverview, TeacherOverviewStats } from '../components/teacher/ClassOverview';
 import { TeacherExamList } from '../components/teacher/TeacherExamList';
 import { useTeacherOverview } from '../hooks/useTeacherOverview';
+import { GradingBacklogNotice } from '../components/teacher/GradingBacklogNotice';
 
 /**
  * The teacher's home: the overview numbers, every exam / practice set and
@@ -23,6 +24,7 @@ export function TeacherDashboard() {
       <main id="main-content" tabIndex={-1} className="outline-none">
         <PageHeader title="教員ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
+        <GradingBacklogNotice />
         {dashboard && <TeacherOverviewStats dashboard={dashboard} />}
 
         <div className="page-section main-aside">
