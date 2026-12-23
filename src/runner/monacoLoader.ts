@@ -179,6 +179,9 @@ interface WindowWithMonaco extends Window {
   require?: AmdRequire;
 }
 
+// Set once every part has loaded. `window.monaco` appears before that: an
+// editor created in between would lack the suggestions, among others.
+let loaded = false;
 let monacoPromise: Promise<Monaco> | null = null;
 let failed = false;
 
@@ -186,7 +189,7 @@ export type MonacoReadiness = 'idle' | 'loading' | 'ready' | 'error';
 
 /** Whether an editor can open right away (the student pages' 準備状況). */
 export function monacoReadiness(): MonacoReadiness {
-  if ((window as unknown as WindowWithMonaco).monaco) return 'ready';
+  if (loaded) return 'ready';
   if (monacoPromise) return 'loading';
   return failed ? 'error' : 'idle';
 }
@@ -199,13 +202,17 @@ const RETRY_DELAYS_MS = [1_000, 3_000];
  * after that it rejects, and the next call starts over.
  */
 export function loadMonaco(): Promise<Monaco> {
-  const { monaco } = window as unknown as WindowWithMonaco;
-  if (monaco) return Promise.resolve(monaco);
-  monacoPromise ??= loadWithRetries().catch((err) => {
-    failed = true;
-    monacoPromise = null;
-    throw err;
-  });
+  monacoPromise ??= loadWithRetries().then(
+    (monaco) => {
+      loaded = true;
+      return monaco;
+    },
+    (err) => {
+      failed = true;
+      monacoPromise = null;
+      throw err;
+    },
+  );
   return monacoPromise;
 }
 

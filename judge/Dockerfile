@@ -7,14 +7,14 @@
 # same runtimes the browser uses for the C / JS / TS / Python preview, so the
 # server-side grading can't disagree with it:
 #   - clang 16 → wasm32-wasi + wasi-libc, run under Node's WASI (C)
-#   - Node 22 + runner/ (JS / TS via the shared harness + sucrase, Python via
+#   - Node 26 + runner/ (JS / TS via the shared harness + sucrase, Python via
 #     the pinned Pyodide npm package)
 
 # Base images are pinned to a release (not a floating major tag) so a rebuild
 # can't silently change the runtimes the grading depends on; bump them on
 # purpose and re-run the judge suite (npm run test:judge).
 # Node binary (copied into the final image) + the runner's npm dependencies.
-FROM node:22.24-bookworm-slim AS runner
+FROM node:26.15.1-bookworm-slim AS runner
 WORKDIR /runner
 COPY runner/package.json runner/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
@@ -26,14 +26,14 @@ RUN node makeSnapshot.mjs
 
 # The launcher that shuts each student program off from the judge and the
 # other jobs (see sandbox.c); static, so it needs nothing from the final image.
-FROM node:22.24-bookworm-slim AS sandbox
+FROM node:26.15.1-bookworm-slim AS sandbox
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY sandbox.c /src/sandbox.c
 RUN gcc -O2 -Wall -Wextra -Werror -static -o /sandbox /src/sandbox.c
 
 # The -noble (Ubuntu 24.04) variant: the default tag moved to Ubuntu 26.04,
 # which no longer packages clang-16, and C must stay on the browser's clang 16.
-FROM eclipse-temurin:25.0.5_8-jdk-noble
+FROM eclipse-temurin:25.0.5.1_2-jdk-noble
 
 # clang 16 + lld (wasm-ld) + wasi-libc (sysroot) + the wasm32 compiler-rt
 # builtins: the browser's @wasmer/sdk clang is 16.0.0, so this matches its
