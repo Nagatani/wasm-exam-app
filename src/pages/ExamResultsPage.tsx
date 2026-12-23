@@ -27,6 +27,10 @@ import { ResultsOverview } from '../components/examResults/ResultsOverview';
 import { VerdictFilters } from '../components/examResults/VerdictFilters';
 import { Section } from '../components/layout/Section';
 import { StudentResultRowGroup } from '../components/examResults/StudentResultRowGroup';
+import { useRegradeJob } from '../hooks/useRegradeJob';
+import { RegradeStatus } from '../components/examResults/RegradeStatus';
+import { MenuButton } from '../components/MenuButton';
+import { MoreIcon } from '../components/layout/icons';
 import { useFeedbackDrafts } from '../hooks/useFeedbackDrafts';
 import { usePolledData } from '../hooks/usePolledData';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -62,6 +66,12 @@ export function ExamResultsPage() {
   const sort = useMemo(() => sortFromParam(params.get('sort'), isSortKey), [params]);
   const feedback = useFeedbackDrafts(examId, results?.exam.canEdit ?? false);
   useUnsavedGuard(feedback.dirty);
+  const [regradeCount, setRegradeCount] = useState(0);
+  const regrade = useRegradeJob(examId, results?.exam.canEdit ?? false, () => {
+    setRegradeCount((n) => n + 1);
+    void reload();
+  });
+  const [regradeScope, setRegradeScope] = useState<'all' | 'stale' | null>(null);
   const beforeNavigate = confirmLeaveIfDirty(feedback.dirty);
   const [aiAssistEnabled, setAiAssistEnabled] = useState(() => isAiAssistEnabled());
   useEffect(() => {
@@ -139,6 +149,7 @@ export function ExamResultsPage() {
   }
 
   const error = actionError ?? loadError;
+  const staleTasks = results.tasks.filter((t) => t.staleCount > 0);
   const showTasks = params.has('cols') ? params.get('cols') === '1' : results.tasks.length <= MAX_TASK_COLUMNS;
   const unsavedCount = Object.keys(feedback.drafts).length;
   const reviewParams = new URLSearchParams();
@@ -172,6 +183,21 @@ export function ExamResultsPage() {
             <button type="button" onClick={handleDownload} disabled={downloading} className="btn">
               {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
             </button>
+            {results.exam.canEdit && (
+              <MenuButton
+                label={<MoreIcon />}
+                ariaLabel="成績のその他の操作"
+                className="btn px-2.5"
+                items={[
+                  {
+                    label: regrade.busy ? '再採点中...' : 'すべての提出を再採点',
+                    description: '全問題の既存の提出を、現在のテストケース・比較設定・配点で採点し直します',
+                    disabled: regrade.busy,
+                    onSelect: () => setRegradeScope('all'),
+                  },
+                ]}
+              />
+            )}
             </>
           }
         />
@@ -181,6 +207,22 @@ export function ExamResultsPage() {
             {error}
           </p>
         )}
+
+      <RegradeStatus job={regrade.job} error={regrade.error} />
+      {staleTasks.length > 0 && !regrade.busy && (
+        <div role="status" className="callout callout--warning mb-4 flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className="font-bold">採点した後に変更された問題があります。</span>
+            {staleTasks.map((t) => `${t.order + 1}. ${t.title}（${t.staleCount}件）`).join('、')}
+            の判定と得点は、変更前のテストケース・比較設定・配点によるものです。
+          </span>
+          {results.exam.canEdit && (
+            <button type="button" className="btn" onClick={() => setRegradeScope('stale')}>
+              再採点する
+            </button>
+          )}
+        </div>
+      )}
 
       {results.students.length === 0 ? (
         <p className="text-muted">生徒が登録されていません。</p>
@@ -304,6 +346,7 @@ export function ExamResultsPage() {
                       readOnly={!results.exam.canEdit}
                       showTasks={showTasks}
                       feedback={feedback}
+                      regradeCount={regradeCount}
                       expanded={expandedIds.has(student.id)}
                       onToggle={() => toggleExpanded(student.id)}
                       onRevert={() => setRevertTarget(student)}
@@ -317,6 +360,20 @@ export function ExamResultsPage() {
           </Section>
         </>
       )}
+
+      <ConfirmDialog
+        open={regradeScope !== null}
+        title="提出の再採点"
+        message={`${
+          regradeScope === 'stale' ? '変更された問題の提出' : 'この試験のすべての提出（過去の回を含む）'
+        }を、現在のテストケース・比較設定・配点で採点し直します。判定と得点が上書きされます。よろしいですか？`}
+        confirmLabel="再採点する"
+        onConfirm={() => {
+          if (regradeScope) void regrade.start({ scope: regradeScope });
+          setRegradeScope(null);
+        }}
+        onCancel={() => setRegradeScope(null)}
+      />
 
       <ConfirmDialog
         open={revertTarget !== null}

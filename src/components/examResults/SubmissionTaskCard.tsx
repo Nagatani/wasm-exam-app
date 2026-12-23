@@ -48,11 +48,14 @@ export function SubmissionTaskCard({
         )}
       </div>
 
+      {t.stale && (
+        <p className="callout callout--warning mb-2 px-2 py-1 text-xs">
+          採点した後に、この問題のテストケース・比較設定・配点が変更されています。下の判定は変更前のもので、いまのテストケースとは合わないことがあります。再採点してください。
+        </p>
+      )}
+
       <div className="mb-2">
-        <ActivityLogDetail
-          activity={activity}
-          label={t.title}
-        />
+        <ActivityLogDetail activity={activity} label={t.title} />
       </div>
 
       {t.submitted && t.code !== null && (

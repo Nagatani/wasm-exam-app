@@ -1,5 +1,5 @@
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
-import type { ComparisonMode, DeletionImpact, Language, Solution, TaskDetail, TestCase } from '../types/exam';
+import type { ComparisonMode, DeletionImpact, Language, Solution, TaskDetail, TestCase, TaskUsage } from '../types/exam';
 
 
 interface TaskInput {
@@ -81,12 +81,9 @@ export function duplicateTask(taskId: string, examId?: string) {
   });
 }
 
-// Re-run every existing submission for this task through the judge (Java only).
-export function regradeTask(taskId: string) {
-  return apiFetch<{ regraded: number; changed: number; failed: number }>(
-    `/api/tasks/${taskId}/regrade`,
-    { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
-  );
+// Whether students are on this task or have submitted it (TaskUsageNotice).
+export function getTaskUsage(taskId: string) {
+  return apiFetch<TaskUsage>(`/api/tasks/${taskId}/usage`);
 }
 
 export function updateTestCase(testCaseId: string, input: Partial<TestCaseInput>) {

@@ -1,3 +1,4 @@
+import { expect } from '../expect.ts';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { createApp } from '../../src/app.ts';
@@ -268,4 +269,18 @@ export async function submitAndGrade(student: Client, examId: string) {
   if (res.status !== 202) throw new Error(`submit failed: ${res.status} ${res.text}`);
   await waitForGradingIdle();
   return (await student.get(`/api/student/exams/${examId}/result`)).body;
+}
+
+/** Regrades one task or a whole exam and waits for the job; returns it. */
+export async function regradeAndWait(teacher: Client, path: string, examId: string, body: unknown = {}) {
+  const res = await teacher.post(path, body);
+  if (res.status !== 202) throw new Error(`regrade failed: ${res.status} ${res.text}`);
+  let job = res.body.job;
+  await expect
+    .poll(async () => {
+      job = (await teacher.get(`/api/exams/${examId}/regrade`)).body.job;
+      return job.status;
+    }, { timeout: 60_000 })
+    .toBe('DONE');
+  return job;
 }

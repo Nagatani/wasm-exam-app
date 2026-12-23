@@ -7,6 +7,7 @@ import {
   fakeProgram,
   count,
   one,
+  regradeAndWait,
   update,
   resetDb,
   signup,
@@ -36,14 +37,25 @@ async function gradedExam() {
 
 describe('POST /api/tasks/:taskId/regrade', () => {
   it('re-judges against the current test cases and recomputes the attempt score', async () => {
-    const { teacher, studentId, tasks } = await gradedExam();
+    const { teacher, studentId, examId, tasks } = await gradedExam();
     expect((await one('exam_attempts', { studentId })).score).toBe(15);
 
     // Fix the second test case's expected output: the stored AC becomes WA.
     await teacher.patch(`/api/test-cases/${tasks[0].testCaseIds[1]}`, { expectedOutput: '31' });
-    const res = await teacher.post(`/api/tasks/${tasks[0].id}/regrade`);
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ regraded: 1, changed: 1, failed: 0 });
+    const job = await regradeAndWait(teacher, `/api/tasks/${tasks[0].id}/regrade`, examId);
+    expect(job).toMatchObject({ total: 1, done: 1, regraded: 1, failures: [] });
+    expect(job.changes).toEqual([
+      {
+        studentId,
+        studentNumber: 's001',
+        displayName: job.changes[0].displayName,
+        attemptNumber: 1,
+        taskId: tasks[0].id,
+        taskTitle: job.changes[0].taskTitle,
+        from: { status: 'AC', score: 10 },
+        to: { status: 'WA', score: 0 },
+      },
+    ]);
 
     const sub = await one('submissions', { taskId: tasks[0].id });
     expect(sub).toMatchObject({ overallStatus: 'WA', score: 0 });
@@ -53,42 +65,93 @@ describe('POST /api/tasks/:taskId/regrade', () => {
   });
 
   it('runs each submission in the language it was written in', async () => {
-    const { teacher, tasks } = await gradedExam();
+    const { teacher, examId, tasks } = await gradedExam();
     // (The API refuses a language change once students answered; simulate an
     // older one.)
     await update('tasks', { id: tasks[0].id }, { language: 'PYTHON' });
     fakeJudge.runs = [];
-    await teacher.post(`/api/tasks/${tasks[0].id}/regrade`);
+    await regradeAndWait(teacher, `/api/tasks/${tasks[0].id}/regrade`, examId);
     expect(fakeJudge.runs.map((r) => r.language)).toEqual(['JS']);
   });
 
-  it('counts a judge failure without changing the submission', async () => {
-    const { teacher, tasks } = await gradedExam();
+  it('retries a judge failure, then names the submission without changing it', async () => {
+    const { teacher, examId, tasks } = await gradedExam();
     fakeJudge.down = true;
-    const res = await teacher.post(`/api/tasks/${tasks[0].id}/regrade`);
-    expect(res.body).toEqual({ regraded: 0, changed: 0, failed: 1 });
+    const job = await regradeAndWait(teacher, `/api/tasks/${tasks[0].id}/regrade`, examId);
+    expect(job).toMatchObject({ total: 1, done: 1, regraded: 0, changes: [] });
+    expect(job.failures.map((f: { studentNumber: string }) => f.studentNumber)).toEqual(['s001']);
     expect((await one('submissions', { taskId: tasks[0].id })).overallStatus).toBe('AC');
   });
 
-  it('refuses a second regrade of the same task while one runs, and skips a submission removed meanwhile', async () => {
+  it('refuses a second regrade of the exam while one runs, and skips a submission removed meanwhile', async () => {
     const { teacher, studentId, examId, tasks } = await gradedExam();
     const release = fakeJudge.hold();
-    const first = teacher.post(`/api/tasks/${tasks[0].id}/regrade`);
+    expect((await teacher.post(`/api/tasks/${tasks[0].id}/regrade`)).status).toBe(202);
     await expect.poll(() => fakeJudge.runs.length).toBeGreaterThan(2); // its run reached the judge
     expect((await teacher.post(`/api/tasks/${tasks[0].id}/regrade`)).status).toBe(409);
+    expect((await teacher.post(`/api/exams/${examId}/regrade`, { scope: 'all' })).status).toBe(409);
     // 差し戻し while the regrade waits on the judge.
     expect((await teacher.delete(`/api/exams/${examId}/students/${studentId}/results`)).status).toBe(204);
     release();
-    const res = await first;
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ regraded: 0, changed: 0, failed: 0 });
+    const job = async () => (await teacher.get(`/api/exams/${examId}/regrade`)).body.job;
+    await expect.poll(async () => (await job()).status).toBe('DONE');
+    expect(await job()).toMatchObject({ done: 1, regraded: 0, changes: [], failures: [] });
     expect(await count('submissions')).toBe(0);
   });
 
   it('is teacher-only and 404s for an unknown task', async () => {
-    const { student, teacher, tasks } = await gradedExam();
+    const { student, teacher, examId, tasks } = await gradedExam();
     expect((await student.post(`/api/tasks/${tasks[0].id}/regrade`)).status).toBe(403);
+    expect((await student.get(`/api/exams/${examId}/regrade`)).status).toBe(403);
     expect((await teacher.post('/api/tasks/nope/regrade')).status).toBe(404);
+  });
+});
+
+describe('submissions graded before the task changed', () => {
+  // What the results page, the submission's detail and the editor say.
+  async function staleness(s: Awaited<ReturnType<typeof gradedExam>>) {
+    const results = (await s.teacher.get(`/api/exams/${s.examId}/results`)).body;
+    const detail = (
+      await s.teacher.get(`/api/exams/${s.examId}/students/${s.studentId}/submission-detail`)
+    ).body;
+    const usage = (await s.teacher.get(`/api/tasks/${s.tasks[0].id}/usage`)).body;
+    const count = results.tasks[0].staleCount;
+    expect(usage).toMatchObject({ examStatus: 'PUBLISHED', submissions: 1, inProgress: 0, stale: count });
+    expect(detail.tasks[0].stale).toBe(count === 1);
+    // The other task is untouched throughout.
+    expect(results.tasks[1].staleCount).toBe(0);
+    return count;
+  }
+
+  it('are marked after a change a verdict depends on, until they are regraded', async () => {
+    const s = await gradedExam();
+    const [task] = s.tasks;
+    expect(await staleness(s)).toBe(0);
+    // Nothing a verdict depends on.
+    await s.teacher.patch(`/api/tasks/${task.id}`, { title: '改題', statementMarkdown: '別の文', points: 10 });
+    await s.teacher.patch(`/api/test-cases/${task.testCaseIds[0]}`, { isSample: false, input: '1 2' });
+    expect(await staleness(s)).toBe(0);
+
+    const changes: [string, () => Promise<{ status: number }>][] = [
+      ['points', () => s.teacher.patch(`/api/tasks/${task.id}`, { points: 20 })],
+      ['comparison', () => s.teacher.patch(`/api/tasks/${task.id}`, { comparisonMode: 'IGNORE_CASE' })],
+      ['expected output', () => s.teacher.patch(`/api/test-cases/${task.testCaseIds[0]}`, { expectedOutput: '4' })],
+      [
+        'a new test case',
+        () => s.teacher.post(`/api/tasks/${task.id}/test-cases/bulk`, { cases: [{ input: 'x', expectedOutput: 'y' }] }),
+      ],
+      ['a deleted one', () => s.teacher.delete(`/api/test-cases/${task.testCaseIds[1]}`)],
+    ];
+    for (const [, change] of changes) {
+      expect((await change()).status < 300).toBe(true);
+      expect(await staleness(s)).toBe(1);
+      // Only the marked ones are run.
+      const job = await regradeAndWait(s.teacher, `/api/exams/${s.examId}/regrade`, s.examId, { scope: 'stale' });
+      expect(job.total).toBe(1);
+      expect(await staleness(s)).toBe(0);
+    }
+    const all = await regradeAndWait(s.teacher, `/api/exams/${s.examId}/regrade`, s.examId, { scope: 'all' });
+    expect(all).toMatchObject({ total: 2, changes: [] });
   });
 });
 

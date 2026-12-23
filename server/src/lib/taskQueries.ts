@@ -88,7 +88,7 @@ export async function closeTestCaseOrderGaps(db: Db, taskId: string): Promise<vo
 // but the ids and the exam. `objectiveId` names a row of the *target* exam:
 // `taskContent()` never carries it over, a copier that keeps the 学習のねらい
 // maps it explicitly (same exam, or a whole-exam copy).
-export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveId'> & {
+export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveId' | 'gradingChangedAt'> & {
   objectiveId?: string | null;
   testCases: Omit<TestCase, 'id' | 'taskId'>[];
   solutions: Omit<Solution, 'id' | 'taskId'>[];

@@ -4,11 +4,17 @@ import { sql } from './db.ts';
 import type { ExamAttempt, Language, SubmissionStatus, TaskDraft } from './dbTypes.ts';
 import { examTasksWithTestCases, type TaskWithTestCases } from './taskQueries.ts';
 
-export type GradingAttempt = ExamAttempt & { tasks: TaskWithTestCases[]; drafts: TaskDraft[] };
+export type GradingAttempt = ExamAttempt & {
+  tasks: TaskWithTestCases[];
+  drafts: TaskDraft[];
+  // The database's time before the tasks were read (submissions.gradedAt).
+  loadedAt: Date;
+};
 
 // The attempt with its exam's tasks (and test cases) in order, and its drafts.
 export async function loadGradingAttempt(attemptId: string): Promise<GradingAttempt | null> {
-  const [attempt] = await sql<ExamAttempt[]>`SELECT * FROM exam_attempts WHERE id = ${attemptId}`;
+  const [attempt] = await sql<(ExamAttempt & { loadedAt: Date })[]>`
+    SELECT *, clock_timestamp() AS "loadedAt" FROM exam_attempts WHERE id = ${attemptId}`;
   if (!attempt) return null;
   const tasks = await examTasksWithTestCases(sql, attempt.examId);
   const drafts = await sql<TaskDraft[]>`SELECT * FROM task_drafts WHERE "attemptId" = ${attemptId}`;
@@ -29,6 +35,7 @@ export interface NewSubmission {
   pasteCount: number;
   pastedCharCount: number;
   timeSpentSeconds: number;
+  gradedAt: Date;
 }
 
 // GRADING → SUBMITTED with `score`, and the submissions, in one transaction.

@@ -248,6 +248,8 @@ export interface TaskResultColumn {
   title: string;
   order: number;
   points: number;
+  // Submissions graded before the task's settings last changed.
+  staleCount: number;
   // How the graded submissions did on each test case.
   testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
 }
@@ -324,6 +326,8 @@ export interface SubmissionDetailTask {
   points: number;
   language: Language;
   submitted: boolean;
+  // Graded before the task's test cases / points / comparison last changed.
+  stale: boolean;
   // null when not submitted.
   submissionId: string | null;
   // The teacher's comment the student sees on their result page.
@@ -409,6 +413,37 @@ export interface PracticeHistoryEntry {
   overallStatus: SubmissionOverallStatus;
   score: number;
   submittedAt: string;
+}
+
+export interface RegradeOutcome {
+  studentId: string;
+  studentNumber: string;
+  displayName: string;
+  attemptNumber: number | null;
+  taskId: string;
+  taskTitle: string;
+}
+
+// A regrade running in the background (server/src/lib/regrade.ts).
+export interface RegradeJob {
+  id: string;
+  status: 'RUNNING' | 'DONE';
+  total: number;
+  done: number;
+  regraded: number;
+  changes: (RegradeOutcome & {
+    from: { status: SubmissionOverallStatus; score: number };
+    to: { status: SubmissionOverallStatus; score: number };
+  })[];
+  failures: RegradeOutcome[];
+}
+
+export interface TaskUsage {
+  examStatus: 'DRAFT' | 'PUBLISHED';
+  examMode: ExamMode;
+  inProgress: number;
+  submissions: number;
+  stale: number;
 }
 
 // One practice submission's per-test outcomes, loaded when it is opened.

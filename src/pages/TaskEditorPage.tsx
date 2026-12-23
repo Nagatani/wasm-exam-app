@@ -15,7 +15,6 @@ import {
   createTestCase,
   bulkCreateTestCases,
   updateTestCase,
-  regradeTask,
   exportTask,
 } from '../api/tasks';
 import { getTaskBankTags } from '../api/taskBank';
@@ -55,6 +54,9 @@ import { findSolution } from '../components/taskEditor/findSolution';
 import { SolutionEditor, type SolutionEditorHandle } from '../components/taskEditor/SolutionEditor';
 import { codeClass, inputClass } from '../components/taskEditor/styles';
 import { useStatementImages } from '../hooks/useStatementImages';
+import { useRegradeJob } from '../hooks/useRegradeJob';
+import { RegradeStatus } from '../components/examResults/RegradeStatus';
+import { TaskUsageNotice } from '../components/TaskUsageNotice';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
 import { objectiveLabel } from '../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
@@ -150,8 +152,8 @@ export function TaskEditorPage() {
   );
   const [boundaryBusy, setBoundaryBusy] = useState(false);
   const [boundaryFeedback, setBoundaryFeedback] = useState<string | null>(null);
-  const [regrading, setRegrading] = useState(false);
-  const [regradeMsg, setRegradeMsg] = useState<string | null>(null);
+  const [regradeCount, setRegradeCount] = useState(0);
+  const regrade = useRegradeJob(task?.examId, task?.canEdit ?? false, () => setRegradeCount((n) => n + 1));
   const [regradeConfirmOpen, setRegradeConfirmOpen] = useState(false);
   const [tcDragIndex, setTcDragIndex] = useState<number | null>(null);
   // A task loaded with many test cases shows them folded to one line each;
@@ -573,22 +575,6 @@ export function TaskEditorPage() {
     setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
   }
 
-  async function executeRegrade() {
-    if (!task) return;
-    setRegrading(true);
-    setRegradeMsg(null);
-    try {
-      const { regraded, changed, failed } = await regradeTask(task.id);
-      setRegradeMsg(
-        `${regraded} 件を再採点、${changed} 件で判定が変化${failed > 0 ? `（${failed} 件は失敗）` : ''}。`,
-      );
-    } catch (err) {
-      setRegradeMsg(err instanceof ApiError ? err.message : '再採点に失敗しました。');
-    } finally {
-      setRegrading(false);
-    }
-  }
-
   async function handleBulkImport(cases: BulkTestCase[]) {
     if (!task) return;
     if (cases.length === 0) {
@@ -710,7 +696,20 @@ export function TaskEditorPage() {
         </div>
       )}
 
-      {readOnly && <ReadOnlyNotice />}
+      {readOnly ? (
+        <ReadOnlyNotice />
+      ) : (
+        <>
+          <RegradeStatus job={regrade.job} error={regrade.error} />
+          <TaskUsageNotice
+            taskId={task.id}
+            // Whatever was just saved; test case rows in `task` are saved ones.
+            version={`${savedSnapshot}|${JSON.stringify(task.testCases)}|${regradeCount}`}
+            busy={regrade.busy}
+            onRegrade={() => setRegradeConfirmOpen(true)}
+          />
+        </>
+      )}
       {/* Viewing an exam the teacher may not edit: every control below is
           disabled, and the code editors are read-only (ReadOnlyContext). */}
       <ReadOnlyContext.Provider value={readOnly}>
@@ -1223,11 +1222,11 @@ export function TaskEditorPage() {
       <ConfirmDialog
         open={regradeConfirmOpen}
         title="既存の提出を再採点"
-        message="この問題の既存の提出をすべて、現在のテストケース・比較設定で再採点します。提出の判定・得点が上書きされます。よろしいですか？"
+        message="この問題の既存の提出をすべて、保存済みのテストケース・比較設定・配点で再採点します。提出の判定・得点が上書きされます。よろしいですか？"
         confirmLabel="再採点する"
         onConfirm={() => {
           setRegradeConfirmOpen(false);
-          void executeRegrade();
+          void regrade.start({ taskId: task.id });
         }}
         onCancel={() => setRegradeConfirmOpen(false)}
       />
@@ -1286,9 +1285,9 @@ export function TaskEditorPage() {
               className="btn px-2.5"
               items={[
                 {
-                  label: regrading ? '再採点中...' : '既存の提出を再採点',
+                  label: regrade.busy ? '再採点中...' : '既存の提出を再採点',
                   description: '現在のテストケース・比較設定で、この問題の既存の提出を judge で採点し直します',
-                  disabled: regrading,
+                  disabled: regrade.busy,
                   onSelect: () => setRegradeConfirmOpen(true),
                 },
               ]}
@@ -1300,7 +1299,6 @@ export function TaskEditorPage() {
             {boundaryFeedback}
           </p>
         )}
-        {regradeMsg && <p className="mb-2 text-sm text-accent">{regradeMsg}</p>}
         {testCaseListError && (
           <p className="mb-2 text-sm text-danger">{testCaseListError}</p>
         )}

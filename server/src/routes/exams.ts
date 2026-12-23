@@ -25,6 +25,8 @@ import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent
 import { examDeletionImpact } from '../lib/deletion.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail, setSubmissionFeedback } from '../lib/submissionDetail.ts';
+import { getRegradeJob, startRegrade } from '../lib/regrade.ts';
+import { isJudgeConfigured } from '../lib/judgeClient.ts';
 import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
 import {
   examObjectives,
@@ -510,6 +512,24 @@ examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) 
 examsRouter.get('/:examId/students/:studentId/submission-detail', async (req, res) => {
   const { examId, studentId } = req.params;
   res.json(await getSubmissionDetail(examId, studentId, req.query.attempt));
+});
+
+// Regrades the exam's submissions in the background (lib/regrade.ts): all of
+// them, or only those graded before their task's settings changed.
+const regradeSchema = z.object({ scope: z.enum(['all', 'stale']).default('stale') });
+
+examsRouter.post('/:examId/regrade', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { scope } = parseRequest(regradeSchema, req.body);
+  if (!isJudgeConfigured()) throw new HttpError(503, '採点環境（judge）が設定されていないため、再採点できません。');
+  res.status(202).json({ job: await startRegrade(req.params.examId, { scope }) });
+});
+
+// The exam's latest regrade, running or finished (null: none since the
+// server started).
+examsRouter.get('/:examId/regrade', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  res.json({ job: getRegradeJob(req.params.examId) });
 });
 
 // The comments already written on this exam's submissions, most used first:

@@ -13,6 +13,7 @@ import type {
   SubmissionDetail,
   PracticeStats,
   PracticeSubmissionResults,
+  RegradeJob,
   PracticeHistory,
   TeacherDashboardSummary,
 } from '../types/exam';
@@ -179,6 +180,22 @@ export function setSubmissionFeedback(examId: string, submissionId: string, comm
     method: 'PUT',
     body: JSON.stringify({ comment }),
   });
+}
+
+// Regrading runs on the server in the background; the page asks how far it is.
+export function startExamRegrade(examId: string, scope: 'all' | 'stale') {
+  return apiFetch<{ job: RegradeJob }>(`/api/exams/${examId}/regrade`, {
+    method: 'POST',
+    body: JSON.stringify({ scope }),
+  });
+}
+
+export function startTaskRegrade(taskId: string) {
+  return apiFetch<{ job: RegradeJob }>(`/api/tasks/${taskId}/regrade`, { method: 'POST' });
+}
+
+export function getRegradeJob(examId: string) {
+  return apiFetch<{ job: RegradeJob | null }>(`/api/exams/${examId}/regrade`);
 }
 
 export interface UsedComment {

@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { apiLoginTeacher } from './helpers';
+import { apiLogin, apiLoginTeacher } from './helpers';
 
 // The app shell: the avatar opens the one menu (pages + account) from the
 // right, breadcrumbs lead back up, an exam's pages are
 // tabs, settings and the admin menu are side-nav sub-pages, and leaving
 // unsaved edits through the shell asks first.
 
-test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async ({ page }) => {
+test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async ({ page, playwright, baseURL }) => {
   await apiLoginTeacher(page.request);
+  // The results page needs a student to list.
+  const student = await playwright.request.newContext({ baseURL });
+  await apiLogin(student, 'nav01');
+  await student.dispose();
   const res = await page.request.post('/api/exams', { data: { title: 'E2E ナビゲーション', mode: 'EXAM', timeLimitMinutes: 30 } });
   expect(res.ok()).toBeTruthy();
   const { exam } = await res.json();
