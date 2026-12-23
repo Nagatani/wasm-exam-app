@@ -170,7 +170,7 @@ print(n * 2)
 
 ### ブラウザでの「実行」（Espresso）
 
-生徒の「実行」・自由入力で実行・自由に試すは、ブラウザ内の [Espresso](https://github.com/Nagatani/Espresso)（Java 25 のサブセットを WebAssembly で動かすコンパイラと実行環境、約1MB。アプリと一緒に配信し、外部の CDN は使いません）で動きます。本物の JDK ではないため、次の点に注意してください。
+生徒の「実行」・自由入力で実行・自由に試すは、ブラウザ内の [Espresso](https://github.com/Nagatani/Espresso)（Java 25 のサブセットを WebAssembly で動かすコンパイラと実行環境、約2MB。アプリと一緒に配信し、外部の CDN は使いません）で動きます。本物の JDK ではないため、次の点に注意してください。
 
 - **最終的な判定は JDK 25 で行います**。演習の「提出する」・試験の本採点・講師の解答例の検証・プレビューは judge の JDK 25 です。「実行」の結果欄には、その旨の注記が出ます。
 - 入門〜中級で使う構文と標準ライブラリ（`Scanner`・`BufferedReader`・コレクション・ストリーム・`record`・`switch` のパターンなど）は JDK と同じ結果になるよう確認していますが、まれに違うことがあります。違いを見つけたら Espresso の Issue に報告してください。
