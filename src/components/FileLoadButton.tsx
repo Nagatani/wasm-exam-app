@@ -7,6 +7,10 @@ interface FileLoadButtonProps {
   onLoaded: (text: string, fileName: string) => void;
 }
 
+function formatLimit(bytes: number): string {
+  return bytes >= 1_000_000 ? `${Math.floor(bytes / 1_000_000)}MB` : `${Math.floor(bytes / 1000)}KB`;
+}
+
 /**
  * Small "read a text file into a textarea" control — the file's content is
  * handed to the caller (who puts it wherever a paste would go) rather than
@@ -27,7 +31,7 @@ export function FileLoadButton({
   async function handleFile(file: File) {
     setError(null);
     if (file.size > maxBytes) {
-      setError(`ファイルが大きすぎます（${Math.floor(maxBytes / 1_000_000)}MBまで）。`);
+      setError(`ファイルが大きすぎます（${formatLimit(maxBytes)}まで）。`);
       return;
     }
     try {
@@ -57,7 +61,7 @@ export function FileLoadButton({
       {fileName && !error && (
         <span className="text-xs text-muted">{fileName} を読み込みました。</span>
       )}
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
     </div>
   );
 }

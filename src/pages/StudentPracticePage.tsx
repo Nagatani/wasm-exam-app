@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../contexts/useAuth';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
+import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { SkeletonRows } from '../components/Skeleton';
 import { PracticeShortcuts } from '../components/student/PracticeShortcuts';
 import { PracticeFilterControl, PracticeSetList } from '../components/student/PracticeSetList';
@@ -12,7 +13,7 @@ import type { PracticeFilter } from '../lib/practiceFilter';
 // 演習: 続きから and the 復習リスト, then every practice set with a filter.
 export function StudentPracticePage() {
   const { profile } = useAuth();
-  const { practiceExams, practiceLoaded, ready, neededRuntimes } = useStudentOverview();
+  const { practiceExams, practiceLoaded, practiceError, reload, ready, neededRuntimes } = useStudentOverview();
   const [filter, setFilter] = useState<PracticeFilter>('all');
   return (
     <div className="page">
@@ -28,7 +29,14 @@ export function StudentPracticePage() {
             </h2>
             {practiceExams.length > 0 && <PracticeFilterControl value={filter} onChange={setFilter} />}
           </div>
-          {practiceLoaded ? <PracticeSetList practiceExams={practiceExams} filter={filter} /> : <SkeletonRows />}
+          {practiceError && <LoadErrorNotice message={practiceError} onRetry={reload} />}
+          {practiceLoaded ? (
+            (!practiceError || practiceExams.length > 0) && (
+              <PracticeSetList practiceExams={practiceExams} filter={filter} />
+            )
+          ) : (
+            <SkeletonRows />
+          )}
         </section>
       </main>
     </div>

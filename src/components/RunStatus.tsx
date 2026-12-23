@@ -6,11 +6,13 @@ import type { JudgeVerdict } from '../types/student';
 // Structured progress of a 実行 / 提出, so the UI shows a real bar instead of
 // a status string. 'compiling' is indeterminate (the first C compile may pull
 // a ~100MB toolchain); 'running' is proportional; 'server' is the
-// indeterminate wait while the judge runs a Java program.
+// indeterminate wait while the judge runs a Java program, 'judging' the wait
+// for the server's comparison (or its recording of a 提出).
 export type RunProgress =
   | { phase: 'compiling' }
   | { phase: 'running'; current: number; total: number }
   | { phase: 'server' }
+  | { phase: 'judging' }
   | null;
 
 function compilingMessage(language: Language): string {
@@ -24,6 +26,8 @@ interface RunStatusProps {
   points: number;
   // A run is under way: the progress bar shows while this holds.
   busy: boolean;
+  // The last run was ended with 停止.
+  stopped: boolean;
   progress: RunProgress;
   verdict: JudgeVerdict | null;
   compileError: string | null;
@@ -38,9 +42,9 @@ export const JAVA_BROWSER_RUN_NOTE =
 // The live region of the task pages (exam, practice, the teacher's preview):
 // the progress of a run, then its verdict banner, and on a compile error the
 // compiler output with hints. The per-test-case list is TestCaseResultList.
-export function RunStatus({ language, points, busy, progress, verdict, compileError, note }: RunStatusProps) {
+export function RunStatus({ language, points, busy, stopped, progress, verdict, compileError, note }: RunStatusProps) {
   return (
-    <div role="status" aria-live="polite" className={(busy && progress) || verdict ? 'space-y-3' : 'sr-only'}>
+    <div role="status" aria-live="polite" className={(busy && progress) || verdict || stopped ? 'space-y-3' : 'sr-only'}>
       {busy && progress && (
         <div className="space-y-1">
           <div
@@ -67,10 +71,14 @@ export function RunStatus({ language, points, busy, progress, verdict, compileEr
               ? compilingMessage(language)
               : progress.phase === 'server'
                 ? 'サーバーでコンパイル・実行しています...'
-                : `テストケース ${progress.current}/${progress.total} を実行中...`}
+                : progress.phase === 'judging'
+                  ? '結果を確認しています...'
+                  : `テストケース ${progress.current}/${progress.total} を実行中...`}
           </p>
         </div>
       )}
+
+      {stopped && <p className="text-sm text-muted">実行を停止しました。</p>}
 
       {verdict && (
         <div
@@ -82,10 +90,9 @@ export function RunStatus({ language, points, busy, progress, verdict, compileEr
               （{verdict.score}/{points}点）
             </span>
           )}
-
-      {verdict && note && <p className="text-xs text-muted">{note}</p>}
         </div>
       )}
+      {verdict && note && <p className="text-xs text-muted">{note}</p>}
 
       {verdict?.overallStatus === 'CE' && compileError && (
         <>

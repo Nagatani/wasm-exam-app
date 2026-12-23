@@ -32,6 +32,14 @@ export function prepareJs(source: string, language: 'JS' | 'TS'): JsPrepareResul
   return prepareJsSource(source, language, transform);
 }
 
+// Stops the program that is running now, if any (the student pressed 停止):
+// its worker goes away, and whoever awaits the run has already moved on.
+let runningWorker: Worker | null = null;
+export function stopJsRun(): void {
+  runningWorker?.terminate();
+  runningWorker = null;
+}
+
 export async function runJsOnce(
   js: string,
   stdin: string,
@@ -42,6 +50,7 @@ export async function runJsOnce(
   // which a classic worker can only do once Vite has bundled it (the
   // production build) — under the dev server it failed every run as RE.
   const worker = new Worker(new URL('./js.worker.ts', import.meta.url), { type: 'module' });
+  runningWorker = worker;
   try {
     return await new Promise<JsRunResult>((resolve) => {
       const timer = setTimeout(() => {
@@ -62,6 +71,7 @@ export async function runJsOnce(
       worker.postMessage({ code: js, stdin, language });
     });
   } finally {
+    if (runningWorker === worker) runningWorker = null;
     worker.terminate();
   }
 }

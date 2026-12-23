@@ -15,6 +15,7 @@ import { PageSkeleton } from './components/Skeleton';
 // when first visited. Keeps the first load light for a whole class logging in
 // at once, and keeps teacher-only code out of students' downloads.
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard').then((m) => ({ default: m.StudentDashboard })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })));
 const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard })));
 const ExamDetailPage = lazy(() => import('./pages/ExamDetailPage').then((m) => ({ default: m.ExamDetailPage })));
@@ -396,6 +397,7 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="*" title="ページが見つかりません" element={<NotFoundPage />} />
           </Routes>
           </Suspense>
         </AuthProvider>

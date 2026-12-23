@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+  RunStoppedError,
   runClientCustomInput,
   type ClientProgress,
   type CustomRunResult,
@@ -45,6 +46,9 @@ export function CustomInputRunner({
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const inputId = useId();
+  const abortRef = useRef<AbortController | null>(null);
+  // Leaving the page (or the task) stops the run.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   useOnChange(focusSignal, () => setOpen(true));
   useEffect(() => {
@@ -54,14 +58,18 @@ export function CustomInputRunner({
   }, [focusSignal]);
 
   async function handleRun() {
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRunning(true);
     onBusyChange(true);
     setResult(null);
     setError(null);
     try {
-      setResult(await runClientCustomInput(language, code, input, setProgress));
+      setResult(await runClientCustomInput(language, code, input, setProgress, controller.signal));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '実行に失敗しました。');
+      if (!(err instanceof RunStoppedError) || !controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : '実行に失敗しました。');
+      }
     } finally {
       setRunning(false);
       setProgress(null);
@@ -112,6 +120,15 @@ export function CustomInputRunner({
               : '実行中...'
             : '▶ この入力で実行'}
         </button>
+        {running && (
+          <button
+            type="button"
+            onClick={() => abortRef.current?.abort()}
+            className="btn btn--danger btn--outline btn--block"
+          >
+            ■ 停止
+          </button>
+        )}
 
         <div role="status" aria-live="polite" className="space-y-2">
           {error && <p className="text-xs text-danger">{error}</p>}

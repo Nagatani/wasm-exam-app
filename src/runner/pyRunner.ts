@@ -153,6 +153,15 @@ function call(message: Record<string, unknown>, timeoutMs: number): Promise<Work
   });
 }
 
+// Stops the program that is running now (the student pressed 停止). A worker
+// still loading Pyodide is left alone, so the download isn't started over; a
+// fresh one loads in the background for the next run.
+export function stopPyRun(): void {
+  if (!worker || loadedWorker !== worker) return;
+  resetWorker();
+  void call({ op: 'prepare', source: 'pass' }, LOAD_TIMEOUT_MS);
+}
+
 export async function preparePy(source: string): Promise<PyPrepareResult> {
   const reply = await call({ op: 'prepare', source }, LOAD_TIMEOUT_MS);
   if (reply.timedOut) {

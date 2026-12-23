@@ -3,6 +3,7 @@ import { Link } from '../lib/router';
 import { useAuth } from '../contexts/useAuth';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
+import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { SkeletonRows } from '../components/Skeleton';
 import { AiFeatureCard } from '../components/AiFeatureCard';
 import { AnnouncementsCard } from '../components/student/AnnouncementsCard';
@@ -24,7 +25,8 @@ import type { PracticeFilter } from '../lib/practiceFilter';
  */
 export function StudentDashboard() {
   const { profile } = useAuth();
-  const { exams, practiceExams, loading, practiceLoaded, error, ready, neededRuntimes } = useStudentOverview();
+  const { exams, practiceExams, loading, practiceLoaded, error, practiceError, reload, ready, neededRuntimes } =
+    useStudentOverview();
   const current = useMemo(() => exams.filter(needsAttention), [exams]);
   const kpi = useMemo(() => studentKpi(exams, practiceExams), [exams, practiceExams]);
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all');
@@ -41,11 +43,7 @@ export function StudentDashboard() {
             <AnnouncementsCard />
             <RuntimeReadinessCard ready={ready} needed={neededRuntimes} />
 
-            {error && (
-              <p role="alert" className="mb-4 text-sm text-danger">
-                {error}
-              </p>
-            )}
+            {error && <LoadErrorNotice message={error} onRetry={reload} />}
 
             <section className="page-section" aria-labelledby="exam-list-heading">
               <div className="section-header">
@@ -59,9 +57,11 @@ export function StudentDashboard() {
               {loading ? (
                 <SkeletonRows />
               ) : current.length === 0 ? (
+                !error && (
                 <p className="text-sm text-muted">
                   いま受験できる試験はありません。終わった試験の結果は「試験」のページから見られます。
                 </p>
+                )
               ) : (
                 <StudentExamList exams={current} ready={ready} />
               )}
@@ -77,8 +77,11 @@ export function StudentDashboard() {
                 )}
               </div>
               {profile && <PracticeShortcuts userId={profile.id} />}
+              {practiceError && <LoadErrorNotice message={practiceError} onRetry={reload} />}
               {practiceLoaded ? (
-                <PracticeSetList practiceExams={practiceExams} filter={practiceFilter} />
+                (!practiceError || practiceExams.length > 0) && (
+                  <PracticeSetList practiceExams={practiceExams} filter={practiceFilter} />
+                )
               ) : (
                 <SkeletonRows />
               )}

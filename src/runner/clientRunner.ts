@@ -1,9 +1,9 @@
 import type { Language } from '../types/exam';
 import type { JudgeOutcome } from '../types/student';
-import { compileC, cRunnerState, prewarmCRunner, runCompiledC, type RunnerReadiness } from './cRunner';
-import { prepareJs, runJsOnce } from './jsRunner';
-import { preparePy, prewarmPyRunner, pyRunnerState, runPyOnce } from './pyRunner';
-import { prewarmJavaRunner, runJavaOnce } from './javaRunner';
+import { compileC, cRunnerState, prewarmCRunner, runCompiledC, stopCRun, type RunnerReadiness } from './cRunner';
+import { prepareJs, runJsOnce, stopJsRun } from './jsRunner';
+import { preparePy, prewarmPyRunner, pyRunnerState, runPyOnce, stopPyRun } from './pyRunner';
+import { prewarmJavaRunner, runJavaOnce, stopJavaRun } from './javaRunner';
 import {
   OUTPUT_LIMIT_MESSAGE,
   capOutput,
@@ -56,13 +56,48 @@ export function prewarmClientRunner(language: Language): void {
   // JS/TS need no warm-up.
 }
 
+// The run was stopped through its AbortSignal (停止, or the page moved on).
+export class RunStoppedError extends Error {
+  constructor() {
+    super('実行を停止しました。');
+    this.name = 'RunStoppedError';
+  }
+}
+
+function stopRunner(language: Language): void {
+  if (language === 'C') stopCRun();
+  else if (language === 'JS' || language === 'TS') stopJsRun();
+  else if (language === 'PYTHON') stopPyRun();
+  else if (language === 'JAVA') stopJavaRun();
+}
+
+// Rejects with RunStoppedError as soon as the signal fires, and terminates the
+// worker the program runs in. `work` itself notices at its next test case.
+function stoppable<T>(language: Language, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+  if (!signal) return work();
+  if (signal.aborted) return Promise.reject(new RunStoppedError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      stopRunner(language);
+      reject(new RunStoppedError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work()
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 export async function runClientSide(
   language: Language,
   source: string,
   testCases: RunnableTestCase[],
   onProgress: (progress: ClientProgress) => void,
+  signal?: AbortSignal,
 ): Promise<ClientExecResult> {
-  const result = await executeClientSide(language, source, testCases, onProgress);
+  const result = await stoppable(language, signal, () =>
+    executeClientSide(language, source, testCases, onProgress, signal),
+  );
   // stderr stays in the browser: the outcomes sent to the server keep the
   // exact JudgeOutcome shape.
   const runtimeStderr: Record<string, string> = {};
@@ -91,8 +126,11 @@ export async function runClientCustomInput(
   source: string,
   input: string,
   onProgress: (progress: ClientProgress) => void,
+  signal?: AbortSignal,
 ): Promise<CustomRunResult> {
-  const result = await executeClientSide(language, source, [{ id: 'custom', input }], onProgress);
+  const result = await stoppable(language, signal, () =>
+    executeClientSide(language, source, [{ id: 'custom', input }], onProgress, signal),
+  );
   return {
     compileFailed: result.compileFailed,
     compileStderr: result.compileStderr,
@@ -106,8 +144,15 @@ async function executeClientSide(
   language: Language,
   source: string,
   testCases: RunnableTestCase[],
-  onProgress: (progress: ClientProgress) => void,
+  reportProgress: (progress: ClientProgress) => void,
+  signal: AbortSignal | undefined,
 ): Promise<{ compileFailed: boolean; compileStderr: string; outcomes: ClientOutcome[] }> {
+  // Called before every step, so a stopped run ends here instead of going on
+  // to its next test case.
+  const onProgress = (progress: ClientProgress) => {
+    if (signal?.aborted) throw new RunStoppedError();
+    reportProgress(progress);
+  };
   onProgress({ phase: 'compiling' });
   const total = testCases.length;
   const outcomes: ClientOutcome[] = [];

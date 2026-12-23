@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { CodeEditor } from '../components/CodeEditor';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CustomRunOutput } from '../components/CustomRunOutput';
 import { FileLoadButton } from '../components/FileLoadButton';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -15,6 +16,7 @@ import {
   type PlaygroundState,
 } from '../lib/playground';
 import {
+  RunStoppedError,
   prewarmClientRunner,
   runClientCustomInput,
   type ClientProgress,
@@ -49,6 +51,10 @@ export function PlaygroundPage() {
   const [progress, setProgress] = useState<ClientProgress | null>(null);
   const [result, setResult] = useState<{ language: Language; result: CustomRunResult } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Code waiting for the OK to replace what the student wrote.
+  const [replacement, setReplacement] = useState<{ code: string; from: 'file' | 'template' } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const language = state.language;
   const code = state.codes[language] ?? LANGUAGE_TEMPLATE[language];
@@ -84,13 +90,18 @@ export function PlaygroundPage() {
 
   async function handleRun() {
     if (running) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRunning(true);
     setResult(null);
     setError(null);
     try {
-      setResult({ language, result: await runClientCustomInput(language, code, state.input, setProgress) });
+      const result = await runClientCustomInput(language, code, state.input, setProgress, controller.signal);
+      setResult({ language, result });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '実行に失敗しました。');
+      if (!(err instanceof RunStoppedError)) {
+        setError(err instanceof Error ? err.message : '実行に失敗しました。');
+      }
     } finally {
       setRunning(false);
       setProgress(null);
@@ -100,6 +111,13 @@ export function PlaygroundPage() {
 
   function setCode(next: string) {
     setState((s) => ({ ...s, codes: { ...s.codes, [s.language]: next } }));
+  }
+
+  // Replaces the editor's code, asking first when that would lose something
+  // the student wrote.
+  function replaceCode(next: string, from: 'file' | 'template') {
+    if (code.trim() === '' || code === LANGUAGE_TEMPLATE[language] || code === next) setCode(next);
+    else setReplacement({ code: next, from });
   }
 
   function download() {
@@ -133,9 +151,9 @@ export function PlaygroundPage() {
           <span className="ml-auto flex flex-wrap items-center gap-2">
             <FileLoadButton
               label="ファイルを開く"
-              accept=".py,.js,.ts,.c,.h,.txt,text/plain"
+              accept=".py,.js,.ts,.c,.h,.java,.txt,text/plain"
               maxBytes={200_000}
-              onLoaded={(text) => setCode(text)}
+              onLoaded={(text) => replaceCode(text, 'file')}
             />
             <button type="button" className="btn btn--sm" onClick={download}>
               ファイルに保存
@@ -143,7 +161,7 @@ export function PlaygroundPage() {
             <button
               type="button"
               className="btn btn--sm"
-              onClick={() => setCode(LANGUAGE_TEMPLATE[language])}
+              onClick={() => replaceCode(LANGUAGE_TEMPLATE[language], 'template')}
               disabled={code === LANGUAGE_TEMPLATE[language]}
             >
               ひな形に戻す
@@ -183,6 +201,15 @@ export function PlaygroundPage() {
             <button type="button" className="btn btn--primary btn--block" onClick={() => void handleRun()} disabled={running}>
               {running ? (progress?.phase === 'compiling' ? '準備・コンパイル中...' : '実行中...') : '▶ 実行（Ctrl / ⌘ + Enter）'}
             </button>
+            {running && (
+              <button
+                type="button"
+                className="btn btn--danger btn--outline btn--block"
+                onClick={() => abortRef.current?.abort()}
+              >
+                ■ 停止
+              </button>
+            )}
             <div role="status" aria-live="polite" aria-label="実行結果" className="space-y-2">
               {error && <p className="text-sm text-danger">{error}</p>}
               {result && <CustomRunOutput language={result.language} result={result.result} />}
@@ -190,6 +217,17 @@ export function PlaygroundPage() {
           </div>
         </div>
       </main>
+      <ConfirmDialog
+        open={replacement !== null}
+        title={replacement?.from === 'file' ? 'ファイルの内容に置き換える' : 'ひな形に戻す'}
+        message="いまエディタにあるコードは消えます。残したいときは、先に「ファイルに保存」してください。"
+        confirmLabel="置き換える"
+        onConfirm={() => {
+          if (replacement) setCode(replacement.code);
+          setReplacement(null);
+        }}
+        onCancel={() => setReplacement(null)}
+      />
     </div>
   );
 }

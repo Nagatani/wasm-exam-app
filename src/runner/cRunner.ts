@@ -233,6 +233,13 @@ function killRunWorker(): void {
   runWorker = null;
 }
 
+// Stops the program that is running now (the student pressed 停止). A compile
+// in progress is left to finish: it is short, and dropping its worker would
+// load clang again.
+export function stopCRun(): void {
+  killRunWorker();
+}
+
 // The SDK init + module load before a run starts (first run, or after a
 // timeout replaced the worker) — far more than any run, but bounded.
 const C_RUN_SETUP_TIMEOUT_MS = 60_000;

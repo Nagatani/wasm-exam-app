@@ -611,6 +611,41 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
   });
 });
 
+describe('changes made while a student is answering', () => {
+  const draft = { code: 'x', keystrokeCount: 0, pasteCount: 0, pastedCharCount: 0, timeSpentSeconds: 0 };
+
+  it('a draft save reports the current deadline and whether the task changed', async () => {
+    const { teacher, student, studentId, examId, tasks } = await setup({ timeLimitMinutes: 30, maxAttempts: 2 });
+    const started = await student.post(`/api/student/exams/${examId}/attempts`);
+    const taskId = tasks[0]!.id;
+    const { taskVersion } = (await student.get(`/api/student/tasks/${taskId}`)).body;
+    const save = async () => (await student.put(`/api/student/tasks/${taskId}/draft`, draft)).body;
+
+    const before = await save();
+    expect(before.taskVersion).toBe(taskVersion);
+    expect(before.deadline).toBe(started.body.attempt.deadline);
+
+    await teacher.put(`/api/exams/${examId}/students/${studentId}/time-extension`, { extraMinutes: 10 });
+    const extended = await save();
+    expect(Date.parse(extended.deadline) - Date.parse(before.deadline)).toBe(10 * 60_000);
+    expect(extended.taskVersion).toBe(taskVersion);
+
+    // What a student can't see doesn't count as a change …
+    const [hidden] = await all('test_cases', { taskId, isSample: false });
+    await teacher.patch(`/api/test-cases/${hidden!.id}`, { expectedOutput: 'secret' });
+    expect((await save()).taskVersion).toBe(taskVersion);
+    // … a corrected statement does.
+    await teacher.patch(`/api/tasks/${taskId}`, { statementMarkdown: '訂正' });
+    expect((await save()).taskVersion === taskVersion).toBe(false);
+  });
+
+  it('the review says how many attempts are left after this one', async () => {
+    const { student, examId } = await setup({ timeLimitMinutes: 30, maxAttempts: 2 });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    expect((await student.get(`/api/student/exams/${examId}/attempt`)).body.attemptsLeftAfter).toBe(1);
+  });
+});
+
 describe('差し戻し (teacher reset)', () => {
   it('wipes submissions, attempts and drafts so the student can start fresh', async () => {
     const { teacher, student, studentId, examId, tasks } = await setup({ maxAttempts: 1 });

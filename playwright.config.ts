@@ -17,6 +17,10 @@ const DIST = path.resolve('.e2e-dist');
 // VITE_RUNTIMES_BASE_URL=/runtimes, serve that dir, and make the public CDNs
 // unresolvable in Chromium — so the run proves the self-hosted copies are
 // complete (anything still fetched from a CDN fails).
+// E2E_PREBUILT=1: use the server/dist and .e2e-dist of an earlier run instead
+// of building them, so parts of the suite can run at once — each with its own
+// E2E_PORT and E2E_DATABASE_URL (docs/development.md).
+const PREBUILT = process.env.E2E_PREBUILT === '1';
 const RUNTIMES_DIR = process.env.E2E_RUNTIMES_DIR ? path.resolve(process.env.E2E_RUNTIMES_DIR) : '';
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'registry.wasmer.io', 'cdn.wasmer.io'];
 
@@ -54,10 +58,10 @@ export default defineConfig({
   ],
   webServer: {
     command: [
-      'npm --prefix server run build',
+      ...(PREBUILT ? [] : ['npm --prefix server run build']),
       '(cd server && node scripts/e2e-prepare-db.ts)',
       // Quoted: the checkout path may contain spaces.
-      `npx vite build --outDir ${JSON.stringify(DIST)} --emptyOutDir`,
+      ...(PREBUILT ? [] : [`npx vite build --outDir ${JSON.stringify(DIST)} --emptyOutDir`]),
       'node server/dist/index.js',
     ].join(' && '),
     url: `http://localhost:${PORT}/api/auth/signup-status`,
