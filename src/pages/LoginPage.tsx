@@ -108,7 +108,7 @@ export function LoginPage() {
           </p>
         ) : (
           <p className="mt-4 text-center text-xs text-muted">
-            アカウントやパスワードが分からない場合は、担当の教員に問い合わせてください。
+            アカウントやパスワードが分からない場合は、担当の先生に問い合わせてください。
           </p>
         )}
       </form>

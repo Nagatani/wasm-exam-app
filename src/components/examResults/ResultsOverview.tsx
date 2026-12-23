@@ -11,6 +11,7 @@ import type { ExamResults, SubmissionOverallStatus, TaskResultColumn } from '../
 import { Section } from '../layout/Section';
 import { StatStrip } from '../layout/StatStrip';
 import { formatDuration } from './format';
+import { NO_VALUE } from '../../lib/noValue';
 
 const VERDICT_FILL: Record<SubmissionOverallStatus, string> = {
   AC: 'bg-success',
@@ -85,7 +86,7 @@ function TaskBreakdownRow({ examId, task, breakdown: b }: { examId: string; task
           )}
         </span>
         <span className="shrink-0 text-right">
-          正答率 {b.submitted ? `${rate}%` : '-'}
+          正答率 {b.submitted ? `${rate}%` : NO_VALUE}
           <span className="text-muted">（{verdictText(b) || '提出なし'}）</span>
         </span>
       </div>
@@ -138,7 +139,7 @@ export function ResultsOverview({ results }: { results: ExamResults }) {
   const sum = scores.reduce((a, b) => a + b, 0);
   const inProgress = students.filter((s) => s.state === 'IN_PROGRESS').length;
   const grading = students.filter((s) => s.state === 'GRADING').length;
-  const ofTotal = (n: number | null) => (n === null ? '-' : `${Number(n.toFixed(1))} / ${totalPoints}`);
+  const ofTotal = (n: number | null) => (n === null ? NO_VALUE : `${Number(n.toFixed(1))} / ${totalPoints}`);
   return (
     <Section title="概要">
       <div className="space-y-3">

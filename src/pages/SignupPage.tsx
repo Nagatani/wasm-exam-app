@@ -59,7 +59,7 @@ export function SignupPage() {
 
         {!signupOpen && (
           <p className="callout callout--caution mb-4 rounded-lg p-3 text-sm text-default">
-            新規登録は現在受け付けていません。アカウントの発行は担当の教員に依頼してください。
+            新規登録は現在受け付けていません。アカウントの発行は担当の先生に依頼してください。
           </p>
         )}
 

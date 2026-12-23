@@ -151,3 +151,19 @@
   border: 1px solid var(--color-border);
   border-radius: 0.375rem;
 }
+
+/* Paper doesn't scroll: wrap what does on screen. */
+@media print {
+  .markdown-body :is(pre, pre code) {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .markdown-body table {
+    display: table;
+    overflow: visible;
+  }
+  .markdown-body :is(.math-block, .math--display) {
+    overflow: visible;
+  }
+}

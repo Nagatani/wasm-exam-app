@@ -4,11 +4,11 @@
 
 プログラミング演習講義のための、ブラウザで受験・採点するオンライン試験／演習システムです。
 
-- 解答言語は問題ごとに講師が1つ決めます（C / Java / JavaScript / TypeScript / Python）。生徒は Monaco エディタで解答します。
+- 解答言語は問題ごとに教員が1つ決めます（C / Java / JavaScript / TypeScript / Python）。生徒は Monaco エディタで解答します。
 - 「実行」（お試し）は生徒のブラウザ内で動きます（Java は [Demitasse](https://github.com/Nagatani/Demitasse) による簡易実行）。本採点はサンドボックス化した `judge` コンテナが行い、C / JS / TS / Python はブラウザと同じ実行環境、Java は JDK 25 を使います。
 - 学籍番号・氏名・成績を外部サービスに預けないよう、認証とデータは自前の Node.js + PostgreSQL サーバーに置きます。
 
-![問題を解く画面（講師のプレビュー）](./docs/images/teacher-task-preview.png)
+![問題を解く画面（教員のプレビュー）](./docs/images/teacher-task-preview.png)
 
 ## できること
 
@@ -18,7 +18,7 @@
 | **演習** | 何度でも提出、提出履歴と差分、復習リスト、クラスの取り組み状況 |
 | **作問** | テストケースの一括登録、解答例による検証、公開前チェック、問題バンク、サンプルからの作成、JSON での入出力 |
 | **クラス運営** | 名簿からの一括登録、お知らせ、パスワードの再発行 |
-| **AI 機能**（任意） | 講師の作問サポートと、演習での段階ヒント・エラー解説。モデルはブラウザ内で動き、外部の AI サービスには送信しない |
+| **AI 機能**（任意） | 教員の作問サポートと、演習での段階ヒント・エラー解説。モデルはブラウザ内で動き、外部の AI サービスには送信しない |
 
 ## 仕組み
 
@@ -44,7 +44,7 @@ npm --prefix server run db:migrate     # DB のテーブルを作成（以後は
 npm run dev:all                        # バックエンド（:4000）とフロントエンド（:5173）を起動
 ```
 
-`http://localhost:5173` を開きます。**最初にサインアップしたアカウントが講師（管理者）になります**（2人目以降は生徒）。
+`http://localhost:5173` を開きます。**最初にサインアップしたアカウントが教員（管理者）になります**（2人目以降は生徒）。
 
 コマンドやテストの一覧は [`docs/development.md`](./docs/development.md) にあります。
 
@@ -63,8 +63,8 @@ npm run docker:prod
 
 | ドキュメント | 内容 |
 |---|---|
-| [`docs/lecture-preparation.md`](./docs/lecture-preparation.md) | 講師向け（時系列）：学期初めの準備から試験の後までの手順とチェックリスト |
-| [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 講師向け（機能リファレンス）：試験・問題・テストケースの作り方、成績の確認、演習モード、AI機能 |
+| [`docs/lecture-preparation.md`](./docs/lecture-preparation.md) | 教員向け（時系列）：学期初めの準備から試験の後までの手順とチェックリスト |
+| [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 教員向け（機能リファレンス）：試験・問題・テストケースの作り方、成績の確認、演習モード、AI機能 |
 | [`docs/languages.md`](./docs/languages.md) | 言語ごとの実行環境・入出力の書き方・制限、採点のルール |
 | [`docs/operations.md`](./docs/operations.md) | 本番の構築・設定・運用（judge、セキュリティ、アカウント、バックアップ、トラブル対応） |
 | [`docs/architecture.md`](./docs/architecture.md) | 全体の仕組み：構成要素、採点の流れ、信頼の境界、権限、データ |

@@ -110,7 +110,7 @@ test('copies, pastes and leaving the page are recorded for the teacher', async (
   await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
   await page.getByRole('button', { name: 'ログアウト' }).click();
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto(`/teacher/exams/${exam.id}/practice-stats`);
   const studentRow = page.getByRole('row').filter({ hasText: 'activity01' });
   await expect(studentRow.getByText('外部貼付 1 ・ 離脱 1 ・ 問題文コピー 1')).toBeVisible();

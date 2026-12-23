@@ -158,7 +158,7 @@ function Texts({ report }: { report: EvalReport }) {
           {d.error && <p className="mt-1">（{d.error}）</p>}
           {d.warnings.map((w) => (
             <p key={w} className="mt-1 text-xs text-warning">
-              ⚠️ {w}
+              ⚠ {w}
             </p>
           ))}
           {d.statementMarkdown && <p className="mt-1 whitespace-pre-wrap">{d.statementMarkdown}</p>}

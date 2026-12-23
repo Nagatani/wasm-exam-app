@@ -6,6 +6,7 @@ import { HelpPopover } from '../HelpPopover';
 import { LEARNING_UNITS } from '../../lib/learningUnits';
 import { moveItem } from '../../lib/reorder';
 import type { ExamDetail } from '../../types/exam';
+import { ErrorText } from '../ErrorText';
 
 interface Draft {
   key: string;
@@ -187,7 +188,7 @@ export function ObjectivesSection({
           >
             + ねらいを追加
           </button>
-          {error && <p className="text-sm text-danger">{error}</p>}
+          <ErrorText className="text-sm">{error}</ErrorText>
           <div className="flex justify-end gap-2 border-t pt-3">
             <button
               type="button"

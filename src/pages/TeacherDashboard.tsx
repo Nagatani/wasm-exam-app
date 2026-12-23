@@ -21,7 +21,7 @@ export function TeacherDashboard() {
       <TopBar breadcrumbs={[{ label: 'ダッシュボード' }]} />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <PageHeader title="教師ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
+        <PageHeader title="教員ダッシュボード" description={`ようこそ、${profile?.displayName ?? ''} さん。`} />
 
         {dashboard && <TeacherOverviewStats dashboard={dashboard} />}
 

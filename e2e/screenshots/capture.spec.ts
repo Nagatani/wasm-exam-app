@@ -332,7 +332,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 
 test('capture teacher documentation screenshots', async ({ page }) => {
   await loginAs(page, TEACHER_ID, TEACHER_PW);
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await expect(page.getByRole('link', { name: /第3回 確認テスト（条件分岐と繰り返し） 試験/ })).toBeVisible();
   await settle(page);
   await snap(page, 'teacher-dashboard.png');

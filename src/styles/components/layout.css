@@ -170,7 +170,10 @@
   .menu__item:hover:not(:disabled),
   .menu__item:focus-visible {
     background-color: var(--color-surface-hover);
-    outline: none;
+  }
+  .menu__item:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
   .menu__item:disabled {
     opacity: 0.5;
@@ -435,7 +438,6 @@
     }
     .task-main {
       min-height: 0;
-      flex-direction: row;
       gap: 0;
       overflow: hidden;
     }
@@ -443,6 +445,55 @@
       height: auto;
       min-height: 0;
       flex: 1 1 0;
+    }
+  }
+
+  /* Columns: 問題文 | エディタ | 実行結果 (widths: hooks/useTaskLayout). Between
+     48rem and 64rem — a zoomed laptop, half a screen — three would leave the
+     editor too narrow, so the results go below it. */
+  .task-col-center {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  @media (48rem <= width < 64rem) {
+    .task-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .task-main:has(> .task-col-left:not([hidden])) {
+      grid-template-columns: var(--task-col-left) var(--space-4) minmax(0, 1fr);
+    }
+    .task-main:has(> .task-col-right:not([hidden])) {
+      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .task-col-left,
+    .column-divider {
+      grid-row: 1 / -1;
+    }
+    .task-col-center,
+    .task-col-right {
+      grid-column: -2 / -1;
+      min-height: 0;
+    }
+    .task-col-right {
+      margin-top: var(--space-3);
+    }
+  }
+  @media (width >= 64rem) {
+    .task-main {
+      flex-direction: row;
+    }
+    .task-col-left {
+      width: var(--task-col-left);
+    }
+    .task-col-center {
+      min-width: 20rem;
+      flex: 1 1 0;
+    }
+    .task-col-right {
+      width: var(--task-col-right);
     }
   }
 
@@ -461,6 +512,11 @@
   @media (width >= 48rem) {
     .column-divider {
       display: flex;
+    }
+  }
+  @media (width < 64rem) {
+    .column-divider--right {
+      display: none;
     }
   }
   .column-divider::before {

@@ -1,5 +1,5 @@
 import { ErrorHints } from './ErrorHints';
-import { VERDICT_BANNER_COLOR, VERDICT_LABEL } from '../lib/status';
+import { verdictLabel, VERDICT_BANNER_COLOR } from '../lib/status';
 import type { Language } from '../types/exam';
 import type { JudgeVerdict } from '../types/student';
 
@@ -84,7 +84,7 @@ export function RunStatus({ language, points, busy, stopped, progress, verdict, 
         <div
           className={`rounded border px-3 py-2 text-center font-bold ${VERDICT_BANNER_COLOR[verdict.overallStatus]}`}
         >
-          {VERDICT_LABEL[verdict.overallStatus]}
+          {verdictLabel(verdict.overallStatus)}
           {verdict.overallStatus !== 'CE' && (
             <span className="ml-2 font-normal">
               （{verdict.score}/{points}点）

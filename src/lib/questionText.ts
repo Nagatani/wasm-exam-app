@@ -1,5 +1,6 @@
 import type { Language } from '../types/exam';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
+import { statusName } from './status.ts';
 
 // Text a practice-mode student can paste into the course's Q&A channel (LMS
 // forum, chat, mail to the TA) when stuck: which task, the language, the last
@@ -14,14 +15,6 @@ const LANGUAGE_NAME: Record<Language, string> = {
   JS: 'JavaScript',
   TS: 'TypeScript',
   PYTHON: 'Python',
-};
-
-const OVERALL_LABEL: Record<JudgeVerdict['overallStatus'], string> = {
-  AC: 'AC（全テストケース正解）',
-  WA: 'WA（不正解）',
-  CE: 'コンパイルエラー',
-  TLE: 'TLE（実行時間超過）',
-  MLE: 'MLE（メモリ超過）',
 };
 
 export interface QuestionTextInput {
@@ -47,14 +40,14 @@ export function buildQuestionText(input: QuestionTextInput): string {
   if (!verdict) {
     lines.push('直前の結果: （まだ実行していません）');
   } else if (verdict.overallStatus === 'CE') {
-    lines.push(`直前の結果: ${OVERALL_LABEL.CE}`);
+    lines.push(`直前の結果: ${statusName('CE')}`);
     if (input.compileError) {
       lines.push('', 'エラーメッセージ:', fence(input.compileError.trim()));
     }
   } else {
     const passed = verdict.results.filter((r) => r.status === 'AC').length;
     lines.push(
-      `直前の結果: ${OVERALL_LABEL[verdict.overallStatus]}（テストケース ${passed} / ${input.testCases.length} 件 通過）`,
+      `直前の結果: ${verdict.overallStatus === 'AC' ? '全テストケース正解（AC）' : statusName(verdict.overallStatus)}（テストケース ${passed} / ${input.testCases.length} 件 通過）`,
     );
     const failedSample = input.testCases.find((tc) => {
       if (!tc.isSample) return false;

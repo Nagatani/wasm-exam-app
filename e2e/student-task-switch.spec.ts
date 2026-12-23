@@ -46,8 +46,8 @@ test('exam: the browser’s Back saves the task left, and an unsaved edit is off
 
   // A result of this task must not stay on the other one.
   await setEditorCode(page, 'print("two");');
-  await page.getByRole('button', { name: /コンパイル＆テスト実行/ }).click();
-  await expect(page.getByText('WA（不正解）')).toBeVisible();
+  await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
+  await expect(page.getByText('不正解（WA）').first()).toBeVisible();
   await setEditorCode(page, 'print("two!");');
 
   // Back skips the page's own save-before-leave: the edit is saved anyway.
@@ -56,7 +56,7 @@ test('exam: the browser’s Back saves the task left, and an unsaved edit is off
   expect((await saved).ok()).toBeTruthy();
   await expect(page.getByText('問題 1: 一問目')).toBeVisible();
   await expect.poll(() => editorCode(page)).toBe('print("one");');
-  await expect(page.getByText('WA（不正解）')).toHaveCount(0);
+  await expect(page.getByText('不正解（WA）')).toHaveCount(0);
   await expect(page.getByText('● 未保存の変更があります（まもなく自動保存）')).toHaveCount(0);
   await page.goForward();
   await expect(page.getByText('問題 2: 二問目')).toBeVisible();

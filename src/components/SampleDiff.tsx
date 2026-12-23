@@ -45,9 +45,14 @@ function Column({
           return (
             <div
               key={i}
-              className={`whitespace-pre px-1 ${same ? '' : 'bg-danger-tint text-default'}`}
+              className={`flex whitespace-pre pr-1 ${same ? '' : 'bg-danger-tint text-default'}`}
             >
-              {withVisibleTrailing(line)}
+              <span className="w-8 shrink-0 select-none pr-2 text-right text-muted" aria-hidden="true">
+                {same ? '' : '≠'}
+                {i + 1}
+              </span>
+              {!same && <span className="sr-only">違う行: </span>}
+              <span>{withVisibleTrailing(line)}</span>
             </div>
           );
         })}

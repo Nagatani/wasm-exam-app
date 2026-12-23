@@ -54,7 +54,7 @@
   }
   .btn--danger,
   .btn--accent {
-    color: var(--btn-tone);
+    color: color-mix(in oklab, var(--btn-tone) var(--ink), var(--color-text));
     --btn-border: color-mix(in oklab, var(--btn-tone) var(--tint-border), transparent);
   }
   .btn--danger {

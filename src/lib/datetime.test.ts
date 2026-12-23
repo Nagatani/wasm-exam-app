@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { datetimeLocalToIso, toDatetimeLocalValue } from './datetime.ts';
+import { datetimeLocalToIso, formatDateTime, formatDateTimeSeconds, formatDayTime, toDatetimeLocalValue } from './datetime.ts';
 
 describe('datetime-local helpers', () => {
   it('round-trips through the local time zone', () => {
@@ -16,5 +16,21 @@ describe('datetime-local helpers', () => {
     assert.equal(toDatetimeLocalValue('not a date'), '');
     assert.equal(datetimeLocalToIso(''), null);
     assert.equal(datetimeLocalToIso('garbage'), null);
+  });
+});
+
+describe('displayed dates', () => {
+  const iso = new Date(2026, 11, 22, 9, 5, 7).toISOString();
+
+  it('lists have no seconds, titles do', () => {
+    assert.equal(formatDateTime(iso), '2026/12/22 09:05');
+    assert.equal(formatDateTimeSeconds(iso), '2026/12/22 09:05:07');
+    assert.equal(formatDateTime(null), '—');
+    assert.equal(formatDateTime(null, ''), '');
+  });
+
+  it('a deadline has its weekday, and the year only when it differs', () => {
+    assert.equal(formatDayTime(iso, new Date(2026, 0, 1).getTime()), '12/22（火）9:05');
+    assert.equal(formatDayTime(iso, new Date(2027, 0, 1).getTime()), '2026/12/22（火）9:05');
   });
 });

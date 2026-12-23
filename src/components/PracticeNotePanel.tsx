@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getPracticeNote, savePracticeNote } from '../api/practice';
 import { ApiError } from '../api/client';
+import { ErrorText } from './ErrorText';
 
 // The student's own note on a practice task (つまずいたところ・気づいたこと),
 // saved on the server so it follows them to another PC; only they read it.
@@ -72,7 +73,7 @@ export function PracticeNotePanel({ taskId }: { taskId: string }) {
         </button>
         {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
         {!dirty && flash && <span className="text-xs font-bold text-success">保存しました</span>}
-        {error && <span className="text-xs text-danger">{error}</span>}
+        <ErrorText className="text-xs">{error}</ErrorText>
       </div>
     </div>
   );

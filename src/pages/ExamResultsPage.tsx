@@ -35,6 +35,7 @@ import { useFeedbackDrafts } from '../hooks/useFeedbackDrafts';
 import { usePolledData } from '../hooks/usePolledData';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useUrlParams } from '../hooks/useUrlParams';
+import { NAME_LEFT, pinStyle, TOGGLE_WIDTH } from '../components/examResults/pinnedColumns';
 
 const AiMisconceptionPanel = lazy(() => import('../components/AiMisconceptionPanel'));
 
@@ -299,17 +300,17 @@ export function ExamResultsPage() {
               {isFiltering(filters) ? '条件に一致する生徒がいません。' : '生徒が登録されていません。'}
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-default">
-              <table className="w-full min-w-max text-sm">
+            <div className="data-table-box">
+              <table className="data-table">
                 <caption className="sr-only">生徒別成績一覧</caption>
-                <thead className="bg-surface text-muted">
+                <thead>
                   <tr>
-                    <th scope="col" className="w-8 px-3 py-2">
+                    <th scope="col" className="data-table__pin px-3 py-2" style={pinStyle('0', TOGGLE_WIDTH)}>
                       <span className="sr-only">詳細</span>
                     </th>
-                    <SortHeader label="学籍番号" sortKey="studentNumber" sort={sort} onSort={handleSort} />
-                    <SortHeader label="氏名" sortKey="displayName" sort={sort} onSort={handleSort} />
-                    <SortHeader label="合計点" sortKey="totalScore" sort={sort} onSort={handleSort} />
+                    <SortHeader label="学籍番号" sortKey="studentNumber" pin={TOGGLE_WIDTH} sort={sort} onSort={handleSort} />
+                    <SortHeader label="氏名" sortKey="displayName" pin={NAME_LEFT} sort={sort} onSort={handleSort} />
+                    <SortHeader label="合計点" sortKey="totalScore" align="end" sort={sort} onSort={handleSort} />
                     {showTasks &&
                       results.tasks.map((t) => (
                         <SortHeader<SortKey>
@@ -325,7 +326,7 @@ export function ExamResultsPage() {
                     <th scope="col" className="whitespace-nowrap px-3 py-2 text-left font-bold">
                       個別対応
                     </th>
-                    <SortHeader label="所要時間" sortKey="elapsedSeconds" sort={sort} onSort={handleSort} />
+                    <SortHeader label="所要時間" sortKey="elapsedSeconds" align="end" sort={sort} onSort={handleSort} />
                     <SortHeader label="操作の記録" sortKey="activity" sort={sort} onSort={handleSort} />
                     <SortHeader
                       label="最終提出日時"
@@ -335,7 +336,6 @@ export function ExamResultsPage() {
                     />
                   </tr>
                 </thead>
-                <tbody>
                   {visibleStudents.map((student) => (
                     <StudentResultRowGroup
                       key={student.id}
@@ -353,7 +353,6 @@ export function ExamResultsPage() {
                       reverting={revertingId === student.id}
                     />
                   ))}
-                </tbody>
               </table>
             </div>
           )}

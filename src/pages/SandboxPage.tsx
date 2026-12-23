@@ -42,7 +42,7 @@ export function SandboxPage() {
     <div className="page">
       <div className="mb-4 flex items-center justify-between">
         <Link to="/teacher" className="link inline-block text-sm font-semibold">
-          ← 教師ダッシュボードに戻る
+          ← 教員ダッシュボードに戻る
         </Link>
         <UserDrawer />
       </div>

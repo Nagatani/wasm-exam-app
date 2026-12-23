@@ -10,6 +10,7 @@ import { datetimeLocalToIso } from '../../lib/datetime';
 import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../../lib/language';
 import type { ExamMode, Language } from '../../types/exam';
 import type { CourseSummary } from '../../types/course';
+import { ErrorText } from '../ErrorText';
 
 const SAMPLE_CONTENTS: Record<ExamMode, string> = {
   EXAM: '制限時間90分・受験1回の試験。入出力・演算・条件分岐・繰り返し・文字列・配列の基本を1問ずつ確かめる、やさしい8問（「2つの整数の和」〜「素数判定」）、合計100点。',
@@ -281,7 +282,7 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
         </div>
       )}
 
-      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+      <ErrorText className="mb-3 text-sm">{error}</ErrorText>
 
       <button type="submit" disabled={submitting} className="btn btn--primary btn--lg">
         {submitting ? '作成中...' : '作成する'}

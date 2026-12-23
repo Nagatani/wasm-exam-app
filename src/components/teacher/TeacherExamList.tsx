@@ -216,12 +216,12 @@ export function TeacherExamList({
           />
           {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped) && (
             <select
-              aria-label="講義で絞り込み"
+              aria-label="クラスで絞り込み"
               value={listCourseFilter}
               onChange={(e) => setListCourseFilter(e.target.value)}
               className="input input--sm input--surface text-xs px-2.5 py-1.5"
             >
-              <option value="ALL">すべての講義</option>
+              <option value="ALL">すべてのクラス</option>
               {listCourseOptions.entries.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}

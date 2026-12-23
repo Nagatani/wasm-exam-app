@@ -1,5 +1,6 @@
 import type { RegradeJob } from '../../types/exam';
 import { ProgressBar } from '../DashboardCharts';
+import { ErrorText } from '../ErrorText';
 
 const who = (o: { studentNumber: string; displayName: string; attemptNumber: number | null; taskTitle: string }) =>
   `${o.studentNumber} ${o.displayName}${o.attemptNumber !== null ? `（${o.attemptNumber}回目）` : ''} ・ ${o.taskTitle}`;
@@ -9,7 +10,7 @@ export function RegradeStatus({ job, error }: { job: RegradeJob | null; error: s
   if (!job && !error) return null;
   return (
     <div role="status" className="callout mb-4 space-y-2 px-3 py-2 text-sm">
-      {error && <p className="text-danger">{error}</p>}
+      <ErrorText className="">{error}</ErrorText>
       {job?.status === 'RUNNING' && (
         <>
           <p>

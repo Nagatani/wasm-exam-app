@@ -28,6 +28,10 @@
   .link {
     color: var(--color-accent);
   }
+  /* Inside a sentence color alone doesn't set it apart. */
+  :is(p, .callout) .link {
+    text-decoration-line: underline;
+  }
   @media (hover: hover) {
     .link:hover {
       text-decoration-line: underline;
@@ -71,9 +75,56 @@
     padding: var(--space-4);
   }
 
-  /* Table rows: zebra stripes. */
-  .row-striped:nth-child(even) {
-    background-color: color-mix(in oklab, var(--color-surface) 50%, transparent);
+  /*
+   * A long table of students: scrolls in its own box, with the header row and
+   * the first columns (.data-table__pin) staying in view. Each student is a
+   * <tbody>, so an opened detail row doesn't shift the stripes. The pinned
+   * cells need opaque backgrounds.
+   */
+  .data-table-box {
+    max-height: 85vh;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+  .data-table {
+    --row: var(--color-bg);
+    width: 100%;
+    min-width: max-content;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+  }
+  .data-table > tbody:nth-of-type(even) {
+    --row: color-mix(in oklab, var(--color-surface) 50%, var(--color-bg));
+  }
+  .data-table__row {
+    border-top: 1px solid var(--color-border);
+    background-color: var(--row);
+  }
+  @media (hover: hover) {
+    .data-table__row--action:hover {
+      --row: var(--color-surface-hover);
+      cursor: pointer;
+    }
+  }
+  .data-table > thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--color-surface);
+    color: var(--color-text-muted);
+  }
+  @media (width >= 48rem) {
+    .data-table__pin {
+      position: sticky;
+      left: var(--pin, 0);
+      z-index: 1;
+      background-color: var(--row);
+    }
+    .data-table > thead .data-table__pin {
+      z-index: 3;
+      background-color: var(--color-surface);
+    }
   }
 
   /* Indeterminate progress bar (first C compile pulls a ~100MB toolchain). */

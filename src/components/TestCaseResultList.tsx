@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import { SampleBlock } from './SampleCaseList';
 import { SampleDiff } from './SampleDiff';
-import { statusGlyph, statusTextColor } from '../lib/status';
+import { statusGlyph, statusLabel, statusName, statusTextColor } from '../lib/status';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
+import { NO_VALUE } from '../lib/noValue';
 
 // Per-test-case results of a 実行 / 提出 on the student task pages (shared by
 // the exam and practice pages, which used to carry identical copies).
@@ -46,13 +47,13 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
   return (
     <div className="space-y-2">
       <div className="space-y-1.5">
-        <p className="text-xs font-bold">
+        <p className="text-sm font-bold">
           テストケース {passed} / {testCases.length} 件 通過
         </p>
         <div className="flex flex-wrap gap-1" role="group" aria-label="テストケースごとの結果">
           {testCases.map((tc, index) => {
             const status = resultFor(tc.id)?.status;
-            const label = `テストケース ${tc.order + 1}${tc.isSample ? '' : '（非公開）'}: ${status ?? '結果なし'}`;
+            const label = `テストケース ${tc.order + 1}${tc.isSample ? '' : '（非公開）'}: ${status ? statusName(status) : '結果なし'}`;
             return (
               <button
                 key={tc.id}
@@ -64,7 +65,7 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
                   status ? (TILE_COLOR[status] ?? TILE_COLOR.WA) : 'border-default text-muted'
                 } px-1.5`}
               >
-                {tc.order + 1} {statusGlyph(status) || '-'}
+                {tc.order + 1} {statusGlyph(status) || NO_VALUE}
               </button>
             );
           })}
@@ -78,7 +79,7 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
             key={tc.id}
             id={cardId(index)}
             tabIndex={-1}
-            className="rounded bg-base p-2 text-xs outline-none focus:ring-2 focus:ring-accent"
+            className="rounded bg-base p-2 text-sm outline-none focus:ring-2 focus:ring-accent"
           >
             <div className="mb-1 flex items-center justify-between">
               <span className="font-semibold">
@@ -86,7 +87,7 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
                 {tc.isSample ? '' : '（非公開）'}
               </span>
               <span className={statusTextColor(result?.status)}>
-                {result?.status ? `${statusGlyph(result.status)} ${result.status}` : '-'}
+                {result?.status ? statusLabel(result.status) : NO_VALUE}
                 {result?.timeMs !== undefined && (
                   <span className="ml-1 font-normal text-muted" title="実行時間（この端末での目安）">
                     {result.timeMs}ms

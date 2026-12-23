@@ -1,13 +1,16 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { getSubmissionDetail, setExtraAttempts, setTimeExtension } from '../../api/exams';
 import { ApiError } from '../../api/client';
 import type { StudentResultRow, StudentTaskCell, SubmissionDetail, TaskResultColumn } from '../../types/exam';
-import { formatDateTime, formatDuration } from './format';
+import { formatDateTime, formatDateTimeSeconds, formatDuration } from './format';
 import { statusGlyph, statusTextColor } from '../../lib/status';
 import { SubmissionDetailView } from './SubmissionDetailView';
 import { useOnChange } from '../../hooks/useOnChange';
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ActivityCompact } from '../ActivityLogView';
+import { NO_VALUE } from '../../lib/noValue';
+import { ErrorText } from '../ErrorText';
+import { NAME_LEFT, NUMBER_WIDTH, pinStyle, TOGGLE_WIDTH } from './pinnedColumns';
 
 // One student's row in ExamResultsPage: the row shows the scores and a
 // summary of any accommodation; the accordion holds the accommodations
@@ -102,7 +105,7 @@ function inProgressText(p: NonNullable<StudentResultRow['inProgress']>, taskCoun
 // A task's score and verdict in the student's row.
 function TaskCell({ cell, handedIn }: { cell: StudentTaskCell | undefined; handedIn: boolean }) {
   if (!cell?.status) {
-    return <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{handedIn ? '未提出' : '-'}</td>;
+    return <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{handedIn ? '未提出' : NO_VALUE}</td>;
   }
   return (
     <td className="whitespace-nowrap px-3 py-2">
@@ -181,12 +184,12 @@ export function StudentResultRowGroup({
   const hasUnsaved = detail?.tasks.some((t) => t.submissionId !== null && t.submissionId in feedback.drafts) ?? false;
 
   return (
-    <Fragment>
+    <tbody>
       <tr
         onClick={onToggle}
-        className="cursor-pointer border-t border-default row-striped hover:bg-raised"
+        className="data-table__row data-table__row--action"
       >
-        <td className="px-1 py-2 text-center">
+        <td className="data-table__pin px-1 py-2 text-center" style={pinStyle('0', TOGGLE_WIDTH)}>
           <button
             type="button"
             onClick={(e) => {
@@ -200,10 +203,15 @@ export function StudentResultRowGroup({
             {expanded ? '▼' : '▶'}
           </button>
         </td>
-        <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
+        <th
+          scope="row"
+          className="data-table__pin truncate px-3 py-2 text-left font-normal"
+          style={pinStyle(TOGGLE_WIDTH, NUMBER_WIDTH)}
+          title={student.studentNumber}
+        >
           {student.studentNumber}
         </th>
-        <td className="whitespace-nowrap px-3 py-2">
+        <td className="data-table__pin whitespace-nowrap px-3 py-2" style={pinStyle(NAME_LEFT)}>
           {student.displayName}
           {!student.enrolled && (
             <span className="badge ml-1 text-xs" title="今はこの試験のクラスに入っていません。平均などの集計には含めていません。">
@@ -212,8 +220,8 @@ export function StudentResultRowGroup({
           )}
           {hasUnsaved && <span className="ml-2 text-xs font-bold text-warning">● 未保存のコメント</span>}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 font-bold">
-          {student.lastSubmittedAt ? student.totalScore : <span className="font-normal text-muted">-</span>}
+        <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums">
+          {student.lastSubmittedAt ? student.totalScore : <span className="font-normal text-muted">{NO_VALUE}</span>}
           {student.grading && (
             <span
               className="badge badge--highlight badge--solid ml-1 text-xs"
@@ -228,7 +236,7 @@ export function StudentResultRowGroup({
             <TaskCell key={task.id} cell={student.results.find((r) => r.taskId === task.id)} handedIn={student.lastSubmittedAt !== null} />
           ))}
         <td className="whitespace-nowrap px-3 py-2 text-muted">
-          {student.attemptCount > 0 ? `${student.attemptCount}回` : '-'}
+          {student.attemptCount > 0 ? `${student.attemptCount}回` : NO_VALUE}
           {maxAttempts !== null && (
             <span title="この生徒の受験可能回数（追加分を含む）"> / {maxAttempts + extraAttempts}</span>
           )}
@@ -239,18 +247,21 @@ export function StudentResultRowGroup({
           )}
         </td>
         <td className="whitespace-nowrap px-3 py-2 text-muted">
-          {accommodationSummary(extraMinutes, maxAttempts === null ? 0 : extraAttempts) || '—'}
+          {accommodationSummary(extraMinutes, maxAttempts === null ? 0 : extraAttempts) || NO_VALUE}
         </td>
         <td
-          className="whitespace-nowrap px-3 py-2 text-muted"
+          className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted"
           title={student.startedAt ? `開始: ${formatDateTime(student.startedAt)}` : undefined}
         >
           {formatDuration(student.elapsedSeconds)}
         </td>
         <td className="px-3 py-2 text-xs">
-          {student.activity ? <ActivityCompact activity={student.activity} /> : <span className="text-muted">-</span>}
+          {student.activity ? <ActivityCompact activity={student.activity} /> : <span className="text-muted">{NO_VALUE}</span>}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 text-muted">
+        <td
+          className="whitespace-nowrap px-3 py-2 tabular-nums text-muted"
+          title={student.lastSubmittedAt ? formatDateTimeSeconds(student.lastSubmittedAt) : undefined}
+        >
           {formatDateTime(student.lastSubmittedAt)}
         </td>
       </tr>
@@ -317,10 +328,10 @@ export function StudentResultRowGroup({
               )}
             </section>
             <table className="w-full min-w-max text-xs">
-              <caption className="sr-only">{student.displayName}の設問別結果</caption>
+              <caption className="sr-only">{student.displayName}の問題別結果</caption>
               <thead className="text-muted">
                 <tr>
-                  <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">設問</th>
+                  <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">問題</th>
                   <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">結果</th>
                   <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">打鍵数</th>
                   <th scope="col" className="whitespace-nowrap px-2 py-1 text-left">解答時間</th>
@@ -348,14 +359,13 @@ export function StudentResultRowGroup({
                             title={`打鍵数: ${cell.keystrokeCount} / 貼り付け回数: ${cell.pasteCount} / 貼り付け文字数: ${cell.pastedCharCount}`}
                             className="callout callout--warning ml-1 px-1 text-xs font-bold text-default"
                           >
-                            <span aria-hidden="true">📋</span>
-                            <span className="sr-only">貼り付け </span>
+                                            貼付{' '}
                             {cell.pasteCount}
                           </span>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-muted">
-                        {cell?.keystrokeCount ?? '-'}
+                        {cell?.keystrokeCount ?? NO_VALUE}
                       </td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-muted">
                         {formatDuration(cell?.timeSpentSeconds ?? null)}
@@ -385,7 +395,7 @@ export function StudentResultRowGroup({
                     </button>
                   </p>
                 )}
-                {detailError && <p className="mt-1 text-xs text-danger">{detailError}</p>}
+                <ErrorText className="mt-1 text-xs">{detailError}</ErrorText>
                 {detail && (
                   <SubmissionDetailView
                     examId={examId}
@@ -410,6 +420,6 @@ export function StudentResultRowGroup({
           </td>
         </tr>
       )}
-    </Fragment>
+    </tbody>
   );
 }

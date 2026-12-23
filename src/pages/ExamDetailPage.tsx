@@ -47,6 +47,7 @@ import { objectiveLabel } from '../lib/learningUnits';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
 import { useOnChange } from '../hooks/useOnChange';
+import { ErrorText } from '../components/ErrorText';
 
 const EDITOR_COMPLETION_HELP_TEXT =
   'オンにすると、解答画面のエディタで、その言語のキーワードや基本的な関数（Java の IO.println、Python の print・input、C の printf・scanf など）とコード中にある名前が入力候補に出ます。オフにすると、入力候補は一切出ません。候補を確定して入力した文字もキー入力数には1回分しか数えられないため、オンの試験ではキー入力数が少なめに出ます。';
@@ -515,7 +516,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 </>
               }
             >
-              {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+              <ErrorText className="mb-2 text-sm">{error}</ErrorText>
               {listNotice && (
                 <p role="status" className="callout callout--success mb-2 px-3 py-2 text-sm">
                   {listNotice}
@@ -560,7 +561,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 />
               ) : (
                 <>
-                  {reorderError && <p className="mb-2 text-sm text-danger">{reorderError}</p>}
+                  <ErrorText className="mb-2 text-sm">{reorderError}</ErrorText>
                   <ul className="card card--flush card--divided">
                     {exam.tasks.map((task, i) => (
                       <li
@@ -954,7 +955,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 )}
               </fieldset>
 
-              {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+              <ErrorText className="mt-3 text-sm">{error}</ErrorText>
 
               {!readOnly && (
                 <div className="form-actions">

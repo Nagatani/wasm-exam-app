@@ -156,7 +156,7 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
   await expect(limits).toContainText('配点: 10点');
   await expect(limits).toContainText('実行時間の上限: 1ケース 10 秒');
   const setCode = (code: string) => setEditorCode(page, code);
-  const run = page.getByRole('button', { name: /コンパイル＆テスト実行/ });
+  const run = page.getByRole('button', { name: '▶ 実行', exact: true });
 
   // A syntax error is reported as CE and the app marks its line in the
   // editor (owner-filtered: Monaco's own JS validation adds markers too).
@@ -176,10 +176,10 @@ test('a student takes the exam from login to final submit', async ({ page }) => 
 
   await setCode(SOLUTION);
   await run.click();
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
   // Summary + one tile per test case; a tile jumps to (focuses) that case.
   await expect(page.getByText('テストケース 2 / 2 件 通過')).toBeVisible();
-  await page.getByRole('button', { name: 'テストケース 2（非公開）: AC（結果へ移動）' }).click();
+  await page.getByRole('button', { name: 'テストケース 2（非公開）: 正解（AC）（結果へ移動）' }).click();
   await expect(page.locator(':focus')).toContainText('テストケース 2（非公開）');
   // Copying a question (with the code) is a practice-only aid.
   await expect(page.getByRole('button', { name: '質問用にコピー' })).toHaveCount(0);
@@ -209,16 +209,16 @@ test('exam: the task navigation marks the last run, and unsaved code is saved at
   await expect(page.getByText('問題 1: 和（1）')).toBeVisible();
 
   await setEditorCode(page, SOLUTION);
-  await page.getByRole('button', { name: /コンパイル＆テスト実行/ }).click();
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
   const nav = page.getByRole('navigation', { name: '問題一覧' });
-  await expect(nav.getByRole('button', { name: '問題 1（最後の実行: AC）' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '問題 1（最後の実行: 正解（AC））' })).toBeVisible();
 
   // 次の問題へ saves task 1 first (no waiting for the autosave), then task 2
   // is written and time runs out before its autosave.
   await page.getByRole('button', { name: '次の問題へ →' }).click();
   await expect(page.getByText('問題 2: 和（2）')).toBeVisible();
-  await expect(nav.getByRole('button', { name: '問題 1（下書き保存済み）（最後の実行: AC）' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '問題 1（下書き保存済み）（最後の実行: 正解（AC））' })).toBeVisible();
   await expect(page.getByRole('button', { name: '提出前の確認へ →' })).toBeVisible();
   await setEditorCode(page, SOLUTION);
   await expect(page.getByText('● 未保存の変更があります（まもなく自動保存）')).toBeVisible();
@@ -243,7 +243,7 @@ test('exam: the task navigation marks the last run, and unsaved code is saved at
 
 test('the teacher sees the graded result and the submitted code', async ({ page }) => {
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto(`/teacher/exams/${examId}/results`);
 
   const row = page.locator('tr', { hasText: 's001' }).first();
@@ -272,7 +272,7 @@ test('the teacher sees the graded result and the submitted code', async ({ page 
   await expect(page.getByText('入力例 1')).toBeVisible();
   await expect(page.locator('pre', { hasText: '1 2' })).toBeVisible();
   await expect(page.getByText('10 20')).toHaveCount(0);
-  await page.getByLabel('解答例も印刷する（講師用）').check();
+  await page.getByLabel('解答例も印刷する（教員用）').check();
   await expect(page.getByText('（解答例は登録されていません）')).toBeVisible();
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByRole('button', { name: '印刷する' })).toBeHidden();
@@ -301,7 +301,7 @@ test('practice mode: unsaved code survives a reload and can be restored, then su
     .toBe(SOLUTION);
 
   await page.getByRole('button', { name: '提出する', exact: true }).click();
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
   // Submitted → the backup is no longer needed.
   await expect
     .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wasm-exam-backup:')).length))
@@ -317,7 +317,7 @@ test('practice mode: unsaved code survives a reload and can be restored, then su
 
 test('the teacher sees practice activity and the student’s submission history', async ({ page }) => {
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto(`/teacher/exams/${practiceId}`);
   await page.getByRole('navigation', { name: '試験のページ' }).getByRole('link', { name: '演習の状況' }).click();
 
@@ -342,7 +342,7 @@ test('the teacher sees practice activity and the student’s submission history'
 // verification.
 test('the teacher edits a task: basic info, test cases, bulk add and solution check', async ({ page }) => {
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   const api = async (method: 'post' | 'put', url: string, data: unknown) => {
     const res = await page.request[method](url, { data });
     expect(res.ok(), `${url} → ${res.status()}`).toBeTruthy();
@@ -423,7 +423,7 @@ test('the teacher edits a task: basic info, test cases, bulk add and solution ch
 
 test('the teacher creates a sample practice set (作問サポート) and lands on it', async ({ page }) => {
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.getByRole('button', { name: '+ 新規作成' }).click();
   await page.getByRole('menuitem', { name: /サンプルから作成/ }).click();
   const form = page.getByRole('form', { name: 'サンプルから作成' });
@@ -487,13 +487,13 @@ test('practice helpers: full-width warning and running with your own input', asy
   // 「質問用にコピー」 puts task, last result and code on the clipboard.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await setEditorCode(page, 'print(1);\n');
-  await page.getByRole('button', { name: '▶ 実行（お試し）' }).click();
-  await expect(page.getByText('WA（不正解）', { exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
+  await expect(page.getByText('不正解（WA）', { exact: false }).first()).toBeVisible();
   await page.getByRole('button', { name: '質問用にコピー' }).click();
   await expect(page.getByText('コピーしました。')).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`【質問】演習「${PRACTICE_TITLE}」 問題 1: 和を求める（演習）`);
-  expect(copied).toContain('直前の結果: WA（不正解）（テストケース 0 / 1 件 通過）');
+  expect(copied).toContain('直前の結果: 不正解（WA）（テストケース 0 / 1 件 通過）');
   expect(copied).toContain('print(1);');
 });
 
@@ -590,14 +590,14 @@ test('task page side columns can be hidden, the editor fills the height, and a r
   // Kept per browser.
   await page.reload();
   await expect(page.getByRole('button', { name: '問題文の列を表示' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByRole('button', { name: '▶ 実行（お試し）' })).toBeHidden();
+  await expect(page.getByRole('button', { name: '▶ 実行', exact: true })).toBeHidden();
 
   // Ctrl+Enter runs and brings the results column back.
   await setEditorCode(page, 'const [a, b] = readline().split(" ").map(Number);\nprint(a + b);');
   await page.locator('.monaco-editor textarea').first().focus();
   await page.keyboard.press('Control+Enter');
   await expect(page.getByRole('button', { name: '実行結果の列を表示' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole('button', { name: '問題文の列を表示' }).click();
   await expect(page.getByRole('heading', { name: '問題文' })).toBeVisible();
@@ -617,13 +617,13 @@ test('a Python task runs in the browser through Pyodide', async ({ page }) => {
   await page.getByRole('link', { name: /和を求める（Python）/ }).click();
   await expect(page.getByRole('heading', { name: /演習 2: 和を求める（Python）/ })).toBeVisible();
   await setEditorCode(page, 'a, b = map(int, input().split())\nprint(a + b)\n');
-  await page.getByRole('button', { name: /実行（お試し）/ }).click();
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible({ timeout: 150_000 });
+  await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible({ timeout: 150_000 });
 
   // Exhausting Pyodide's memory is reported as MLE (not a generic runtime error).
   await setEditorCode(page, 'x = [0] * (10 ** 9)\nprint(len(x))\n');
-  await page.getByRole('button', { name: /実行（お試し）/ }).click();
-  await expect(page.getByText('MLE（メモリ超過）')).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
+  await expect(page.getByText('メモリ超過（MLE）').first()).toBeVisible({ timeout: 60_000 });
 });
 
 test('the dashboard prepares only the runtimes the student’s exams and practice sets use', async ({ page }) => {
@@ -646,7 +646,7 @@ test('the dashboard prepares only the runtimes the student’s exams and practic
 test('the admin menu’s grading self-test runs every language through the judge', async ({ page }) => {
   test.setTimeout(120_000);
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto('/teacher/admin');
   await page.getByRole('button', { name: '自己診断を実行' }).click();
   await expect(page.getByText('すべての言語で正常に採点できました')).toBeVisible({ timeout: 90_000 });
@@ -663,7 +663,7 @@ test('C: clang compiles and runs in the browser (opt-in: E2E_WITH_C=1)', async (
   test.skip(!process.env.E2E_WITH_C, 'set E2E_WITH_C=1 to download clang (~106MB)');
   test.setTimeout(600_000);
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto('/teacher/sandbox');
   await page.getByRole('button', { name: '▶ コンパイル＆実行' }).click();
   await expect(page.getByText('実行成功')).toBeVisible({ timeout: 540_000 });
@@ -698,7 +698,7 @@ test('C: a runaway program times out and the next run still works (opt-in: E2E_W
   test.skip(!process.env.E2E_WITH_C, 'set E2E_WITH_C=1 to download clang (~106MB)');
   test.setTimeout(600_000);
   await login(page, 'teacher01');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto('/teacher/sandbox');
   const run = page.getByRole('button', { name: '▶ コンパイル＆実行' });
 

@@ -4,7 +4,7 @@ import type { TaskLayout } from '../lib/taskLayout';
 // Draggable divider between two columns of a student task page
 // (hooks/useTaskLayout). Drag with the mouse / pen / finger, or focus it and
 // use ←/→ (Home resets); double-click resets to three equal columns. Hidden
-// below md, where the columns stack.
+// below md, where the columns stack (the right one below lg, components/layout.css).
 
 interface ColumnDividerProps {
   side: 'left' | 'right'; // which side column this divider resizes
@@ -67,7 +67,7 @@ export function ColumnDivider({ side, label, layout, containerRef, onChange, onR
       onPointerMove={handlePointerMove}
       onDoubleClick={onReset}
       onKeyDown={handleKeyDown}
-      className="column-divider"
+      className={`column-divider column-divider--${side}`}
     >
       <span className="column-divider__grip" aria-hidden="true" />
     </div>

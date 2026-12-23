@@ -66,7 +66,7 @@ export function ForgotPasswordPage() {
         <div className="mb-5 text-center">
           <h1 className="page-title">パスワードの再設定</h1>
           <p className="mt-1 text-xs text-muted">
-            事前に控えたリカバリーコードで再設定するか、担当講師へ再発行を申請できます。
+            事前に控えたリカバリーコードで再設定するか、担当の先生へ再発行を申請できます。
           </p>
         </div>
 
@@ -97,7 +97,7 @@ export function ForgotPasswordPage() {
                 : 'text-muted hover:text-default'
             }`}
           >
-            講師に再発行を申請
+            先生に再発行を申請
           </button>
         </div>
 
@@ -185,7 +185,7 @@ export function ForgotPasswordPage() {
         ) : reqDone ? (
           <div role="status" aria-live="polite" className="space-y-4 text-sm">
             <p className="callout callout--success p-3 text-default">
-              申請を受け付けました。授業中などに担当の教員へ伝え、新しい初期パスワードの発行を受けてください。
+              申請を受け付けました。授業中などに担当の先生へ伝え、新しい初期パスワードの発行を受けてください。
             </p>
             <Link
               to="/login"
@@ -197,7 +197,7 @@ export function ForgotPasswordPage() {
         ) : (
           <form onSubmit={handleRequestSubmit}>
             <p className="mb-3 text-xs text-muted">
-              リカバリーコードを持っていない生徒向けの申請です。担当教員が管理者メニューから承認すると、新しい初期パスワードが発行されます（教員アカウントは管理者に問い合わせてください）。
+              リカバリーコードを持っていない生徒向けの申請です。担当の先生が管理者メニューから承認すると、新しい初期パスワードが発行されます（教員アカウントは管理者に問い合わせてください）。
             </p>
 
             <label className="field-label" htmlFor="req-student-id">

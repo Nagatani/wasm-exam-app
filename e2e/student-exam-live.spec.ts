@@ -40,14 +40,14 @@ test('exam: a run can be stopped, and the teacher’s changes reach the page whi
   await expect(page.getByText('問題 1: 一問目')).toBeVisible();
 
   // An endless loop: 停止 ends it at once, and the next run works.
-  const run = page.getByRole('button', { name: /コンパイル＆テスト実行/ });
+  const run = page.getByRole('button', { name: '▶ 実行', exact: true });
   await setEditorCode(page, 'while (true) {}');
   await run.click();
   await page.getByRole('button', { name: '■ 停止' }).click();
   await expect(page.getByText('実行を停止しました。')).toBeVisible();
   await setEditorCode(page, 'print(1);');
   await run.click();
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
 
   // Moving on doesn't wait for a run either.
   await setEditorCode(page, 'while (true) {}');

@@ -24,6 +24,16 @@ function Svg({ children, size = 16 }: { children: ReactNode; size?: number }) {
   );
 }
 
+/** A sortable column: `dir` when the table is sorted by it. */
+export function SortIcon({ dir }: { dir: 'asc' | 'desc' | null }) {
+  return (
+    <Svg size={12}>
+      {dir !== 'desc' && <path d="M5 6.5L8 3.5l3 3" />}
+      {dir !== 'asc' && <path d="M5 9.5l3 3 3-3" />}
+    </Svg>
+  );
+}
+
 export function CloseIcon() {
   return (
     <Svg>

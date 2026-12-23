@@ -52,7 +52,7 @@ test('the per-exam completion switch reaches the student editor', async ({ page,
 
   // The teacher turns it off on the 設定 tab.
   await login(page, TEACHER);
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto(`/teacher/exams/${withoutCompletion.examId}/settings`);
   const checkbox = page.getByLabel('コードエディタの入力補完を使えるようにする');
   await expect(checkbox).toBeChecked();

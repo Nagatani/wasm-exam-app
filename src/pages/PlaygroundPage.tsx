@@ -25,6 +25,7 @@ import {
 import type { Language } from '../types/exam';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
+import { ErrorText } from '../components/ErrorText';
 
 // 自由に試す: write any program in a browser-run language and run it with your
 // own input — no task, no grading, nothing sent to the server. The work stays
@@ -211,7 +212,7 @@ export function PlaygroundPage() {
               </button>
             )}
             <div role="status" aria-live="polite" aria-label="実行結果" className="space-y-2">
-              {error && <p className="text-sm text-danger">{error}</p>}
+              <ErrorText className="text-sm">{error}</ErrorText>
               {result && <CustomRunOutput language={result.language} result={result.result} />}
             </div>
           </div>

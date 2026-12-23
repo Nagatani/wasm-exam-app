@@ -74,6 +74,7 @@ import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
 import { useOnChange } from '../hooks/useOnChange';
+import { ErrorText } from '../components/ErrorText';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -755,7 +756,7 @@ function TaskEditor() {
           ) : saveAllFlash ? (
             <span className="font-bold text-success">✓ すべての変更を保存しました</span>
           ) : null}
-          {saveAllError && <p className="mt-1 text-xs text-danger">{saveAllError}</p>}
+          <ErrorText className="mt-1 text-xs">{saveAllError}</ErrorText>
         </div>
       )}
 
@@ -910,7 +911,7 @@ function TaskEditor() {
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-xs font-bold text-default">{tpl.name}</span>
                       {tpl.comparisonMode === 'FLOAT' && (
-                        <span className="badge badge--accent text-3xs">
+                        <span className="badge badge--accent text-2xs">
                           FLOAT
                         </span>
                       )}
@@ -1215,7 +1216,7 @@ function TaskEditor() {
                 onChange={(e) => setTask({ ...task, isPublic: e.target.checked })}
               />
               問題バンクで公開する
-              <HelpPopover text="オンにすると、他の教師の問題バンク検索にも表示されます（既定は自分だけに表示）。" />
+              <HelpPopover text="オンにすると、ほかの教員の問題バンク検索にも表示されます（既定は自分だけに表示）。" />
             </label>
           </div>
 
@@ -1239,8 +1240,8 @@ function TaskEditor() {
           ) : savedFlash ? (
             <span className="text-xs font-bold text-success">保存しました</span>
           ) : null}
-          {error && <span className="text-sm text-danger">{error}</span>}
-          {exportError && <span className="text-sm text-danger">{exportError}</span>}
+          <ErrorText className="text-sm">{error}</ErrorText>
+          <ErrorText className="text-sm">{exportError}</ErrorText>
           <span className="ml-auto">
             <MenuButton
               label={<MoreIcon />}

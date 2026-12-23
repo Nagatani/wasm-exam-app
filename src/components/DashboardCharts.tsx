@@ -1,4 +1,5 @@
 import { Link } from '../lib/router';
+import { NO_VALUE } from '../lib/noValue';
 
 export function ProgressBar({
   value,
@@ -151,7 +152,7 @@ export function ScoreBarChart({
                   x={padLeft - 6}
                   y={y + 3.5}
                   textAnchor="end"
-                  fontSize="10"
+                  fontSize="11"
                   fill="var(--color-text-muted)"
                 >
                   {tick}%
@@ -189,7 +190,7 @@ export function ScoreBarChart({
                       x={pX + barWidth / 2}
                       y={Math.max(12, yFor(pVal) - 4)}
                       textAnchor="middle"
-                      fontSize="10"
+                      fontSize="11"
                       fontWeight="700"
                       fill="var(--color-text)"
                     >
@@ -201,7 +202,7 @@ export function ScoreBarChart({
                     x={pX + barWidth / 2}
                     y={padTop + plotHeight - 6}
                     textAnchor="middle"
-                    fontSize="10"
+                    fontSize="11"
                     fill="var(--color-text-muted)"
                   >
                     —
@@ -225,7 +226,7 @@ export function ScoreBarChart({
                       x={sX + barWidth / 2}
                       y={Math.max(12, yFor(sVal) - 4)}
                       textAnchor="middle"
-                      fontSize="10"
+                      fontSize="11"
                       fill="var(--color-text-muted)"
                     >
                       {Math.round(sVal)}%
@@ -248,7 +249,7 @@ export function ScoreBarChart({
                     x={centerX}
                     y={padTop + plotHeight + 31}
                     textAnchor="middle"
-                    fontSize="9.5"
+                    fontSize="11"
                     fill="var(--color-text-muted)"
                   >
                     {item.statusBadge}
@@ -303,7 +304,7 @@ export function ScoreBarChart({
                   </th>
                   <td className="px-2.5 py-1.5 tabular-nums">{item.primaryLabel}</td>
                   {hasSecondary && (
-                    <td className="px-2.5 py-1.5 tabular-nums">{item.secondaryLabel ?? '—'}</td>
+                    <td className="px-2.5 py-1.5 tabular-nums">{item.secondaryLabel ?? NO_VALUE}</td>
                   )}
                 </tr>
               ))}

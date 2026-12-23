@@ -1,6 +1,8 @@
 // The student dashboard's exam schedule: a countdown next to each exam
-// ("開始まであと3日", "締切まであと5時間") and the list's order (what needs
+// ("締切 12/22（火）9:00（あと5時間）") and the list's order (what needs
 // doing soonest first). Pure, so it's unit-tested with a fixed `now`.
+
+import { formatDayTime } from './datetime.ts';
 
 export interface ScheduledExam {
   opensAt: string | null;
@@ -32,13 +34,13 @@ export function formatRemaining(ms: number): string {
 export function scheduleLabel(exam: ScheduledExam, now: number): { text: string; tone: ScheduleTone } | null {
   if (exam.closed) return null;
   if (exam.notYetOpen && exam.opensAt) {
-    return { text: `開始まであと${formatRemaining(new Date(exam.opensAt).getTime() - now)}`, tone: 'muted' };
+    return { text: `開始 ${formatDayTime(exam.opensAt, now)}（あと${formatRemaining(new Date(exam.opensAt).getTime() - now)}）`, tone: 'muted' };
   }
   // A deadline matters while the student can still start or is answering.
   if (exam.closesAt && (exam.canStart || exam.hasInProgress)) {
     const left = new Date(exam.closesAt).getTime() - now;
     if (left <= 0) return null;
-    return { text: `締切まであと${formatRemaining(left)}`, tone: left <= URGENT_MS ? 'danger' : 'warning' };
+    return { text: `締切 ${formatDayTime(exam.closesAt, now)}（あと${formatRemaining(left)}）`, tone: left <= URGENT_MS ? 'danger' : 'warning' };
   }
   return null;
 }

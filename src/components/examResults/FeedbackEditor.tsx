@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { setSubmissionFeedback } from '../../api/exams';
 import { ApiError } from '../../api/client';
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
+import { ErrorText } from '../ErrorText';
 
 // The teacher's comment on one submission — the student sees it under that
 // task on their result page. Read-only viewers see it without the form. The
@@ -107,7 +108,7 @@ export function FeedbackEditor({
         )}
         {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
         {!dirty && flash && <span className="text-xs font-bold text-success">保存しました</span>}
-        {error && <span className="text-xs text-danger">{error}</span>}
+        <ErrorText className="text-xs">{error}</ErrorText>
       </div>
     </div>
   );

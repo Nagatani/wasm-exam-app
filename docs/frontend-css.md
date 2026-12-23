@@ -42,7 +42,7 @@ src/styles/
 
 ## デザイントークン
 
-- **パレット**（`--pal-*`）はテーマごとに1組あり、`<html data-theme>` で切り替わります。`white`（純白に無彩色のグレー、アクセントは GitHub Light 系）・`light`（Solarized Light）・`dark`（Monokai Pro、既定）・`black`（純黒に無彩色のグレー、アクセントは GitHub Dark 系）の4つで、Monaco エディタのテーマ（`src/runner/monacoThemes.ts` の `EDITOR_THEMES`）も同じ系統の配色と同じ背景色です。テーマの一覧は `src/lib/theme.ts` の `THEMES` で、増やすときはここ・`tokens.css`・`EDITOR_THEMES` に追加します（値の過不足・エディタとの背景色の一致・コントラストは `src/lib/theme.test.ts` が検査します）。各テーマは `color-scheme` も指定し、チェックボックスやスクロールバーなどブラウザ標準の部品の明暗を合わせます。`data-theme` は要素にも付けられ、その中の `--color-*` はそのテーマの色になります（テーマ選択の見本 `.theme-picker` で使用）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
+- **パレット**（`--pal-*`）はテーマごとに1組あり、`<html data-theme>` で切り替わります。`white`（純白に無彩色のグレー、アクセントは GitHub Light 系）・`light`（Solarized Light）・`dark`（Monokai Pro、既定）・`black`（純黒に無彩色のグレー、アクセントは GitHub Dark 系）の4つで、Monaco エディタのテーマ（`src/runner/monacoThemes.ts` の `EDITOR_THEMES`）も同じ系統の配色と同じ背景色です。テーマの一覧は `src/lib/theme.ts` の `THEMES` で、増やすときはここ・`tokens.css`・`EDITOR_THEMES` に追加します（値の過不足・エディタとの背景色の一致・コントラストは `src/lib/theme.test.ts` が検査します）。各テーマは `color-scheme` も指定し、チェックボックスやスクロールバーなどブラウザ標準の部品の明暗を合わせます。`data-theme` は要素にも付けられ、その中の `--color-*` はそのテーマの色になります（テーマ選択の見本 `.theme-picker` で使用）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています。同じ色を薄く敷いた背景（`.badge`・`.callout`・`bg-*-soft`）とボタン面の上の色文字は、`--ink`（65%）の割合で本文色を混ぜます（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
 - **意味づけした色**（`--color-*`）を部品と補助クラスが使います。
 
   | 変数 | 用途 |
@@ -70,7 +70,9 @@ src/styles/
 | `.callout` | 色付きのお知らせ枠（余白は 0.75rem。変えたいときだけ補助クラスで指定）。`--accent`・`--success`・`--warning`・`--caution`・`--danger`・`--highlight`（文字色は補助クラスで指定） |
 | `.badge` | 小さなラベル。色は `.callout` と同じ＋`--neutral`（灰色）。塗りつぶしは `--solid` |
 | `.page` / `.page-title` / `.link` / `.skip-link` | ページの枠 / ページ見出し / 本文中のリンク / 「本文へスキップ」 |
-| `.dialog-backdrop` / `.row-striped` / `.progress-indeterminate` | モーダルの外枠 / 表の縞模様 / 進み具合が分からない処理の進捗バー |
+| `.dialog-backdrop` / `.progress-indeterminate` | モーダルの外枠 / 進み具合が分からない処理の進捗バー |
+| `.data-table`（`.data-table-box` の中） | 生徒の長い表。箱の中でスクロールし、見出しと `.data-table__pin` の列を固定する。1人を1つの `<tbody>` にする（詳細の行を開いても縞模様がずれない） |
+| `.task-col-left` / `-center` / `-right` | 解答画面の3列。`lg`（64rem）以上で3列、`md`〜`lg` では実行結果がエディタの下に入る |
 | `.markdown-body` / `.auth-bg` / `.auth-card` | 問題文 / ログイン系画面の背景とカード |
 | `.topbar`（`__brand`・`__end`）/ `.topbar-btn`（`--avatar`）/ `.brand-mark` / `.avatar`（`--lg`） | 画面上部のバー（`.page` の余白 `--page-pad` を打ち消して画面幅いっぱいに広がる。印刷時は非表示）/ メニュー（アバター）のボタン / アプリのマーク / 頭文字のアイコン |
 | `.breadcrumbs`（`__item`・`__link`・`__current`） | パンくずリスト。狭い画面では親と現在の2つだけ表示 |
@@ -146,3 +148,21 @@ src/styles/
 - 色・角丸・影・文字の大きさ：`tokens.css` を変えます。
 - ボタン・入力欄・カードなどの形：`components/` の該当ファイルを変えます。使っている画面すべてに反映されます。
 - 画面ごとのレイアウト：その画面の TSX の補助クラスを変えます。手を入れる画面の中で繰り返し出てくる組み合わせは、そのタイミングでコンポーネントに格上げしてください。
+
+## 画面の言葉と表示の形
+
+同じものには、どの画面でも同じ言葉を使います。
+
+| もの | 言葉 |
+|---|---|
+| 教える人 | 生徒の画面とログイン前の画面では「先生」、教員の画面とガイドでは「教員」 |
+| 授業の単位（`courses`） | 「クラス」（「講義」は授業そのものを指すときだけ） |
+| 試験・演習の1問 | 「問題」 |
+| 採点されない試し実行 | 「実行」（記録・採点されるのは「提出」「最終提出」） |
+| 判定 | 生徒の画面では日本語を先に出して「不正解（WA）」（`src/lib/status.ts` の `statusLabel()`）。教員の表では略語のまま |
+| 値がないとき | 「—」（`src/lib/noValue.ts` の `NO_VALUE`） |
+
+- **日時**（`src/lib/datetime.ts`）：一覧は `formatDateTime()`（秒なし）、締切と開始は曜日の付く `formatDayTime()`、秒が要るところは `title` に `formatDateTimeSeconds()`。
+- **エラー**は `ErrorText`（`role="alert"` が付く）、**何もないとき**は `EmptyState`、読み込みの失敗は `LoadErrorNotice` / `PageError`。
+- **記号**：カラー絵文字は使わず、線のアイコン（`layout/icons.tsx`）か文字の記号を使います。色だけで意味を示さないこと。
+- **文字の大きさ**は `rem` だけで指定します。判定・エラー・保存状態のように読んでほしいものは `text-sm` 以上、`text-xs` は補足だけに使います。

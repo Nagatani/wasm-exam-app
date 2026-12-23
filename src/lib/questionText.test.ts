@@ -43,7 +43,7 @@ describe('buildQuestionText', () => {
       verdict: { overallStatus: 'CE', results: [], score: 0 },
       compileError: "SyntaxError: expected ':'\n",
     });
-    assert.match(text, /直前の結果: コンパイルエラー\n\nエラーメッセージ:\n```\nSyntaxError: expected ':'\n```/);
+    assert.match(text, /直前の結果: コンパイルエラー（CE）\n\nエラーメッセージ:\n```\nSyntaxError: expected ':'\n```/);
   });
 
   it('WA: pass count and the first failing *sample* (never hidden data)', () => {
@@ -58,7 +58,7 @@ describe('buildQuestionText', () => {
         ],
       },
     });
-    assert.match(text, /直前の結果: WA（不正解）（テストケース 0 \/ 2 件 通過）/);
+    assert.match(text, /直前の結果: 不正解（WA）（テストケース 0 \/ 2 件 通過）/);
     assert.match(text, /通らなかったサンプル（テストケース 1・WA）:\n入力:\n```\n1 2\n```\n期待される出力:\n```\n3\n```\n自分の出力:\n```\n1\n```/);
     assert.doesNotMatch(text, /10 20/);
   });

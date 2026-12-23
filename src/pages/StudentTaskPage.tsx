@@ -41,6 +41,7 @@ import type { StudentTask, StudentTaskSummary } from '../types/student';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { useOnChange } from '../hooks/useOnChange';
+import { statusName } from '../lib/status';
 
 // Result of the last 実行 per task in this attempt, for the ✓/✗ in the task
 // navigation. Kept in sessionStorage (this tab only, gone when it closes):
@@ -486,7 +487,7 @@ export function StudentTaskPage() {
         >
           本文へスキップ
         </a>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h1 className="text-sm font-bold text-accent">
             問題 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
@@ -513,7 +514,7 @@ export function StudentTaskPage() {
               const isCurrent = t.id === task.id;
               const isDrafted = draftedTaskIds.includes(t.id);
               const lastRun = lastRuns[t.id];
-              const lastRunLabel = lastRun ? `（最後の実行: ${lastRun}）` : '';
+              const lastRunLabel = lastRun ? `（最後の実行: ${statusName(lastRun)}）` : '';
               return (
                 <button
                   key={t.id}
@@ -603,7 +604,7 @@ export function StudentTaskPage() {
         {/* 左カラム: 問題文 + サンプルテストケース */}
         <div
           hidden={!taskLayout.panels.left}
-          className="card flex w-full flex-col overflow-y-auto md:w-(--task-col-left) md:shrink-0"
+          className="card task-col-left flex flex-col overflow-y-auto"
         >
           <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
           <TaskLimits language={task.language} points={task.points} />
@@ -630,13 +631,13 @@ export function StudentTaskPage() {
         )}
 
         {/* 中央カラム: エディタ */}
-        <div className="flex w-full min-w-0 flex-col md:flex-1">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        <div className="task-col-center">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
               <span className="text-xs text-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {canReset && (
                 <button
                   type="button"
@@ -706,11 +707,11 @@ export function StudentTaskPage() {
         {/* 右カラム: 実行結果 */}
         <div
           hidden={!taskLayout.panels.right}
-          className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0"
+          className="card task-col-right flex flex-col gap-3 overflow-y-auto"
         >
           <div className="flex gap-2">
             <RunButton
-              label="▶ コンパイル＆テスト実行"
+              label="▶ 実行"
               run={run}
               onRun={() => void handleRun()}
               disabled={busy || timeUp || !languageRunnable}
@@ -725,7 +726,7 @@ export function StudentTaskPage() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs" role="status" aria-live="polite" aria-atomic="true">
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="status" aria-live="polite" aria-atomic="true">
             {autosave.status === 'saving' ? (
               <span className="text-muted">下書きを保存中...</span>
             ) : autosave.status === 'pending' ? (
@@ -756,7 +757,7 @@ export function StudentTaskPage() {
 
           {!languageRunnable && (
             <p className="well p-2 text-xs text-muted">
-              {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
+              {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当の先生に問い合わせください。
             </p>
           )}
 

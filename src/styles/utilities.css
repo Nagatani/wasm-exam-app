@@ -570,9 +570,6 @@
   .text-2xs {
     font-size: var(--text-2xs);
   }
-  .text-3xs {
-    font-size: var(--text-3xs);
-  }
   .text-base {
     font-size: var(--text-base);
     line-height: var(--text-base--line);
@@ -723,13 +720,13 @@
     border-color: color-mix(in oklab, var(--color-warning) var(--tint-border), transparent);
   }
   .text-accent {
-    color: var(--color-accent);
+    color: var(--ink-accent, var(--color-accent));
   }
   .text-caution {
-    color: var(--color-caution);
+    color: var(--ink-caution, var(--color-caution));
   }
   .text-danger {
-    color: var(--color-danger);
+    color: var(--ink-danger, var(--color-danger));
   }
   .text-default {
     color: var(--color-text);
@@ -741,10 +738,10 @@
     color: var(--color-on-accent);
   }
   .text-success {
-    color: var(--color-success);
+    color: var(--ink-success, var(--color-success));
   }
   .text-warning {
-    color: var(--color-warning);
+    color: var(--ink-warning, var(--color-warning));
   }
   /* Borders, radius, shadow, motion, interaction */
   .animate-pulse {
@@ -989,14 +986,8 @@
     }
   }
   @media (width >= 48rem) {
-    .md\:w-\(--task-col-left\) {
-      width: var(--task-col-left);
-    }
   }
   @media (width >= 48rem) {
-    .md\:w-\(--task-col-right\) {
-      width: var(--task-col-right);
-    }
   }
   @media (width >= 40rem) {
     .sm\:grid-cols-2 {

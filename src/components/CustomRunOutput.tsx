@@ -26,7 +26,7 @@ export function CustomRunOutput({ language, result }: { language: Language; resu
     <>
       {result.compileFailed && (
         <div>
-          <p className="text-xs font-bold text-caution">⚠️ コンパイルエラー</p>
+          <p className="text-xs font-bold text-caution">⚠ コンパイルエラー</p>
           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 text-xs text-danger">
             {result.compileStderr}
           </pre>

@@ -137,7 +137,7 @@
 
   ::placeholder {
     opacity: 1;
-    color: color-mix(in oklab, currentcolor 50%, transparent);
+    color: var(--color-text-muted);
   }
 
   textarea {
