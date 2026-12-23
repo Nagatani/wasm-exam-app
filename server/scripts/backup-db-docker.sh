@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Snapshot the docker-compose-managed dev/self-hosted PostgreSQL
 # (docker-compose.yml's `db` service, repo root) via `docker compose exec`,
-# so pg_dump always matches the server's exact version.
+# so pg_dump always matches the server's exact version — and the uploaded
+# statement images on the host beside it (…-uploads.tar.gz).
 #
 # This sidesteps a host-vs-container PostgreSQL client version mismatch —
 # hit firsthand while adding this script: docker-compose.yml pins
@@ -26,6 +27,10 @@ POSTGRES_USER="${POSTGRES_USER:-wasm_exam}"
 POSTGRES_DB="${POSTGRES_DB:-wasm_exam}"
 
 cd "$REPO_ROOT"
+# shellcheck source=db-url.sh
+source "$REPO_ROOT/server/scripts/db-url.sh"
+# shellcheck source=backup-lib.sh
+source "$REPO_ROOT/server/scripts/backup-lib.sh"
 
 # `docker compose ps db` succeeds even when the service is stopped: ask for
 # the running services and look for db among them.
@@ -37,10 +42,10 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}.dump"
+OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}${BACKUP_SUFFIX:-}.dump"
 
 echo "Backing up (via docker compose exec) to $OUT_FILE ..."
-if ! docker compose exec -T db pg_dump -U "$POSTGRES_USER" -F c -d "$POSTGRES_DB" >"$OUT_FILE"; then
+if ! docker compose exec -T db pg_dump -U "$POSTGRES_USER" -F c -d "$POSTGRES_DB" </dev/null >"$OUT_FILE"; then
   # The shell redirect creates $OUT_FILE before the command can fail — don't
   # leave a 0-byte file that looks like a successful backup.
   rm -f "$OUT_FILE"
@@ -48,11 +53,5 @@ if ! docker compose exec -T db pg_dump -U "$POSTGRES_USER" -F c -d "$POSTGRES_DB
 fi
 echo "Done ($(du -h "$OUT_FILE" | cut -f1))."
 
-if [ "$RETENTION_DAYS" -gt 0 ]; then
-  DELETED="$(find "$BACKUP_DIR" -name 'wasm-exam-*.dump' -mtime "+$RETENTION_DAYS" -print)"
-  if [ -n "$DELETED" ]; then
-    echo "Pruning backups older than ${RETENTION_DAYS}d:"
-    echo "$DELETED"
-    find "$BACKUP_DIR" -name 'wasm-exam-*.dump' -mtime "+$RETENTION_DAYS" -delete
-  fi
-fi
+backup_uploads "$OUT_FILE"
+prune_backups "$BACKUP_DIR" "$RETENTION_DAYS"

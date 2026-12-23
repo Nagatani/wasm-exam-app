@@ -382,7 +382,7 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 
 ### バックアップ・リストア
 
-学籍番号・氏名・成績・初期パスワードを保存しているため、定期的なバックアップを推奨します。**管理された PostgreSQL を使う場合は、まずそのサービスのバックアップ機能を使ってください**。以下のスクリプトは自前で PostgreSQL を動かす場合向けです。
+学籍番号・氏名・成績・初期パスワードを保存しているため、定期的なバックアップを推奨します。バックアップは **DB と、問題文の画像の2つ**です（どちらかだけでは元に戻せません）。**管理された PostgreSQL を使う場合は、まずそのサービスのバックアップ機能を使ってください**。以下のスクリプトは自前で PostgreSQL を動かす場合向けです。
 
 - **`backup-db.sh` / `restore-db.sh`**：`DATABASE_URL` で到達できる PostgreSQL に対して、ホストの `pg_dump` / `pg_restore` を使います。クライアントのメジャーバージョンは DB サーバーと同じかそれ以上にしてください（古いと `server version mismatch` などで失敗します）。
   ```bash
@@ -395,8 +395,20 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
   server/scripts/backup-db-docker.sh
   server/scripts/restore-db-docker.sh server/backups/wasm-exam-20260914-120000.dump
   ```
-- バックアップは `wasm-exam-<日時>.dump`（pg_dump のカスタム形式）として `server/backups/`（Git 管理外）に保存し、`BACKUP_RETENTION_DAYS`（既定30、`0` で無効）より古いものを自動で削除します。失敗したときに空のファイルは残りません。
-- リストアは対象 DB の中身をすべて置き換える**破壊的な操作**なので、確認が出ます。復元後はマイグレーションの状態を確認してください（構成A は `npm --prefix server run db:migrate`、構成B は `server` コンテナの再起動で適用されます）。
+- バックアップは `wasm-exam-<日時>.dump`（pg_dump のカスタム形式）と、同じ日時の `wasm-exam-<日時>-uploads.tar.gz`（`UPLOADS_DIR` の画像）として `server/backups/`（Git 管理外）に保存し、`BACKUP_RETENTION_DAYS`（既定30、`0` で無効）より古いものを自動で削除します。失敗したときに途中のファイルは残りません。
+- リストアは対象 DB の中身をすべて置き換える**破壊的な操作**なので、確認が出ます。
+  1. **server を止めます**（セッションと採点待ちをメモリに持っているため）。接続が残っているときは警告が出ます。
+  2. リストアのスクリプトを実行します。いまの DB を `…-before-restore.dump` として保存してから、空にしたスキーマへ1つのトランザクションで復元します。途中で失敗したら DB は元のままです。バックアップより後のマイグレーションで増えた表も消えるので、アップグレード前のバックアップにも戻せます。DB が壊れていて事前の保存ができないときだけ `RESTORE_SKIP_BACKUP=1` を付けます。
+  3. ダンプと同じ場所に `…-uploads.tar.gz` があれば、画像も戻します（後から追加された画像は消しません）。
+  4. マイグレーションを適用して（構成A は `npm --prefix server run db:migrate`、構成B は次の起動時に自動）、server を起動します。
+  5. 画像の不足は、各試験の「公開前チェック」で確認できます（見つからない画像がエラーになります）。
+- 別のロールに与えた権限（GRANT）は復元されません。読み取り専用のロールなどを作っている場合は、付け直してください。
+- **構成B の画像**は `uploads` ボリュームにあり、上のスクリプトの対象になりません。DB と同じ時刻に、次のコマンドで保存・復元してください（server の起動中に実行します）。
+  ```bash
+  docker compose -f docker-compose.prod.yml exec -T server tar -czf - -C /app/server/uploads . > wasm-exam-uploads.tar.gz
+  docker compose -f docker-compose.prod.yml exec -T server tar -xzf - -C /app/server/uploads < wasm-exam-uploads.tar.gz
+  ```
+- スクリプトの動作は `server/scripts/test-restore.sh --docker` で確認できます（使い捨ての DB を使います。CI でも実行します）。
 - 定期実行の例（毎日3時、Linux の cron）：
   ```
   0 3 * * * cd /path/to/wasm-exam-app && server/scripts/backup-db-docker.sh >> /var/log/wasm-exam-backup.log 2>&1

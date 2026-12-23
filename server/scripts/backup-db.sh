@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Snapshot the PostgreSQL database at DATABASE_URL to a timestamped
-# pg_dump custom-format file, then prune backups older than
+# pg_dump custom-format file, and the uploaded statement images beside it
+# (…-uploads.tar.gz), then prune backups older than
 # BACKUP_RETENTION_DAYS (default 30; set 0 to disable pruning).
 #
 # For a self-managed PostgreSQL instance (local dev, or a self-hosted
@@ -22,6 +23,8 @@ RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 
 # shellcheck source=db-url.sh
 source "$SCRIPT_DIR/db-url.sh"
+# shellcheck source=backup-lib.sh
+source "$SCRIPT_DIR/backup-lib.sh"
 load_database_url "$SCRIPT_DIR/../.env" || exit 1
 
 if ! command -v pg_dump >/dev/null 2>&1; then
@@ -32,7 +35,7 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}.dump"
+OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}${BACKUP_SUFFIX:-}.dump"
 
 echo "Backing up to $OUT_FILE ..."
 if ! pg_dump --format=custom --file="$OUT_FILE" "$PG_URL"; then
@@ -44,11 +47,5 @@ if ! pg_dump --format=custom --file="$OUT_FILE" "$PG_URL"; then
 fi
 echo "Done ($(du -h "$OUT_FILE" | cut -f1))."
 
-if [ "$RETENTION_DAYS" -gt 0 ]; then
-  DELETED="$(find "$BACKUP_DIR" -name 'wasm-exam-*.dump' -mtime "+$RETENTION_DAYS" -print)"
-  if [ -n "$DELETED" ]; then
-    echo "Pruning backups older than ${RETENTION_DAYS}d:"
-    echo "$DELETED"
-    find "$BACKUP_DIR" -name 'wasm-exam-*.dump' -mtime "+$RETENTION_DAYS" -delete
-  fi
-fi
+backup_uploads "$OUT_FILE"
+prune_backups "$BACKUP_DIR" "$RETENTION_DAYS"
