@@ -21,7 +21,9 @@
 @layer tokens {
   :root,
   [data-theme='dark'] {
-    /* Monokai Pro (the official VS Code "Monokai Pro" filter). */
+    /* Monokai Pro (the official VS Code "Monokai Pro" filter). Native
+       scrollbars and controls go dark with it. */
+    color-scheme: dark;
     --pal-bg: #2d2a2e;
     --pal-surface: #403e41;
     --pal-surface-hover: #524f53;
@@ -51,6 +53,7 @@
     /* Solarized Light: base3 page, base2 cards, base02 text. Solarized's own
        body text (base00) and muted text (base01) fall short of AA on base2, so
        text is base02 and muted text is base01 deepened a step. */
+    color-scheme: light;
     --pal-bg: #fdf6e3;
     --pal-surface: #eee8d5;
     --pal-surface-hover: #e6dfca;
@@ -78,6 +81,7 @@
   [data-theme='white'] {
     /* Neutral grays on pure white; accents and editor colors after GitHub
        Light, deepened where needed. */
+    color-scheme: light;
     --pal-bg: #ffffff;
     --pal-surface: #f3f4f6;
     --pal-surface-hover: #e8eaed;

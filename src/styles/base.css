@@ -29,6 +29,9 @@
      Semantic colors are resolved where they are declared, so override them
      here too (not only the palette). */
   @media print {
+    :root {
+      color-scheme: light;
+    }
     .print-sheet {
       --color-bg: #ffffff;
       --color-surface: #ffffff;
