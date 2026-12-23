@@ -79,3 +79,7 @@ npm run docker:prod
 - 不具合の報告と提案：[Issue](https://github.com/Nagatani/wasm-exam-app/issues/new/choose)（個人情報や実際の試験問題は書かないでください）
 - 脆弱性の報告：[`SECURITY.md`](./SECURITY.md)
 - 変更の進め方：[`CONTRIBUTING.md`](./CONTRIBUTING.md)
+
+## ライセンス
+
+[MIT License](./LICENSE) です。利用しているライブラリや実行環境（Pyodide、clang、Monaco エディタ、AI モデルなど）には、それぞれのライセンスが適用されます。

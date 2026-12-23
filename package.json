@@ -2,6 +2,7 @@
   "name": "wasm-exam-app",
   "description": "ブラウザで受験・採点するプログラミング試験／演習システム",
   "private": true,
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Nagatani/wasm-exam-app.git"

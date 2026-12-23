@@ -2,6 +2,7 @@
   "name": "wasm-exam-server",
   "description": "wasm-exam-app の API サーバー（認証・作問・採点の管理、画面の配信）",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "version": "0.0.0",
   "engines": {
