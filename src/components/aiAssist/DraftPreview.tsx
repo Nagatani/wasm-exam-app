@@ -1,6 +1,7 @@
 import type { GeneratedDraft } from '../../ai/aiAssistVerify';
 import { draftWarnings } from '../../ai/draftWarnings';
 import type { Language } from '../../types/exam';
+import { CaseModeChoice, type CaseMode } from '../taskEditor/CaseModeChoice';
 
 // AI作問サポート's draft / variation preview: the statement, the verified test
 // cases to choose from, and 反映 (with an overwrite confirmation).
@@ -12,6 +13,9 @@ export function DraftPreview({
   selectedCount,
   applying,
   confirmOverwrite,
+  existingCaseCount,
+  caseMode,
+  onCaseModeChange,
   onToggle,
   onApply,
   onDiscard,
@@ -25,6 +29,9 @@ export function DraftPreview({
   selectedCount: number;
   applying: boolean;
   confirmOverwrite: boolean;
+  existingCaseCount: number;
+  caseMode: CaseMode;
+  onCaseModeChange: (mode: CaseMode) => void;
   onToggle: (index: number, checked: boolean) => void;
   onApply: () => void;
   onDiscard: () => void;
@@ -118,8 +125,11 @@ export function DraftPreview({
       {confirmOverwrite && (
         <div className="callout callout--warning mt-2 px-3 py-2 text-xs text-warning">
           <p className="mb-2">
-            問題文・初期テンプレートコードには既に内容があります。反映すると上書きされます（テストケース・解答例は既存のものに追加されます）。よろしいですか？
+            この問題には既に内容があります。反映すると、問題文・初期テンプレートコード・解答例が上書きされます（保存するまでは確定しません）。よろしいですか？
           </p>
+          {existingCaseCount > 0 && selectedCount > 0 && (
+            <CaseModeChoice existing={existingCaseCount} value={caseMode} onChange={onCaseModeChange} />
+          )}
           <div className="flex gap-2">
             <button
               type="button"

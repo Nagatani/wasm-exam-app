@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { getVerificationBundle } from '../api/exams';
+import { getVerificationBundle, type VerificationBundleTask } from '../api/exams';
 import { ApiError } from '../api/client';
 import type { Language } from '../types/exam';
-import { compareOutput } from '../lib/compareOutput';
+import { judgeSubmission } from '../../shared/judging.js';
+import { previewDifference } from '../lib/javaPreviewCheck';
 import { isServerExec } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
-import { checkSolution } from '../api/tasks';
+import { checkSolution, type SolutionCheckResponse } from '../api/tasks';
 
 // ExamDetailPage's 全問題の解答例を一括検証: run every task's reference solution
 // against its test cases (Java on the judge, the others in this browser), one
 // task at a time with progress.
 
-export type BatchVerifyStatus = 'AC' | 'WA' | 'CE' | 'NO_SOLUTION' | 'NO_TESTS' | 'ERROR';
+export type BatchVerifyStatus = 'AC' | 'WA' | 'RE' | 'TLE' | 'MLE' | 'CE' | 'NO_SOLUTION' | 'NO_TESTS' | 'ERROR';
 
 export interface BatchVerifyRow {
   taskId: string;
@@ -23,6 +24,36 @@ export interface BatchVerifyRow {
   total: number;
   maxTimeMs: number | null;
   detail?: string;
+  // Java: the student's 実行 differs from this result.
+  warning?: string;
+}
+
+// The solution once more, as the student's 実行 runs it (lib/javaPreviewCheck).
+async function previewWarning(
+  task: VerificationBundleTask,
+  code: string,
+  judged: SolutionCheckResponse['outcomes'],
+): Promise<string | undefined> {
+  try {
+    const run = await runClientSide(
+      task.language,
+      code,
+      task.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+      () => {},
+    );
+    if (run.compileFailed) return '生徒の「実行」（ブラウザ内の簡易実行）では、コンパイルエラーになります。';
+    const comparison = { mode: task.comparisonMode, floatTolerance: task.floatTolerance };
+    const differing = task.testCases.flatMap((tc, i) => {
+      const outcome = judged.find((o) => o.testCaseId === tc.id);
+      if (!outcome) return [];
+      const difference = previewDifference(outcome, run.outcomes.find((o) => o.testCaseId === tc.id), comparison);
+      return difference ? [`テストケース ${i + 1}：${difference}`] : [];
+    });
+    if (differing.length === 0) return undefined;
+    return `生徒の「実行」（ブラウザ内の簡易実行）では結果が違います（${differing.slice(0, 3).join('、')}${differing.length > 3 ? ' ほか' : ''}）。`;
+  } catch (err) {
+    return `生徒の「実行」の環境では確かめられませんでした：${err instanceof Error ? err.message : '実行に失敗しました。'}`;
+  }
 }
 
 export function useBatchVerify() {
@@ -87,14 +118,18 @@ export function useBatchVerify() {
           continue;
         }
         try {
-          const run = isServerExec(task.language)
-            ? await checkSolution(task.id, task.solutionCode)
+          const onJudge = isServerExec(task.language) ? await checkSolution(task.id, task.solutionCode) : null;
+          const inBrowser = onJudge
+            ? null
             : await runClientSide(
                 task.language,
                 task.solutionCode,
                 task.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
                 () => {},
               );
+          const run = onJudge ?? inBrowser!;
+          const stderrOf = (id: string) =>
+            onJudge?.outcomes.find((o) => o.testCaseId === id)?.stderr ?? inBrowser?.runtimeStderr[id];
           if (run.compileFailed) {
             addRow({
               taskId: task.id,
@@ -109,33 +144,36 @@ export function useBatchVerify() {
             });
             continue;
           }
-          let passed = 0;
-          let maxTimeMs: number | null = null;
-          for (const tc of task.testCases) {
-            const outcome = run.outcomes.find((o) => o.testCaseId === tc.id);
-            if (outcome && typeof outcome.timeMs === 'number') {
-              maxTimeMs = maxTimeMs === null ? outcome.timeMs : Math.max(maxTimeMs, outcome.timeMs);
+          // What grading would decide, test case by test case.
+          const verdict = judgeSubmission(
+            task.testCases,
+            0,
+            { compileFailed: false, outcomes: run.outcomes },
+            { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
+          );
+          const failedIndex = verdict.results.findIndex((r) => r.status !== 'AC');
+          const failed = verdict.results[failedIndex];
+          const times = run.outcomes.flatMap((o) => (typeof o.timeMs === 'number' ? [o.timeMs] : []));
+          let warning: string | undefined;
+          if (isServerExec(task.language)) {
+            if (active()) {
+              setVerifyProgress({ current: idx + 1, total: tasks.length, title: `${task.title}（生徒の「実行」の環境）` });
             }
-            if (
-              outcome &&
-              outcome.stage === 'success' &&
-              compareOutput(tc.expectedOutput, outcome.stdout, {
-                mode: task.comparisonMode,
-                floatTolerance: task.floatTolerance,
-              })
-            ) {
-              passed += 1;
-            }
+            warning = await previewWarning(task, task.solutionCode, run.outcomes);
           }
           addRow({
             taskId: task.id,
             order: task.order,
             title: task.title,
             language: task.language,
-            status: passed === task.testCases.length ? 'AC' : 'WA',
-            passed,
+            status: failed ? (failed.status as BatchVerifyStatus) : 'AC',
+            passed: verdict.results.filter((r) => r.status === 'AC').length,
             total: task.testCases.length,
-            maxTimeMs,
+            maxTimeMs: times.length > 0 ? Math.max(...times) : null,
+            ...(failed
+              ? { detail: [`テストケース ${failedIndex + 1} で ${failed.status}`, stderrOf(failed.testCaseId)].filter(Boolean).join('\n') }
+              : {}),
+            warning,
           });
         } catch (err) {
           addRow({

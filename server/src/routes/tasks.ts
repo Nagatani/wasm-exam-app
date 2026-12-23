@@ -1,7 +1,8 @@
 import { z } from '../lib/schema.ts';
-import { sql, updateById } from '../lib/db.ts';
+import { sql, updateById, type Db } from '../lib/db.ts';
 import type { ExamMode, Solution, Task, TestCase } from '../lib/dbTypes.ts';
 import {
+  closeTestCaseOrderGaps,
   insertTask,
   nextTaskOrder,
   nextTestCaseOrder,
@@ -87,11 +88,13 @@ tasksRouter.get('/:taskId', async (req, res) => {
   // examTitle: for the editor's breadcrumbs; examMode: AI hints are a
   // practice-only setting; examEditorCompletion: the preview's editor follows
   // the exam's 入力補完; objectives: the exam's 学習のねらい, to choose
-  // this task's from.
-  const [[exam], objectives] = await Promise.all([
+  // this task's from; siblings: the exam's tasks, to go to the next one.
+  const [[exam], objectives, siblings] = await Promise.all([
     sql<{ title: string; mode: ExamMode; editorCompletion: boolean }[]>`
       SELECT title, mode, "editorCompletion" FROM exams WHERE id = ${task.examId}`,
     examObjectives(sql, task.examId),
+    sql<{ id: string; title: string }[]>`
+      SELECT id, title FROM tasks WHERE "examId" = ${task.examId} ORDER BY "order", id`,
   ]);
   res.json({
     task: {
@@ -101,6 +104,7 @@ tasksRouter.get('/:taskId', async (req, res) => {
       examMode: exam?.mode ?? 'EXAM',
       examEditorCompletion: exam?.editorCompletion ?? true,
       objectives: objectives.map(({ id, unit, description }) => ({ id, unit, description })),
+      siblings,
     },
   });
 });
@@ -273,7 +277,13 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
       const failed = r.timedOut || r.oom || (r.exitCode ?? 1) !== 0;
       return {
         testCaseId: r.id,
-        stage: failed ? ('runtime_error' as const) : ('success' as const),
+        stage: r.timedOut
+          ? ('tle' as const)
+          : r.oom
+            ? ('mle' as const)
+            : failed
+              ? ('runtime_error' as const)
+              : ('success' as const),
         stdout: r.stdout,
         // Teacher-only route: a failed run's stderr (AI作問サポート's
         // auto-repair shows it to the model).
@@ -311,8 +321,9 @@ tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   res.status(201).json({ testCase });
 });
 
-// Bulk import — append many test cases at once (paste from a spreadsheet /
-// generator), after the existing ones.
+// Bulk import — add many test cases at once (paste from a spreadsheet /
+// generator, a template, an AI draft): after the existing ones, or in their
+// place with `replace`.
 const bulkTestCaseSchema = z.object({
   cases: z
     .array(
@@ -320,32 +331,56 @@ const bulkTestCaseSchema = z.object({
         input: testCaseText,
         expectedOutput: testCaseText,
         isSample: z.boolean().default(false),
+        timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
+        memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
       }),
     )
     .min(1)
     .max(200),
+  replace: z.boolean().default(false),
 });
+
+function testCasesOf(db: Db, taskId: string) {
+  return db<TestCase[]>`SELECT * FROM test_cases WHERE "taskId" = ${taskId} ORDER BY "order", id`;
+}
 
 tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
   const input = parseRequest(bulkTestCaseSchema, req.body);
-  await assertTaskInputsFit(sql, taskId, input.cases.map((c) => c.input));
-
-  const base = await nextTestCaseOrder(sql, taskId);
-  await sql`
-    INSERT INTO test_cases ${sql(
-      input.cases.map((c, i) => ({
-        taskId,
-        input: c.input,
-        expectedOutput: c.expectedOutput,
-        isSample: c.isSample,
-        order: base + i,
-      })),
-    )}`;
-  const testCases = await sql<TestCase[]>`
-    SELECT * FROM test_cases WHERE "taskId" = ${taskId} ORDER BY "order", id`;
+  const testCases = await sql.begin(async (tx) => {
+    if (input.replace) await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId}`;
+    await assertTaskInputsFit(tx, taskId, input.cases.map((c) => c.input));
+    const base = await nextTestCaseOrder(tx, taskId);
+    await tx`INSERT INTO test_cases ${tx(input.cases.map((c, i) => ({ taskId, ...c, order: base + i })))}`;
+    return testCasesOf(tx, taskId);
+  });
   res.status(201).json({ testCases });
+});
+
+// The editor's multiple selection: delete the chosen test cases, or make them
+// samples / hidden. Ids of another task's (or already deleted) ones are
+// ignored; the answer is the task's list as it is now.
+const testCaseIds = z.array(z.string()).min(1).max(1000);
+
+tasksRouter.post('/:taskId/test-cases/bulk-delete', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
+  const taskId = req.params.taskId;
+  const { ids } = parseRequest(z.object({ ids: testCaseIds }), req.body);
+  const testCases = await sql.begin(async (tx) => {
+    await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId} AND id IN ${tx(ids)}`;
+    await closeTestCaseOrderGaps(tx, taskId);
+    return testCasesOf(tx, taskId);
+  });
+  res.json({ testCases });
+});
+
+tasksRouter.post('/:taskId/test-cases/bulk-sample', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
+  const taskId = req.params.taskId;
+  const { ids, isSample } = parseRequest(z.object({ ids: testCaseIds, isSample: z.boolean() }), req.body);
+  await sql`UPDATE test_cases SET "isSample" = ${isSample} WHERE "taskId" = ${taskId} AND id IN ${sql(ids)}`;
+  res.json({ testCases: await testCasesOf(sql, taskId) });
 });
 
 // Re-grade every exam submission of this task against its current test cases

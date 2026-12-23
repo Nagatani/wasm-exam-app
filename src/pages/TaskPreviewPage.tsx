@@ -5,13 +5,14 @@ import { getTask, checkSolution } from '../api/tasks';
 import { ApiError } from '../api/client';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { MarkdownBody } from '../components/MarkdownBody';
+import { TaskSiblingNav } from '../components/taskEditor/TaskSiblingNav';
 import { CodeEditor } from '../components/CodeEditor';
 import { UserDrawer } from '../components/UserDrawer';
 import { ColumnDivider } from '../components/ColumnDivider';
 import { TaskColumnToggles } from '../components/TaskColumnToggles';
 import { useTaskLayout } from '../hooks/useTaskLayout';
 import { PageSkeleton } from '../components/Skeleton';
-import { RunStatus } from '../components/RunStatus';
+import { JAVA_BROWSER_RUN_NOTE, RunStatus } from '../components/RunStatus';
 import { RunButton } from '../components/RunButton';
 import { TaskLoadError } from '../components/TaskLoadError';
 import { COMPILE_FAILED_VERDICT, runInBrowser, useCodeRun } from '../hooks/useCodeRun';
@@ -78,11 +79,15 @@ export function TaskPreviewPage() {
     if (task) prewarmClientRunner(task.language);
   }, [task]);
 
-  async function handleRun() {
+  // Java's students run in the browser while grading uses the judge's JDK:
+  // `onJudge` shows what grading would decide.
+  const [ranOnJudge, setRanOnJudge] = useState(false);
+  async function handleRun(onJudge = false) {
     if (!task) return;
     taskLayout.showPanel('right');
+    setRanOnJudge(onJudge);
     await run.start(task.language, async (ctx) => {
-      if (isServerExec(task.language)) {
+      if (onJudge) {
         ctx.onProgress({ phase: 'server' });
         const checked = await checkSolution(task.id, code);
         if (checked.compileFailed) return { verdict: COMPILE_FAILED_VERDICT, compileStderr: checked.compileStderr };
@@ -151,6 +156,11 @@ export function TaskPreviewPage() {
             問題 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
           <div className="flex items-center gap-3">
+            <TaskSiblingNav
+              siblings={task.siblings ?? []}
+              taskId={task.id}
+              path={(id) => `/teacher/tasks/${id}/preview`}
+            />
             <UserDrawer />
           </div>
         </div>
@@ -239,6 +249,16 @@ export function TaskPreviewPage() {
               onRun={() => void handleRun()}
               disabled={run.running || !languageRunnable}
             />
+            {isServerExec(task.language) && !run.running && (
+              <button
+                type="button"
+                className="btn btn--lg flex-1 px-3 text-sm"
+                title="採点・提出と同じ JDK で実行します"
+                onClick={() => void handleRun(true)}
+              >
+                採点と同じ環境で実行
+              </button>
+            )}
           </div>
 
           <p className="well p-2 text-xs text-muted">
@@ -265,6 +285,7 @@ export function TaskPreviewPage() {
             progress={run.progress}
             verdict={run.verdict}
             compileError={run.compileError}
+            note={isServerExec(task.language) && !ranOnJudge ? JAVA_BROWSER_RUN_NOTE : undefined}
           />
 
           {run.verdict && run.verdict.overallStatus !== 'CE' && (

@@ -36,6 +36,12 @@ export function practiceBackupKey(userId: string, taskId: string): string {
   return `practice:${userId}:${taskId}`;
 }
 
+// A teacher's unsaved edits in the task editor: the basic-info form, or the
+// reference solution (per language).
+export function taskEditorBackupKey(userId: string, taskId: string, part: string): string {
+  return `edit:${userId}:${taskId}:${part}`;
+}
+
 export function readBackup(
   key: string,
   now = Date.now(),

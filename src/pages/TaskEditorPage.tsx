@@ -14,6 +14,8 @@ import {
   getTaskDeletionImpact,
   createTestCase,
   bulkCreateTestCases,
+  bulkDeleteTestCases,
+  bulkSetSample,
   updateTestCase,
   exportTask,
 } from '../api/tasks';
@@ -58,6 +60,13 @@ import { useRegradeJob } from '../hooks/useRegradeJob';
 import { RegradeStatus } from '../components/examResults/RegradeStatus';
 import { TaskUsageNotice } from '../components/TaskUsageNotice';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
+import { CaseModeChoice, type CaseMode } from '../components/taskEditor/CaseModeChoice';
+import { TestCaseSelectionBar } from '../components/taskEditor/TestCaseSelectionBar';
+import { TaskSiblingNav } from '../components/taskEditor/TaskSiblingNav';
+import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
+import { useAuth } from '../contexts/useAuth';
+import { useCodeBackup } from '../hooks/useCodeBackup';
+import { taskEditorBackupKey } from '../lib/localBackup';
 import { objectiveLabel } from '../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
@@ -92,7 +101,6 @@ const AI_HINT_MAX_STAGE_HELP_TEXT =
 function taskFormKey(t: TaskDetail): string {
   return JSON.stringify({
     title: t.title,
-    order: t.order,
     points: t.points,
     statementMarkdown: t.statementMarkdown,
     language: t.language,
@@ -114,12 +122,20 @@ function parseTagsInput(text: string): string[] {
 
 const COLLAPSE_TEST_CASES_ABOVE = 5;
 
+// Another task of the exam (前の問題 / 次の問題) starts from nothing: no
+// solution, check result or message of the previous one.
 export function TaskEditorPage() {
+  const { taskId } = useParams<{ taskId: string }>();
+  return <TaskEditor key={taskId} />;
+}
+
+function TaskEditor() {
   // A coding page: keep the screen from dimming while the student (or
   // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
   useScreenWakeLock();
   const { examId, taskId } = useParams<{ examId: string; taskId: string }>();
   const navigate = useNavigate();
+  const { profile } = useAuth();
   const [task, setTask] = useState<TaskDetail | null>(null);
   // The task as last rendered, for code after an await (saveBasicInfo).
   const taskRef = useLatestRef(task);
@@ -156,9 +172,12 @@ export function TaskEditorPage() {
   const regrade = useRegradeJob(task?.examId, task?.canEdit ?? false, () => setRegradeCount((n) => n + 1));
   const [regradeConfirmOpen, setRegradeConfirmOpen] = useState(false);
   const [tcDragIndex, setTcDragIndex] = useState<number | null>(null);
-  // A task loaded with many test cases shows them folded to one line each;
-  // cases added afterwards open expanded.
-  const [collapseTestCasesByDefault, setCollapseTestCasesByDefault] = useState(false);
+  // A task loaded with many test cases shows those folded to one line each;
+  // cases added afterwards open expanded, one added by hand with the focus.
+  const [foldedCaseIds, setFoldedCaseIds] = useState<ReadonlySet<string>>(new Set());
+  const [addedCaseId, setAddedCaseId] = useState<string | null>(null);
+  const [selectedCaseIds, setSelectedCaseIds] = useState<ReadonlySet<string>>(new Set());
+  const [bulkEditing, setBulkEditing] = useState(false);
   const [testCaseListError, setTestCaseListError] = useState<string | null>(null);
   // This page has three independently-saved sections (basic info / each test
   // case row / the reference solution) — each aggregated here so one banner
@@ -194,6 +213,7 @@ export function TaskEditorPage() {
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [includeTemplateCases, setIncludeTemplateCases] = useState(true);
   const [pendingTemplate, setPendingTemplate] = useState<TaskTemplate | null>(null);
+  const [caseMode, setCaseMode] = useState<CaseMode>('replace');
   const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [templateMsg, setTemplateMsg] = useState<string | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
@@ -231,15 +251,10 @@ export function TaskEditorPage() {
         setSavedSnapshot(taskFormKey(task));
         setSavedLanguage(task.language);
         setTagsText(task.tags.join(', '));
-        setCollapseTestCasesByDefault(task.testCases.length > COLLAPSE_TEST_CASES_ABOVE);
-        // Pre-fill the starter-code field with the language's skeleton when the
-        // task has none yet (leaves the form marked "未保存" so the teacher saves it).
-        // Not for a teacher who can only view it: they couldn't save it anyway.
-        if (task.canEdit && (!task.starterCode || task.starterCode.trim() === '')) {
-          setTask({ ...task, starterCode: LANGUAGE_TEMPLATE[task.language] });
-        } else {
-          setTask(task);
+        if (task.testCases.length > COLLAPSE_TEST_CASES_ABOVE) {
+          setFoldedCaseIds(new Set(task.testCases.map((tc) => tc.id)));
         }
+        setTask(task);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
       .finally(() => setLoading(false));
@@ -254,7 +269,6 @@ export function TaskEditorPage() {
     try {
       const { task: updated } = await updateTask(task.id, {
         title: task.title,
-        order: task.order,
         points: task.points,
         statementMarkdown: task.statementMarkdown,
         language: task.language,
@@ -388,7 +402,7 @@ export function TaskEditorPage() {
   // empty row from "＋テストケースを追加" is already persisted immediately
   // too), and the solution is handed to SolutionEditor as an override it
   // must still be explicitly saved.
-  async function handleApplyAiDraft(draft: AiAssistApplyDraft) {
+  async function handleApplyAiDraft(draft: AiAssistApplyDraft, caseMode: CaseMode) {
     if (!task) return;
     // Test cases first: if creating them fails (the error reaches the panel),
     // nothing of the draft is applied — no half-applied statement.
@@ -397,7 +411,9 @@ export function TaskEditorPage() {
       ({ testCases } = await bulkCreateTestCases(
         task.id,
         draft.testCases.map((tc, i) => ({ ...tc, isSample: i === 0 })),
+        caseMode === 'replace',
       ));
+      if (caseMode === 'replace') solutionCheck.close();
     }
     setTask((prev) =>
       prev
@@ -451,15 +467,16 @@ export function TaskEditorPage() {
       }
       let addedCasesCount = 0;
       if (includeTemplateCases && tpl.sampleCases.length > 0) {
-        const { testCases } = await bulkCreateTestCases(task.id, tpl.sampleCases);
+        const { testCases } = await bulkCreateTestCases(task.id, tpl.sampleCases, caseMode === 'replace');
+        if (caseMode === 'replace') solutionCheck.close();
         setTask((prev) => (prev ? { ...prev, testCases } : prev));
         addedCasesCount = tpl.sampleCases.length;
       }
       setShowTemplatePicker(false);
       setTemplateMsg(
         addedCasesCount > 0
-          ? `テンプレート「${tpl.name}」を適用し、テストケースひな形を ${addedCasesCount} 件追加しました。`
-          : `テンプレート「${tpl.name}」を適用しました。`,
+          ? `テンプレート「${tpl.name}」を適用し、テストケース ${addedCasesCount} 件を保存しました。問題文・初期コード・解答例はまだ保存されていません。`
+          : `テンプレート「${tpl.name}」を適用しました（まだ保存されていません）。`,
       );
     } catch (err) {
       setTemplateError(
@@ -475,7 +492,8 @@ export function TaskEditorPage() {
     const hasExisting =
       task.statementMarkdown.trim() !== '' ||
       !isUntouchedTemplate(task.starterCode ?? '') ||
-      (solutionEditorRef.current?.getCode() ?? '').trim() !== '';
+      (solutionEditorRef.current?.getCode() ?? '').trim() !== '' ||
+      (includeTemplateCases && task.testCases.length > 0);
     if (hasExisting) {
       setPendingTemplate(tpl);
     } else {
@@ -492,6 +510,7 @@ export function TaskEditorPage() {
         input: '',
         expectedOutput: '',
       });
+      setAddedCaseId(testCase.id);
       setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
     } catch (err) {
       setTestCaseListError(err instanceof ApiError ? err.message : 'テストケースの追加に失敗しました。');
@@ -520,6 +539,35 @@ export function TaskEditorPage() {
     } finally {
       setBoundaryBusy(false);
     }
+  }
+
+  // The list as the server has it after a change of several at once.
+  function adoptTestCases(testCases: TaskDetail['testCases']) {
+    setTask((prev) => (prev ? { ...prev, testCases } : prev));
+  }
+
+  async function changeSelected(change: (taskId: string, ids: string[]) => Promise<{ testCases: TaskDetail['testCases'] }>) {
+    if (!task || bulkEditing) return;
+    setBulkEditing(true);
+    setTestCaseListError(null);
+    try {
+      const { testCases } = await change(task.id, [...selectedCaseIds]);
+      adoptTestCases(testCases);
+      setSelectedCaseIds(new Set());
+    } catch (err) {
+      setTestCaseListError(err instanceof ApiError ? err.message : '選択したテストケースを変更できませんでした。');
+    } finally {
+      setBulkEditing(false);
+    }
+  }
+
+  function toggleSelected(id: string, selected: boolean) {
+    setSelectedCaseIds((prev) => {
+      const next = new Set(prev);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   function handleInsertBoundaryToBulk(label: string, sampleInput: string) {
@@ -572,6 +620,7 @@ export function TaskEditorPage() {
       timeLimitMs: payload.timeLimitMs,
       memoryLimitMb: payload.memoryLimitMb,
     });
+    setAddedCaseId(testCase.id);
     setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
   }
 
@@ -591,6 +640,22 @@ export function TaskEditorPage() {
       setBulkError(err instanceof ApiError ? err.message : '一括追加に失敗しました。');
     } finally {
       setBulkBusy(false);
+    }
+  }
+
+  // Unsaved edits of the form survive a crashed or reloaded tab.
+  const backupKey = (part: string) =>
+    task?.canEdit && profile ? taskEditorBackupKey(profile.id, task.id, part) : null;
+  const formBackup = useCodeBackup(backupKey('form'), task ? taskFormKey(task) : '', basicInfoDirty);
+  function restoreForm() {
+    const stored = formBackup.restore();
+    if (stored === null) return;
+    try {
+      const fields = JSON.parse(stored) as Partial<TaskDetail>;
+      setTask((prev) => (prev ? { ...prev, ...fields } : prev));
+      if (fields.tags) setTagsText(fields.tags.join(', '));
+    } catch {
+      // Written by this page; an unreadable one is simply not restored.
     }
   }
 
@@ -663,7 +728,14 @@ export function TaskEditorPage() {
               生徒画面でプレビュー
             </button>
           }
-        />
+        >
+          <TaskSiblingNav
+            siblings={task.siblings ?? []}
+            taskId={task.id}
+            path={(id) => `/teacher/exams/${examId}/tasks/${id}`}
+            beforeNavigate={confirmLeaveIfDirty(anyDirty)}
+          />
+        </PageHeader>
 
       {/* This page has 3 independently-saved sections (below); this banner is
           the one place that shows every unsaved one at once, so a save click
@@ -700,6 +772,16 @@ export function TaskEditorPage() {
         <ReadOnlyNotice />
       ) : (
         <>
+          {formBackup.pending && (
+            <div className="mb-4">
+              <RestoreBackupBanner
+                backup={formBackup.pending}
+                savedLabel="保存済みの基本情報"
+                onRestore={restoreForm}
+                onDiscard={formBackup.discard}
+              />
+            </div>
+          )}
           <RegradeStatus job={regrade.job} error={regrade.error} />
           <TaskUsageNotice
             taskId={task.id}
@@ -971,9 +1053,18 @@ export function TaskEditorPage() {
           />
         )}
 
-        <label className="field-label">
-          初期テンプレートコード（{LANGUAGE_LABEL[task.language]}）
-        </label>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm text-muted">初期テンプレートコード（{LANGUAGE_LABEL[task.language]}）</span>
+          {(task.starterCode ?? '').trim() === '' && (
+            <button
+              type="button"
+              className="btn btn--xs text-xs"
+              onClick={() => setTask({ ...task, starterCode: LANGUAGE_TEMPLATE[task.language] })}
+            >
+              ひな形を入れる
+            </button>
+          )}
+        </div>
         <div className="mb-3">
           <CodeEditor
             value={task.starterCode ?? ''}
@@ -1002,20 +1093,6 @@ export function TaskEditorPage() {
                   className={`w-24 ${inputClass}`}
                   value={task.points}
                   onValueChange={(points) => setTask({ ...task, points })}
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="task-order">
-                  表示順
-                </label>
-                <NumberInput
-                  id="task-order"
-                  integer
-                  min={0}
-                  max={100000}
-                  className={`w-24 ${inputClass}`}
-                  value={task.order}
-                  onValueChange={(order) => setTask({ ...task, order })}
                 />
               </div>
             </div>
@@ -1236,7 +1313,7 @@ export function TaskEditorPage() {
         title="定型テンプレートを適用"
         message={
           pendingTemplate
-            ? `テンプレート「${pendingTemplate.name}」を適用すると、現在の問題文・初期テンプレートコード・出力比較設定・解答例が上書きされます（テストケースは、いまあるものに追加されます）。よろしいですか？`
+            ? `テンプレート「${pendingTemplate.name}」を適用すると、現在の問題文・初期テンプレートコード・出力比較設定・解答例が上書きされます（保存するまでは確定しません）。よろしいですか？`
             : ''
         }
         confirmLabel="上書きして適用"
@@ -1246,7 +1323,11 @@ export function TaskEditorPage() {
           if (tpl) void applyTaskTemplate(tpl);
         }}
         onCancel={() => setPendingTemplate(null)}
-      />
+      >
+        {includeTemplateCases && task.testCases.length > 0 && (
+          <CaseModeChoice existing={task.testCases.length} value={caseMode} onChange={setCaseMode} />
+        )}
+      </ConfirmDialog>
 
       <section aria-labelledby="test-cases-heading" className="page-section">
         <div className="section-header">
@@ -1309,8 +1390,20 @@ export function TaskEditorPage() {
             error={bulkError}
             existingCases={task.testCases}
             taskTitle={task.title}
+            withLimits={showTestCaseLimits}
             insertSnippet={bulkInsertSnippet}
             onImport={handleBulkImport}
+          />
+        )}
+
+        {task.testCases.length > 0 && !readOnly && (
+          <TestCaseSelectionBar
+            total={task.testCases.length}
+            selected={selectedCaseIds.size}
+            busy={bulkEditing}
+            onSelectAll={(all) => setSelectedCaseIds(new Set(all ? task.testCases.map((tc) => tc.id) : []))}
+            onSetSample={(isSample) => void changeSelected((id, ids) => bulkSetSample(id, ids, isSample))}
+            onDelete={() => void changeSelected(bulkDeleteTestCases)}
           />
         )}
 
@@ -1318,9 +1411,7 @@ export function TaskEditorPage() {
         <div className="card card--flush card--divided">
           {task.testCases.map((tc, i) => (
             <div
-              // Include expectedOutput in the key so a value written by
-              // "実際の出力を期待値にする" remounts the row with fresh field state.
-              key={`${tc.id}@${tc.expectedOutput}`}
+              key={tc.id}
               draggable
               onDragStart={() => setTcDragIndex(i)}
               onDragOver={(e) => e.preventDefault()}
@@ -1348,7 +1439,8 @@ export function TaskEditorPage() {
                       : prev,
                   )
                 }
-                onDeleted={(id) =>
+                onDeleted={(id) => {
+                  toggleSelected(id, false);
                   setTask((prev) =>
                     prev
                       ? {
@@ -1359,14 +1451,22 @@ export function TaskEditorPage() {
                             .map((t, order) => ({ ...t, order })),
                         }
                       : prev,
-                  )
-                }
+                  );
+                }}
                 onDuplicate={handleDuplicateTestCase}
                 onDirtyChange={(dirty) => handleTestCaseDirtyChange(tc.id, dirty)}
                 showLimits={showTestCaseLimits}
                 label={`テストケース ${i + 1}`}
-                defaultCollapsed={collapseTestCasesByDefault}
+                defaultCollapsed={foldedCaseIds.has(tc.id)}
+                focusOnMount={tc.id === addedCaseId}
                 leading={
+                  <>
+                  <input
+                    type="checkbox"
+                    aria-label={`テストケース ${i + 1} を選択`}
+                    checked={selectedCaseIds.has(tc.id)}
+                    onChange={(e) => toggleSelected(tc.id, e.target.checked)}
+                  />
                   <span
                     aria-hidden="true"
                     className="cursor-grab select-none text-xs text-muted active:cursor-grabbing"
@@ -1374,6 +1474,7 @@ export function TaskEditorPage() {
                   >
                     ⠿
                   </span>
+                  </>
                 }
                 reorder={
                   <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
@@ -1408,6 +1509,7 @@ export function TaskEditorPage() {
         ref={solutionEditorRef}
         key={`${task.id}-${solutionLanguage}-${aiApplyCounter}`}
         taskId={task.id}
+        backupKey={backupKey(`solution:${solutionLanguage}`)}
         language={solutionLanguage}
         languageChangePending={task.language !== solutionLanguage}
         starterCode={task.starterCode ?? ''}
@@ -1442,6 +1544,7 @@ export function TaskEditorPage() {
           error={solutionCheck.error}
           applyingBulk={solutionCheck.applyingBulk}
           staleIds={solutionCheck.staleIds}
+          previewCheck={solutionCheck.previewCheck}
           onApply={solutionCheck.applyActual}
           onApplyBulk={solutionCheck.applyBulk}
           onDismiss={solutionCheck.close}

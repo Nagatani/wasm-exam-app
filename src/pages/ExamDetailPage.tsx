@@ -14,7 +14,7 @@ import {
 import { createTask, duplicateTask, updateTask } from '../api/tasks';
 import { listCourses } from '../api/courses';
 import { ApiError } from '../api/client';
-import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../lib/language';
+import { ALL_LANGUAGES, LANGUAGE_LABEL, LANGUAGE_TEMPLATE } from '../lib/language';
 import type { ExamDetail, ExamMode, ExamStatus, Language } from '../types/exam';
 import type { CourseSummary } from '../types/course';
 import { TopBar } from '../components/layout/TopBar';
@@ -226,7 +226,11 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     setAddingTask(true);
     setError(null);
     try {
-      const { task } = await createTask(exam.id, { title: `問題${exam.tasks.length + 1}` });
+      const { task } = await createTask(exam.id, {
+        title: `問題${exam.tasks.length + 1}`,
+        language: exam.defaultLanguage,
+        starterCode: LANGUAGE_TEMPLATE[exam.defaultLanguage],
+      });
       navigate(`/teacher/exams/${exam.id}/tasks/${task.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '問題の追加に失敗しました。');

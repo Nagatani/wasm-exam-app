@@ -1,3 +1,4 @@
+import type { CaseMode } from './taskEditor/CaseModeChoice';
 import { useEffect, useRef, useState } from 'react';
 import {
   generateEdgeCaseInputs,
@@ -98,7 +99,7 @@ export function AiAssistPanel({
   hasExistingContent: boolean;
   existingTask: AiAssistExistingTask;
   getCurrentSolutionCode?: () => string;
-  onApply: (draft: AiAssistApplyDraft) => Promise<void>;
+  onApply: (draft: AiAssistApplyDraft, caseMode: CaseMode) => Promise<void>;
   onAddTestCases: (testCases: { input: string; expectedOutput: string }[]) => Promise<void>;
   onApplyStarterCode: (starterCode: string) => void;
 }) {
@@ -122,6 +123,7 @@ export function AiAssistPanel({
   const [draft, setDraft] = useState<GeneratedDraft | null>(null);
   const [draftSelected, setDraftSelected] = useState<boolean[]>([]);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [caseMode, setCaseMode] = useState<CaseMode>('replace');
 
   // Edge-case mode state
   const [edgeCases, setEdgeCases] = useState<GeneratedEdgeCases | null>(null);
@@ -395,7 +397,7 @@ export function AiAssistPanel({
   }
 
   function requestApplyDraft() {
-    if (hasExistingContent) {
+    if (hasExistingContent || existingTask.testCases.length > 0) {
       setConfirmOverwrite(true);
       return;
     }
@@ -414,7 +416,7 @@ export function AiAssistPanel({
         starterCode: draft.starterCode,
         solutionCode: draft.solutionCode,
         testCases: selectedCases,
-      });
+      }, caseMode);
       setDraft(null);
       setDraftSelected([]);
       setPrompt('');
@@ -766,6 +768,9 @@ export function AiAssistPanel({
               selectedCount={selectedDraftCount}
               applying={applying}
               confirmOverwrite={confirmOverwrite}
+              existingCaseCount={existingTask.testCases.length}
+              caseMode={caseMode}
+              onCaseModeChange={setCaseMode}
               onToggle={(i, checked) =>
                 setDraftSelected((prev) => prev.map((v, idx) => (idx === i ? checked : v)))
               }

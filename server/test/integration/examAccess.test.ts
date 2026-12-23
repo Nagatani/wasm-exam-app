@@ -37,6 +37,8 @@ function writes(examId: string, taskId: string, testCaseId: string, studentId: s
     ['PATCH', `/api/tasks/${taskId}`, { title: '変更' }],
     ['POST', `/api/tasks/${taskId}/test-cases`, { input: '1', expectedOutput: '1', isSample: false }],
     ['POST', `/api/tasks/${taskId}/test-cases/bulk`, { cases: [] }],
+    ['POST', `/api/tasks/${taskId}/test-cases/bulk-delete`, { ids: [testCaseId] }],
+    ['POST', `/api/tasks/${taskId}/test-cases/bulk-sample`, { ids: [testCaseId], isSample: false }],
     ['PUT', `/api/tasks/${taskId}/solutions/JS`, { code: 'x' }],
     ['DELETE', `/api/tasks/${taskId}/solutions/JS`],
     ['POST', `/api/tasks/${taskId}/regrade`],

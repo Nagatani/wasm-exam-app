@@ -1,7 +1,51 @@
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS, type LimitRange } from '../../judge/runner/shared/limits.js';
+
 export interface BulkTestCase {
   input: string;
   expectedOutput: string;
   isSample: boolean;
+  // Java only; absent = the default.
+  timeLimitMs?: number;
+  memoryLimitMb?: number;
+}
+
+export type BulkFormat = 'standard' | 'csv' | 'json';
+
+// JSON whose first key looks like a list of test cases, or a CSV / TSV header
+// row. In the standard format either would be read as one case's input.
+const LOOKS_LIKE_JSON = /^\s*(\[\s*\{|\{)[\s\S]*"(input|expectedOutput|testCases|cases)"\s*:/;
+const LOOKS_LIKE_CSV_HEADER = /^\s*"?(input|stdin)"?\s*[,\t]/i;
+
+/** The format `text` seems to be in, judging by its content alone. */
+export function guessFormat(text: string): BulkFormat {
+  const body = text.replace(/^\uFEFF/, '');
+  if (LOOKS_LIKE_JSON.test(body)) return 'json';
+  if (LOOKS_LIKE_CSV_HEADER.test(body)) return 'csv';
+  return 'standard';
+}
+
+/** The format of a loaded file: by its extension, else by its content. */
+export function formatOfFile(fileName: string, text: string): BulkFormat {
+  if (/\.json$/i.test(fileName)) return 'json';
+  if (/\.(csv|tsv)$/i.test(fileName)) return 'csv';
+  return guessFormat(text);
+}
+
+// A limit read from a file: the nearest one the judge applies (an exam's
+// import does the same), or undefined when the file has none.
+function readLimit(value: unknown, range: LimitRange): number | undefined {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return undefined;
+  return Math.min(range.max, Math.max(range.min, Math.round(n)));
+}
+
+function limitsOf(time: unknown, memory: unknown): Pick<BulkTestCase, 'timeLimitMs' | 'memoryLimitMb'> {
+  const timeLimitMs = readLimit(time, JAVA_TIME_LIMIT_MS);
+  const memoryLimitMb = readLimit(memory, JAVA_MEMORY_LIMIT_MB);
+  return {
+    ...(timeLimitMs !== undefined ? { timeLimitMs } : {}),
+    ...(memoryLimitMb !== undefined ? { memoryLimitMb } : {}),
+  };
 }
 
 // Bulk import format: cases separated by a line that is exactly `===`; within
@@ -134,6 +178,10 @@ export function parseCsvTsvCases(text: string): BulkTestCase[] {
   let inputIdx = 0;
   let expectedIdx = 1;
   let sampleIdx = 2;
+  // Only by their header names: a fourth column of a file without one could
+  // be anything.
+  let timeIdx = -1;
+  let memoryIdx = -1;
   let startRow = 0;
 
   const firstRowNormalized = rawRows[0].map((cell) => cell.trim().toLowerCase());
@@ -154,6 +202,8 @@ export function parseCsvTsvCases(text: string): BulkTestCase[] {
     if (foundInput !== -1) inputIdx = foundInput;
     if (foundExpected !== -1) expectedIdx = foundExpected;
     if (foundSample !== -1) sampleIdx = foundSample;
+    timeIdx = firstRowNormalized.indexOf('timelimitms');
+    memoryIdx = firstRowNormalized.indexOf('memorylimitmb');
   }
 
   const cases: BulkTestCase[] = [];
@@ -163,6 +213,7 @@ export function parseCsvTsvCases(text: string): BulkTestCase[] {
       input: r[inputIdx] ?? '',
       expectedOutput: r[expectedIdx] ?? '',
       isSample: parseSampleFlag(r[sampleIdx]),
+      ...limitsOf(r[timeIdx], r[memoryIdx]),
     });
   }
   return cases;
@@ -213,6 +264,7 @@ export function parseJsonCases(text: string): BulkTestCase[] {
       input: (rec.input as string | undefined) ?? '',
       expectedOutput: (rec.expectedOutput as string | undefined) ?? '',
       isSample: (rec.isSample as boolean | undefined) ?? false,
+      ...limitsOf(rec.timeLimitMs, rec.memoryLimitMb),
     };
   });
 }
@@ -224,26 +276,29 @@ function escapeCsvCell(value: string): string {
   return value;
 }
 
-export function exportCasesToCsv(cases: readonly BulkTestCase[]): string {
-  const lines = ['input,expectedOutput,isSample'];
+// `withLimits`: a Java task's, whose time / memory limits are in effect.
+export function exportCasesToCsv(cases: readonly BulkTestCase[], withLimits = false): string {
+  const lines = [`input,expectedOutput,isSample${withLimits ? ',timeLimitMs,memoryLimitMb' : ''}`];
   for (const tc of cases) {
     lines.push(
       [
         escapeCsvCell(tc.input),
         escapeCsvCell(tc.expectedOutput),
         tc.isSample ? 'true' : 'false',
+        ...(withLimits ? [tc.timeLimitMs ?? '', tc.memoryLimitMb ?? ''] : []),
       ].join(','),
     );
   }
   return lines.join('\n');
 }
 
-export function exportCasesToJson(cases: readonly BulkTestCase[]): string {
+export function exportCasesToJson(cases: readonly BulkTestCase[], withLimits = false): string {
   return JSON.stringify(
-    cases.map(({ input, expectedOutput, isSample }) => ({
+    cases.map(({ input, expectedOutput, isSample, timeLimitMs, memoryLimitMb }) => ({
       input,
       expectedOutput,
       isSample,
+      ...(withLimits ? { timeLimitMs, memoryLimitMb } : {}),
     })),
     null,
     2,

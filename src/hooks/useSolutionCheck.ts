@@ -1,12 +1,14 @@
-import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
-import { checkSolution, updateTestCase } from '../api/tasks';
+import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { checkSolution, updateTestCase, type SolutionCheckResponse } from '../api/tasks';
 import { ApiError } from '../api/client';
 import type { Language, TaskDetail, TestCase } from '../types/exam';
 import { compareOutput } from '../lib/compareOutput';
 import { isServerExec } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
 import type { TestCaseRowHandle } from '../components/TestCaseRow';
+import { previewDifference } from '../lib/javaPreviewCheck';
 import type {
+  PreviewCheck,
   SolutionCheckRow,
   SolutionCheckStatus,
 } from '../components/taskEditor/SolutionCheckPanel';
@@ -27,6 +29,11 @@ export function useSolutionCheck(
   // The input each row was produced from: a row whose test case input has
   // changed since is stale, and its output must not become the expected one.
   const [ranInputs, setRanInputs] = useState<Map<string, string>>(new Map());
+
+  // Java: the student's 実行 tried after the judge's run.
+  const [previewCheck, setPreviewCheck] = useState<PreviewCheck | null>(null);
+  const previewRef = useRef<AbortController | null>(null);
+  useEffect(() => () => previewRef.current?.abort(), []);
 
   const currentInput = new Map((task?.testCases ?? []).map((tc) => [tc.id, tc.input]));
   const isStale = (id: string) => ranInputs.has(id) && currentInput.get(id) !== ranInputs.get(id);
@@ -51,6 +58,8 @@ export function useSolutionCheck(
     setChecking(true);
     setCheckError(null);
     setCheckRows(null);
+    previewRef.current?.abort();
+    setPreviewCheck(null);
     try {
       // Auto-save any dirty test cases before verifying so stale DB test cases
       // are never silently checked (Java reads from DB; client-side uses the
@@ -85,14 +94,18 @@ export function useSolutionCheck(
         }
       }
 
-      const run = isServerExec(language)
-        ? await checkSolution(task.id, code)
+      const onJudge = isServerExec(language) ? await checkSolution(task.id, code) : null;
+      const inBrowser = onJudge
+        ? null
         : await runClientSide(
             language,
             code,
             testCasesToRun.map((tc) => ({ id: tc.id, input: tc.input })),
             () => {},
           );
+      const run = onJudge ?? inBrowser!;
+      const stderrOf = (id: string) =>
+        onJudge?.outcomes.find((o) => o.testCaseId === id)?.stderr ?? inBrowser?.runtimeStderr[id];
       if (run.compileFailed) {
         setCheckError(run.compileStderr || 'コンパイル／構文エラーが発生しました。');
         return;
@@ -118,7 +131,8 @@ export function useSolutionCheck(
               isSample: tc.isSample,
               expected: tc.expectedOutput,
               actual: outcome.stdout,
-              status: outcome.stage === 'tle' || outcome.stage === 'mle' ? 'timeout' : 'error',
+              status: outcome.stage === 'runtime_error' ? 'error' : outcome.stage,
+              stderr: stderrOf(tc.id),
               timeMs: outcome.timeMs,
             };
           }
@@ -140,10 +154,55 @@ export function useSolutionCheck(
           };
         }),
       );
+      if (onJudge) void runPreviewCheck(language, code, testCasesToRun, onJudge.outcomes);
     } catch (err) {
       setCheckError(err instanceof ApiError ? err.message : '検証の実行に失敗しました。');
     } finally {
       setChecking(false);
+    }
+  }
+
+  // Java only: the same program as the student's 実行 runs it. The result above
+  // is already shown; this adds where the two differ.
+  async function runPreviewCheck(
+    language: Language,
+    code: string,
+    testCases: TestCase[],
+    judged: SolutionCheckResponse['outcomes'],
+  ) {
+    if (!task) return;
+    const comparison = { mode: task.comparisonMode, floatTolerance: task.floatTolerance };
+    const controller = new AbortController();
+    previewRef.current = controller;
+    setPreviewCheck({ state: 'running' });
+    try {
+      const run = await runClientSide(
+        language,
+        code,
+        testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+        () => {},
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      if (run.compileFailed) {
+        setPreviewCheck({ state: 'compile_error', message: run.compileStderr });
+        return;
+      }
+      const differences = new Map<string, NonNullable<SolutionCheckRow['preview']>>();
+      for (const outcome of judged) {
+        const id = outcome.testCaseId;
+        const difference = previewDifference(
+          outcome,
+          run.outcomes.find((o) => o.testCaseId === id),
+          comparison,
+        );
+        if (difference) differences.set(id, { difference, stderr: run.runtimeStderr[id] });
+      }
+      setCheckRows((prev) => prev?.map((r) => ({ ...r, preview: differences.get(r.testCaseId) })) ?? prev);
+      setPreviewCheck({ state: 'done' });
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setPreviewCheck({ state: 'failed', message: err instanceof Error ? err.message : '実行に失敗しました。' });
     }
   }
 
@@ -223,6 +282,8 @@ export function useSolutionCheck(
   }
 
   function close() {
+    previewRef.current?.abort();
+    setPreviewCheck(null);
     setCheckRows(null);
     setCheckError(null);
   }
@@ -234,6 +295,7 @@ export function useSolutionCheck(
     applyingBulk,
     // Rows whose test case input changed after the check ran.
     staleIds,
+    previewCheck,
     run: runSolutionCheck,
     applyActual: applyActualAsExpected,
     applyBulk: applyBulkActualAsExpected,
