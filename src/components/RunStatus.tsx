@@ -31,7 +31,7 @@ interface RunStatusProps {
   note?: string;
 }
 
-// Java's 実行 runs on Espresso in the browser, its grading on the judge's JDK.
+// Java's 実行 runs on Demitasse in the browser, its grading on the judge's JDK.
 export const JAVA_BROWSER_RUN_NOTE =
   'Java の「実行」はブラウザ上の簡易実行です。提出・採点は JDK 25 で行うため、まれに結果が異なることがあります。';
 

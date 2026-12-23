@@ -140,15 +140,15 @@ Cross-Origin-Embedder-Policy: require-corp
 | `off` | 送らない |
 
 - まず `report` のまま授業で一通り使い（C・Python・AI 機能を使うならそれも）、ログに `CSP violation` が出ないことを確認してから `enforce` にしてください。
-- Monaco・JS/TS・Python・C・Java（Espresso）は `enforce` で動作することを自動テストで確認しています。AI 機能（WebLLM）も、実際のモデル（Qwen3.5 4B）のダウンロードと AI作問サポートの下書き生成（Java の解答例を judge で実行して期待値を求める流れを含む）で、`enforce` のまま違反が出ないことを確認しています（自動テストではありません）。学内ミラーなど既定以外の配信元を使う場合は、まず `report` で確かめてください。
+- Monaco・JS/TS・Python・C・Java（Demitasse）は `enforce` で動作することを自動テストで確認しています。AI 機能（WebLLM）も、実際のモデル（Qwen3.5 4B）のダウンロードと AI作問サポートの下書き生成（Java の解答例を judge で実行して期待値を求める流れを含む）で、`enforce` のまま違反が出ないことを確認しています（自動テストではありません）。学内ミラーなど既定以外の配信元を使う場合は、まず `report` で確かめてください。
 - Pyodide を別ホストに置いた場合は、`CSP_EXTRA_SOURCES` にその origin を空白区切りで追加してください（同一オリジンなら不要）。
 
 ## judge（採点・Java 実行）
 
 judge は生徒のコードをコンパイル・実行するサンドボックスのコンテナです。
 
-- **本採点はすべて judge で行います**。試験の最終提出・時間切れの自動提出・再採点では、全言語（C / Java / JS / TS / Python）の下書きを judge が実行して採点します。生徒の「実行」（お試し）はすべてブラウザ内です（Java は Espresso による簡易実行）。
-- **judge はブラウザと同じ実行環境で採点**するので、「実行」と本採点で結果がずれません（Java を除く。Java は「実行」が Espresso、採点が JDK 25 です）。C は clang 16 で WebAssembly（wasm32-wasi）にして Node の WASI で実行、Python はブラウザと同じ版の Pyodide、JS/TS はブラウザと共通の入出力コード（`judge/runner/shared/`）を使います。時間制限もブラウザと同じ（C/JS/TS 10秒・Python 15秒。テストケースごとの設定は Java のみ有効）。
+- **本採点はすべて judge で行います**。試験の最終提出・時間切れの自動提出・再採点では、全言語（C / Java / JS / TS / Python）の下書きを judge が実行して採点します。生徒の「実行」（お試し）はすべてブラウザ内です（Java は Demitasse による簡易実行）。
+- **judge はブラウザと同じ実行環境で採点**するので、「実行」と本採点で結果がずれません（Java を除く。Java は「実行」が Demitasse、採点が JDK 25 です）。C は clang 16 で WebAssembly（wasm32-wasi）にして Node の WASI で実行、Python はブラウザと同じ版の Pyodide、JS/TS はブラウザと共通の入出力コード（`judge/runner/shared/`）を使います。時間制限もブラウザと同じ（C/JS/TS 10秒・Python 15秒。テストケースごとの設定は Java のみ有効）。
 - 最終提出は押した時点で確定し（提出時刻もその時点）、採点は裏で行います（生徒の画面は待ち順付きの「採点中」→数秒で結果）。**judge が止まっていても提出は失われません**。「採点中」のまま `GRADING_RETRY_MS`（既定5秒）を基底とした指数バックオフ（ジッター付き・上限60秒）で再試行し、それでも駄目なら次項の見回りが judge の復旧後に採点し直します。サーバーを再起動しても、採点中の受験は起動時に再開されます。
 - **採点の見回り**：1分ごと（`GRADING_SWEEP_INTERVAL_SECONDS`）に、①制限時間を過ぎたのに誰も画面を開いていない受験を締切時刻で自動提出し、②再試行を使い切った「採点中」の受験を、judge が応答するようになっていれば採点し直します。サーバーの再起動や誰かのアクセスを待たずに結果がそろいます。
 - **試験には judge が必須です**。`JUDGE_URL` が空だと、試験の最終提出は受け付けますが「採点中」のまま採点されず（judge を設定して再起動すると採点されます）。公開前チェックでもエラーになります。演習の C / JS / TS / Python は生徒のブラウザの実行結果で判定するので、judge がなくても使えます（Java は「実行」だけでき、提出には judge が必要です）。
@@ -269,6 +269,7 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
 
 ### 静的アセットのキャッシュとリバースプロキシ圧縮（gzip / brotli）
 
+- Java の「実行」に使う Demitasse の wasm は、アプリと一緒に `/assets` から配信します。そのライセンスに従い、ビルドには `LICENSE` と `THIRD-PARTY-LICENSES.txt` も入れて、`/licenses/demitasse-wasm/` で配信しています（`vite.config.ts` がビルド時にパッケージからコピーします）。
 - `server` は Vite のハッシュ付きビルド成果物（`/assets/*`）に `Cache-Control: public, max-age=31536000, immutable`、`index.html`（SPA フォールバックを含む）に `Cache-Control: no-cache` を付与します。
 - リバースプロキシ（Nginx / Caddy 等）で **gzip / brotli 圧縮**を有効にすると、JS/CSS バンドルや JSON 応答の転送量を削減できます（Nginx 例：`gzip on; gzip_types text/plain text/css application/javascript application/json image/svg+xml;`）。
 

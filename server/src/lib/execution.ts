@@ -80,7 +80,7 @@ export const MAX_RUNTIME_STDERR_CHARS = 2000;
 
 // `previewOnly`: an ephemeral 実行 (the exam preview, practice's run), where
 // a server-exec language (Java) may also bring the browser's own outcomes
-// (Espresso) — the verdict is only shown, never stored. A recorded submit
+// (Demitasse) — the verdict is only shown, never stored. A recorded submit
 // passes false, so Java is always run on the judge from its source.
 export async function resolveOutcomes(
   body: unknown,
