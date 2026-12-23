@@ -1,6 +1,11 @@
 {
   "name": "wasm-exam-app",
+  "description": "ブラウザで受験・採点するプログラミング試験／演習システム",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nagatani/wasm-exam-app.git"
+  },
   "version": "0.0.0",
   "type": "module",
   "engines": {

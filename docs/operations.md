@@ -110,6 +110,54 @@ npm run deploy
 
 マイグレーションの適用状況は、構成A では `npm --prefix server run db:status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
 
+## 環境変数の一覧
+
+### サーバー（実行時）
+
+構成A は `server/.env`、構成B は `server/.env.prod.docker` に書きます。変更したらサーバーを再起動してください（構成B は `docker compose -f docker-compose.prod.yml up -d` でコンテナを作り直します）。
+
+| 変数 | 既定 | 内容 |
+|---|---|---|
+| `DATABASE_URL` | なし（必須） | PostgreSQL の接続先 |
+| `DATABASE_POOL_SIZE` | 10 | DB への最大接続数（1〜100） |
+| `PORT` | 4000 | 待ち受けるポート（構成B では変えないでください） |
+| `NODE_ENV` | なし（構成B のイメージは `production`） | `production` でセッション Cookie に `Secure` が付く（HTTPS 必須） |
+| `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン |
+| `TRUST_PROXY` | `false` | 信頼するリバースプロキシの段数（[ログイン・アカウントの保護](#ログインアカウントの保護)） |
+| `ALLOW_SIGNUP` | `true` | `false` で新規登録を閉じる（同上） |
+| `LOGIN_MAX_FAILURES` / `LOGIN_MAX_FAILURES_PER_IP` / `LOGIN_LOCKOUT_MINUTES` | 10 / 300 / 15 | ログイン失敗の上限（学籍番号と IP の組 / IP 全体）とロックの分数（同上） |
+| `SESSION_CLEANUP_INTERVAL_HOURS` | 6 | 期限切れセッションを削除する間隔（0 で無効） |
+| `JUDGE_URL` | なし | judge の URL（構成B は compose が設定） |
+| `JUDGE_CONCURRENCY` ほか `JUDGE_*`・`GRADING_*` | — | [負荷制御の設定](#負荷制御の設定) |
+| `CSP_MODE` / `CSP_EXTRA_SOURCES` | `report` / なし | [Content-Security-Policy](#content-security-policycsp) |
+| `UPLOADS_DIR` | `server/uploads` | 問題文の画像の保存先（構成B では変えないでください） |
+| `RUNTIMES_DIR` | `server/runtimes` | `/runtimes` で配信する実行環境の置き場所 |
+| `CLIENT_DIST_PATH` | `dist` | 配信するフロントエンドのビルド（通常は変更不要） |
+| `UV_THREADPOOL_SIZE` | Node.js の既定 4（構成B は 16） | [ログインの集中への対策](#uv_threadpool_sizeログインパスワード変更ラッシュ対策)。Node.js の起動前に必要なので、構成A では `.env` ではなくシェルや systemd / pm2 の設定に書く |
+| `MIGRATE_ON_START` | `true` | 構成B のみ。`false` で起動時のマイグレーションを省く |
+
+### Docker Compose
+
+シェルの環境変数か、compose ファイルと同じ場所の `.env` に書きます。
+
+| 変数 | 既定 | 内容 |
+|---|---|---|
+| `JUDGE_CPUS` / `JUDGE_MEM_LIMIT` / `JUDGE_MAX_CONCURRENT` | 2.0 / 1g / 2 | judge の CPU・メモリ・同時実行数（[採点の処理能力](#採点の処理能力一斉提出への備え)） |
+| `SERVER_BIND_ADDRESS` | `127.0.0.1` | 構成B のみ。4000 番を公開するアドレス |
+| `SELF_HOST_RUNTIMES` | 0 | 構成B のみ。`1` で実行環境をイメージに含める（[学内サーバーからの配信](#学内サーバーからの配信runtimes)） |
+| `JUDGE_CONCURRENCY` / `UV_THREADPOOL_SIZE` | `JUDGE_MAX_CONCURRENT` と同じ / 16 | 構成B のみ。`server` コンテナに渡す値（`server/.env.prod.docker` の値より優先） |
+
+### フロントエンド（ビルド時）
+
+`.env.production.local` に書き、変更したら再ビルドします。構成B のイメージは `VITE_RUNTIMES_BASE_URL` を `SELF_HOST_RUNTIMES` から設定します。
+
+| 変数 | 既定 | 内容 |
+|---|---|---|
+| `VITE_API_BASE_URL` | 空（同一オリジン） | 本番では空のままにする |
+| `VITE_RUNTIMES_BASE_URL` | なし（公開 CDN） | Pyodide・Monaco・clang の配信元（例：`/runtimes`） |
+| `VITE_PYODIDE_BASE_URL` | なし | Pyodide だけの配信元（指定すると上より優先） |
+| `VITE_WEBLLM_MODEL_BASE_URL` / `VITE_WEBLLM_WASM_BASE_URL` | なし（Hugging Face / GitHub raw） | AI 機能のモデルと wasm の配信元（[学内ミラーの必須ヘッダー](#pyodide--webllm-学内ミラーの必須ヘッダー)） |
+
 ## HTTP ヘッダー
 
 ### 必須：COOP / COEP
@@ -195,10 +243,10 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 | `JUDGE_MEM_LIMIT` | judge（compose） | 1g | judge のメモリ上限 |
 
 - Java の演習の提出と講師の解答例検証は、裏の採点より**優先して**処理されます（最終提出が殺到しても採点待ちの後ろに並びません）。講師の再採点（`regrade`）はバックグラウンド優先度で実行されるため、これらを妨げません。生徒の「実行」は Java もブラウザ内なので judge を使いません。
-- 「実行」はユーザーあたり同時1件までです（超過は即 429）。裏の採点は順番待ちになるだけです。
+- judge を使う操作（Java の演習の提出・講師の解答例検証）は、ユーザーあたり同時1件までです（超過は即 429）。裏の採点は順番待ちになるだけです。
 - `server` は**単一インスタンスで運用してください**。同時実行の制御・ログイン試行の記録はプロセスのメモリ上にあるため、複数インスタンスにすると制限が正しく効きません。
 - judge も1台です。処理能力は judge に割り当てる CPU（`JUDGE_CPUS` と `JUDGE_MAX_CONCURRENT`）で調整します（下記）。
-- server の設定値（環境変数）はすべて `server/src/config.ts` で読み込み、起動時に検証します。値が不正（例：`JUDGE_CONCURRENCY=four`）だとエラーを出して起動しません。起動ログの `config:` 行に、実際に使われる主な値が出ます。
+- 数値の設定などは `server/src/config.ts` が起動時に検証します（全項目は「[環境変数の一覧](#環境変数の一覧)」）。値が不正（例：`JUDGE_CONCURRENCY=four`）だとエラーを出して起動しません。起動ログの `config:` 行に、実際に使われる主な値が出ます。
 
 ### 採点の処理能力（一斉提出への備え）
 
@@ -251,7 +299,7 @@ Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自�
   ダウンロード先を変える場合は `node scripts/fetch-runtimes.mjs <dir>` とし、サーバーの環境変数 `RUNTIMES_DIR` に同じ場所を指定します。
 - 取得するものは、ブラウザのコードと同じ定数（`src/runner/runtimeVersions.js`、Pyodide は `judge/runner/shared/limits.js`）で版を固定しています。Pyodide・Monaco は npm パッケージから（npm が完全性を検証）、clang は固定した SHA-256 と照合して取得します。ブラウザも clang を使う前に同じハッシュで照合します（CDN から取得した場合も同じです）。
 - これらの版を上げたときは、取得し直して再ビルドしてください（古い版は自動では消えません）。`/runtimes/*` は版ごとのパスなので 1 年間の不変キャッシュを付けて配信しています。
-- 確認方法：DevTools の Network タブで、`pyodide.js`・`loader.js`・`.webc` が `/runtimes/` から読み込まれていること。
+- 確認方法：DevTools の Network タブで、`pyodide.mjs`・`loader.js`・`.webc` が `/runtimes/` から読み込まれていること。
 - 以前からある `VITE_PYODIDE_BASE_URL` も引き続き使えます（指定すると Pyodide だけはそちらが優先されます）。
 
 ### AI 機能のモデル
@@ -367,7 +415,7 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 | Java の演習の提出が失敗する | `JUDGE_URL` が空、または judge が停止。「管理者メニュー」の「サービス状態」か judge のヘルスチェックで確認 |
 | 提出が「採点中」のまま進まない | judge が停止している。復旧すれば自動で採点される（提出は失われない）。server のログに `grading attempt ... failed` が出ていないか確認 |
 | Java の提出・解答例検証が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
-| 429（前の実行がまだ処理中）が頻発する | 同じ生徒が連続で「実行」している。受験者数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
+| Java の演習の提出・解答例の検証が 429 になる | 同じ人の前の提出・検証がまだ処理中か、judge の待ち行列があふれている。人数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
 | DB に繋がらない（`role "…" does not exist`・`password authentication failed` など） | 接続先のポート違い（開発環境は 5433。5432 だと別の PostgreSQL に繋がることがある）。`DATABASE_URL` を確認 |
 | `npm install` 後に `build` / `lint` / テストが失敗する | Node が古い（`engines` は 26 以降）。`node -v` を確認し、26 以降に上げる |
 | マイグレーションのずれの警告 | 構成A：`npm --prefix server run db:status` で確認 → `db:migrate`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |

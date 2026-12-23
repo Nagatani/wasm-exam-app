@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 脆弱性の報告
+    url: https://github.com/Nagatani/wasm-exam-app/security/advisories/new
+    about: セキュリティ上の問題は、公開の Issue ではなくこちらから非公開で報告してください。
+  - name: Java の「実行」と採点の結果の違い
+    url: https://github.com/Nagatani/Demitasse/issues
+    about: ブラウザの「実行」だけ結果が違う場合は、Java の実行環境 Demitasse の Issue へお願いします。

@@ -1,13 +1,13 @@
 # 開発ガイド
 
-開発環境の作り方は [README の「開発環境」](../README.md#開発環境) を参照してください。ここではディレクトリ構成・コマンド・自動テストをまとめます。設計判断の背景は [`CLAUDE.md`](../CLAUDE.md) にあります。
+開発環境の作り方は [README の「開発環境」](../README.md#開発環境) を参照してください。ここではディレクトリ構成・コマンド・自動テスト・CI をまとめます。全体の仕組みは [`architecture.md`](./architecture.md)、設計判断の詳細は [`CLAUDE.md`](../CLAUDE.md)（英語）、変更の進め方は [`CONTRIBUTING.md`](../CONTRIBUTING.md) にあります。
 
 ## ディレクトリ構成
 
 ```
 .
 ├── src/                    # フロントエンド（React + Vite + TypeScript + 素の CSS。設計は frontend-css.md）
-│   ├── runner/             # ブラウザ内の言語別ランナー（C / JS / TS / Python）
+│   ├── runner/             # ブラウザ内の言語別ランナー（C / Java / JS / TS / Python）
 │   └── ai/                 # ブラウザ内LLM（AI作問サポート・AIヒント）
 ├── server/                 # バックエンド（Node.js の node:http + TypeScript + PostgreSQL（postgres ドライバで SQL を直接書く））
 │   ├── db/migrations/      # スキーマ（マイグレーションの SQL。適用は src/lib/migrate.ts）
@@ -22,7 +22,8 @@
 ├── e2e/                    # Playwright によるブラウザ E2E テスト
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
 ├── docker-compose.prod.yml # 運用構成B：server + judge（judge は内部ネットワークのみ）
-├── docs/                   # ドキュメント
+├── .github/                # CI、Dependabot、Issue・プルリクエストのテンプレート
+└── docs/                   # ドキュメント（全体の仕組みは architecture.md）
 ```
 
 フロントエンド（リポジトリ直下）と `server/` は別々の npm プロジェクトで、`node_modules` も別です。
@@ -54,6 +55,7 @@
 | `npm run db:status` | 未適用・適用後に変更されたマイグレーションを表示するだけ（あれば終了コード 1） |
 | `npm run db:new -- <名前>` | 新しいマイグレーション `db/migrations/<日時>_<名前>/migration.sql` を作る（中身の SQL は自分で書く） |
 | `npm run backup` / `npm run restore` | DB のバックアップ / リストア（[operations.md](./operations.md#バックアップリストア)） |
+| `npm run reset-password -- <学籍番号> [新パスワード]` | パスワードの再設定（教員にも使える。[operations.md](./operations.md#生徒アカウントの一括作成と初期パスワード)） |
 
 ### Docker
 
@@ -84,13 +86,25 @@
 | `npm --prefix server run test:watch` | サーバーの単体テストを監視モードで実行（変更のたびに再実行） | なし |
 | `npm --prefix server run typecheck:test` | テストコードの型チェック | なし |
 
+### どのテストを実行するか
+
+| 変更した場所 | 実行するもの |
+|---|---|
+| フロントエンドの補助関数（`src/lib/` など） | `npm run lint`、`npm run test:frontend`、`npm run build` |
+| 画面・画面の流れ | 上に加えて `npm run test:e2e`。見た目が変わったら `npm run docs:screenshots` |
+| サーバーの API・DB | `npm --prefix server test`、`npm --prefix server run typecheck:test`、`npm run test:integration` |
+| 採点・judge・`judge/runner/shared/` | judge を再ビルドして `npm run test:judge` と `npm run test:e2e`。性能に関わるなら `loadtest-grading.ts` |
+| `docs/` のうちヘルプに出る3つ | `npm run test:frontend`（リンク・見出し・画像の確認） |
+
+### テストの仕組み
+
 - サーバーのテストは `node:test` で、`server/test/run.ts`（`node test/run.ts unit|integration|judge`）がスイートごとの環境変数・オプションを設定して実行します。ファイルを指定すると、そのファイルだけを実行します（例：`npm --prefix server test -- test/csv.test.ts`。`node --test` のオプションは `--test-name-pattern=…` のように `=` でつなぐ）。アサーションは `server/test/expect.ts`（`node:assert` 上の `expect(x).toBe(y)` 形式の小さなヘルパーとモック関数）を使います。
 - テストはそれぞれ専用の DB（`wasm_exam_test` / `wasm_exam_judge_test` / `wasm_exam_e2e_test`）を自動作成して使います。名前が `_test` で終わらない DB には接続しないため、開発用 DB が消えることはありません。
 - E2E テストは本番と同じ構成（本番ビルドを `server` が配信）でポート 4173 に起動し、CSP を適用した状態で実行します。環境変数で範囲を広げられます。
   - `E2E_WITH_C=1` … C の実行も確認（clang 約106MB を取得）
   - `E2E_JUDGE_URL=<URL>` … 使う judge（既定 `http://localhost:4001`）。試験の提出は judge で採点されるので、judge は必須
   - `E2E_RUNTIMES_DIR=<dir>` … `node scripts/fetch-runtimes.mjs <dir>` で取得した実行環境を `/runtimes` から配信するビルドで実行し、Chromium からは外部 CDN（jsDelivr・Wasmer）を名前解決できなくする。学内配信だけで Monaco・Python・C（`E2E_WITH_C=1` と併用）が動くことの確認に使う
-- `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・Java プレビュー・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
+- `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・judge での Java の実行・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
 
 ## AI機能の実機計測
 
@@ -107,9 +121,23 @@
 - 進捗はケースごとにこのブラウザ（`localStorage`）に保存されます。再読み込みやタブの破棄で止まったときは、ページを開き直すと「続きから再開する」「途中までを JSON で保存」が出ます。
 - プロンプトやモデルを変えるときは、変更の前後でこのページを実行して結果を比べてください。ケースを変えると以前の結果と比べられなくなるので、変えるときはケースの追加にとどめます。
 
-## ドキュメント用スクリーンショットの更新
+## ドキュメントの更新
+
+- 文書には現在の状態だけを書きます（日付入りの変更履歴は書きません）。挙動を変えたら、同じプルリクエストで該当する文書を直してください。
+
+| 変えたもの | 直す文書 |
+|---|---|
+| 講師・生徒の画面や操作 | `teacher-guide.md`、手順に関わるなら `lecture-preparation.md` |
+| 言語の実行環境・制限・判定ルール | `languages.md` |
+| サーバーの環境変数 | `operations.md` の「環境変数の一覧」、`server/.env.example`、`server/.env.prod.docker.example` |
+| 構成・データの流れ・テーブル | `architecture.md` |
+| 設計上の約束 | `CLAUDE.md`、方針そのものなら `design-principles.md` |
+
+### ヘルプに表示する文書
 
 `docs/lecture-preparation.md`・`docs/teacher-guide.md`・`docs/languages.md` は、講師向けの「ヘルプ」画面（`/teacher/help`）にもそのまま表示されます（`src/lib/helpDocs.ts` がリンクと画像をアプリ用に書き換えます）。これらのファイルでは、リンクは相対パスと GitHub の見出しアンカーで書き、Mermaid の図や HTML は使わないでください（アプリでは表示されません）。リンク先の見出しと画像の存在は `src/lib/helpDocs.test.ts` が確認します。
+
+### スクリーンショット
 
 `docs/teacher-guide.md` や `docs/lecture-preparation.md` で参照している画面キャプチャ（`docs/images/*.png`）は、Playwright で自動生成・更新できます。UI を変更したときは、以下のコマンドで最新の画面に差し替えてください。
 
@@ -134,4 +162,21 @@ npm run docs:screenshots
 | `frontend` | lint、フロントエンド単体テスト、ビルド |
 | `server` | ビルド、テストの型チェック、単体テスト、結合テスト（PostgreSQL 16） |
 | `judge` | `docker-compose.yml` の judge をビルド・起動し、judge 経由のテスト |
+| `docker` | `docker-compose.prod.yml` の構文確認、サーバーのイメージのビルド、イメージ内の CLI と起動ファイルが読み込めることの確認 |
 | `e2e` | judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
+
+このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、上の5つのジョブの成功が必要です。
+
+## 依存の更新
+
+- `.github/dependabot.yml` により、フロントエンド・`server/`・GitHub Actions の更新が月1回、まとめてプルリクエストになります。脆弱性の修正は、これとは別に随時届きます。
+- 次のものは自動更新の対象にしていません。生徒のコードを動かす環境で、ブラウザと judge の版をそろえる必要があるためです。上げるときは両側を同時に変え、judge を再ビルドして `npm run test:judge` と `npm run test:e2e` を実行してください（版のずれは `server/test/runtimeParity.test.ts` が検出します）。
+
+| 対象 | 版を書いている場所 |
+|---|---|
+| Pyodide | `judge/runner/shared/limits.js` と `judge/runner/package.json` |
+| sucrase | `package.json` と `judge/runner/package.json` |
+| clang | `src/runner/runtimeVersions.js`（ブラウザ）と `judge/Dockerfile`（judge） |
+| Monaco エディタ | `src/runner/runtimeVersions.js` |
+| Demitasse（ブラウザの Java） | `package.json`（配布ファイルの URL） |
+| judge の Node・JDK | `judge/Dockerfile` |

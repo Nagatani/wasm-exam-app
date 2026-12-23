@@ -1,0 +1,21 @@
+name: 機能の提案
+description: 新しい機能や改善の提案
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先に [ロードマップ](https://github.com/Nagatani/wasm-exam-app/blob/main/docs/roadmap.md) の「意図的に対象外としたもの」と [設計の方針](https://github.com/Nagatani/wasm-exam-app/blob/main/docs/design-principles.md) をご覧ください。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること
+      description: 授業・試験のどの場面で、誰が困るか
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 提案
+    validations:
+      required: true

@@ -1,0 +1,53 @@
+name: 不具合の報告
+description: 期待どおりに動かないことの報告
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        このリポジトリは公開されています。**学籍番号・氏名・成績・パスワード、実際の試験問題は書かないでください**（画像やログも同じです）。
+  - type: textarea
+    id: what
+    attributes:
+      label: 起きたこと
+      description: 期待した動作と、実際の動作
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: コードの実行や採点に関するものは、短いプログラムと入力も書いてください
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 場所
+      options:
+        - 生徒の画面（試験・演習）
+        - 講師の画面（作問・成績・管理）
+        - コードの実行（ブラウザ）
+        - 採点（judge）
+        - AI機能
+        - 構築・運用
+        - ドキュメント
+        - その他・分からない
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: 解答言語（関係する場合）
+      options: [C, Java, JavaScript, TypeScript, Python]
+  - type: textarea
+    id: env
+    attributes:
+      label: 環境
+      description: ブラウザと OS の版、サーバーの構成（開発環境 / 構成A / 構成B）、コミット
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ
+      description: ブラウザのコンソール、server・judge のログなど（個人情報は消してください）
+      render: text
