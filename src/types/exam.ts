@@ -248,6 +248,8 @@ export interface TaskResultColumn {
   title: string;
   order: number;
   points: number;
+  // How the graded submissions did on each test case.
+  testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
 }
 
 export interface StudentTaskCell {
@@ -259,12 +261,26 @@ export interface StudentTaskCell {
   pasteCount: number | null;
   pastedCharCount: number | null;
   timeSpentSeconds: number | null;
+  hasFeedback: boolean;
 }
+
+export type AttemptState = 'NOT_STARTED' | 'IN_PROGRESS' | 'GRADING' | 'SUBMITTED';
 
 export interface StudentResultRow {
   id: string;
   studentNumber: string;
   displayName: string;
+  // false = taken off the course after taking the exam (履修外).
+  enrolled: boolean;
+  // Where the newest attempt stands; the scores are the latest graded one's.
+  state: AttemptState;
+  inProgress: {
+    attemptNumber: number;
+    startedAt: string;
+    deadline: string | null;
+    draftedTasks: number;
+    lastSavedAt: string | null;
+  } | null;
   results: StudentTaskCell[];
   totalScore: number;
   lastSubmittedAt: string | null;
@@ -359,6 +375,8 @@ export interface PracticeStudentTaskCell {
   taskId: string;
   submissionCount: number;
   solved: boolean;
+  // Which submission was the first AC (1-based); null while unsolved.
+  attemptsToSolve: number | null;
   bestScore: number | null;
   lastStatus: SubmissionOverallStatus | null;
   lastSubmittedAt: string | null;
@@ -368,6 +386,8 @@ export interface PracticeStudentRow {
   id: string;
   studentNumber: string;
   displayName: string;
+  // false = taken off the course after working on the set (履修外).
+  enrolled: boolean;
   tasks: PracticeStudentTaskCell[];
   solvedCount: number;
   submissionCount: number;
@@ -389,6 +409,12 @@ export interface PracticeHistoryEntry {
   overallStatus: SubmissionOverallStatus;
   score: number;
   submittedAt: string;
+}
+
+// One practice submission's per-test outcomes, loaded when it is opened.
+export interface PracticeSubmissionResults {
+  results: SubmissionDetailResult[];
+  testCases: SubmissionDetailTestCase[];
 }
 
 export interface PracticeHistory {

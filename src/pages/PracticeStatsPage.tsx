@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useParams } from '../lib/routerContext';
-import { getPracticeHistory, getPracticeStats } from '../api/exams';
+import {
+  downloadPracticeStatsCsv,
+  getPracticeHistory,
+  getPracticeStats,
+  getPracticeSubmissionResults,
+} from '../api/exams';
 import { ActivityCompact, ActivityLogDetail } from '../components/ActivityLogView';
 import { ApiError } from '../api/client';
 import type {
@@ -8,6 +13,7 @@ import type {
   PracticeStats,
   PracticeStudentRow,
   PracticeStudentTaskCell,
+  PracticeSubmissionResults,
 } from '../types/exam';
 import { TopBar } from '../components/layout/TopBar';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -20,9 +26,35 @@ import { Section } from '../components/layout/Section';
 import { HelpPopover } from '../components/HelpPopover';
 import { StatStrip } from '../components/layout/StatStrip';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
+import { matchesText } from '../lib/examResultsView';
+import { activityAttention } from '../lib/activityTracker';
 import { useOnChange } from '../hooks/useOnChange';
+import { usePolledData } from '../hooks/usePolledData';
+import { useUrlParams } from '../hooks/useUrlParams';
+import { RefreshButton } from '../components/RefreshButton';
+import { SubmissionDiffDialog } from '../components/SubmissionDiffDialog';
+import { SortHeader } from '../components/examResults/ResultsTableParts';
+import { sortFromParam, sortRows, sortToParam } from '../components/examResults/sorting';
+import { TestCaseResultTable } from '../components/examResults/TestCaseResultTable';
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
+const ROW_FILTERS: RowFilter[] = ['all', 'active', 'inactive', 'struggling'];
+
+const SORT_KEYS = ['studentNumber', 'displayName', 'solvedCount', 'submissionCount', 'lastSubmittedAt', 'activity'] as const;
+type PracticeSortKey = (typeof SORT_KEYS)[number];
+const isPracticeSortKey = (key: string): key is PracticeSortKey => (SORT_KEYS as readonly string[]).includes(key);
+
+function practiceSortValue(key: PracticeSortKey, s: PracticeStudentRow): string | number | null {
+  if (key === 'activity') return activityAttention(s.activity);
+  if (key === 'lastSubmittedAt') return s.lastSubmittedAt ? Date.parse(s.lastSubmittedAt) : null;
+  return s[key];
+}
+
+// Every 30s while the class is on it (someone submitted in the last hour).
+function refreshInterval(stats: PracticeStats): number | null {
+  const hourAgo = Date.now() - 60 * 60_000;
+  return stats.students.some((s) => s.lastSubmittedAt && Date.parse(s.lastSubmittedAt) > hourAgo) ? 30_000 : null;
+}
 
 // One student × task cell: solved ✓ / tried-but-not-solved ✗ (with count) / untouched.
 function CellButton({
@@ -38,11 +70,12 @@ function CellButton({
     return <span className="text-muted">-</span>;
   }
   const struggling = isStruggling(cell);
+  const label = cell.solved ? `✓ ${cell.attemptsToSolve}回目で正解` : `✗ ${cell.submissionCount}回`;
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={selected}
+      aria-expanded={selected}
       title={`提出 ${cell.submissionCount} 回 ・ 最高 ${cell.bestScore ?? 0} 点 ・ 最終 ${formatDateTime(cell.lastSubmittedAt)}${
         struggling ? ' ・ つまずき（未正解のまま複数回提出）' : ''
       }`}
@@ -50,8 +83,43 @@ function CellButton({
         cell.solved ? 'text-success' : 'text-danger'
       } ${struggling ? 'bg-warning-tint' : ''} ${selected ? 'bg-accent-tint ring-1 ring-accent' : 'hover:bg-raised'}`}
     >
-      {cell.solved ? '✓' : '✗'} {cell.submissionCount}回{struggling && <span aria-hidden="true"> ⚑</span>}
+      {label}{struggling && <span aria-hidden="true"> ⚑</span>}
     </button>
+  );
+}
+
+// The opened submission: the code and, loaded on opening, how it did on each
+// test case.
+function HistoryEntryDetail({ examId, submissionId, title, code }: { examId: string; submissionId: string; title: string; code: string }) {
+  const [detail, setDetail] = useState<PracticeSubmissionResults | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getPracticeSubmissionResults(examId, submissionId)
+      .then((d) => {
+        if (!cancelled) setDetail(d);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : '判定の詳細の取得に失敗しました。');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [examId, submissionId]);
+  return (
+    <div className="border-t border-default">
+      <pre className="max-h-72 overflow-auto p-2 text-xs">{code || '(空)'}</pre>
+      <div className="p-2">
+        {error && <p className="text-xs text-danger">{error}</p>}
+        {!detail && !error && <p className="text-xs text-muted">読み込み中...</p>}
+        {detail &&
+          (detail.results.length > 0 ? (
+            <TestCaseResultTable title={title} testCases={detail.testCases} results={detail.results} />
+          ) : (
+            <p className="text-xs text-muted">テストケースごとの結果はありません（コンパイルエラーなど）。</p>
+          ))}
+      </div>
+    </div>
   );
 }
 
@@ -69,10 +137,13 @@ function HistoryPanel({
   const [history, setHistory] = useState<PracticeHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // The submission compared with the one before it.
+  const [diffIndex, setDiffIndex] = useState<number | null>(null);
 
   useOnChange(`${examId}/${student.id}/${taskId}`, () => {
     setHistory(null);
     setError(null);
+    setDiffIndex(null);
   });
   useEffect(() => {
     // A quick click on another cell: the slower answer for the previous one
@@ -93,7 +164,7 @@ function HistoryPanel({
   }, [examId, student.id, taskId]);
 
   return (
-    <section className="mt-4 rounded-lg border border-accent-soft bg-surface p-4" aria-label="提出履歴">
+    <section className="rounded-lg border border-accent-soft bg-surface p-4" aria-label="提出履歴">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold">
           {student.studentNumber} {student.displayName} の提出履歴
@@ -136,13 +207,30 @@ function HistoryPanel({
                 <span className="ml-auto text-muted">{openId === s.id ? '▼' : '▶'} コード</span>
               </button>
               {openId === s.id && (
-                <pre className="max-h-72 overflow-auto border-t border-default p-2 text-xs">
-                  {s.code || '(空)'}
-                </pre>
+                <>
+                  <HistoryEntryDetail examId={examId} submissionId={s.id} title={history.task.title} code={s.code} />
+                  {i + 1 < history.submissions.length && (
+                    <div className="px-2 pb-2">
+                      <button type="button" className="btn btn--sm" onClick={() => setDiffIndex(i)}>
+                        前の提出との差分
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </li>
           ))}
         </ol>
+      )}
+      {history && diffIndex !== null && (
+        <SubmissionDiffDialog
+          open
+          oldLabel={`#${history.submissions.length - diffIndex - 1}`}
+          newLabel={`#${history.submissions.length - diffIndex}`}
+          oldCode={history.submissions[diffIndex + 1].code}
+          newCode={history.submissions[diffIndex].code}
+          onClose={() => setDiffIndex(null)}
+        />
       )}
     </section>
   );
@@ -157,31 +245,55 @@ function HistoryPanel({
  */
 export function PracticeStatsPage() {
   const { examId } = useParams<{ examId: string }>();
-  const [stats, setStats] = useState<PracticeStats | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<RowFilter>('all');
+  const {
+    data: stats,
+    error,
+    updatedAt,
+    refreshing,
+    reload,
+  } = usePolledData(
+    examId ?? '',
+    () => getPracticeStats(examId!),
+    refreshInterval,
+    '演習の状況の取得に失敗しました。',
+  );
+  const [params, setParams] = useUrlParams();
+  const query = params.get('q') ?? '';
+  const filter = ROW_FILTERS.find((f) => f === params.get('filter')) ?? 'all';
+  const sort = useMemo(() => sortFromParam(params.get('sort'), isPracticeSortKey), [params]);
   const [selected, setSelected] = useState<{ studentId: string; taskId: string } | null>(null);
-
-  useEffect(() => {
-    if (!examId) return;
-    getPracticeStats(examId)
-      .then(setStats)
-      .catch((err) => setError(err instanceof ApiError ? err.message : '演習の状況の取得に失敗しました。'));
-  }, [examId]);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     if (!stats) return [];
-    const q = query.trim().toLowerCase();
-    return stats.students.filter((s) => {
+    const shown = stats.students.filter((s) => {
       if (filter === 'active' && s.submissionCount === 0) return false;
       if (filter === 'inactive' && s.submissionCount > 0) return false;
       if (filter === 'struggling' && strugglingTaskIds(s.tasks).length === 0) return false;
-      return !q || s.studentNumber.toLowerCase().includes(q) || s.displayName.toLowerCase().includes(q);
+      return matchesText(s, query);
     });
-  }, [stats, query, filter]);
+    return sort ? sortRows(shown, (s) => practiceSortValue(sort.key, s), sort.dir) : shown;
+  }, [stats, query, filter, sort]);
 
-  if (error) {
+  function handleSort(key: PracticeSortKey) {
+    const first = key === 'studentNumber' || key === 'displayName' ? 'asc' : 'desc';
+    setParams({ sort: sortToParam({ key, dir: sort?.key === key ? (sort.dir === 'asc' ? 'desc' : 'asc') : first }) });
+  }
+
+  async function handleDownload() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      await downloadPracticeStatsCsv(examId!);
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : 'CSVのダウンロードに失敗しました。');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  if (error && !stats) {
     return (
       <PageError
         message={error}
@@ -196,10 +308,11 @@ export function PracticeStatsPage() {
   }
   if (!stats || !examId) return <PageSkeleton />;
 
-  const activeCount = stats.students.filter((s) => s.submissionCount > 0).length;
-  const strugglingCount = stats.students.filter((s) => strugglingTaskIds(s.tasks).length > 0).length;
-  const totalSubmissions = stats.students.reduce((n, s) => n + s.submissionCount, 0);
-  const selectedStudent = selected ? stats.students.find((s) => s.id === selected.studentId) : undefined;
+  // Students taken off the course are listed, not counted.
+  const enrolled = stats.students.filter((s) => s.enrolled);
+  const activeCount = enrolled.filter((s) => s.submissionCount > 0).length;
+  const strugglingCount = enrolled.filter((s) => strugglingTaskIds(s.tasks).length > 0).length;
+  const totalSubmissions = enrolled.reduce((n, s) => n + s.submissionCount, 0);
 
   return (
     <div className="page">
@@ -212,18 +325,35 @@ export function PracticeStatsPage() {
         ]}
       />
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <ExamPageHeader examId={examId} title={stats.exam.title} mode="PRACTICE" />
+        <ExamPageHeader
+          examId={examId}
+          title={stats.exam.title}
+          mode="PRACTICE"
+          actions={
+            <>
+              <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
+              <button type="button" onClick={() => void handleDownload()} disabled={downloading} className="btn">
+                {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
+              </button>
+            </>
+          }
+        />
+        {(error ?? downloadError) && (
+          <p role="alert" className="mb-4 text-sm text-danger">
+            {error ?? downloadError}
+          </p>
+        )}
       <Section title="概要">
       <StatStrip
         label="演習の概要"
         items={[
-          { label: '取り組んだ生徒', value: `${activeCount} / ${stats.students.length}` },
+          { label: '取り組んだ生徒', value: `${activeCount} / ${enrolled.length}` },
           { label: '提出の総数', value: String(totalSubmissions) },
           { label: '問題数', value: String(stats.tasks.length) },
           {
             label: '全問正解した生徒',
             value: String(
-              stats.tasks.length === 0 ? 0 : stats.students.filter((s) => s.solvedCount === stats.tasks.length).length,
+              stats.tasks.length === 0 ? 0 : enrolled.filter((s) => s.solvedCount === stats.tasks.length).length,
             ),
           },
           {
@@ -265,7 +395,7 @@ export function PracticeStatsPage() {
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => setParams({ q: e.target.value })}
           placeholder="学籍番号・氏名で検索"
           aria-label="学籍番号・氏名で検索"
           className="input input--sm px-3 py-1.5"
@@ -279,13 +409,13 @@ export function PracticeStatsPage() {
             ['struggling', 'つまずき ⚑'],
           ]}
           value={filter}
-          onChange={setFilter}
+          onChange={(f: RowFilter) => setParams({ filter: f === 'all' ? '' : f })}
         />
         <span className="flex items-center text-xs text-muted">
           表示 {rows.length} / {stats.students.length} 人
           <HelpPopover
             label="表の見かた"
-            text={`問題の列のセルを押すと、その生徒の提出履歴（コード）を表示します。⚑ は ${STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題です。`}
+            text={`問題の列のセルを押すと、その生徒の提出履歴（コードとテストケースごとの判定）を行の下に表示します。「3回目で正解」は初めて正解した提出が3回目という意味で、正解した後の提出は数えません。⚑ は ${STRUGGLE_MIN_SUBMISSIONS} 回以上提出してまだ正解していない問題です。`}
           />
         </span>
       </search>
@@ -295,26 +425,34 @@ export function PracticeStatsPage() {
           <caption className="sr-only">生徒別演習状況一覧</caption>
           <thead className="bg-surface text-muted">
             <tr>
-              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">学籍番号</th>
-              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">氏名</th>
-              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">正解</th>
-              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">提出</th>
+              <SortHeader label="学籍番号" sortKey="studentNumber" sort={sort} onSort={handleSort} />
+              <SortHeader label="氏名" sortKey="displayName" sort={sort} onSort={handleSort} />
+              <SortHeader label="正解" sortKey="solvedCount" sort={sort} onSort={handleSort} />
+              <SortHeader label="提出" sortKey="submissionCount" sort={sort} onSort={handleSort} />
               {stats.tasks.map((t) => (
                 <th key={t.id} scope="col" className="whitespace-nowrap px-3 py-2 text-left" title={t.title}>
                   {t.order + 1}. {t.title.length > 10 ? `${t.title.slice(0, 10)}…` : t.title}
                 </th>
               ))}
-              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">最終提出</th>
-              <th scope="col" className="whitespace-nowrap px-3 py-2 text-left">操作の記録</th>
+              <SortHeader label="最終提出" sortKey="lastSubmittedAt" sort={sort} onSort={handleSort} />
+              <SortHeader label="操作の記録" sortKey="activity" sort={sort} onSort={handleSort} />
             </tr>
           </thead>
           <tbody>
             {rows.map((s) => (
-              <tr key={s.id} className="border-t border-default row-striped">
+              <Fragment key={s.id}>
+              <tr className="border-t border-default row-striped">
                 <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
                   {s.studentNumber}
                 </th>
-                <td className="whitespace-nowrap px-3 py-2">{s.displayName}</td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  {s.displayName}
+                  {!s.enrolled && (
+                    <span className="badge ml-1 text-xs" title="今はこの演習のクラスに入っていません。集計には含めていません。">
+                      履修外
+                    </span>
+                  )}
+                </td>
                 <td className="whitespace-nowrap px-3 py-2 font-bold">
                   {s.solvedCount} / {stats.tasks.length}
                 </td>
@@ -324,7 +462,13 @@ export function PracticeStatsPage() {
                     <CellButton
                       cell={cell}
                       selected={selected?.studentId === s.id && selected.taskId === cell.taskId}
-                      onClick={() => setSelected({ studentId: s.id, taskId: cell.taskId })}
+                      onClick={() =>
+                        setSelected((prev) =>
+                          prev?.studentId === s.id && prev.taskId === cell.taskId
+                            ? null
+                            : { studentId: s.id, taskId: cell.taskId },
+                        )
+                      }
                     />
                   </td>
                 ))}
@@ -333,19 +477,24 @@ export function PracticeStatsPage() {
                   {s.activity ? <ActivityCompact activity={s.activity} /> : <span className="text-muted">-</span>}
                 </td>
               </tr>
+              {selected?.studentId === s.id && (
+                <tr className="border-t border-default bg-base">
+                  <td colSpan={6 + stats.tasks.length} className="p-3">
+                    <HistoryPanel
+                      examId={examId}
+                      student={s}
+                      taskId={selected.taskId}
+                      onClose={() => setSelected(null)}
+                    />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
 
-      {selected && selectedStudent && (
-        <HistoryPanel
-          examId={examId}
-          student={selectedStudent}
-          taskId={selected.taskId}
-          onClose={() => setSelected(null)}
-        />
-      )}
       </Section>
       </main>
     </div>

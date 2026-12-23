@@ -13,6 +13,7 @@ export function useTeacherOverview() {
   const [dashboard, setDashboard] = useState<TeacherDashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   const load = useCallback(
     () =>
@@ -21,6 +22,7 @@ export function useTeacherOverview() {
           setExams(exams);
           setDashboard(dash);
           setError(null);
+          setUpdatedAt(Date.now());
         })
         .catch((err) => setError(err instanceof ApiError ? err.message : '試験一覧の取得に失敗しました。'))
         .finally(() => setLoading(false)),
@@ -35,5 +37,5 @@ export function useTeacherOverview() {
     void load();
   }, [load]);
 
-  return { exams, dashboard, loading, error, reload };
+  return { exams, dashboard, loading, error, updatedAt, reload };
 }

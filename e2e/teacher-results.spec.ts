@@ -1,0 +1,155 @@
+import { expect, test } from '@playwright/test';
+import { apiLogin, apiLoginTeacher } from './helpers';
+
+// The teacher's 成績 and 演習の状況: who is where in the exam, finding answers
+// by verdict, reading one task's submissions student after student, and a
+// comment that isn't lost before it is saved.
+
+test('the teacher follows, filters and comments on submissions', async ({ page, playwright, baseURL }) => {
+  test.setTimeout(120_000);
+  const teacher = page.request;
+  await apiLoginTeacher(teacher);
+  const post = async (url: string, data: unknown, method: 'post' | 'put' | 'patch' = 'post') => {
+    const res = await teacher[method](url, { data });
+    expect(res.ok(), `${url} → ${res.status()} ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const createSet = async (exam: object, titles: string[]) => {
+    const created = (await post('/api/exams', exam)).exam;
+    const tasks = [];
+    for (const [order, title] of titles.entries()) {
+      const { task } = await post(`/api/exams/${created.id}/tasks`, {
+        order,
+        title,
+        statementMarkdown: title,
+        points: 10,
+        language: 'JS',
+      });
+      const { testCases } = await post(`/api/tasks/${task.id}/test-cases/bulk`, {
+        cases: [
+          { input: '1 2', expectedOutput: '3', isSample: true },
+          { input: '0 0', expectedOutput: '0', isSample: false },
+        ],
+      });
+      tasks.push({ id: task.id, testCases });
+    }
+    await post(`/api/exams/${created.id}`, { status: 'PUBLISHED' }, 'patch');
+    return { id: created.id as string, tasks };
+  };
+
+  const exam = await createSet({ title: 'E2E 成績の確認', mode: 'EXAM', timeLimitMinutes: 30 }, ['足し算', '引き算']);
+  const answer = async (studentNumber: string, codes: string[], submit: boolean) => {
+    const student = await playwright.request.newContext({ baseURL });
+    await apiLogin(student, studentNumber);
+    expect((await student.post(`/api/student/exams/${exam.id}/attempts`)).ok()).toBeTruthy();
+    for (const [i, code] of codes.entries()) {
+      const res = await student.put(`/api/student/tasks/${exam.tasks[i].id}/draft`, {
+        data: { code, keystrokeCount: 10, pasteCount: 0, pastedCharCount: 0, timeSpentSeconds: 90 },
+      });
+      expect(res.ok()).toBeTruthy();
+    }
+    if (submit) expect((await student.post(`/api/student/exams/${exam.id}/submit`)).status()).toBe(202);
+    return student;
+  };
+  const SUM = 'const [a, b] = readline().split(" ").map(Number);\nprint(a + b);';
+  await answer('results01', [SUM, SUM], true);
+  await answer('results02', ['print(3); // 決め打ち', 'print('], true);
+  await answer('results03', ['print(3); // もう一人'], true);
+  await answer('results04', [SUM], false);
+
+  // The page keeps itself up to date while the answers are graded.
+  await page.goto(`/teacher/exams/${exam.id}/results`);
+  const row = (n: string) => page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: n, exact: true }) });
+  await expect(row('results02')).toContainText('⚠ CE', { timeout: 60_000 });
+  await expect(row('results04')).toContainText('受験中 1/2問');
+  await expect(row('results01')).toContainText('20');
+  await expect(row('results03')).toContainText('未提出');
+
+  const overview = page.getByRole('region', { name: '概要' });
+  await expect(overview.getByText('3人')).toHaveCount(0);
+  await expect(overview.getByText('正答率 33%').first()).toBeVisible();
+  await overview.getByText('テストケース別の通過').first().click();
+  await expect(overview.getByText('3 / 3 人')).toBeVisible();
+  await expect(overview.getByText('1 / 3 人')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('results.png'), fullPage: true });
+
+  // By verdict; the filter is in the address, so a reload keeps it.
+  await page.getByRole('combobox', { name: '問題で絞り込み' }).selectOption({ label: '1. 足し算' });
+  await page.getByRole('combobox', { name: '判定で絞り込み' }).selectOption('WA');
+  await expect(row('results01')).toHaveCount(0);
+  await page.reload();
+  await expect(row('results02')).toBeVisible();
+  await expect(row('results03')).toBeVisible();
+  await expect(row('results01')).toHaveCount(0);
+
+  // One task's submissions, one after the other. A comment being written
+  // survives going to the next student and back.
+  await page.getByRole('link', { name: '提出を順に確認する' }).click();
+  await expect(page.getByText('決め打ち')).toBeVisible();
+  const comment = page.getByRole('textbox', { name: '足し算への生徒へのコメント' });
+  await comment.fill('0 と 0 の場合も試しましょう。');
+  await page.getByRole('button', { name: '次の生徒 →' }).click();
+  await expect(page.getByText('もう一人')).toBeVisible();
+  await expect(comment).toHaveValue('');
+  await page.getByRole('button', { name: '← 前の生徒' }).click();
+  await expect(comment).toHaveValue('0 と 0 の場合も試しましょう。');
+  await page.getByRole('button', { name: 'コメントを保存' }).click();
+  await expect(page.getByText('● 未保存')).toHaveCount(0);
+  // … and is offered for the next one.
+  await page.getByRole('button', { name: '次の生徒 →' }).click();
+  await page.getByRole('combobox', { name: 'これまでのコメントから選ぶ' }).selectOption('0 と 0 の場合も試しましょう。');
+  await expect(comment).toHaveValue('0 と 0 の場合も試しましょう。');
+  await page.getByRole('checkbox', { name: '氏名を隠す' }).check();
+  await expect(page.getByText(/^results03/)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('review.png'), fullPage: true });
+
+  // Leaving with the unsaved one asks first.
+  let asked = 0;
+  page.on('dialog', (d) => {
+    asked += 1;
+    void d.accept();
+  });
+  await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('link', { name: '成績', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '生徒別の成績' })).toBeVisible();
+  expect(asked).toBe(1);
+
+  // 差し戻し also works on a first attempt still being answered.
+  await row('results04').getByRole('button', { name: /の詳細を開く$/ }).click();
+  await expect(page.getByText(/下書きあり 1 \/ 2 問/)).toBeVisible();
+  await page.getByRole('button', { name: '差し戻し', exact: true }).click();
+  const confirm = page.getByRole('alertdialog', { name: '差し戻し' });
+  await expect(confirm).toContainText('受験中の解答（保存済みの下書き）も消えます。');
+  await confirm.getByRole('button', { name: '差し戻す' }).click();
+  await expect(row('results04')).not.toContainText('受験中');
+
+  // 演習の状況: the history opens under the student's row.
+  const practice = await createSet({ title: 'E2E 演習の確認', mode: 'PRACTICE' }, ['足し算']);
+  const student = await playwright.request.newContext({ baseURL });
+  await apiLogin(student, 'results01');
+  for (const [code, out] of [['print(1);', '1'], [SUM, null], [`${SUM} // 清書`, null]] as const) {
+    const [task] = practice.tasks;
+    const res = await student.post(`/api/student/practice/tasks/${task.id}/submit`, {
+      data: {
+        code,
+        compileFailed: false,
+        outcomes: task.testCases.map((tc: { id: string; expectedOutput: string }) => ({
+          testCaseId: tc.id,
+          stage: 'success',
+          stdout: out ?? tc.expectedOutput,
+        })),
+      },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  await page.goto(`/teacher/exams/${practice.id}/practice-stats`);
+  await row('results01').getByRole('button', { name: '✓ 2回目で正解' }).click();
+  const panel = page.getByRole('region', { name: '提出履歴' });
+  await expect(panel.getByRole('table', { name: '足し算のテストケース別判定結果' })).toBeVisible();
+  await panel.getByRole('button', { name: '前の提出との差分' }).click();
+  await expect(page.getByRole('dialog', { name: '前の提出との差分' })).toContainText('追加 1 行');
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: test.info().outputPath('practice.png'), fullPage: true });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSVダウンロード' }).click();
+  expect((await download).suggestedFilename()).toBe('E2E 演習の確認-演習の状況.csv');
+});

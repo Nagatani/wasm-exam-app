@@ -1,11 +1,12 @@
 import { Fragment, useState } from 'react';
 import { getSubmissionDetail, setExtraAttempts, setTimeExtension } from '../../api/exams';
 import { ApiError } from '../../api/client';
-import type { StudentResultRow, SubmissionDetail, TaskResultColumn } from '../../types/exam';
-import { statusGlyph } from '../../lib/status';
+import type { StudentResultRow, StudentTaskCell, SubmissionDetail, TaskResultColumn } from '../../types/exam';
 import { formatDateTime, formatDuration } from './format';
-import { statusTextColor } from '../../lib/status';
+import { statusGlyph, statusTextColor } from '../../lib/status';
 import { SubmissionDetailView } from './SubmissionDetailView';
+import { useOnChange } from '../../hooks/useOnChange';
+import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ActivityCompact } from '../ActivityLogView';
 
 // One student's row in ExamResultsPage: the row shows the scores and a
@@ -37,6 +38,11 @@ function NumberSettingCell({
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Changed elsewhere, seen on a refresh.
+  useOnChange(value, (v) => {
+    setText(String(v));
+    setSaved(v);
+  });
 
   async function commit() {
     const n = Math.max(0, Math.min(max, Math.floor(Number(text) || 0)));
@@ -82,6 +88,38 @@ function NumberSettingCell({
   );
 }
 
+function inProgressText(p: NonNullable<StudentResultRow['inProgress']>, taskCount: number): string {
+  return [
+    `開始 ${formatDateTime(p.startedAt)}`,
+    p.deadline && `締切 ${formatDateTime(p.deadline)}`,
+    `下書きあり ${p.draftedTasks} / ${taskCount} 問`,
+    p.lastSavedAt ? `最後の保存 ${formatDateTime(p.lastSavedAt)}` : 'まだ保存がありません',
+  ]
+    .filter(Boolean)
+    .join(' ・ ');
+}
+
+// A task's score and verdict in the student's row.
+function TaskCell({ cell, handedIn }: { cell: StudentTaskCell | undefined; handedIn: boolean }) {
+  if (!cell?.status) {
+    return <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{handedIn ? '未提出' : '-'}</td>;
+  }
+  return (
+    <td className="whitespace-nowrap px-3 py-2">
+      {cell.score}{' '}
+      <span className={`text-xs font-bold ${statusTextColor(cell.status)}`}>
+        {statusGlyph(cell.status)} {cell.status}
+      </span>
+      {cell.hasFeedback && (
+        <span className="ml-1 text-xs" title="コメント済み">
+          <span aria-hidden="true">💬</span>
+          <span className="sr-only">コメント済み</span>
+        </span>
+      )}
+    </td>
+  );
+}
+
 interface StudentResultRowGroupProps {
   examId: string;
   student: StudentResultRow;
@@ -94,6 +132,9 @@ interface StudentResultRowGroupProps {
   // The caller may only view this exam: accommodations and 差し戻し are shown,
   // not changeable.
   readOnly: boolean;
+  // One column per task (score + verdict) in the row itself.
+  showTasks: boolean;
+  feedback: FeedbackDrafts;
 }
 
 export function StudentResultRowGroup({
@@ -106,9 +147,15 @@ export function StudentResultRowGroup({
   onRevert,
   reverting,
   readOnly,
+  showTasks,
+  feedback,
 }: StudentResultRowGroupProps) {
   const [extraAttempts, setExtraAttemptsState] = useState(student.extraAttempts);
   const [extraMinutes, setExtraMinutes] = useState(student.extraMinutes);
+  useOnChange(student.extraAttempts, setExtraAttemptsState);
+  useOnChange(student.extraMinutes, setExtraMinutes);
+  // Which submission `detail` was loaded for: a newer one may come in.
+  const [detailOf, setDetailOf] = useState<string | null>(null);
   const [detail, setDetail] = useState<SubmissionDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -119,12 +166,15 @@ export function StudentResultRowGroup({
     setDetailError(null);
     try {
       setDetail(await getSubmissionDetail(examId, student.id, attemptNumber));
+      setDetailOf(student.lastSubmittedAt);
     } catch (err) {
       setDetailError(err instanceof ApiError ? err.message : '提出内容の取得に失敗しました。');
     } finally {
       setLoadingDetail(false);
     }
   }
+
+  const hasUnsaved = detail?.tasks.some((t) => t.submissionId !== null && t.submissionId in feedback.drafts) ?? false;
 
   return (
     <Fragment>
@@ -149,22 +199,39 @@ export function StudentResultRowGroup({
         <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
           {student.studentNumber}
         </th>
-        <td className="whitespace-nowrap px-3 py-2">{student.displayName}</td>
+        <td className="whitespace-nowrap px-3 py-2">
+          {student.displayName}
+          {!student.enrolled && (
+            <span className="badge ml-1 text-xs" title="今はこの試験のクラスに入っていません。平均などの集計には含めていません。">
+              履修外
+            </span>
+          )}
+          {hasUnsaved && <span className="ml-2 text-xs font-bold text-warning">● 未保存のコメント</span>}
+        </td>
         <td className="whitespace-nowrap px-3 py-2 font-bold">
-          {student.totalScore}
+          {student.lastSubmittedAt ? student.totalScore : <span className="font-normal text-muted">-</span>}
           {student.grading && (
             <span
               className="badge badge--highlight badge--solid ml-1 text-xs"
-              title="最新の提出をサーバーで採点中です（通常は数秒）。完了するまでは前回までの結果を表示しています。再読み込みで更新されます。"
+              title="最新の提出をサーバーで採点中です（通常は数秒）。完了するまでは前回までの結果を表示しています。自動で更新されます。"
             >
               採点中
             </span>
           )}
         </td>
+        {showTasks &&
+          tasks.map((task) => (
+            <TaskCell key={task.id} cell={student.results.find((r) => r.taskId === task.id)} handedIn={student.lastSubmittedAt !== null} />
+          ))}
         <td className="whitespace-nowrap px-3 py-2 text-muted">
           {student.attemptCount > 0 ? `${student.attemptCount}回` : '-'}
           {maxAttempts !== null && (
             <span title="この生徒の受験可能回数（追加分を含む）"> / {maxAttempts + extraAttempts}</span>
+          )}
+          {student.inProgress && (
+            <span className="badge badge--accent ml-1 text-xs" title={inProgressText(student.inProgress, tasks.length)}>
+              受験中 {student.inProgress.draftedTasks}/{tasks.length}問
+            </span>
           )}
         </td>
         <td className="whitespace-nowrap px-3 py-2 text-muted">
@@ -185,7 +252,13 @@ export function StudentResultRowGroup({
       </tr>
       {expanded && (
         <tr className="border-t border-default bg-base">
-          <td colSpan={9} className="px-3 py-3">
+          <td colSpan={9 + (showTasks ? tasks.length : 0)} className="px-3 py-3">
+            {student.inProgress && (
+              <p className="mb-3 text-sm">
+                <span className="font-bold">受験中</span>（{student.inProgress.attemptNumber}回目） ・{' '}
+                {inProgressText(student.inProgress, tasks.length)}
+              </p>
+            )}
             <section aria-label={`${student.displayName}の個別対応`} className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
               <div>
                 <p className="field-label field-label--sm">時間延長</p>
@@ -230,7 +303,7 @@ export function StudentResultRowGroup({
                   <button
                     type="button"
                     onClick={onRevert}
-                    disabled={!student.lastSubmittedAt || reverting}
+                    disabled={student.state === 'NOT_STARTED' || reverting}
                     title="この生徒の受験結果をすべて削除し、受験をなかったことにします。"
                     className="btn btn--danger btn--outline btn--sm"
                   >
@@ -300,20 +373,29 @@ export function StudentResultRowGroup({
                     {loadingDetail ? '読み込み中...' : '提出コードと結果を表示'}
                   </button>
                 )}
+                {detail && detailOf !== student.lastSubmittedAt && (
+                  <p className="mb-2 text-xs">
+                    新しい提出があります。
+                    <button type="button" className="link ml-1" disabled={loadingDetail} onClick={() => void loadDetail()}>
+                      読み込む
+                    </button>
+                  </p>
+                )}
                 {detailError && <p className="mt-1 text-xs text-danger">{detailError}</p>}
                 {detail && (
                   <SubmissionDetailView
                     examId={examId}
                     readOnly={readOnly}
+                    feedback={feedback}
                     detail={detail}
                     loading={loadingDetail}
                     onSelectAttempt={(n) => void loadDetail(n)}
-                    onFeedbackSaved={(submissionId, feedback) =>
+                    onFeedbackSaved={(submissionId, comment) =>
                       setDetail(
                         (prev) =>
                           prev && {
                             ...prev,
-                            tasks: prev.tasks.map((t) => (t.submissionId === submissionId ? { ...t, feedback } : t)),
+                            tasks: prev.tasks.map((t) => (t.submissionId === submissionId ? { ...t, feedback: comment } : t)),
                           },
                       )
                     }

@@ -1,145 +1,94 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useParams } from '../lib/routerContext';
 import { deleteStudentExamResults, downloadExamResultsCsv, getExamResults } from '../api/exams';
 import { ApiError } from '../api/client';
 import type { ExamResults, StudentResultRow } from '../types/exam';
+import { filtersFromParams, filterStudents, isFiltering, type StateFilter } from '../lib/examResultsView';
 import { TopBar } from '../components/layout/TopBar';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { PageError } from '../components/layout/PageError';
 import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GuardedLink } from '../components/layout/GuardedLink';
 import { PageSkeleton } from '../components/Skeleton';
+import { RefreshButton } from '../components/RefreshButton';
 import { isAiAssistEnabled, onAiAssistSettingsChanged } from '../ai/aiAssistSettings';
-import { defaultDir, sortValue, type SortKey, type SortState } from '../components/examResults/sorting';
+import {
+  defaultDir,
+  isSortKey,
+  sortFromParam,
+  sortRows,
+  sortToParam,
+  sortValue,
+  type SortKey,
+} from '../components/examResults/sorting';
 import { SortHeader } from '../components/examResults/ResultsTableParts';
+import { ResultsOverview } from '../components/examResults/ResultsOverview';
+import { VerdictFilters } from '../components/examResults/VerdictFilters';
 import { Section } from '../components/layout/Section';
-import { StatStrip } from '../components/layout/StatStrip';
 import { StudentResultRowGroup } from '../components/examResults/StudentResultRowGroup';
+import { useFeedbackDrafts } from '../hooks/useFeedbackDrafts';
+import { usePolledData } from '../hooks/usePolledData';
+import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { useUrlParams } from '../hooks/useUrlParams';
 
 const AiMisconceptionPanel = lazy(() => import('../components/AiMisconceptionPanel'));
 
-type RowFilter = 'all' | 'submitted' | 'not-submitted';
+// Above this many tasks the per-task columns start hidden.
+const MAX_TASK_COLUMNS = 8;
+
+// While something is going on: often during grading (normally seconds), else
+// enough to watch a room take the exam.
+function refreshInterval(results: ExamResults): number {
+  return results.students.some((s) => s.grading) ? 10_000 : 30_000;
+}
 
 export function ExamResultsPage() {
   const { examId } = useParams<{ examId: string }>();
-  const [results, setResults] = useState<ExamResults | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data: results,
+    error: loadError,
+    updatedAt,
+    refreshing,
+    reload,
+  } = usePolledData(examId ?? '', () => getExamResults(examId!), refreshInterval, '成績の取得に失敗しました。');
+  const [actionError, setActionError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [revertingId, setRevertingId] = useState<string | null>(null);
-  const [revertTarget, setRevertTarget] = useState<{
-    studentId: string;
-    displayName: string;
-    studentNumber: string;
-  } | null>(null);
+  const [revertTarget, setRevertTarget] = useState<StudentResultRow | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState('');
-  const [rowFilter, setRowFilter] = useState<RowFilter>('all');
-  const [sort, setSort] = useState<SortState | null>(null);
+  const [params, setParams] = useUrlParams();
+  const filters = useMemo(() => filtersFromParams(params), [params]);
+  const sort = useMemo(() => sortFromParam(params.get('sort'), isSortKey), [params]);
+  const feedback = useFeedbackDrafts(examId, results?.exam.canEdit ?? false);
+  useUnsavedGuard(feedback.dirty);
+  const beforeNavigate = confirmLeaveIfDirty(feedback.dirty);
   const [aiAssistEnabled, setAiAssistEnabled] = useState(() => isAiAssistEnabled());
-  // Only show the full-page loading state on the very first fetch — a
-  // post-revert refresh should update the table in place, not blank it.
-  const hasLoadedOnceRef = useRef(false);
-
   useEffect(() => {
     return onAiAssistSettingsChanged(() => {
       setAiAssistEnabled(isAiAssistEnabled());
     });
   }, []);
 
-  const loadResults = useCallback(() => {
-    if (!examId) return;
-    if (!hasLoadedOnceRef.current) {
-      setLoading(true);
-    }
-    getExamResults(examId)
-      .then((data) => {
-        setResults(data);
-        hasLoadedOnceRef.current = true;
-      })
-      .catch((err) => setError(err instanceof ApiError ? err.message : '成績の取得に失敗しました。'))
-      .finally(() => setLoading(false));
-  }, [examId]);
-
-  useEffect(() => {
-    loadResults();
-  }, [loadResults]);
-
-  const stats = useMemo(() => {
-    if (!results) return null;
-    const all = results.students;
-    const submitters = all.filter((s) => s.lastSubmittedAt !== null);
-    const totalPoints = results.tasks.reduce((sum, t) => sum + t.points, 0);
-    const avg = (rows: StudentResultRow[]) =>
-      rows.length ? rows.reduce((sum, r) => sum + r.totalScore, 0) / rows.length : 0;
-    const perTask = results.tasks.map((task) => {
-      const cells = all
-        .map((s) => s.results.find((r) => r.taskId === task.id))
-        .filter((c): c is NonNullable<typeof c> => c != null);
-      const submittedCount = cells.filter((c) => c.status !== null).length;
-      const acCount = cells.filter((c) => c.status === 'AC').length;
-      return { task, submittedCount, acCount };
-    });
-    return {
-      totalStudents: all.length,
-      submitterCount: submitters.length,
-      totalPoints,
-      avgAll: avg(all),
-      avgSubmitters: avg(submitters),
-      maxScore: all.reduce((m, r) => Math.max(m, r.totalScore), 0),
-      perTask,
-    };
-  }, [results]);
-
   const visibleStudents = useMemo(() => {
     if (!results) return [];
-    let rows = results.students;
-    const q = query.trim().toLowerCase();
-    if (q) {
-      rows = rows.filter(
-        (s) =>
-          s.studentNumber.toLowerCase().includes(q) || s.displayName.toLowerCase().includes(q),
-      );
-    }
-    if (rowFilter === 'submitted') {
-      rows = rows.filter((s) => s.lastSubmittedAt !== null);
-    } else if (rowFilter === 'not-submitted') {
-      rows = rows.filter((s) => s.lastSubmittedAt === null);
-    }
-    if (sort) {
-      const { key, dir } = sort;
-      rows = [...rows].sort((a, b) => {
-        const av = sortValue(key, a);
-        const bv = sortValue(key, b);
-        if (av === null && bv === null) return 0;
-        if (av === null) return 1;
-        if (bv === null) return -1;
-        const cmp =
-          typeof av === 'string'
-            ? av.localeCompare(bv as string, 'ja')
-            : (av as number) - (bv as number);
-        return dir === 'asc' ? cmp : -cmp;
-      });
-    }
-    return rows;
-  }, [results, query, rowFilter, sort]);
+    const rows = filterStudents(results.students, filters);
+    return sort ? sortRows(rows, (row) => sortValue(sort.key, row), sort.dir) : rows;
+  }, [results, filters, sort]);
 
   function handleSort(key: SortKey) {
-    setSort((prev) =>
-      prev && prev.key === key
-        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: defaultDir(key) },
-    );
+    const dir = sort?.key === key ? (sort.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key);
+    setParams({ sort: sortToParam({ key, dir }) });
   }
 
   async function handleDownload() {
     if (!examId) return;
     setDownloading(true);
-    setError(null);
+    setActionError(null);
     try {
       await downloadExamResultsCsv(examId);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'CSVのダウンロードに失敗しました。');
+      setActionError(err instanceof ApiError ? err.message : 'CSVのダウンロードに失敗しました。');
     } finally {
       setDownloading(false);
     }
@@ -160,25 +109,25 @@ export function ExamResultsPage() {
   async function handleRevert(studentId: string) {
     if (!examId) return;
     setRevertingId(studentId);
-    setError(null);
+    setActionError(null);
     try {
       await deleteStudentExamResults(examId, studentId);
-      loadResults();
+      await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '差し戻しに失敗しました。');
+      setActionError(err instanceof ApiError ? err.message : '差し戻しに失敗しました。');
     } finally {
       setRevertingId(null);
     }
   }
 
-  if (loading) {
+  if (!results && !loadError) {
     return <PageSkeleton />;
   }
 
   if (!results) {
     return (
       <PageError
-        message={error ?? '試験が見つかりません。'}
+        message={loadError ?? '試験が見つかりません。'}
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
           { label: '試験・演習', to: '/teacher/exams' },
@@ -189,7 +138,15 @@ export function ExamResultsPage() {
     );
   }
 
-  const filterActive = query.trim() !== '' || rowFilter !== 'all';
+  const error = actionError ?? loadError;
+  const showTasks = params.has('cols') ? params.get('cols') === '1' : results.tasks.length <= MAX_TASK_COLUMNS;
+  const unsavedCount = Object.keys(feedback.drafts).length;
+  const reviewParams = new URLSearchParams();
+  for (const key of ['task', 'verdict', 'uncommented', 'q']) {
+    const value = params.get(key);
+    if (value) reviewParams.set(key, value);
+  }
+  const reviewLink = `/teacher/exams/${results.exam.id}/results/review${reviewParams.size ? `?${reviewParams}` : ''}`;
 
   return (
     <div className="page">
@@ -200,6 +157,7 @@ export function ExamResultsPage() {
           { label: results.exam.title, to: `/teacher/exams/${results.exam.id}` },
           { label: '成績' },
         ]}
+        beforeNavigate={beforeNavigate}
       />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
@@ -207,10 +165,14 @@ export function ExamResultsPage() {
           examId={results.exam.id}
           title={results.exam.title}
           mode="EXAM"
+          beforeNavigate={beforeNavigate}
           actions={
+            <>
+            <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
             <button type="button" onClick={handleDownload} disabled={downloading} className="btn">
               {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
             </button>
+            </>
           }
         />
 
@@ -224,46 +186,7 @@ export function ExamResultsPage() {
         <p className="text-muted">生徒が登録されていません。</p>
       ) : (
         <>
-          {stats && (
-            <Section title="概要">
-              <div className="space-y-3">
-              <StatStrip
-                label="成績の概要"
-                items={[
-                  { label: '提出人数', value: `${stats.submitterCount} / ${stats.totalStudents}` },
-                  { label: '平均点（全体）', value: `${stats.avgAll.toFixed(1)} / ${stats.totalPoints}` },
-                  { label: '平均点（提出者）', value: `${stats.avgSubmitters.toFixed(1)} / ${stats.totalPoints}` },
-                  { label: '最高点', value: `${stats.maxScore} / ${stats.totalPoints}` },
-                ]}
-              />
-
-              <div className="card card--compact">
-                <div className="card__header">
-                  <h3 className="card__title">問題別の正答率</h3>
-                  <span className="card__meta">AC / 提出</span>
-                </div>
-                <div className="space-y-2">
-                  {stats.perTask.map(({ task, submittedCount, acCount }) => {
-                    const rate = submittedCount ? (acCount / submittedCount) * 100 : 0;
-                    return (
-                      <div key={task.id} className="flex items-center gap-3 text-xs">
-                        <span className="w-40 shrink-0 truncate" title={task.title}>
-                          {task.order + 1}. {task.title}
-                        </span>
-                        <div className="h-1.5 flex-1 overflow-hidden rounded bg-base">
-                          <div className="h-full bg-success" style={{ width: `${rate}%` }} />
-                        </div>
-                        <span className="w-24 shrink-0 text-right text-muted">
-                          {acCount}/{submittedCount}（{Math.round(rate)}%）
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              </div>
-            </Section>
-          )}
+          <ResultsOverview results={results} />
 
           {aiAssistEnabled && results.tasks.length > 0 && (
             <Suspense fallback={null}>
@@ -275,34 +198,63 @@ export function ExamResultsPage() {
             </Suspense>
           )}
 
-          <Section title="生徒別の成績">
+          <Section
+            title="生徒別の成績"
+            actions={
+              <GuardedLink to={reviewLink} beforeNavigate={beforeNavigate} className="btn">
+                提出を順に確認する
+              </GuardedLink>
+            }
+          >
           <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
             <input
               type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={filters.query}
+              onChange={(e) => setParams({ q: e.target.value })}
               placeholder="学籍番号・氏名で検索"
               aria-label="学籍番号・氏名で検索"
               className="input input--sm w-56 px-3 py-1.5"
             />
             <SegmentedControl
-              label="提出状況で絞り込み"
+              label="受験の状況で絞り込み"
               options={[
                 ['all', 'すべて'],
                 ['submitted', '提出済み'],
-                ['not-submitted', '未提出'],
+                ['in-progress', '受験中'],
+                ['grading', '採点中'],
+                ['not-started', '未受験'],
               ]}
-              value={rowFilter}
-              onChange={setRowFilter}
+              value={filters.state}
+              onChange={(state: StateFilter) => setParams({ state: state === 'all' ? '' : state })}
             />
+            <VerdictFilters
+              tasks={results.tasks}
+              filters={filters}
+              set={setParams}
+              anyTask
+              verdicts={['all', 'AC', 'not-ac', 'WA', 'CE', 'TLE', 'MLE', 'none']}
+            />
+            <label className="flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={showTasks}
+                onChange={(e) => setParams({ cols: e.target.checked ? '1' : '0' })}
+              />
+              問題ごとの列
+            </label>
             <span className="text-xs text-muted">
               表示 {visibleStudents.length} / {results.students.length} 人
             </span>
           </search>
+          {unsavedCount > 0 && (
+            <p role="status" className="callout callout--warning mb-3 px-3 py-2 text-sm">
+              保存していないコメントが {unsavedCount} 件あります。行を閉じても、この画面を離れるまでは残ります。
+            </p>
+          )}
 
           {visibleStudents.length === 0 ? (
             <p className="text-muted">
-              {filterActive ? '条件に一致する生徒がいません。' : '生徒が登録されていません。'}
+              {isFiltering(filters) ? '条件に一致する生徒がいません。' : '生徒が登録されていません。'}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-default">
@@ -316,7 +268,18 @@ export function ExamResultsPage() {
                     <SortHeader label="学籍番号" sortKey="studentNumber" sort={sort} onSort={handleSort} />
                     <SortHeader label="氏名" sortKey="displayName" sort={sort} onSort={handleSort} />
                     <SortHeader label="合計点" sortKey="totalScore" sort={sort} onSort={handleSort} />
-                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-left font-bold">受験</th>
+                    {showTasks &&
+                      results.tasks.map((t) => (
+                        <SortHeader<SortKey>
+                          key={t.id}
+                          label={`${t.order + 1}. ${t.title.length > 8 ? `${t.title.slice(0, 8)}…` : t.title}`}
+                          title={`${t.order + 1}. ${t.title}（${t.points}点）`}
+                          sortKey={`task:${t.id}`}
+                          sort={sort}
+                          onSort={handleSort}
+                        />
+                      ))}
+                    <SortHeader label="受験" sortKey="attemptCount" sort={sort} onSort={handleSort} />
                     <th scope="col" className="whitespace-nowrap px-3 py-2 text-left font-bold">
                       個別対応
                     </th>
@@ -339,15 +302,11 @@ export function ExamResultsPage() {
                       tasks={results.tasks}
                       maxAttempts={results.exam.maxAttempts}
                       readOnly={!results.exam.canEdit}
+                      showTasks={showTasks}
+                      feedback={feedback}
                       expanded={expandedIds.has(student.id)}
                       onToggle={() => toggleExpanded(student.id)}
-                      onRevert={() =>
-                        setRevertTarget({
-                          studentId: student.id,
-                          displayName: student.displayName,
-                          studentNumber: student.studentNumber,
-                        })
-                      }
+                      onRevert={() => setRevertTarget(student)}
                       reverting={revertingId === student.id}
                     />
                   ))}
@@ -364,13 +323,15 @@ export function ExamResultsPage() {
         title="差し戻し"
         message={
           revertTarget
-            ? `${revertTarget.displayName}（${revertTarget.studentNumber}）のこの試験の受験結果をすべて削除し、受験をなかったことにします。この操作は取り消せません。よろしいですか？`
+            ? `${revertTarget.displayName}（${revertTarget.studentNumber}）のこの試験の受験結果をすべて削除し、受験をなかったことにします。${
+                revertTarget.state === 'IN_PROGRESS' ? '受験中の解答（保存済みの下書き）も消えます。' : ''
+              }この操作は取り消せません。よろしいですか？`
             : ''
         }
         confirmLabel="差し戻す"
         onConfirm={() => {
           if (!revertTarget) return;
-          const { studentId } = revertTarget;
+          const studentId = revertTarget.id;
           setRevertTarget(null);
           void handleRevert(studentId);
         }}

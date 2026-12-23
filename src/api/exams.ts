@@ -12,6 +12,7 @@ import type {
   Language,
   SubmissionDetail,
   PracticeStats,
+  PracticeSubmissionResults,
   PracticeHistory,
   TeacherDashboardSummary,
 } from '../types/exam';
@@ -180,6 +181,17 @@ export function setSubmissionFeedback(examId: string, submissionId: string, comm
   });
 }
 
+export interface UsedComment {
+  taskId: string;
+  comment: string;
+  count: number;
+}
+
+// The comments already written on this exam, to pick from.
+export function getFeedbackComments(examId: string) {
+  return apiFetch<{ comments: UsedComment[] }>(`/api/exams/${examId}/feedback-comments`);
+}
+
 // Deletes every submission + the exam-attempt record for one student on this
 // exam — irreversible. Used to "差し戻し" (revert) a student back to
 // never-having-taken the exam.
@@ -197,6 +209,18 @@ export function downloadExamResultsCsv(examId: string): Promise<void> {
 // 演習の状況 (PRACTICE-mode exams only).
 export function getPracticeStats(examId: string) {
   return apiFetch<PracticeStats>(`/api/exams/${examId}/practice-stats`);
+}
+
+export function downloadPracticeStatsCsv(examId: string): Promise<void> {
+  return apiDownload(
+    `/api/exams/${examId}/practice-stats/csv`,
+    `practice-stats-${examId}.csv`,
+    'CSVのダウンロードに失敗しました。',
+  );
+}
+
+export function getPracticeSubmissionResults(examId: string, submissionId: string) {
+  return apiFetch<PracticeSubmissionResults>(`/api/exams/${examId}/practice-stats/submissions/${submissionId}`);
 }
 
 export function getPracticeHistory(examId: string, studentId: string, taskId: string) {
