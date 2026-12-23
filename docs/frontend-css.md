@@ -42,7 +42,7 @@ src/styles/
 
 ## デザイントークン
 
-- **パレット**（`--pal-*`）はテーマごとに1組あり、`<html data-theme>` で切り替わります。`white`（純白に無彩色のグレー、アクセントは GitHub Light 系）・`light`（Solarized Light）・`dark`（Monokai Pro、既定）・`black`（純黒に無彩色のグレー、アクセントは GitHub Dark 系）の4つで、Monaco エディタのテーマ（`src/runner/monacoThemes.ts` の `EDITOR_THEMES`）も同じ系統の配色と同じ背景色です。テーマの一覧は `src/lib/theme.ts` の `THEMES` で、増やすときはここ・`tokens.css`・`EDITOR_THEMES` に追加します（値の過不足・エディタとの背景色の一致・コントラストは `src/lib/theme.test.ts` が検査します）。`data-theme` は要素にも付けられ、その中の `--color-*` はそのテーマの色になります（テーマ選択の見本 `.theme-picker` で使用）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
+- **パレット**（`--pal-*`）はテーマごとに1組あり、`<html data-theme>` で切り替わります。`white`（純白に無彩色のグレー、アクセントは GitHub Light 系）・`light`（Solarized Light）・`dark`（Monokai Pro、既定）・`black`（純黒に無彩色のグレー、アクセントは GitHub Dark 系）の4つで、Monaco エディタのテーマ（`src/runner/monacoThemes.ts` の `EDITOR_THEMES`）も同じ系統の配色と同じ背景色です。テーマの一覧は `src/lib/theme.ts` の `THEMES` で、増やすときはここ・`tokens.css`・`EDITOR_THEMES` に追加します（値の過不足・エディタとの背景色の一致・コントラストは `src/lib/theme.test.ts` が検査します）。各テーマは `color-scheme` も指定し、チェックボックスやスクロールバーなどブラウザ標準の部品の明暗を合わせます。`data-theme` は要素にも付けられ、その中の `--color-*` はそのテーマの色になります（テーマ選択の見本 `.theme-picker` で使用）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
 - **意味づけした色**（`--color-*`）を部品と補助クラスが使います。
 
   | 変数 | 用途 |

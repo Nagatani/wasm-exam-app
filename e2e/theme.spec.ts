@@ -5,10 +5,10 @@ import { apiLoginTeacher } from './helpers';
 // page and the code editor, and kept in this browser.
 
 const THEMES = [
-  { id: 'white', label: 'ホワイト', background: 'rgb(255, 255, 255)' },
-  { id: 'light', label: 'ライト', background: 'rgb(253, 246, 227)' },
-  { id: 'dark', label: 'ダーク', background: 'rgb(45, 42, 46)' },
-  { id: 'black', label: 'ブラック', background: 'rgb(0, 0, 0)' },
+  { id: 'white', scheme: 'light', label: 'ホワイト', background: 'rgb(255, 255, 255)' },
+  { id: 'light', scheme: 'light', label: 'ライト', background: 'rgb(253, 246, 227)' },
+  { id: 'dark', scheme: 'dark', label: 'ダーク', background: 'rgb(45, 42, 46)' },
+  { id: 'black', scheme: 'dark', label: 'ブラック', background: 'rgb(0, 0, 0)' },
 ];
 
 test('each theme applies to the page and the editor, and survives a reload', async ({ page }, testInfo) => {
@@ -19,11 +19,13 @@ test('each theme applies to the page and the editor, and survives a reload', asy
   const menuButton = page.getByRole('button', { name: 'メニューを開く', exact: true });
   const menu = page.getByRole('dialog', { name: 'メニュー', exact: true });
 
-  for (const { id, label, background } of THEMES) {
+  for (const { id, scheme, label, background } of THEMES) {
     await menuButton.click();
     await menu.getByText(label, { exact: true }).click();
     await expect(menu.getByRole('radio', { name: label })).toBeChecked();
     await expect(page.locator('html')).toHaveAttribute('data-theme', id);
+    // Native controls and scrollbars follow the theme.
+    await expect(page.locator('html')).toHaveCSS('color-scheme', scheme);
     await expect(page.locator('body')).toHaveCSS('background-color', background);
     await expect(editor).toHaveCSS('background-color', background);
     await page.screenshot({ path: testInfo.outputPath(`${id}-menu.png`) });
@@ -33,6 +35,11 @@ test('each theme applies to the page and the editor, and survives a reload', asy
 
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'black');
+
+  // Printing is always light.
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  await page.emulateMedia({ media: null });
 
   // The same choice on /settings, with the keyboard.
   await page.goto('/settings');
