@@ -1,9 +1,9 @@
 import init, { DemitasseSession } from 'demitasse-wasm';
 import wasmUrl from 'demitasse-wasm/demitasse_wasm_bg.wasm?url';
-import { JAVA_FILE_NAME } from './javaResult.ts';
+import { JAVA_FILE_NAME, JAVA_LOCALE } from './javaResult.ts';
 
 // Java for the browser's 実行 / 自由入力で実行: Demitasse (a Java 25 subset
-// compiler + VM in wasm, ~1MB, bundled under /assets — no CDN) in a module
+// compiler + VM in wasm, ~2MB, bundled under /assets — no CDN) in a module
 // worker. javaRunner.ts reuses it across test cases and terminate()s it on
 // its wall-clock limit (Demitasse's own step limit is set high, so the wall
 // clock is what stops a long run, as for the other browser languages).
@@ -43,6 +43,7 @@ self.onmessage = async (e: MessageEvent<RunMessage>) => {
   try {
     const limits = msg.limits;
     if (limits) session.set_limits(BigInt(limits.maxSteps), limits.maxCallDepth, 0, limits.maxOutputBytes);
+    session.set_locale(JAVA_LOCALE);
     const reply: unknown = JSON.parse(session.run_with_stdin(msg.stdin ?? ''));
     self.postMessage({ id: msg.id, reply });
   } catch (err) {

@@ -7,7 +7,8 @@ import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, TEACHER } from './h
 // they aren't matched: C type sizes (wasm32 vs native), JS output
 // formatting of objects/floats, Python float/bigint/rounding. Java is the one
 // language whose browser runtime (Demitasse) isn't the judge's (JDK 25): its
-// case covers long overflow, Double.toString, String.format and HashMap order.
+// case covers long overflow, Double.toString, String.format, HashMap order
+// and the default locale (a weekday / month name printed without naming one).
 
 test.describe.configure({ mode: 'serial' });
 
@@ -45,10 +46,11 @@ const CASES = [
       '    IO.println(Long.MAX_VALUE + 1);',
       '    IO.println(1e10 + " " + 0.1f + " " + 1.0 / 3 + " " + String.format("%.2f|%,d", 2.345, 1234567));',
       '    IO.println(m);',
+      '    IO.println(java.time.LocalDate.of(2025, 12, 23).format(java.time.format.DateTimeFormatter.ofPattern("E MMM")));',
       '}',
       '',
     ].join('\n'),
-    expected: '-9223372036854775808\n1.0E10 0.1 0.3333333333333333 2.35|1,234,567\n{banana=6, date=4, apple=5, cherry=6}',
+    expected: '-9223372036854775808\n1.0E10 0.1 0.3333333333333333 2.35|1,234,567\n{banana=6, date=4, apple=5, cherry=6}\nTue Dec',
   },
 ] as const;
 

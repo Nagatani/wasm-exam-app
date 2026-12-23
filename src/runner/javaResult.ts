@@ -40,6 +40,13 @@ export type JavaRunResult = { kind: 'compile_error'; stderr: string } | JavaProg
 export const JAVA_FILE_NAME = 'Main.java';
 const FILE_NAME = JAVA_FILE_NAME;
 
+// The default locale Demitasse runs with (set_locale). It must be the judge's
+// JDK default, or a program that prints dates, weekdays, currency or
+// String.format("%tA") without naming a locale differs between 実行 and grading.
+// The judge starts java with LANG=C.UTF-8 and no -Duser.language, which the
+// JDK reads as plain "en" (Demitasse's own default is ja-JP).
+export const JAVA_LOCALE = 'en';
+
 // Demitasse's non-Java stop reasons (its docs/wasm-api.md lists them); the
 // others in `exception` are Java exception class names.
 const STEP_LIMIT_EXCEPTION = 'StepLimitExceeded';
