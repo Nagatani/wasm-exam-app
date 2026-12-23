@@ -11,6 +11,7 @@ import { datetimeLocalToIso, formatDateTime, toDatetimeLocalValue } from '../lib
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import type { Announcement, AnnouncementInput } from '../types/announcement';
 import type { CourseSummary } from '../types/course';
+import { useNow } from '../hooks/useNow';
 
 const EMPTY: AnnouncementInput = { title: '', body: '', courseId: null, expiresAt: null };
 
@@ -29,6 +30,7 @@ export function AnnouncementsPage() {
   const [baseline, setBaseline] = useState<AnnouncementInput>(EMPTY);
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline);
   useUnsavedGuard(dirty);
+  const now = useNow(60_000);
 
   useEffect(() => {
     listAnnouncements()
@@ -87,7 +89,6 @@ export function AnnouncementsPage() {
     }
   }
 
-  const now = Date.now();
   return (
     <div className="page">
       <TopBar

@@ -64,7 +64,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
   const [sort, setSort] = useState<TaskBankSort>('newest');
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [tasks, setTasks] = useState<TaskBankEntry[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [bulkAdding, setBulkAdding] = useState(false);
@@ -80,39 +80,35 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  async function search(overrideSort?: TaskBankSort) {
+  function fetchTasks(overrideSort?: TaskBankSort): Promise<void> {
+    const tags = tagsText
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    return searchTaskBank({
+      q: q.trim() || undefined,
+      language: language || undefined,
+      tags,
+      scope,
+      sort: overrideSort ?? sort,
+    })
+      .then(({ tasks: found }) => {
+        setTasks(found);
+        const foundIds = new Set(found.map((t) => t.id));
+        setSelectedIds((prev) => new Set([...prev].filter((id) => foundIds.has(id))));
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : '問題バンクの検索に失敗しました。'))
+      .finally(() => setLoading(false));
+  }
+
+  function search(overrideSort?: TaskBankSort): Promise<void> {
     setLoading(true);
     setError(null);
-    try {
-      const tags = tagsText
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
-      const { tasks: found } = await searchTaskBank({
-        q: q.trim() || undefined,
-        language: language || undefined,
-        tags,
-        scope,
-        sort: overrideSort ?? sort,
-      });
-      setTasks(found);
-      const foundIds = new Set(found.map((t) => t.id));
-      setSelectedIds((prev) => {
-        const next = new Set<string>();
-        for (const id of prev) {
-          if (foundIds.has(id)) next.add(id);
-        }
-        return next;
-      });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '問題バンクの検索に失敗しました。');
-    } finally {
-      setLoading(false);
-    }
+    return fetchTasks(overrideSort);
   }
 
   useEffect(() => {
-    void search();
+    void fetchTasks();
     getTaskBankTags()
       .then(({ tags }) => setAvailableTags(tags))
       .catch(() => setAvailableTags([]));

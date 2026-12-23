@@ -4,16 +4,11 @@ import type { LocalBackup } from './localBackup.ts';
 
 /**
  * What to do with the backup stored for a key when the page has loaded
- * `loadedCode`: a copy that differs is offered back (`pending`); an identical
- * one is redundant and removed.
+ * `loadedCode`: a copy that differs is offered back (returned as the pending
+ * one); an identical one is redundant (null).
  */
-export function checkStoredBackup(
-  stored: LocalBackup | null,
-  loadedCode: string,
-): { pending: LocalBackup | null; clearStored: boolean } {
-  if (!stored) return { pending: null, clearStored: false };
-  if (stored.code === loadedCode) return { pending: null, clearStored: true };
-  return { pending: stored, clearStored: false };
+export function checkStoredBackup(stored: LocalBackup | null, loadedCode: string): LocalBackup | null {
+  return stored && stored.code !== loadedCode ? stored : null;
 }
 
 export type BackupAction = 'none' | 'write' | 'clear' | 'keep';

@@ -296,12 +296,12 @@ function Administrators() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<Message>(null);
 
-  async function load() {
-    try {
-      setTeachers((await listTeachers()).teachers);
-    } catch (err) {
-      setMessage({ ok: false, text: err instanceof ApiError ? err.message : '教員の一覧を取得できませんでした。' });
-    }
+  function load(): Promise<void> {
+    return listTeachers()
+      .then(({ teachers }) => setTeachers(teachers))
+      .catch((err) =>
+        setMessage({ ok: false, text: err instanceof ApiError ? err.message : '教員の一覧を取得できませんでした。' }),
+      );
   }
 
   useEffect(() => {
@@ -588,16 +588,14 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  async function load() {
-    setError(null);
-    try {
-      const res = await listPasswordResetRequests();
-      setRequests(res.requests);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '申請一覧の取得に失敗しました。');
-    } finally {
-      setLoading(false);
-    }
+  function load(): Promise<void> {
+    return listPasswordResetRequests()
+      .then(({ requests }) => {
+        setRequests(requests);
+        setError(null);
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : '申請一覧の取得に失敗しました。'))
+      .finally(() => setLoading(false));
   }
 
   useEffect(() => {

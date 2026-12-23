@@ -10,6 +10,7 @@ import { MarkdownBody } from '../components/MarkdownBody';
 import { LANGUAGE_LABEL } from '../lib/language';
 import { statusGlyph, statusTextColor, VERDICT_LABEL } from '../lib/status';
 import type { StudentResultTask } from '../types/student';
+import { useOnChange } from '../hooks/useOnChange';
 
 // One task of a finished exam, once the teacher released the results: the
 // statement, the student's own submitted code, each test case's verdict
@@ -21,10 +22,12 @@ export function StudentResultTaskPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!examId || !taskId) return;
+  useOnChange(`${examId}/${taskId}`, () => {
     setLoading(true);
     setError(null);
+  });
+  useEffect(() => {
+    if (!examId || !taskId) return;
     getStudentResultTask(examId, taskId)
       .then(setData)
       .catch((err) => setError(err instanceof ApiError ? err.message : '結果の取得に失敗しました。'))

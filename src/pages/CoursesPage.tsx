@@ -69,14 +69,13 @@ export function CoursesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  async function load() {
-    try {
-      const { courses } = await listCourses();
-      setCourses(courses);
-      setSelectedId((id) => (id && courses.some((c) => c.id === id) ? id : (courses[0]?.id ?? null)));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'クラス一覧の取得に失敗しました。');
-    }
+  function load() {
+    listCourses()
+      .then(({ courses }) => {
+        setCourses(courses);
+        setSelectedId((id) => (id && courses.some((c) => c.id === id) ? id : (courses[0]?.id ?? null)));
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'クラス一覧の取得に失敗しました。'));
   }
 
   useEffect(() => {
@@ -248,13 +247,10 @@ function CourseRosterPanel({
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [addMode, setAddMode] = useState<'closed' | 'create' | 'enroll'>('closed');
 
-  async function load() {
-    try {
-      const { course } = await getCourse(courseId);
-      setDetail(course);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '取得に失敗しました。');
-    }
+  function load(): Promise<void> {
+    return getCourse(courseId)
+      .then(({ course }) => setDetail(course))
+      .catch((err) => setError(err instanceof ApiError ? err.message : '取得に失敗しました。'));
   }
 
   useEffect(() => {

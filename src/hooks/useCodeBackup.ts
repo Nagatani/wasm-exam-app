@@ -23,23 +23,19 @@ const WRITE_DEBOUNCE_MS = 500;
  *   save-before-leave), so the last half second of typing isn't lost.
  */
 export function useCodeBackup(key: string | null, code: string, dirty: boolean) {
-  // Which key the stored backup was last checked for, plus what was found —
-  // one state so the write effect never runs for a key before its check has
-  // landed (it would otherwise clear the backup it's about to offer).
+  // Which key the stored backup was last checked for, plus what was found.
+  // Checked while rendering, so the write effect never runs for a key before
+  // its check has landed (it would otherwise clear the backup it's about to
+  // offer). An identical stored copy is dropped or rewritten by that effect.
   const [checked, setChecked] = useState<{ key: string; pending: LocalBackup | null } | null>(null);
-  const codeRef = useRef(code);
-  codeRef.current = code;
+  if ((checked?.key ?? null) !== key) {
+    setChecked(key === null ? null : { key, pending: checkStoredBackup(readBackup(key), code) });
+  }
   // The debounced write not done yet, if any.
   const pendingWriteRef = useRef<{ key: string; code: string } | null>(null);
 
   useEffect(() => {
-    if (!key) {
-      setChecked(null);
-      return;
-    }
-    const { pending: found, clearStored } = checkStoredBackup(readBackup(key), codeRef.current);
-    if (clearStored) clearBackup(key);
-    setChecked({ key, pending: found });
+    if (!key) return;
     return () => {
       const write = writeToFlush(pendingWriteRef.current, key);
       if (write) {

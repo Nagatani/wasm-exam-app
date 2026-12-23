@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useNow } from '../../hooks/useNow';
 import { useNavigate } from '../../lib/routerContext';
 import { getStudentExam, startAttempt } from '../../api/student';
 import { ApiError } from '../../api/client';
@@ -29,11 +30,7 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
   const [error, setError] = useState<string | null>(null);
   const [confirmStart, setConfirmStart] = useState<StudentExamSummary | null>(null);
   // For the countdowns; ticks once a minute (they show minutes at most).
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useNow(60_000);
 
   async function enterFirstTask(examId: string) {
     const state = await getStudentExam(examId);

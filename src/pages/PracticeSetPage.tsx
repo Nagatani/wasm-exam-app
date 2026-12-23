@@ -9,6 +9,7 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { PracticeExamDetail } from '../types/practice';
+import { useOnChange } from '../hooks/useOnChange';
 
 // Read-only task list for one practice set (Exam, mode: PRACTICE) — the
 // practice-mode counterpart to picking a task inside an exam. No attempt to
@@ -19,9 +20,9 @@ export function PracticeSetPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  useOnChange(examId, () => setLoading(true));
   useEffect(() => {
     if (!examId) return;
-    setLoading(true);
     getPracticeExam(examId)
       .then(({ exam }) => setExam(exam))
       .catch((err) => setError(err instanceof ApiError ? err.message : '演習セットの取得に失敗しました。'))

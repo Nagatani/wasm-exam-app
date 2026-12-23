@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, type RefObject } from 'react';
+import { useLatestRef } from './useLatestRef';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -42,8 +43,7 @@ export function useDialogFocus(
   onClose: () => void,
   initialFocusRef?: RefObject<HTMLElement | null>,
 ): void {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const onCloseRef = useLatestRef(onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -102,5 +102,5 @@ export function useDialogFocus(
         previousActive.focus();
       }
     };
-  }, [open, dialogRef, initialFocusRef]);
+  }, [open, dialogRef, initialFocusRef, onCloseRef]);
 }

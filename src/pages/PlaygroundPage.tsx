@@ -22,6 +22,7 @@ import {
 } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
+import { useLatestRef } from '../hooks/useLatestRef';
 
 // 自由に試す: write any program in a browser-run language and run it with your
 // own input — no task, no grading, nothing sent to the server. The work stays
@@ -48,7 +49,6 @@ export function PlaygroundPage() {
   const [progress, setProgress] = useState<ClientProgress | null>(null);
   const [result, setResult] = useState<{ language: Language; result: CustomRunResult } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const runRef = useRef<() => void>(() => {});
 
   const language = state.language;
   const code = state.codes[language] ?? LANGUAGE_TEMPLATE[language];
@@ -96,7 +96,7 @@ export function PlaygroundPage() {
       setProgress(null);
     }
   }
-  runRef.current = () => void handleRun();
+  const runRef = useLatestRef(() => void handleRun());
 
   function setCode(next: string) {
     setState((s) => ({ ...s, codes: { ...s.codes, [s.language]: next } }));

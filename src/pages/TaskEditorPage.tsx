@@ -57,6 +57,8 @@ import { useSolutionCheck } from '../hooks/useSolutionCheck';
 import { objectiveLabel } from '../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { useOnChange } from '../hooks/useOnChange';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -115,8 +117,7 @@ export function TaskEditorPage() {
   const navigate = useNavigate();
   const [task, setTask] = useState<TaskDetail | null>(null);
   // The task as last rendered, for code after an await (saveBasicInfo).
-  const taskRef = useRef(task);
-  taskRef.current = task;
+  const taskRef = useLatestRef(task);
   // The language as saved on the server. The solution editor and its check
   // follow this one, not the form's (possibly unsaved) language: a solution
   // saved under an unsaved language would belong to no task language.
@@ -136,7 +137,8 @@ export function TaskEditorPage() {
   // Snapshot (taskFormKey) of the last server-persisted state of the main
   // form, so an "unsaved changes" hint can be shown while the current fields
   // differ from it.
-  const savedSnapshotRef = useRef('');
+  const [savedSnapshot, setSavedSnapshot] = useState('');
+  const basicInfoDirty = task ? taskFormKey(task) !== savedSnapshot : false;
   const [showBulk, setShowBulk] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -195,10 +197,7 @@ export function TaskEditorPage() {
   // An override is only meant to seed SolutionEditor for the language it was
   // generated for — clear it on a language change so switching away and
   // back doesn't leak a stale AI draft into an unrelated language's editor.
-  useEffect(() => {
-    setAiSolutionOverride(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedLanguage]);
+  useOnChange(savedLanguage, () => setAiSolutionOverride(null));
 
   useEffect(() => {
     getTaskBankTags()
@@ -218,33 +217,26 @@ export function TaskEditorPage() {
     });
   }
 
-  async function load() {
-    if (!taskId) return;
-    setLoading(true);
-    try {
-      const { task } = await getTask(taskId);
-      savedSnapshotRef.current = taskFormKey(task);
-      setSavedLanguage(task.language);
-      setTagsText(task.tags.join(', '));
-      setCollapseTestCasesByDefault(task.testCases.length > COLLAPSE_TEST_CASES_ABOVE);
-      // Pre-fill the starter-code field with the language's skeleton when the
-      // task has none yet (leaves the form marked "未保存" so the teacher saves it).
-      // Not for a teacher who can only view it: they couldn't save it anyway.
-      if (task.canEdit && (!task.starterCode || task.starterCode.trim() === '')) {
-        setTask({ ...task, starterCode: LANGUAGE_TEMPLATE[task.language] });
-      } else {
-        setTask(task);
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
-    } finally {
-      setLoading(false);
-    }
-  }
-
+  useOnChange(taskId, () => setLoading(true));
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!taskId) return;
+    getTask(taskId)
+      .then(({ task }) => {
+        setSavedSnapshot(taskFormKey(task));
+        setSavedLanguage(task.language);
+        setTagsText(task.tags.join(', '));
+        setCollapseTestCasesByDefault(task.testCases.length > COLLAPSE_TEST_CASES_ABOVE);
+        // Pre-fill the starter-code field with the language's skeleton when the
+        // task has none yet (leaves the form marked "未保存" so the teacher saves it).
+        // Not for a teacher who can only view it: they couldn't save it anyway.
+        if (task.canEdit && (!task.starterCode || task.starterCode.trim() === '')) {
+          setTask({ ...task, starterCode: LANGUAGE_TEMPLATE[task.language] });
+        } else {
+          setTask(task);
+        }
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
+      .finally(() => setLoading(false));
   }, [taskId]);
 
   async function saveBasicInfo() {
@@ -271,7 +263,7 @@ export function TaskEditorPage() {
         objectiveId: task.objectiveId,
       });
       // What the server now holds is what was sent (as it answered it).
-      savedSnapshotRef.current = taskFormKey({ ...sent, ...updated });
+      setSavedSnapshot(taskFormKey({ ...sent, ...updated }));
       setSavedLanguage(updated.language);
       // Edits typed while the save was in flight stay (and stay 未保存);
       // only an untouched form takes the server's answer.
@@ -535,7 +527,7 @@ export function TaskEditorPage() {
       setTestCaseListError(
         err instanceof ApiError ? err.message : '並び替えの保存に失敗しました。',
       );
-      // Re-read only the test case list: a full load() would throw away
+      // Re-read only the test case list: a full reload would throw away
       // unsaved edits in the basic-info form.
       try {
         const { task: fresh } = await getTask(task.id);
@@ -596,7 +588,6 @@ export function TaskEditorPage() {
     }
   }
 
-  const basicInfoDirty = task ? taskFormKey(task) !== savedSnapshotRef.current : false;
   const solutionLanguage: Language = savedLanguage ?? task?.language ?? 'C';
   // Per-test time/memory limits only apply to Java: the other languages run
   // with fixed limits equal to the browser's (judge/runner/shared/limits.js),
@@ -610,9 +601,9 @@ export function TaskEditorPage() {
   const aiHintAvailable = task?.examMode !== 'EXAM';
   useUnsavedGuard(anyDirty);
 
-  useEffect(() => {
-    if (!anyDirty) setSaveAllError(null);
-  }, [anyDirty]);
+  useOnChange(anyDirty, (dirty) => {
+    if (!dirty) setSaveAllError(null);
+  });
 
   const unsavedSections: string[] = [];
   if (basicInfoDirty) unsavedSections.push('基本情報');

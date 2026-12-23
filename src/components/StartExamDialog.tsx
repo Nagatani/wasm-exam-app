@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { StudentExamSummary } from '../types/student';
+import { useNow } from '../hooks/useNow';
 
 // Shown when a student presses 受験する / もう一度受験する, before the attempt
 // (and its countdown) starts: what they're about to start, how long it runs,
@@ -20,15 +21,24 @@ function formatTime(date: Date): string {
   return date.toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function StartExamDialog({ exam, starting, onStart, onCancel }: StartExamDialogProps) {
+export function StartExamDialog({ exam, ...props }: StartExamDialogProps) {
+  return exam && <OpenStartExamDialog exam={exam} {...props} />;
+}
+
+function OpenStartExamDialog({
+  exam,
+  starting,
+  onStart,
+  onCancel,
+}: StartExamDialogProps & { exam: StudentExamSummary }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  useDialogFocus(exam !== null, dialogRef, onCancel, cancelRef);
-  if (!exam) return null;
+  useDialogFocus(true, dialogRef, onCancel, cancelRef);
+  const now = useNow(1000);
 
   // Estimated end if started now (the server's deadline may also include a
   // personal time extension, which the student list doesn't carry).
-  const byLimit = new Date(Date.now() + exam.timeLimitMinutes * 60_000);
+  const byLimit = new Date(now + exam.timeLimitMinutes * 60_000);
   const closesAt = exam.closesAt ? new Date(exam.closesAt) : null;
   const cutByClose = closesAt !== null && closesAt < byLimit;
   const attemptNumber = exam.attemptsUsed + 1;

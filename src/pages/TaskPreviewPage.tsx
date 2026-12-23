@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
 import { getTask, checkSolution } from '../api/tasks';
@@ -25,6 +25,8 @@ import {
 import type { TaskDetail } from '../types/exam';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { useOnChange } from '../hooks/useOnChange';
 
 // What grading would decide: the same judgeSubmission as the server's.
 function previewVerdict(task: TaskDetail, outcomes: JudgeOutcome[]): JudgeVerdict {
@@ -57,16 +59,15 @@ export function TaskPreviewPage() {
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
 
-  const runActionRef = useRef<() => void>(() => {});
-  const handleCmdEnter = useCallback(() => runActionRef.current(), []);
-
-  useEffect(() => {
-    if (!taskId) return;
+  useOnChange(taskId, () => {
     setLoading(true);
     setError(null);
     setVerdict(null);
     setCompileError(null);
     setCompileMarkers([]);
+  });
+  useEffect(() => {
+    if (!taskId) return;
     getTask(taskId)
       .then(({ task }) => {
         setTask(task);
@@ -132,6 +133,14 @@ export function TaskPreviewPage() {
     }
   }
 
+  // Ctrl/Cmd+Enter in the editor, registered once on mount: it calls through
+  // this ref to always see the latest state.
+  const runActionRef = useLatestRef(() => {
+    if (running || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
+    void handleRun();
+  });
+  const handleCmdEnter = useCallback(() => runActionRef.current(), [runActionRef]);
+
   if (loading) {
     return <PageSkeleton />;
   }
@@ -146,11 +155,6 @@ export function TaskPreviewPage() {
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
-
-  runActionRef.current = () => {
-    if (running || !languageRunnable) return;
-    void handleRun();
-  };
 
   return (
     <div className="task-page">

@@ -23,6 +23,7 @@ import {
   type WebGpuDiagnostics,
 } from '../ai/webllmEngine';
 import { ConfirmDialog } from './ConfirmDialog';
+import { useOnChange } from '../hooks/useOnChange';
 
 // The student said 今のままにする to the 4B suggestion (per browser).
 const HINT_UPGRADE_DISMISSED_KEY = 'wasm-exam-hint-model-upgrade-dismissed';
@@ -93,7 +94,7 @@ export function WebLlmSettingsCard({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showCaution, setShowCaution] = useState(false);
   const [diagnostics, setDiagnostics] = useState<WebGpuDiagnostics | null>(null);
-  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(true);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [upgradeDismissed, setUpgradeDismissed] = useState(readUpgradeDismissed);
@@ -139,9 +140,9 @@ export function WebLlmSettingsCard({
     });
   }, [runDiagnostics, selectedPresetId]);
 
+  useOnChange(`${selectedPresetId}/${enabled}/${modelScope}`, () => setDiagnosing(true));
   useEffect(() => {
     let cancelled = false;
-    setDiagnosing(true);
     diagnoseWebGpu({ presetId: selectedPresetId, scope: modelScope })
       .then((result) => {
         if (!cancelled) {
