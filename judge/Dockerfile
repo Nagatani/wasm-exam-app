@@ -24,6 +24,13 @@ COPY runner/ ./
 # instead of booting Pyodide (~1.1s) — the main grading-throughput win.
 RUN node makeSnapshot.mjs
 
+# The launcher that shuts each student program off from the judge and the
+# other jobs (see sandbox.c); static, so it needs nothing from the final image.
+FROM node:22.24-bookworm-slim AS sandbox
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+COPY sandbox.c /src/sandbox.c
+RUN gcc -O2 -Wall -Wextra -Werror -static -o /sandbox /src/sandbox.c
+
 # The -noble (Ubuntu 24.04) variant: the default tag moved to Ubuntu 26.04,
 # which no longer packages clang-16, and C must stay on the browser's clang 16.
 FROM eclipse-temurin:25.0.5_8-jdk-noble
@@ -38,6 +45,7 @@ RUN apt-get update \
 
 COPY --from=runner /usr/local/bin/node /usr/local/bin/node
 COPY --from=runner /runner /app/runner
+COPY --from=sandbox /sandbox /app/bin/sandbox
 
 WORKDIR /app
 

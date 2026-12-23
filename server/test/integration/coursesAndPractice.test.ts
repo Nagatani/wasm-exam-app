@@ -1,6 +1,7 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
 import {
+  all,
   Client,
   createExam,
   draftBody,
@@ -329,6 +330,23 @@ describe('practice mode', () => {
       outcomes: outcomes(t.testCaseIds, 'x'),
     });
     expect((await other.get(`/api/student/practice/tasks/${t.id}/submissions`)).body.submissions).toEqual([]);
+  });
+
+  it('bounds the code and the outputs a submission stores, whatever the browser reports', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const { tasks } = await createExam(teacher, { mode: 'PRACTICE' });
+    const cases = await all('test_cases', { taskId: tasks[0].id }, 'order');
+    const submit = (code: string) =>
+      student.post(`/api/student/practice/tasks/${tasks[0].id}/submit`, {
+        code,
+        compileFailed: false,
+        outcomes: cases.map((tc) => ({ testCaseId: tc.id, stage: 'runtime_error', stdout: 'x'.repeat(1_000_000) })),
+      });
+    expect((await submit('x'.repeat(200_001))).status).toBe(400);
+    expect((await submit('x')).status).toBe(201);
+    const stored = await one('practice_submissions', {});
+    expect(JSON.stringify(stored.results).length).toBeLessThan(10_000);
   });
 
   it('practice-stats aggregates submitters, solves and per-student history for the teacher', async () => {

@@ -1,8 +1,9 @@
+import { capOutput } from '../../../judge/runner/shared/output.js';
 import { codeField } from './judgeLimits.ts';
 import type { Request, Response } from './web.ts';
 import { z } from './schema.ts';
 import type { TaskWithTestCases } from './taskQueries.ts';
-import { judgeSubmission, type JudgeInput, type JudgeVerdict } from './judge.ts';
+import { judgeSubmission, type JudgeInput, type JudgeVerdict, type PerTestCaseResult } from './judge.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue.ts';
 import { judgeInputFromContainer } from './attempts.ts';
@@ -43,7 +44,8 @@ export function attachRequestAbort(
 export const outcomeSchema = z.object({
   testCaseId: z.string(),
   stage: z.enum(['success', 'runtime_error', 'tle', 'mle']),
-  stdout: z.string(),
+  // Cut like the runners do: whatever a client sends, no more is judged or stored.
+  stdout: z.string().transform(capOutput),
   timeMs: z.number().int().min(0).max(3_600_000).optional(),
 });
 
@@ -58,6 +60,18 @@ export const serverExecSchema = z.object({
 // A run request the server answers with an error status (bad body, judge
 // unavailable / busy, canceled). An HttpError, so errorHandler answers it.
 export class RunRequestError extends HttpError {}
+
+// What a recorded practice submission keeps of each output: the history shows
+// the code and the verdicts, and resubmitting is unlimited.
+const MAX_STORED_OUTPUT_CHARS = 2000;
+
+export function resultsToStore(results: PerTestCaseResult[]): PerTestCaseResult[] {
+  return results.map((r) =>
+    r.actualOutput.length <= MAX_STORED_OUTPUT_CHARS
+      ? r
+      : { ...r, actualOutput: `${r.actualOutput.slice(0, MAX_STORED_OUTPUT_CHARS)}…` },
+  );
+}
 
 export type { TaskWithTestCases };
 
