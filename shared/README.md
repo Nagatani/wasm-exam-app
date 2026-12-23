@@ -18,6 +18,11 @@ here, once, instead of as hand-kept copies:
   `normalizeStudentNumber` (full-width → half-width), used by the roster
   reader and by every server route that takes one.
 
+- `apiTypes.d.ts` — types only, no `.js`: the API responses that change most
+  (results, practice stats, the teacher dashboard, the student's exam list).
+  `Time` is `Date` on the server and the ISO string on the frontend. Add a
+  response here when a field missed on one side would hurt.
+
 Limits shared with the judge container live in
 [`judge/runner/shared/limits.js`](../judge/runner/shared/limits.js) instead,
 because the judge image only receives `judge/`.

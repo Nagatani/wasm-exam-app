@@ -11,7 +11,7 @@ export interface PracticeResume {
 
 const PREFIX = 'wasm-exam-practice-last:';
 
-export function practiceResumeKey(userId: string): string {
+function practiceResumeKey(userId: string): string {
   return PREFIX + userId;
 }
 

@@ -5,6 +5,22 @@ import type {
   PerTestCaseResult,
   PerTestCaseStatus,
 } from '../../shared/judging.js';
+import type * as Api from '../../shared/apiTypes.js';
+
+// Responses described once for both sides (shared/apiTypes.d.ts).
+export type {
+  AttemptState,
+  CourseDashboardSummary,
+  CourseExamAnalytics,
+  CoursePracticeAnalytics,
+  PracticeStats,
+  PracticeStudentRow,
+  PracticeStudentTaskCell,
+  StudentResultRow,
+  StudentTaskCell,
+  TaskResultColumn,
+  TeacherDashboardSummary,
+} from '../../shared/apiTypes.js';
 
 // Judging types shared with the server (shared/judging.d.ts).
 export type { ComparisonMode, Language, PerTestCaseStatus };
@@ -33,49 +49,6 @@ export interface ExamSummary {
   // Whether the caller may edit it (creator, co-editor or administrator —
   // server/src/lib/examAccess.ts); other teachers only view.
   canEdit: boolean;
-}
-
-export interface CourseExamAnalytics {
-  id: string;
-  title: string;
-  taskCount: number;
-  totalPoints: number;
-  submittedCount: number;
-  gradingCount: number;
-  avgScore: number | null;
-  avgRate: number | null;
-  submissionRate: number;
-}
-
-export interface CoursePracticeAnalytics {
-  id: string;
-  title: string;
-  taskCount: number;
-  totalPoints: number;
-  activeStudentCount: number;
-  completedStudentCount: number;
-  avgProgressRate: number;
-  totalSubmissions: number;
-}
-
-export interface CourseDashboardSummary {
-  id: string | null;
-  name: string;
-  term: string | null;
-  studentCount: number;
-  exams: CourseExamAnalytics[];
-  practices: CoursePracticeAnalytics[];
-}
-
-export interface TeacherDashboardSummary {
-  overview: {
-    totalCourses: number;
-    totalStudents: number;
-    publishedExams: number;
-    publishedPractices: number;
-    draftCount: number;
-  };
-  courses: CourseDashboardSummary[];
 }
 
 export interface TaskSummary {
@@ -247,69 +220,9 @@ export type TaskBankSort = 'newest' | 'title' | 'points';
 
 export type SubmissionOverallStatus = OverallStatus;
 
-export interface TaskResultColumn {
-  id: string;
-  title: string;
-  order: number;
-  points: number;
-  // Submissions graded before the task's settings last changed.
-  staleCount: number;
-  // How the graded submissions did on each test case.
-  testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
-}
-
-export interface StudentTaskCell {
-  taskId: string;
-  status: SubmissionOverallStatus | null;
-  score: number;
-  submittedAt: string | null;
-  keystrokeCount: number | null;
-  pasteCount: number | null;
-  pastedCharCount: number | null;
-  timeSpentSeconds: number | null;
-  hasFeedback: boolean;
-}
-
-export type AttemptState = 'NOT_STARTED' | 'IN_PROGRESS' | 'GRADING' | 'SUBMITTED';
-
-export interface StudentResultRow {
-  id: string;
-  studentNumber: string;
-  displayName: string;
-  // false = taken off the course after taking the exam (履修外).
-  enrolled: boolean;
-  // Where the newest attempt stands; the scores are the latest graded one's.
-  state: AttemptState;
-  inProgress: {
-    attemptNumber: number;
-    startedAt: string;
-    deadline: string | null;
-    draftedTasks: number;
-    lastSavedAt: string | null;
-  } | null;
-  results: StudentTaskCell[];
-  totalScore: number;
-  lastSubmittedAt: string | null;
-  startedAt: string | null;
-  elapsedSeconds: number | null;
-  // Number of finished (submitted) attempts. The row's status/score reflect
-  // the latest one.
-  attemptCount: number;
-  // Per-student time accommodation for this exam, in minutes (0 if none).
-  extraMinutes: number;
-  // Per-student extra attempts on top of the exam's maxAttempts (0 if none).
-  extraAttempts: number;
-  // Newest attempt submitted and still being graded on the judge.
-  grading: boolean;
-  // 操作の記録 of the graded attempt, summed over its tasks; null without one.
-  activity: ActivitySummary | null;
-}
-
-export interface ExamResults {
+export interface ExamResults extends Api.ExamResults {
   // canEdit: whether the caller may change accommodations or 差し戻し (see ExamDetail.canEdit).
-  exam: { id: string; title: string; maxAttempts: number | null; canEdit: boolean };
-  tasks: TaskResultColumn[];
-  students: StudentResultRow[];
+  exam: Api.ExamResults['exam'] & { canEdit: boolean };
 }
 
 export interface SubmissionDetailTestCase {
@@ -365,49 +278,6 @@ export interface SubmissionDetail {
   tasks: SubmissionDetailTask[];
   // 操作の記録 of the shown attempt, per task (only tasks with a record).
   activity: TaskActivity[];
-}
-
-// GET /api/exams/:examId/practice-stats — activity overview of a PRACTICE-mode
-// exam (server/src/lib/practiceStats.ts).
-export interface PracticeTaskStats {
-  id: string;
-  title: string;
-  order: number;
-  points: number;
-  submissionCount: number;
-  submitterCount: number;
-  solvedCount: number;
-}
-
-export interface PracticeStudentTaskCell {
-  taskId: string;
-  submissionCount: number;
-  solved: boolean;
-  // Which submission was the first AC (1-based); null while unsolved.
-  attemptsToSolve: number | null;
-  bestScore: number | null;
-  lastStatus: SubmissionOverallStatus | null;
-  lastSubmittedAt: string | null;
-}
-
-export interface PracticeStudentRow {
-  id: string;
-  studentNumber: string;
-  displayName: string;
-  // false = taken off the course after working on the set (履修外).
-  enrolled: boolean;
-  tasks: PracticeStudentTaskCell[];
-  solvedCount: number;
-  submissionCount: number;
-  lastSubmittedAt: string | null;
-  // 操作の記録 summed over the set's tasks; null if none.
-  activity: ActivitySummary | null;
-}
-
-export interface PracticeStats {
-  exam: { id: string; title: string; courseId: string | null };
-  tasks: PracticeTaskStats[];
-  students: PracticeStudentRow[];
 }
 
 export interface PracticeHistoryEntry {
@@ -473,20 +343,7 @@ export interface ActivityEvent {
   seconds?: number;
 }
 
-export interface ActivitySummary {
-  copyCount: number;
-  cutCount: number;
-  pageCopyCount: number;
-  internalPasteCount: number;
-  externalPasteCount: number;
-  externalPastedChars: number;
-  leaveCount: number;
-  leaveSeconds: number;
-  // Older events whose time was let go (the counts still include them).
-  droppedEvents: number;
-}
-
-export interface TaskActivity extends ActivitySummary {
+export interface TaskActivity extends Api.ActivitySummary {
   taskId: string;
   events: ActivityEvent[];
 }

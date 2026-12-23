@@ -1,7 +1,8 @@
 import { sql } from './db.ts';
 import type { Exam, SubmissionStatus } from './dbTypes.ts';
 import { listedStudents } from './audience.ts';
-import { practiceActivityTotals, type ActivitySummary } from './activityLog.ts';
+import { practiceActivityTotals } from './activityLog.ts';
+import type * as Api from '../../../shared/apiTypes.js';
 import { ACTIVITY_CSV_HEADER, activityCsvCells } from './examResults.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
 import { formatLocalDateTime } from './localDateTime.ts';
@@ -12,47 +13,9 @@ import { formatLocalDateTime } from './localDateTime.ts';
 // tried / solved it, and per student per task their submission count, best
 // score, whether they ever got AC, and when they last submitted.
 
-export interface PracticeTaskStats {
-  id: string;
-  title: string;
-  order: number;
-  points: number;
-  submissionCount: number;
-  submitterCount: number;
-  solvedCount: number; // students with at least one AC
-}
-
-export interface PracticeStudentTaskCell {
-  taskId: string;
-  submissionCount: number;
-  solved: boolean;
-  // Which submission was the first AC (1-based); null while unsolved. Later
-  // resubmissions don't make the task look harder than it was.
-  attemptsToSolve: number | null;
-  bestScore: number | null; // null = never submitted
-  lastStatus: string | null;
-  lastSubmittedAt: Date | null;
-}
-
-export interface PracticeStudentRow {
-  id: string;
-  studentNumber: string;
-  displayName: string;
-  // false = taken off the course after working on the set (履修外).
-  enrolled: boolean;
-  tasks: PracticeStudentTaskCell[];
-  solvedCount: number;
-  submissionCount: number;
-  lastSubmittedAt: Date | null;
-  // 操作の記録 summed over the set's tasks (lib/activityLog); null if none.
-  activity: ActivitySummary | null;
-}
-
-export interface PracticeStats {
-  exam: { id: string; title: string; courseId: string | null };
-  tasks: PracticeTaskStats[];
-  students: PracticeStudentRow[];
-}
+type PracticeStudentTaskCell = Api.PracticeStudentTaskCell<Date>;
+type PracticeStudentRow = Api.PracticeStudentRow<Date>;
+export type PracticeStats = Api.PracticeStats<Date>;
 
 export type PracticeStatsResult =
   | { ok: true; stats: PracticeStats }
@@ -103,7 +66,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
     cells.set(k, cell);
   }
 
-  const tasks: PracticeTaskStats[] = exam.tasks.map((t) => {
+  const tasks: Api.PracticeTaskStats[] = exam.tasks.map((t) => {
     // The same students as the audience: a teacher's own tries and former
     // enrollees don't count.
     const forTask = [...enrolledIds].flatMap((id) => cells.get(key(id, t.id)) ?? []);

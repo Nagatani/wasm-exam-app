@@ -5,7 +5,7 @@ import type { AuditLog, User } from './dbTypes.ts';
 // accounts. Written in the same transaction as the change itself, so neither
 // exists without the other. Never put a password, code or answer in `detail`.
 
-export const AUDIT_ACTIONS = {
+const AUDIT_ACTIONS = {
   RESULTS_RESET: '差し戻し',
   TIME_EXTENSION: '時間延長',
   EXTRA_ATTEMPTS: '受験回数の追加',
@@ -50,7 +50,7 @@ export async function recordAudit(db: Db, actor: Actor, entry: AuditEntry): Prom
       ${entry.detail ?? ''})`;
 }
 
-export const AUDIT_PAGE_SIZE = 100;
+const AUDIT_PAGE_SIZE = 100;
 
 /** The newest first; `q` matches the names and the detail. */
 export async function listAuditLogs(filter: { examId?: string; q?: string; offset?: number }) {

@@ -135,7 +135,7 @@ export async function verifyWithAutoRepair(
 // rarely writes them), run through the solution like the generated ones.
 // Only inputs it handled are kept; a verification without real outputs
 // (Java without a judge) gets none.
-export async function withBoundaryCases<T extends { solutionCode: string; verified: VerifiedCase[]; unverifiedJava: boolean }>(
+async function withBoundaryCases<T extends { solutionCode: string; verified: VerifiedCase[]; unverifiedJava: boolean }>(
   deps: Pick<DraftPipelineDeps, 'verify' | 'onStep'>,
   verification: T,
   generatedInputs: string[],

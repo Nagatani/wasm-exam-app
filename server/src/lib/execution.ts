@@ -6,7 +6,7 @@ import type { TaskWithTestCases } from './taskQueries.ts';
 import { judgeSubmission, type JudgeInput, type JudgeVerdict, type PerTestCaseResult } from './judge.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue.ts';
-import { judgeInputFromContainer } from './attempts.ts';
+import { judgeInputFromContainer } from './judgeInput.ts';
 import { isServerExec } from './language.ts';
 import { HttpError } from './http.ts';
 
@@ -41,7 +41,7 @@ export function attachRequestAbort(
 // (client reports outcomes) or in the judge container (server runs it).
 // Extracted so neither flow reimplements or drifts from the other.
 
-export const outcomeSchema = z.object({
+const outcomeSchema = z.object({
   testCaseId: z.string(),
   stage: z.enum(['success', 'runtime_error', 'tle', 'mle']),
   // Cut like the runners do: whatever a client sends, no more is judged or stored.
@@ -49,7 +49,7 @@ export const outcomeSchema = z.object({
   timeMs: z.number().int().min(0).max(3_600_000).optional(),
 });
 
-export const clientExecSchema = z.object({
+const clientExecSchema = z.object({
   compileFailed: z.boolean(),
   outcomes: z.array(outcomeSchema),
 });
@@ -59,7 +59,7 @@ export const serverExecSchema = z.object({
 
 // A run request the server answers with an error status (bad body, judge
 // unavailable / busy, canceled). An HttpError, so errorHandler answers it.
-export class RunRequestError extends HttpError {}
+class RunRequestError extends HttpError {}
 
 // What a recorded practice submission keeps of each output: the history shows
 // the code and the verdicts, and resubmitting is unlimited.
@@ -95,7 +95,7 @@ export const MAX_RUNTIME_STDERR_CHARS = 2000;
 // a server-exec language (Java) may also bring the browser's own outcomes
 // (Demitasse) — the verdict is only shown, never stored. A recorded submit
 // passes false, so Java is always run on the judge from its source.
-export async function resolveOutcomes(
+async function resolveOutcomes(
   body: unknown,
   task: TaskWithTestCases,
   userId: string,

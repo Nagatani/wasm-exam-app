@@ -9,9 +9,9 @@ export interface TaskLayout {
 }
 
 export const DEFAULT_TASK_LAYOUT: TaskLayout = { left: 100 / 3, right: 100 / 3 };
-export const SIDE_MIN = 15;
-export const SIDE_MAX = 50;
-export const CENTER_MIN = 25;
+const SIDE_MIN = 15;
+const SIDE_MAX = 50;
+const CENTER_MIN = 25;
 
 const STORAGE_KEY = 'wasm-exam-task-layout';
 

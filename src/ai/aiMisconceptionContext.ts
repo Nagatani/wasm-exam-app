@@ -10,11 +10,11 @@ export type NonAcStatus = Exclude<SubmissionOverallStatus, 'AC'>;
 const NON_AC_STATUSES = new Set<string>(['WA', 'CE', 'TLE', 'MLE']);
 const VALID_LANGUAGES = new Set<string>(['C', 'JAVA', 'JS', 'TS', 'PYTHON']);
 
-export const MAX_SAMPLE_CODE_CHARS = 800;
-export const MAX_CLUSTERS = 8;
+const MAX_SAMPLE_CODE_CHARS = 800;
+const MAX_CLUSTERS = 8;
 // The statement's share of the prompt: past this it is cut (the patterns
 // matter more than a long story); below it when the patterns need the room.
-export const MAX_STATEMENT_TOKENS = 600;
+const MAX_STATEMENT_TOKENS = 600;
 const MIN_STATEMENT_TOKENS = 150;
 
 export interface AnonymizedStatusCounts {

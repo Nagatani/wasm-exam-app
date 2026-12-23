@@ -1,8 +1,5 @@
 import { sql } from './db.ts';
-import type { JudgeInput } from './judge.ts';
-import type { runOnJudge } from './judgeClient.ts';
 import { beginGrading } from './grading.ts';
-import { isOutputOverLimit } from '../../../judge/runner/shared/output.js';
 
 // The wall-clock deadline of an attempt: a fixed offset from when it started,
 // clamped to the exam's `closesAt` if one is set. `extraMinutes` is a
@@ -40,30 +37,6 @@ export async function extraAttemptsFor(examId: string, studentId: string): Promi
 // maxAttempts plus their grant. null (unlimited) stays unlimited.
 export function effectiveMaxAttempts(maxAttempts: number | null, extraAttempts: number): number | null {
   return maxAttempts === null ? null : maxAttempts + extraAttempts;
-}
-
-// Turn a judge-container run response into the { compileFailed, outcomes }
-// shape judgeSubmission consumes.
-export function judgeInputFromContainer(jr: Awaited<ReturnType<typeof runOnJudge>>): JudgeInput {
-  if (!jr.compile.ok) {
-    return { compileFailed: true, outcomes: [] };
-  }
-  return {
-    compileFailed: false,
-    outcomes: jr.results.map((r) => ({
-      testCaseId: r.id,
-      stage: r.timedOut
-        ? ('tle' as const)
-        : r.oom
-          ? ('mle' as const)
-          : (r.exitCode ?? 1) !== 0 || isOutputOverLimit(r.stdout)
-            ? ('runtime_error' as const)
-            : ('success' as const),
-      stdout: r.stdout,
-      timeMs: r.timeMs,
-      ...(r.killed && { killed: true }),
-    })),
-  };
 }
 
 // Auto-finalize an attempt whose time is up but which the student never

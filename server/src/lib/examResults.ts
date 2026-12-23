@@ -1,89 +1,17 @@
 import { formatLocalDateTime } from './localDateTime.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
 import { sql } from './db.ts';
-import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission, SubmissionStatus } from './dbTypes.ts';
+import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission } from './dbTypes.ts';
 import { listedStudents } from './audience.ts';
 import { attemptDeadline, settleExpiredAttemptsForExam } from './attempts.ts';
 import { groupBy } from './taskQueries.ts';
-import { attemptActivityTotals, type ActivitySummary } from './activityLog.ts';
+import { attemptActivityTotals } from './activityLog.ts';
+import type * as Api from '../../../shared/apiTypes.js';
 
-export interface TaskColumn {
-  id: string;
-  title: string;
-  order: number;
-  points: number;
-  // Submissions (every attempt's) graded before the task's test cases,
-  // points or comparison settings last changed: they need regrading.
-  staleCount: number;
-  // How the graded submissions did on each test case (現在の履修者 only). A
-  // result of a test case that no longer exists isn't counted.
-  testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
-}
-
-export interface StudentTaskCell {
-  taskId: string;
-  status: SubmissionStatus | null;
-  score: number;
-  submittedAt: Date | null;
-  keystrokeCount: number | null;
-  pasteCount: number | null;
-  pastedCharCount: number | null;
-  // Wall-clock seconds spent on this specific task's page before submitting
-  // it, distinct from `elapsedSeconds` on the student row (which spans the
-  // whole attempt from start to final submission).
-  timeSpentSeconds: number | null;
-  // A teacher's comment on this submission exists.
-  hasFeedback: boolean;
-}
-
-// Where the student's newest attempt stands.
-export type AttemptState = 'NOT_STARTED' | 'IN_PROGRESS' | 'GRADING' | 'SUBMITTED';
-
-// The attempt a student is working on right now. The counts and times only:
-// the drafts' code isn't shown before it is handed in.
-export interface AttemptInProgress {
-  attemptNumber: number;
-  startedAt: Date;
-  deadline: Date | null;
-  draftedTasks: number;
-  lastSavedAt: Date | null;
-}
-
-export interface StudentResultRow {
-  id: string;
-  studentNumber: string;
-  displayName: string;
-  // false = taken off the course after taking the exam (履修外).
-  enrolled: boolean;
-  state: AttemptState;
-  inProgress: AttemptInProgress | null;
-  results: StudentTaskCell[];
-  totalScore: number;
-  lastSubmittedAt: Date | null;
-  startedAt: Date | null;
-  // Wall-clock time from the start of the graded attempt to its final
-  // submission. null until the student has a submitted attempt.
-  elapsedSeconds: number | null;
-  // How many times this student has submitted this exam (finished attempts).
-  attemptCount: number;
-  // Per-student time accommodation (minutes; 0 if none).
-  extraMinutes: number;
-  // Per-student extra attempts on top of the exam's maxAttempts (0 if none).
-  extraAttempts: number;
-  // The student's newest attempt is submitted and still being graded on the
-  // judge (lib/grading.ts). The row's cells/score still show the previous
-  // graded attempt (if any) until grading finishes, normally within seconds.
-  grading: boolean;
-  // 操作の記録 of the graded attempt, summed over its tasks (lib/activityLog);
-  // null without a submitted attempt.
-  activity: ActivitySummary | null;
-}
-
-export interface ExamResults {
-  exam: { id: string; title: string; maxAttempts: number | null };
-  tasks: TaskColumn[];
-  students: StudentResultRow[];
-}
+// The rows as they are here, with `Date`s (JSON makes strings of them).
+type StudentTaskCell = Api.StudentTaskCell<Date>;
+type StudentResultRow = Api.StudentResultRow<Date>;
+export type ExamResults = Api.ExamResults<Date>;
 
 // Shared by the JSON dashboard endpoint and the CSV export so the two never
 // drift apart. Lists every targeted student (not just ones who attempted this
@@ -94,7 +22,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   if (!examRow) {
     return null;
   }
-  const tasks = await sql<Omit<TaskColumn, 'testCases'>[]>`
+  const tasks = await sql<Omit<Api.TaskResultColumn, 'testCases'>[]>`
     SELECT t.id, t.title, t."order", t.points,
       (SELECT count(*)::int FROM submissions s
        WHERE s."taskId" = t.id AND s."gradedAt" < t."gradingChangedAt") AS "staleCount"
@@ -244,7 +172,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
 async function testCasePassCounts(
   taskIds: string[],
   submissionIds: string[],
-): Promise<Map<string, TaskColumn['testCases']>> {
+): Promise<Map<string, Api.TaskResultColumn['testCases']>> {
   if (taskIds.length === 0) return new Map();
   const rows = await sql<{ id: string; taskId: string; order: number; isSample: boolean }[]>`
     SELECT id, "taskId", "order", "isSample" FROM test_cases
@@ -266,7 +194,7 @@ async function testCasePassCounts(
   );
 }
 
-function emptyActivity(): ActivitySummary {
+function emptyActivity(): Api.ActivitySummary {
   return {
     copyCount: 0,
     cutCount: 0,
@@ -355,14 +283,14 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
   };
 }
 
-const ATTEMPT_STATE_LABEL: Record<AttemptState, string> = {
+const ATTEMPT_STATE_LABEL: Record<Api.AttemptState, string> = {
   NOT_STARTED: '未受験',
   IN_PROGRESS: '受験中',
   GRADING: '採点中',
   SUBMITTED: '提出済み',
 };
 
-export function activityCsvCells(a: ActivitySummary | null): string[] {
+export function activityCsvCells(a: Api.ActivitySummary | null): string[] {
   if (!a) return ['', '', '', '', '', '', ''];
   return [
     a.copyCount + a.cutCount,

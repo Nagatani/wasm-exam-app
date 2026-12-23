@@ -9,9 +9,9 @@ import { insertTask } from './taskQueries.ts';
 // its tasks (exam_objectives). Each task may point at one objective of its
 // own exam (tasks.objectiveId). Teacher-only content: never sent to students.
 
-export const MAX_OBJECTIVES = 30;
+const MAX_OBJECTIVES = 30;
 // Tasks one scaffold request may create (all objectives together).
-export const MAX_SCAFFOLD_TASKS = 50;
+const MAX_SCAFFOLD_TASKS = 50;
 
 const unitField = z.string().trim().max(40, '単元は40文字以内で入力してください。').default('');
 const descriptionField = z

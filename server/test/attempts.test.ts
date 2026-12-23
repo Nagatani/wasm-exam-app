@@ -3,10 +3,8 @@ import { expect } from './expect.ts';
 import { LANGUAGES, isServerExec } from '../src/lib/language.ts';
 import { ALL_LANGUAGES, isServerExec as clientIsServerExec } from '../../src/lib/language.ts';
 import { OUTPUT_LIMIT_BYTES, capOutput } from '../../judge/runner/shared/output.js';
-import {
-  attemptDeadline,
-  judgeInputFromContainer,
-} from '../src/lib/attempts.ts';
+import { attemptDeadline } from '../src/lib/attempts.ts';
+import { judgeInputFromContainer } from '../src/lib/judgeInput.ts';
 
 const START = new Date('2026-09-25T10:00:00.000Z');
 const at = (iso: string) => new Date(iso);

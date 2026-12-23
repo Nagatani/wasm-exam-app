@@ -11,7 +11,7 @@ import { HttpError, notFound } from './http.ts';
 
 export type ExamAccessUser = Pick<User, 'id' | 'isAdmin'>;
 
-export const READ_ONLY_MESSAGE =
+const READ_ONLY_MESSAGE =
   'この試験は閲覧のみです。編集できるのは、作成者・共同担当者・管理者です。';
 
 const EXAM_NOT_FOUND = '試験が見つかりません。';

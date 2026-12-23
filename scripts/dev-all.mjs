@@ -12,6 +12,7 @@
 // No dependencies on purpose (same policy as server/: no extra npm packages).
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import path from 'node:path';
 import {
   assertDockerAvailable,
   assertNoProdTopology,
@@ -20,6 +21,7 @@ import {
   root,
   waitUntil,
 } from './lib/docker.mjs';
+import { outdatedPackages } from './lib/deps.mjs';
 
 const isWindows = process.platform === 'win32';
 const npm = isWindows ? 'npm.cmd' : 'npm';
@@ -43,6 +45,13 @@ const fail = (msg) => {
   process.stderr.write(`${label(dockerLabel)} ${msg}\n`);
   process.exit(1);
 };
+
+for (const [dir, command] of [['.', 'npm ci'], ['server', 'npm --prefix server ci']]) {
+  const outdated = outdatedPackages(path.join(root, dir));
+  if (outdated.length === 0) continue;
+  const list = outdated.map((p) => `  ${p.name}: ${p.installed ?? 'なし'} → ${p.locked}`).join('\n');
+  fail(`インストール済みのパッケージが package-lock.json と違います。${command} を実行してください。\n${list}`);
+}
 
 let shuttingDown = false;
 let exitCode = 0;

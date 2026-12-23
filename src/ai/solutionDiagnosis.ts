@@ -20,7 +20,7 @@ export type SolutionProblem =
 // Two different inputs can legitimately give one answer (both "YES"); three
 // all agreeing is rare enough for a correct solution to be worth a check —
 // and the repair prompt lets the model keep a correct solution unchanged.
-export const MIN_DISTINCT_FOR_CONSTANT = 3;
+const MIN_DISTINCT_FOR_CONSTANT = 3;
 
 // What's wrong with a verified run, or null when nothing is. A run without
 // real outputs (Java without a judge) is never judged.

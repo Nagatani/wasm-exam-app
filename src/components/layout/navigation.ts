@@ -31,7 +31,7 @@ export interface NavItem {
   end?: boolean;
 }
 
-export const ROLE_LABEL: Record<Role, string> = {
+const ROLE_LABEL: Record<Role, string> = {
   STUDENT: '学生',
   TEACHER: '教員',
 };

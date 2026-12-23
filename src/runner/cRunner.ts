@@ -110,7 +110,7 @@ export type RunCStage = 'compile_error' | 'runtime_error' | 'success';
 // Python (15s) runners. Per-test-case configurable limits are a separate
 // Phase 6 concern (currently Java-only); C is a fixed constant like the other
 // client languages.
-export const C_TIME_LIMIT_MS = RUN_TIME_LIMIT_MS.C; // shared with the judge
+const C_TIME_LIMIT_MS = RUN_TIME_LIMIT_MS.C; // shared with the judge
 
 // Linear-memory cap for compiled C programs (C_COMPILE_FLAGS).
 export const C_MEMORY_LIMIT_BYTES = SHARED_C_MEMORY_LIMIT_BYTES;

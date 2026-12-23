@@ -1,8 +1,8 @@
 # Version updates, once a month and grouped so they stay reviewable. Security
 # updates are a repository setting and arrive separately, as needed.
 #
-# Left out on purpose: judge/runner (npm) and the Docker base images. They are
-# the student-code runtimes, pinned to match the browser's, and are bumped by
+# Left out on purpose: judge/runner (npm) and the judge's Docker base images.
+# They are the student-code runtimes, pinned to match the browser's, and are bumped by
 # hand together with `npm run test:judge` (docs/development.md「依存の更新」).
 version: 2
 updates:
@@ -27,6 +27,16 @@ updates:
     groups:
       server:
         update-types: [minor, patch]
+
+  # The app server's own image (it never runs student code). A new Node major
+  # goes together with .node-version and `engines`, by hand.
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /

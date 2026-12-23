@@ -8,11 +8,12 @@
 // ACTIVITY_EVENTS_KEPT of them with their time, and `droppedEvents` how many
 // older ones were let go, so a row stays small however long a practice task
 // is worked on.
+import type { ActivitySummary } from '../../../shared/apiTypes.js';
 import { z } from './schema.ts';
 import { sql, type Db } from './db.ts';
 import type { ActivityEvent, ActivityEventType, ActivityLog } from './dbTypes.ts';
 
-export const ACTIVITY_EVENT_TYPES = [
+const ACTIVITY_EVENT_TYPES = [
   'COPY',
   'CUT',
   'PAGE_COPY',
@@ -24,7 +25,7 @@ export const ACTIVITY_EVENT_TYPES = [
 /** Events with their time kept per row (the counters keep counting). */
 export const ACTIVITY_EVENTS_KEPT = 500;
 /** Events in one report. */
-export const ACTIVITY_BATCH_MAX = 100;
+const ACTIVITY_BATCH_MAX = 100;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -169,10 +170,6 @@ async function lockedRow(tx: Db, scope: ActivityScope): Promise<ActivityLog> {
 // ---------------------------------------------------------------------------
 // Teacher views
 // ---------------------------------------------------------------------------
-
-export interface ActivitySummary extends Counters {
-  droppedEvents: number;
-}
 
 export interface TaskActivity extends ActivitySummary {
   taskId: string;

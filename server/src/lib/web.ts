@@ -17,7 +17,7 @@
 import http from 'node:http';
 import type { User } from './dbTypes.ts';
 import { config } from '../config.ts';
-import { HttpError } from './http.ts';
+import { HttpError } from './httpError.ts';
 
 export class Request extends http.IncomingMessage {
   // Path without the query string, e.g. `/api/exams/abc`.

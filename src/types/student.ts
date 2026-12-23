@@ -1,56 +1,8 @@
 import type { OverallStatus, PerTestCaseResult, PerTestCaseStatus } from '../../shared/judging.js';
 import type { Language } from './exam';
 
-export interface StudentExamSummary {
-  id: string;
-  title: string;
-  description: string | null;
-  courseId: string | null;
-  courseName: string | null;
-  createdAt: string;
-  timeLimitMinutes: number;
-  taskCount: number;
-  totalPoints: number;
-  // Distinct languages used by this exam's tasks (order not meaningful).
-  languages: Language[];
-  // null = unlimited retakes.
-  maxAttempts: number | null;
-  // ISO datetimes or null.
-  opensAt: string | null;
-  closesAt: string | null;
-  notYetOpen: boolean;
-  closed: boolean;
-  // Finished (submitted) attempts so far.
-  attemptsUsed: number;
-  // The student has an attempt currently in progress.
-  hasInProgress: boolean;
-  // The latest attempt is submitted and still being graded on the judge.
-  grading: boolean;
-  // Can enter the exam right now — within the schedule window, and either to
-  // resume an in-progress attempt or start a fresh one within the retake limit.
-  canStart: boolean;
-  // Score of the latest submitted attempt, or null if never submitted.
-  latestScore: number | null;
-  // Published in the last few days and never started (新着).
-  isNew: boolean;
-  // お試し試験: graded, but not counted in the dashboard's record.
-  isTrial: boolean;
-  // When latestScore was submitted (null with no score shown).
-  latestSubmittedAt: string | null;
-  // The class's average score — only after the results are released and
-  // with enough graded students (server: CLASS_AVERAGE_MIN_STUDENTS).
-  classAverageScore: number | null;
-  // 受験の記録: every finished attempt, oldest first (score null while it's
-  // being graded or while a retake is in progress).
-  attempts: StudentAttemptRecord[];
-}
-
-export interface StudentAttemptRecord {
-  attemptNumber: number;
-  submittedAt: string | null;
-  grading: boolean;
-  score: number | null;
-}
+// Described once for both sides (shared/apiTypes.d.ts).
+export type { StudentAttemptRecord, StudentExamSummary } from '../../shared/apiTypes.js';
 
 export interface StudentTaskSummary {
   id: string;

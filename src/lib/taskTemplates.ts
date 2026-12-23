@@ -432,7 +432,3 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = TEMPLATES.map((tpl) => ({
     Object.entries(tpl.solutionByLanguage).map(([lang, code]) => [lang, starterFrom(code, lang as Language)]),
   ) as Record<Language, string>,
 }));
-
-export function getTaskTemplateById(id: string): TaskTemplate | undefined {
-  return TASK_TEMPLATES.find((t) => t.id === id);
-}

@@ -6,7 +6,7 @@ import type { User } from './dbTypes.ts';
 // graded), or every student when it has no course. A disabled account counts
 // only where it has records: someone who left doesn't fill the list of a new
 // exam, and disabling them doesn't change the figures of an old one.
-export function audienceStudents(db: Db, exam: { id: string; courseId: string | null }): Promise<User[]> {
+function audienceStudents(db: Db, exam: { id: string; courseId: string | null }): Promise<User[]> {
   return db<User[]>`
     SELECT u.* FROM users u
     WHERE u.role = 'STUDENT'

@@ -28,16 +28,16 @@ export interface ActivityReportEvent {
 }
 
 /** Events in one report (the server's limit). */
-export const ACTIVITY_REPORT_MAX = 100;
+const ACTIVITY_REPORT_MAX = 100;
 /** Events waiting to be sent; past this the oldest are let go. */
-export const ACTIVITY_QUEUE_MAX = 1000;
+const ACTIVITY_QUEUE_MAX = 1000;
 /** An absence shorter than this isn't recorded (a stray focus change). */
 export const MIN_LEAVE_MS = 1000;
 /** Texts copied in this page that a paste is compared against. */
-export const RECENT_COPIES_MAX = 20;
+const RECENT_COPIES_MAX = 20;
 
 /** Clipboard text compared the same however the platform ends its lines. */
-export function normalizeClipText(text: string): string {
+function normalizeClipText(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 

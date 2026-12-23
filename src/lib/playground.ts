@@ -26,7 +26,7 @@ function defaultStore(): KeyValueStore | null {
   }
 }
 
-export function playgroundKey(userId: string): string {
+function playgroundKey(userId: string): string {
   return PREFIX + userId;
 }
 

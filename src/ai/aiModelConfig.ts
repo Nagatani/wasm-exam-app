@@ -323,7 +323,7 @@ export const HINT_UPGRADE_PRESET_ID: ModelPresetId = 'qwen3.5-4b';
 const HINT_UPGRADE_FROM: ModelPresetId = 'qwen3.5-2b';
 // RAM (navigator.deviceMemory, rounded down by the browser): an integrated
 // GPU shares it, and 4B's weights alone are ~3GB.
-export const HINT_UPGRADE_MIN_DEVICE_MEMORY_GB = 8;
+const HINT_UPGRADE_MIN_DEVICE_MEMORY_GB = 8;
 // Room for the download and the browser's other caches.
 const HINT_UPGRADE_STORAGE_FACTOR = 1.5;
 

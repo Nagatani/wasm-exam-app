@@ -157,21 +157,22 @@ npm run docs:screenshots
 
 ## CI
 
-`.github/workflows/ci.yml` が、プルリクエストと `main` への push ごとに次のジョブを実行します（Node 26）。
+`.github/workflows/ci.yml` が、プルリクエストと `main` への push ごとに次のジョブを実行します（Node の版は `.node-version`）。
 
 | ジョブ | 内容 |
 |---|---|
 | `frontend` | lint、フロントエンド単体テスト、ビルド |
 | `server` | ビルド、テストの型チェック、単体テスト、結合テスト（PostgreSQL 16） |
+| `server-newest-postgres` | 同じ結合テストを PostgreSQL 19 で実行 |
 | `judge` | `docker-compose.yml` の judge をビルド・起動し、judge 経由のテスト |
 | `docker` | `docker-compose.prod.yml` の構文確認、サーバーのイメージのビルド、イメージ内の CLI と起動ファイルが読み込めることの確認 |
 | `e2e` | judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
 
-このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、上の5つのジョブの成功が必要です。
+このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、`server-newest-postgres` 以外の5つのジョブの成功が必要です。
 
 ## 依存の更新
 
-- `.github/dependabot.yml` により、フロントエンド・`server/`・GitHub Actions の更新が月1回、まとめてプルリクエストになります。脆弱性の修正は、これとは別に随時届きます。
+- `.github/dependabot.yml` により、フロントエンド・`server/`・`server` の Docker イメージの Node（同じメジャー版の中）・GitHub Actions の更新が月1回、まとめてプルリクエストになります。脆弱性の修正は、これとは別に随時届きます。
 - 次のものは自動更新の対象にしていません。生徒のコードを動かす環境で、ブラウザと judge の版をそろえる必要があるためです。上げるときは両側を同時に変え、judge を再ビルドして `npm run test:judge` と `npm run test:e2e` を実行してください（版のずれは `server/test/runtimeParity.test.ts` が検出します）。
 
 | 対象 | 版を書いている場所 |

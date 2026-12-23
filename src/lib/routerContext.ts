@@ -25,7 +25,7 @@ export interface RouterContextValue {
 export const RouterContext = createContext<RouterContextValue | null>(null);
 export const ParamsContext = createContext<Record<string, string>>({});
 
-export function useRouterContext(): RouterContextValue {
+function useRouterContext(): RouterContextValue {
   const ctx = useContext(RouterContext);
   if (!ctx) {
     throw new Error('Router hooks must be used inside <BrowserRouter>.');
