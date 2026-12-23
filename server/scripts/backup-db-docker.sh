@@ -44,8 +44,7 @@ if ! docker compose ps --status running --services 2>/dev/null | grep -qx db; th
 fi
 
 mkdir -p "$BACKUP_DIR"
-TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}${BACKUP_SUFFIX:-}.dump"
+OUT_FILE="$(new_backup_file "$BACKUP_DIR")"
 
 echo "Backing up (via docker compose exec) to $OUT_FILE ..."
 if ! docker compose exec -T db pg_dump -U "$POSTGRES_USER" -F c -d "$POSTGRES_DB" </dev/null >"$OUT_FILE"; then

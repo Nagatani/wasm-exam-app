@@ -37,8 +37,7 @@ if ! command -v pg_dump >/dev/null 2>&1; then
 fi
 
 mkdir -p "$BACKUP_DIR"
-TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-OUT_FILE="$BACKUP_DIR/wasm-exam-${TIMESTAMP}${BACKUP_SUFFIX:-}.dump"
+OUT_FILE="$(new_backup_file "$BACKUP_DIR")"
 
 echo "Backing up to $OUT_FILE ..."
 if ! pg_dump --format=custom --file="$OUT_FILE" "$PG_URL"; then

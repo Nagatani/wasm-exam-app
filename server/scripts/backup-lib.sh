@@ -19,6 +19,18 @@ uploads_archive_for() {
   printf '%s' "${1%.dump}-uploads.tar.gz"
 }
 
+# A new dump's path in $1: never an existing one. Two backups in the same
+# second would otherwise overwrite each other — for a restore, possibly the
+# very dump being restored.
+new_backup_file() {
+  local file
+  while
+    file="$1/wasm-exam-$(date +%Y%m%d-%H%M%S)${BACKUP_SUFFIX:-}.dump"
+    [ -e "$file" ]
+  do sleep 1; done
+  printf '%s' "$file"
+}
+
 backup_uploads() {
   local archive dir
   archive="$(uploads_archive_for "$1")"
