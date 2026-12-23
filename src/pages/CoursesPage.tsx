@@ -1,3 +1,4 @@
+import { courseDeletionMessage } from '../lib/deletionMessage';
 import { useEffect, useState, type FormEvent } from 'react';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
@@ -590,7 +591,7 @@ function CourseRosterPanel({
       <ConfirmDialog
         open={deleteConfirmOpen}
         title="クラスを削除"
-        message={`「${detail?.name ?? ''}」を削除します。所属する試験はクラス指定が外れます（試験自体は残ります）。よろしいですか？`}
+        message={courseDeletionMessage(detail)}
         confirmLabel="削除する"
         onConfirm={() => {
           setDeleteConfirmOpen(false);

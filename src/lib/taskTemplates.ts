@@ -13,11 +13,30 @@ export interface TaskTemplate {
   statementMarkdown: string;
   comparisonMode: ComparisonMode;
   floatTolerance?: number;
+  /** Reads the input; the answer is left to the student. */
   starterCodeByLanguage: Record<Language, string>;
+  solutionByLanguage: Record<Language, string>;
   sampleCases: TaskTemplateSampleCase[];
 }
 
-export const TASK_TEMPLATES: readonly TaskTemplate[] = [
+// What follows the student's part in each language.
+const CLOSING: Record<Language, string> = {
+  C: '\n    return 0;\n}\n',
+  JAVA: '\n}\n',
+  JS: '',
+  TS: '',
+  PYTHON: '',
+};
+
+// The starter code is the solution up to its 「ここに…を書く」 comment, so the
+// two can't drift apart and the answer can't be left in it.
+function starterFrom(solution: string, language: Language): string {
+  const marker = solution.match(/^.*ここに.*を書く$/m);
+  if (!marker) throw new Error('taskTemplates: a solution has no 「ここに…を書く」 comment');
+  return solution.slice(0, marker.index! + marker[0].length) + '\n' + CLOSING[language];
+}
+
+const TEMPLATES: readonly Omit<TaskTemplate, 'starterCodeByLanguage'>[] = [
   {
     id: 'single-input-calc',
     name: '単一入力と計算',
@@ -40,7 +59,7 @@ A B
 - $-10^4 \\le A, B \\le 10^4$
 - 入力はすべて整数
 `,
-    starterCodeByLanguage: {
+    solutionByLanguage: {
       C: `#include <stdio.h>
 
 int main(void) {
@@ -109,7 +128,7 @@ A_1 A_2 ... A_N
 - $-10^4 \\le A_i \\le 10^4$
 - 入力はすべて整数
 `,
-    starterCodeByLanguage: {
+    solutionByLanguage: {
       C: `#include <stdio.h>
 
 int main(void) {
@@ -199,7 +218,7 @@ X
 - $-10^6 \\le X \\le 10^6$
 - $X$ は整数
 `,
-    starterCodeByLanguage: {
+    solutionByLanguage: {
       C: `#include <stdio.h>
 
 int main(void) {
@@ -294,7 +313,7 @@ S
 - $1 \\le |S| \\le 100$
 - $S$ は半角英字（\`A\`〜\`Z\`, \`a\`〜\`z\`）のみからなる
 `,
-    starterCodeByLanguage: {
+    solutionByLanguage: {
       C: `#include <stdio.h>
 #include <string.h>
 
@@ -360,7 +379,7 @@ A B
 - $-10^4 \\le A, B \\le 10^4$
 - 入力は実数（小数点以下を含む場合がある）
 `,
-    starterCodeByLanguage: {
+    solutionByLanguage: {
       C: `#include <stdio.h>
 
 int main(void) {
@@ -406,6 +425,13 @@ print((a + b) / 2)
     ],
   },
 ];
+
+export const TASK_TEMPLATES: readonly TaskTemplate[] = TEMPLATES.map((tpl) => ({
+  ...tpl,
+  starterCodeByLanguage: Object.fromEntries(
+    Object.entries(tpl.solutionByLanguage).map(([lang, code]) => [lang, starterFrom(code, lang as Language)]),
+  ) as Record<Language, string>,
+}));
 
 export function getTaskTemplateById(id: string): TaskTemplate | undefined {
   return TASK_TEMPLATES.find((t) => t.id === id);

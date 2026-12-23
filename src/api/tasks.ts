@@ -1,9 +1,9 @@
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
-import type { ComparisonMode, Language, Solution, TaskDetail, TestCase } from '../types/exam';
+import type { ComparisonMode, DeletionImpact, Language, Solution, TaskDetail, TestCase } from '../types/exam';
 
 
 interface TaskInput {
-  order: number;
+  order?: number;
   title: string;
   statementMarkdown?: string;
   language?: Language;
@@ -24,7 +24,7 @@ interface TestCaseInput {
   input: string;
   expectedOutput: string;
   isSample?: boolean;
-  order: number;
+  order?: number;
   timeLimitMs?: number;
   memoryLimitMb?: number;
 }
@@ -49,6 +49,10 @@ export function updateTask(taskId: string, input: Partial<TaskInput>) {
 
 export function deleteTask(taskId: string) {
   return apiFetch<void>(`/api/tasks/${taskId}`, { method: 'DELETE' });
+}
+
+export function getTaskDeletionImpact(taskId: string) {
+  return apiFetch<DeletionImpact>(`/api/tasks/${taskId}/deletion-impact`);
 }
 
 export function createTestCase(taskId: string, input: TestCaseInput) {

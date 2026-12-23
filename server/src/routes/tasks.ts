@@ -1,7 +1,15 @@
 import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
 import type { ExamMode, Solution, Task, TestCase } from '../lib/dbTypes.ts';
-import { insertTask, taskContent, taskWithChildren, taskWithTestCases } from '../lib/taskQueries.ts';
+import {
+  insertTask,
+  nextTaskOrder,
+  nextTestCaseOrder,
+  taskContent,
+  taskWithChildren,
+  taskWithTestCases,
+} from '../lib/taskQueries.ts';
+import { deleteTask, taskDeletionImpact } from '../lib/deletion.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { isServerExec, languageSchema, parseLanguageParam } from '../lib/language.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from '../lib/judgeClient.ts';
@@ -57,7 +65,8 @@ const testCaseInputSchema = z.object({
   input: testCaseText,
   expectedOutput: testCaseText,
   isSample: z.boolean().default(false),
-  order: orderField,
+  // Omitted: appended after the last one.
+  order: orderField.optional(),
   timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
   memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
 });
@@ -276,12 +285,14 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
 
 tasksRouter.delete('/:taskId', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
-  const deleted = await sql`DELETE FROM tasks WHERE id = ${req.params.taskId}`;
-  if (deleted.count === 0) {
-    res.status(404).json({ error: '問題が見つかりません。' });
-    return;
-  }
+  await deleteTask(req.params.taskId);
   res.status(204).end();
+});
+
+// What deleting the task would take with it, for the confirmation dialog.
+tasksRouter.get('/:taskId/deletion-impact', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
+  res.json(await taskDeletionImpact(req.params.taskId));
 });
 
 tasksRouter.post('/:taskId/test-cases', async (req, res) => {
@@ -289,13 +300,17 @@ tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   const taskId = req.params.taskId;
   const input = parseRequest(testCaseInputSchema, req.body);
 
-  const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({ taskId, ...input })} RETURNING *`;
+  const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({
+    taskId,
+    ...input,
+    order: input.order ?? (await nextTestCaseOrder(sql, taskId)),
+  })} RETURNING *`;
 
   res.status(201).json({ testCase });
 });
 
 // Bulk import — append many test cases at once (paste from a spreadsheet /
-// generator). `order` continues from the current count.
+// generator), after the existing ones.
 const bulkTestCaseSchema = z.object({
   cases: z
     .array(
@@ -314,8 +329,7 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   const taskId = req.params.taskId;
   const input = parseRequest(bulkTestCaseSchema, req.body);
 
-  const [{ base }] = await sql<{ base: number }[]>`
-    SELECT count(*)::int AS base FROM test_cases WHERE "taskId" = ${taskId}`;
+  const base = await nextTestCaseOrder(sql, taskId);
   await sql`
     INSERT INTO test_cases ${sql(
       input.cases.map((c, i) => ({
@@ -353,19 +367,17 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
 
   const targetExamId: string =
     typeof req.body?.examId === 'string' && req.body.examId ? req.body.examId : src.examId;
-  const [targetExam] = await sql<{ taskCount: number }[]>`
-    SELECT (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount"
-    FROM exams e WHERE e.id = ${targetExamId}`;
+  const [targetExam] = await sql`SELECT 1 FROM exams WHERE id = ${targetExamId}`;
   if (!targetExam) {
     res.status(400).json({ error: '複製先の試験が見つかりません。' });
     return;
   }
   await assertCanEditExam(req.user!, targetExamId);
 
-  const created = await sql.begin((tx) =>
+  const created = await sql.begin(async (tx) =>
     insertTask(tx, targetExamId, {
       ...taskContent(src),
-      order: targetExam.taskCount,
+      order: await nextTaskOrder(tx, targetExamId),
       title: `${src.title}（コピー）`,
       // A copy starts private, like every new task.
       isPublic: false,

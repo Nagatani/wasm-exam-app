@@ -1,3 +1,4 @@
+import type { DeletionImpact } from '../types/exam';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
   ComparisonMode,
@@ -75,6 +76,10 @@ export function updateExam(examId: string, input: Partial<ExamInput>) {
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+export function getExamDeletionImpact(examId: string) {
+  return apiFetch<DeletionImpact>(`/api/exams/${examId}/deletion-impact`);
 }
 
 export function deleteExam(examId: string) {

@@ -1,8 +1,9 @@
 import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
+import { closeTestCaseOrderGaps } from '../lib/taskQueries.ts';
 import type { TestCase } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { createRouter, parseRequest } from '../lib/http.ts';
+import { createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { assertCanEditTestCase } from '../lib/examAccess.ts';
 import { orderField } from '../lib/fields.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
@@ -36,10 +37,11 @@ testCasesRouter.patch('/:testCaseId', async (req, res) => {
 
 testCasesRouter.delete('/:testCaseId', async (req, res) => {
   await assertCanEditTestCase(req.user!, req.params.testCaseId);
-  const deleted = await sql`DELETE FROM test_cases WHERE id = ${req.params.testCaseId}`;
-  if (deleted.count === 0) {
-    res.status(404).json({ error: 'テストケースが見つかりません。' });
-    return;
-  }
+  await sql.begin(async (tx) => {
+    const [deleted] = await tx<{ taskId: string }[]>`
+      DELETE FROM test_cases WHERE id = ${req.params.testCaseId} RETURNING "taskId"`;
+    if (!deleted) throw notFound('テストケースが見つかりません。');
+    await closeTestCaseOrderGaps(tx, deleted.taskId);
+  });
   res.status(204).end();
 });
