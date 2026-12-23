@@ -23,7 +23,9 @@
     "db:new": "node src/cli/migrate.ts new",
     "backup": "bash scripts/backup-db.sh",
     "restore": "bash scripts/restore-db.sh",
-    "reset-password": "node src/cli/resetPassword.ts"
+    "reset-password": "node src/cli/resetPassword.ts",
+    "prune-data": "node src/cli/pruneData.ts",
+    "unused-uploads": "node src/cli/unusedUploads.ts"
   },
   "dependencies": {
     "postgres": "^4.3.0"

@@ -24,7 +24,7 @@ export function CopyTaskDialog({
 
   useEffect(() => {
     listExams()
-      .then(({ exams }) => setExams(exams.filter((e) => e.canEdit && e.id !== examId)))
+      .then(({ exams }) => setExams(exams.filter((e) => e.canEdit && !e.courseArchived && e.id !== examId)))
       .catch((err) => setError(err instanceof ApiError ? err.message : '試験の一覧を取得できませんでした。'));
   }, [examId]);
 

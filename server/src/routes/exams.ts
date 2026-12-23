@@ -20,7 +20,8 @@ import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
 import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
-import type { Response } from '../lib/web.ts';
+import { jsonBody, type Response } from '../lib/web.ts';
+import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from '../lib/portableImages.ts';
 import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
 import { transferExams } from '../lib/examTransfer.ts';
 import {
@@ -152,8 +153,9 @@ examsRouter.get('/dashboard', async (_req, res) => {
 
 examsRouter.get('/', async (req, res) => {
   const [exams, editable] = await Promise.all([
-    sql<(Exam & { taskCount: number; courseName: string | null })[]>`
+    sql<(Exam & { taskCount: number; courseName: string | null; courseArchived: boolean })[]>`
       SELECT e.*, c.name AS "courseName",
+        c."archivedAt" IS NOT NULL AS "courseArchived",
         (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount"
       FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
       ORDER BY e."createdAt" DESC`,
@@ -191,19 +193,31 @@ examsRouter.post('/', async (req, res) => {
 
 // Import an entire exam (metadata + tasks/testCases/solutions) from a portable
 // JSON export (`wasm-exam/v1`): a new DRAFT exam with private tasks, no
-// schedule and no course (lib/examCopy.ts).
+// schedule and no course (lib/examCopy.ts). The two import routes read a larger
+// body than the rest, for the images in the file (app.ts leaves it to them).
+const importBody = jsonBody({ limit: IMPORT_BODY_LIMIT });
 
-examsRouter.post('/import', async (req, res) => {
+examsRouter.post('/import', importBody, async (req, res) => {
   const parsed = parsePortableExam(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: portableImportError(req.body, PORTABLE_EXAM_SCHEMA, parsed.error.issues[0]) });
     return;
   }
 
-  const uploadRefRe = /\/uploads\/[^\s)"'<>?#]+/;
-  const hasUploadReferences = parsed.data.tasks.some((t) => uploadRefRe.test(t.statementMarkdown));
-  const exam = await createExamFromPortable(parsed.data, req.user!.id);
-  res.status(201).json({ exam, hasUploadReferences });
+  const { exam: meta, tasks, images = [] } = parsed.data;
+  const { rewrite, missing } = await storeImages(images, [
+    meta.description ?? '',
+    ...tasks.map((t) => t.statementMarkdown),
+  ]);
+  const exam = await createExamFromPortable(
+    {
+      ...parsed.data,
+      exam: { ...meta, description: meta.description && rewrite(meta.description) },
+      tasks: tasks.map((t) => ({ ...t, statementMarkdown: rewrite(t.statementMarkdown) })),
+    },
+    req.user!.id,
+  );
+  res.status(201).json({ exam, missingImages: missing });
 });
 
 // 作問サポート: create a ready-made sample exam or practice set (fixed
@@ -230,7 +244,10 @@ examsRouter.post('/samples', async (req, res) => {
 // JSON file (`wasm-exam/v1`).
 examsRouter.get('/:examId/export', async (req, res) => {
   const exam = await examWithTasks(req.params.examId);
-  const payload = toPortableExam(exam);
+  const payload = {
+    ...toPortableExam(exam),
+    images: await embeddedImages([exam.description ?? '', ...exam.tasks.map((t) => t.statementMarkdown)]),
+  };
   const safeName = exam.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'exam';
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader(
@@ -661,7 +678,7 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
 // ../lib/taskPortable.ts) — the counterpart to GET /api/tasks/:taskId/export.
 // Always private on arrival (isPublic defaults false) regardless of the
 // source's flag; a teacher opts back into the bank explicitly after review.
-examsRouter.post('/:examId/tasks/import', async (req, res) => {
+examsRouter.post('/:examId/tasks/import', importBody, async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
   const examId = req.params.examId;
   const parsed = portableTaskFileSchema.safeParse(req.body);
@@ -670,15 +687,18 @@ examsRouter.post('/:examId/tasks/import', async (req, res) => {
     return;
   }
 
+  const { tasks, images = [] } = parsed.data;
+  const { rewrite, missing } = await storeImages(images, tasks.map((t) => t.statementMarkdown));
   // All or nothing: a task failing mid-way must not leave the earlier ones.
   const created = await sql.begin(async (tx) => {
     const base = await nextTaskOrder(tx, examId);
     const out = [];
-    for (const [i, t] of parsed.data.tasks.entries()) {
-      out.push(await insertTask(tx, examId, portableTaskContent(t, base + i)));
+    for (const [i, t] of tasks.entries()) {
+      const content = portableTaskContent(t, base + i);
+      out.push(await insertTask(tx, examId, { ...content, statementMarkdown: rewrite(t.statementMarkdown) }));
     }
     return out;
   });
 
-  res.status(201).json({ tasks: created });
+  res.status(201).json({ tasks: created, missingImages: missing });
 });

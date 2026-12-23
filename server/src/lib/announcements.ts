@@ -10,6 +10,7 @@ export async function studentAnnouncements(userId: string) {
     FROM announcements a LEFT JOIN courses c ON c.id = a."courseId"
     WHERE (a."startsAt" IS NULL OR a."startsAt" <= now())
       AND (a."expiresAt" IS NULL OR a."expiresAt" > now())
+      AND c."archivedAt" IS NULL
       AND (a."courseId" IS NULL OR EXISTS (
         SELECT 1 FROM enrollments e WHERE e."courseId" = a."courseId" AND e."userId" = ${userId}))
     ORDER BY greatest(a."createdAt", a."startsAt") DESC

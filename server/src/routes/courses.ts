@@ -3,7 +3,10 @@ import { sql, updateById } from '../lib/db.ts';
 import type { Course } from '../lib/dbTypes.ts';
 import { normalizeStudentNumber } from '../../../shared/studentNumber.js';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { createRouter, parseRequest } from '../lib/http.ts';
+import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
+import { assertCourseExists } from '../lib/fields.ts';
+import { copyExamsToCourse } from '../lib/examCopy.ts';
+import { recordAudit } from '../lib/auditLog.ts';
 
 export const coursesRouter = createRouter();
 
@@ -16,7 +19,7 @@ const courseInputSchema = z.object({
 
 coursesRouter.get('/', async (_req, res) => {
   const courses = await sql`
-    SELECT c.id, c.name, c.term, c."createdAt",
+    SELECT c.id, c.name, c.term, c."createdAt", c."archivedAt",
       (SELECT count(*)::int FROM enrollments e WHERE e."courseId" = c.id) AS "enrollmentCount",
       (SELECT count(*)::int FROM exams x WHERE x."courseId" = c.id) AS "examCount"
     FROM courses c ORDER BY c."createdAt" DESC`;
@@ -46,13 +49,14 @@ coursesRouter.get('/:courseId', async (req, res) => {
     WHERE e."courseId" = ${course.id}
     ORDER BY u."studentNumber"`;
   const exams = await sql`
-    SELECT id, title, status FROM exams WHERE "courseId" = ${course.id} ORDER BY "createdAt" DESC`;
+    SELECT id, title, status, mode FROM exams WHERE "courseId" = ${course.id} ORDER BY "createdAt" DESC`;
   res.json({
     course: {
       id: course.id,
       name: course.name,
       term: course.term,
       createdAt: course.createdAt,
+      archivedAt: course.archivedAt,
       students,
       exams,
     },
@@ -62,21 +66,57 @@ coursesRouter.get('/:courseId', async (req, res) => {
 coursesRouter.patch('/:courseId', async (req, res) => {
   const input = parseRequest(courseInputSchema.partial(), req.body);
   const course = await updateById<Course>(sql, 'courses', req.params.courseId, input);
-  if (!course) {
-    res.status(404).json({ error: 'クラスが見つかりません。' });
-    return;
-  }
+  if (!course) throw notFound('クラスが見つかりません。');
   res.json({ course });
+});
+
+// アーカイブ: a finished course leaves the lists and figures with its exams, and
+// its students no longer see them. Nothing is deleted; it can be undone.
+coursesRouter.put('/:courseId/archived', async (req, res) => {
+  const { archived } = parseRequest(z.object({ archived: z.boolean() }), req.body);
+  const { courseId } = req.params;
+  await sql.begin(async (tx) => {
+    const [course] = await tx<Course[]>`SELECT * FROM courses WHERE id = ${courseId} FOR UPDATE`;
+    if (!course) throw notFound('クラスが見つかりません。');
+    if ((course.archivedAt !== null) === archived) return;
+    if (archived) {
+      const [busy] = await tx`
+        SELECT 1 FROM exam_attempts a JOIN exams x ON x.id = a."examId"
+        WHERE x."courseId" = ${courseId} AND a.status IN ('IN_PROGRESS', 'GRADING') LIMIT 1`;
+      if (busy) {
+        throw new HttpError(409, '受験中か採点中の生徒がいるため、まだアーカイブできません。終わってからもう一度お試しください。');
+      }
+    }
+    await tx`UPDATE courses SET "archivedAt" = ${archived ? new Date() : null} WHERE id = ${courseId}`;
+    await recordAudit(tx, req.user!, {
+      action: 'COURSE_ARCHIVE',
+      detail: `「${course.name}」${archived ? 'をアーカイブ' : 'を元に戻す'}`,
+    });
+  });
+  res.status(204).end();
+});
+
+// Copies some of this course's exams into another one (lib/examCopy.ts), as
+// drafts of the caller.
+const copyExamsSchema = z.object({
+  targetCourseId: z.string(),
+  examIds: z.array(z.string()).min(1, '複製する試験を選んでください。').max(200),
+});
+
+coursesRouter.post('/:courseId/copy-exams', async (req, res) => {
+  const { targetCourseId, examIds } = parseRequest(copyExamsSchema, req.body);
+  await assertCourseExists(targetCourseId);
+  res.status(201).json({ copied: await copyExamsToCourse(req.params.courseId, targetCourseId, examIds, req.user!.id) });
 });
 
 coursesRouter.delete('/:courseId', async (req, res) => {
   // Enrollments cascade; exams keep existing but lose their course scoping
   // (ON DELETE SET NULL), reverting to "visible to every student".
-  const deleted = await sql`DELETE FROM courses WHERE id = ${req.params.courseId}`;
-  if (deleted.count === 0) {
-    res.status(404).json({ error: 'クラスが見つかりません。' });
-    return;
-  }
+  await sql.begin(async (tx) => {
+    const [course] = await tx<Course[]>`DELETE FROM courses WHERE id = ${req.params.courseId} RETURNING *`;
+    if (!course) throw notFound('クラスが見つかりません。');
+    await recordAudit(tx, req.user!, { action: 'COURSE_DELETED', detail: `「${course.name}」` });
+  });
   res.status(204).end();
 });
 

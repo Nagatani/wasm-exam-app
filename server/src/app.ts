@@ -63,7 +63,12 @@ export function createApp() {
   // Large enough for what the API itself accepts (an exam import of up to 200
   // tasks, check-solution's 50 inputs, a run reporting every test's output up
   // to the 64KB limit). Other content types are left unread (uploads.ts).
-  app.use(jsonBody({ limit: JSON_BODY_LIMIT }));
+  // The import routes read their own, larger body once the teacher is known
+  // (routes/exams.ts).
+  const json = jsonBody({ limit: JSON_BODY_LIMIT });
+  app.use((req, res, next) =>
+    /^\/api\/exams\/(import|[^/]+\/tasks\/import)\/?$/i.test(req.path) ? next() : json(req, res, next),
+  );
 
   // @wasmer/sdk (the in-browser C sandbox, Phase 3) needs SharedArrayBuffer,
   // which browsers only expose on a cross-origin-isolated page. Vite's dev

@@ -5,6 +5,8 @@ export interface CourseSummary {
   createdAt: string;
   enrollmentCount: number;
   examCount: number;
+  // Finished: out of the lists and figures, and hidden from its students.
+  archivedAt: string | null;
 }
 
 export interface CourseStudent {
@@ -40,8 +42,9 @@ export interface CourseDetail {
   name: string;
   term: string | null;
   createdAt: string;
+  archivedAt: string | null;
   students: CourseStudent[];
-  exams: { id: string; title: string; status: 'DRAFT' | 'PUBLISHED' }[];
+  exams: { id: string; title: string; status: 'DRAFT' | 'PUBLISHED'; mode: 'EXAM' | 'PRACTICE' }[];
 }
 
 export interface EnrollResult {

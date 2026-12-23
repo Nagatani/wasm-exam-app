@@ -61,6 +61,8 @@ export interface Course {
   term: string | null;
   createdById: string;
   createdAt: Date;
+  // Finished: it and its exams are out of the lists, figures and students' pages.
+  archivedAt: Date | null;
 }
 
 // enrollments

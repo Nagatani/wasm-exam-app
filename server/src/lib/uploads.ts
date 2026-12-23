@@ -31,4 +31,9 @@ export const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   'image/webp': '.webp',
 };
 
+/** A name the upload route gives (a UUID and an allowed extension) — safe as a path. */
+export function isUploadName(name: string): boolean {
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/.test(name);
+}
+
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB

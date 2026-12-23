@@ -8,6 +8,7 @@ import { MoreIcon } from '../layout/icons';
 import { CreateExamForm, CreateSampleForm } from './CreateExamForms';
 import { duplicateExam, importExam } from '../../api/exams';
 import { ApiError } from '../../api/client';
+import { missingImagesMessage } from '../../lib/missingImages';
 import type { ExamMode, ExamStatus, ExamSummary } from '../../types/exam';
 
 const STATUS_LABEL: Record<ExamStatus, string> = {
@@ -16,6 +17,8 @@ const STATUS_LABEL: Record<ExamStatus, string> = {
 };
 
 const UNSCOPED_KEY = '__unscoped__';
+// The exams of archived courses, shown only when asked for.
+const ARCHIVED_KEY = '__archived__';
 
 /**
  * 試験・演習: every exam and practice set, with 新規作成 (empty / sample / JSON
@@ -51,7 +54,8 @@ export function TeacherExamList({
   const filteredExams = useMemo(() => {
     return exams.filter((e) => {
       if (listModeFilter !== 'ALL' && e.mode !== listModeFilter) return false;
-      if (listCourseFilter !== 'ALL') {
+      if (e.courseArchived !== (listCourseFilter === ARCHIVED_KEY)) return false;
+      if (listCourseFilter !== 'ALL' && listCourseFilter !== ARCHIVED_KEY) {
         if (listCourseFilter === UNSCOPED_KEY && e.courseId !== null) return false;
         if (listCourseFilter !== UNSCOPED_KEY && e.courseId !== listCourseFilter) return false;
       }
@@ -59,17 +63,19 @@ export function TeacherExamList({
     });
   }, [exams, listModeFilter, listCourseFilter]);
 
+  const listed = listCourseFilter === ARCHIVED_KEY ? exams : exams.filter((e) => !e.courseArchived);
   const listCourseOptions = useMemo(() => {
     const map = new Map<string, string>();
     let hasUnscoped = false;
     for (const e of exams) {
+      if (e.courseArchived) continue;
       if (e.courseId && e.courseName) {
         map.set(e.courseId, e.courseName);
       } else {
         hasUnscoped = true;
       }
     }
-    return { entries: [...map.entries()], hasUnscoped };
+    return { entries: [...map.entries()], hasUnscoped, hasArchived: exams.some((e) => e.courseArchived) };
   }, [exams]);
 
   async function handleDuplicate(examId: string, asPractice = false) {
@@ -98,13 +104,9 @@ export function TeacherExamList({
       } catch {
         throw new Error('JSONとして読み込めませんでした。エクスポートした試験ファイルを指定してください。');
       }
-      const { exam, hasUploadReferences } = await importExam(payload);
+      const { exam, missingImages } = await importExam(payload);
       setImportMsg(`「${exam.title}」（${exam.taskCount}問）を非公開（下書き）としてインポートしました。`);
-      if (hasUploadReferences) {
-        setImportWarn(
-          '問題文に /uploads/ 画像への参照が含まれています。別サーバーから移行した場合は画像ファイルを再アップロードしてください。',
-        );
-      }
+      setImportWarn(missingImagesMessage(missingImages));
       await onChanged();
     } catch (err) {
       setImportError(
@@ -127,7 +129,7 @@ export function TeacherExamList({
           <h2 id="exam-list-heading" className="section-header__title">
             試験・演習
           </h2>
-          {exams.length > 0 && <span className="section-header__meta">{exams.length}件</span>}
+          {exams.length > 0 && <span className="section-header__meta">{exams.filter((e) => !e.courseArchived).length}件</span>}
         </div>
         <div className="section-header__actions">
           <input
@@ -214,7 +216,7 @@ export function TeacherExamList({
             value={listModeFilter}
             onChange={setListModeFilter}
           />
-          {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped) && (
+          {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped || listCourseOptions.hasArchived) && (
             <select
               aria-label="クラスで絞り込み"
               value={listCourseFilter}
@@ -228,11 +230,12 @@ export function TeacherExamList({
                 </option>
               ))}
               {listCourseOptions.hasUnscoped && <option value={UNSCOPED_KEY}>共通（クラス未設定）</option>}
+              {listCourseOptions.hasArchived && <option value={ARCHIVED_KEY}>アーカイブしたクラス</option>}
             </select>
           )}
-          {filteredExams.length !== exams.length && (
+          {filteredExams.length !== listed.length && (
             <span className="text-xs text-muted">
-              表示 {filteredExams.length} / {exams.length} 件
+              表示 {filteredExams.length} / {listed.length} 件
             </span>
           )}
         </search>

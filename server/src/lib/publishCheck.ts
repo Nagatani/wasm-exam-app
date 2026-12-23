@@ -37,6 +37,13 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
     issues.push({ level: 'error', message: '問題が1つも登録されていません。' });
   }
 
+  if (exam.courseId) {
+    const [archived] = await sql`SELECT 1 FROM courses WHERE id = ${exam.courseId} AND "archivedAt" IS NOT NULL`;
+    if (archived) {
+      issues.push({ level: 'error', message: 'クラスがアーカイブされているため、公開しても生徒には表示されません。' });
+    }
+  }
+
   const uploadPrefix = `${UPLOADS_URL_PREFIX}/`;
   const uploadRefRe = /\/uploads\/([^\s)"'<>?#]+)/g;
 

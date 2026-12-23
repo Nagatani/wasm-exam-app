@@ -16,6 +16,7 @@ import {
   enrollStudents,
   getCourse,
   listCourses,
+  setCourseArchived,
   unenrollStudent,
   updateCourse,
 } from '../api/courses';
@@ -32,6 +33,7 @@ import { RosterField } from '../components/accounts/RosterField';
 import { NameDifferences } from '../components/accounts/NameDifferences';
 import { RenameAccountDialog } from '../components/accounts/RenameAccountDialog';
 import { ErrorText } from '../components/ErrorText';
+import { CopyExamsDialog } from '../components/teacher/CopyExamsDialog';
 import { useNavigate, useParams } from '../lib/routerContext';
 
 const POPUP_BLOCKED_MESSAGE =
@@ -76,7 +78,7 @@ export function CoursesPage() {
   // The course is in the URL; without one, the first is shown.
   const { courseId } = useParams<{ courseId?: string }>();
   const navigate = useNavigate();
-  const selectedId = courseId ?? courses?.[0]?.id ?? null;
+  const selectedId = courseId ?? courses?.find((c) => !c.archivedAt)?.id ?? courses?.[0]?.id ?? null;
   const selected = courses?.find((c) => c.id === selectedId);
 
   function load() {
@@ -130,25 +132,15 @@ export function CoursesPage() {
         ) : (
           <div className="list-detail">
             <nav aria-label="クラス一覧" className="list-detail__list">
-              <ul className="card card--flush card--divided overflow-hidden">
-                {courses.map((course) => (
-                  <li key={course.id}>
-                    <Link
-                      to={`/teacher/courses/${course.id}`}
-                      aria-current={selectedId === course.id ? 'true' : undefined}
-                      className="list-detail__item"
-                    >
-                      <span className="list-row__title">
-                        {course.name}
-                        {course.term && <span className="ml-2 text-sm font-normal text-muted">{course.term}</span>}
-                      </span>
-                      <span className="list-row__meta">
-                        {course.enrollmentCount} 名 ・ {course.examCount} 試験
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <CourseList courses={courses.filter((c) => !c.archivedAt)} selectedId={selectedId} />
+              {courses.some((c) => c.archivedAt) && (
+                <details className="mt-3" open={Boolean(selected?.archivedAt)}>
+                  <summary className="cursor-pointer py-1 text-sm text-muted">
+                    アーカイブしたクラス（{courses.filter((c) => c.archivedAt).length}）
+                  </summary>
+                  <CourseList courses={courses.filter((c) => c.archivedAt)} selectedId={selectedId} />
+                </details>
+              )}
             </nav>
             <div className="list-detail__detail">
               {selected ? (
@@ -169,6 +161,31 @@ export function CoursesPage() {
         )}
       </main>
     </div>
+  );
+}
+
+function CourseList({ courses, selectedId }: { courses: CourseSummary[]; selectedId: string | null }) {
+  if (courses.length === 0) return null;
+  return (
+    <ul className="card card--flush card--divided overflow-hidden">
+      {courses.map((course) => (
+        <li key={course.id}>
+          <Link
+            to={`/teacher/courses/${course.id}`}
+            aria-current={selectedId === course.id ? 'true' : undefined}
+            className="list-detail__item"
+          >
+            <span className="list-row__title">
+              {course.name}
+              {course.term && <span className="ml-2 text-sm font-normal text-muted">{course.term}</span>}
+            </span>
+            <span className="list-row__meta">
+              {course.enrollmentCount} 名 ・ {course.examCount} 試験
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -286,6 +303,8 @@ function CourseRosterPanel({
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<CourseStudent | null>(null);
   const [editing, setEditing] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
   const [filter, setFilter] = useState('');
   const [addMode, setAddMode] = useState<'closed' | 'create' | 'enroll'>('closed');
 
@@ -394,6 +413,19 @@ function CourseRosterPanel({
     }
   }
 
+  async function handleArchive(archived: boolean) {
+    setError(null);
+    setResetNotice(null);
+    try {
+      await setCourseArchived(courseId, archived);
+      await load();
+      onChanged();
+      setResetNotice(archived ? 'クラスをアーカイブしました。' : 'クラスを元に戻しました。');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '変更に失敗しました。');
+    }
+  }
+
   async function handleDeleteCourse() {
     try {
       await deleteCourse(courseId);
@@ -454,11 +486,30 @@ function CourseRosterPanel({
                     disabled: !hasInitialPasswords,
                     onSelect: handlePrintAll,
                   },
+                  {
+                    label: '試験・演習を別のクラスへ複製',
+                    description: '新年度のクラスへ、このクラスの試験・演習をまとめて引き継ぎます',
+                    disabled: detail.exams.length === 0,
+                    onSelect: () => setCopyOpen(true),
+                  },
+                  detail.archivedAt
+                    ? { label: 'アーカイブから戻す', onSelect: () => void handleArchive(false) }
+                    : {
+                        label: 'アーカイブする',
+                        description: '終わったクラスを一覧・集計と生徒の画面から外します（いつでも戻せます）',
+                        onSelect: () => setArchiveConfirmOpen(true),
+                      },
                   { label: 'クラスを削除', danger: true, onSelect: () => setDeleteConfirmOpen(true) },
                 ]}
               />
             </div>
           </div>
+
+          {detail.archivedAt && (
+            <p className="well mb-4 p-3 text-sm">
+              アーカイブしたクラスです。試験・演習は生徒に表示されず、一覧と集計にも入りません。成績は下の「このクラスの試験・演習」から見られます。
+            </p>
+          )}
 
           {editing && (
             <CourseForm
@@ -670,6 +721,31 @@ function CourseRosterPanel({
         }}
         onCancel={() => setDeleteConfirmOpen(false)}
       />
+
+      <ConfirmDialog
+        open={archiveConfirmOpen}
+        title="クラスをアーカイブ"
+        message={`「${detail?.name ?? ''}」と、その試験・演習 ${detail?.exams.length ?? 0} 件・お知らせを、一覧と集計、受講者の画面から外します。受講者は、このクラスの試験の結果や演習の履歴も見られなくなります。何も削除されず、教員は成績を見られます。いつでも元に戻せます。`}
+        confirmLabel="アーカイブする"
+        tone="primary"
+        onConfirm={() => {
+          setArchiveConfirmOpen(false);
+          void handleArchive(true);
+        }}
+        onCancel={() => setArchiveConfirmOpen(false)}
+      />
+
+      {copyOpen && detail && (
+        <CopyExamsDialog
+          course={detail}
+          onCopied={(count, target) => {
+            setCopyOpen(false);
+            setResetNotice(`${count}件を「${target.name}」へ非公開で複製しました。`);
+            onChanged();
+          }}
+          onCancel={() => setCopyOpen(false)}
+        />
+      )}
 
       {renameTarget && (
         <RenameAccountDialog
