@@ -3,13 +3,6 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }],
-    // The React Compiler's rules, on by default since a recent oxlint. The
-    // app doesn't use the compiler; adopting them is an open item in
-    // docs/roadmap.md.
-    "react/immutability": "off",
-    "react/purity": "off",
-    "react/refs": "off",
-    "react/set-state-in-effect": "off"
+    "react/only-export-components": ["warn", { "allowConstantExport": true }]
   }
 }

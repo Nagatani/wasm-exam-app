@@ -7,6 +7,7 @@ import {
   prefetchWebLlmModel,
   unloadWebLlmEngine,
 } from '../ai/webllmEngine';
+import { useOnChange } from '../hooks/useOnChange';
 
 export interface WebLlmDownloadBannerProps {
   presetId: ModelPresetId;
@@ -33,9 +34,9 @@ export function WebLlmDownloadBanner({
 
   const entry = getModelCatalogEntry(presetId);
 
+  useOnChange(presetId, () => setError(null));
   useEffect(() => {
     let cancelled = false;
-    setError(null);
     const check = () => {
       void isPresetModelCached(presetId).then((result) => {
         if (!cancelled) setCached(result);

@@ -5,17 +5,17 @@ import { backupAction, checkStoredBackup, writeToFlush } from './codeBackupPolic
 const backup = (code: string) => ({ code, savedAt: 1 });
 
 describe('checkStoredBackup', () => {
-  it('nothing stored → nothing to offer or clear', () => {
-    assert.deepEqual(checkStoredBackup(null, 'x'), { pending: null, clearStored: false });
+  it('nothing stored → nothing to offer', () => {
+    assert.deepEqual(checkStoredBackup(null, 'x'), null);
   });
 
-  it('a copy equal to the loaded code is dropped, not offered', () => {
-    assert.deepEqual(checkStoredBackup(backup('same'), 'same'), { pending: null, clearStored: true });
+  it('a copy equal to the loaded code is not offered', () => {
+    assert.deepEqual(checkStoredBackup(backup('same'), 'same'), null);
   });
 
-  it('a differing copy is offered and left in storage', () => {
+  it('a differing copy is offered', () => {
     const stored = backup('typed before the crash');
-    assert.deepEqual(checkStoredBackup(stored, 'server draft'), { pending: stored, clearStored: false });
+    assert.deepEqual(checkStoredBackup(stored, 'server draft'), stored);
   });
 });
 

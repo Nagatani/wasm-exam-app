@@ -6,6 +6,7 @@ import {
 } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
 import { CustomRunOutput } from './CustomRunOutput';
+import { useOnChange } from '../hooks/useOnChange';
 
 // "自由入力で実行": the student types any stdin and runs their current code
 // once against it — stdout, stderr, how it ended and the time, like
@@ -37,7 +38,7 @@ export function CustomInputRunner({
   onBusyChange,
   focusSignal,
 }: CustomInputRunnerProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(focusSignal !== 0);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ClientProgress | null>(null);
   const [result, setResult] = useState<CustomRunResult | null>(null);
@@ -45,9 +46,9 @@ export function CustomInputRunner({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const inputId = useId();
 
+  useOnChange(focusSignal, () => setOpen(true));
   useEffect(() => {
     if (focusSignal === 0) return;
-    setOpen(true);
     // Wait for <details> to open before focusing.
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [focusSignal]);

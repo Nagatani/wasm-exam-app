@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from '../lib/router';
 import { nextTaskInOrder, nextUnsolvedTask } from '../lib/practiceNavigation';
 import { useNavigate, useParams } from '../lib/routerContext';
@@ -50,6 +50,8 @@ import { statusTextColor } from '../lib/status';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { useOnChange } from '../hooks/useOnChange';
 
 // Lazy: HintPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/aiHint —
 // only worth fetching once we already know both the task allows it and this
@@ -121,29 +123,28 @@ export function PracticeTaskPage() {
 
   useEffect(() => onAiHintSettingsChanged(() => setAiHintOptedIn(isAiHintEnabled())), []);
 
-  const runActionRef = useRef<() => void>(() => {});
-  const handleCmdEnter = useCallback(() => runActionRef.current(), []);
-  const initialCodeRef = useRef('');
+  // The code as loaded or last submitted: anything else is unsaved.
+  const [initialCode, setInitialCode] = useState('');
 
   // The task the page shows now: a history response for another task (the
   // student switched meanwhile) is dropped.
-  const currentTaskIdRef = useRef(taskId);
-  currentTaskIdRef.current = taskId;
+  const currentTaskIdRef = useLatestRef(taskId);
 
-  function loadSubmissions(id: string) {
-    getPracticeTaskSubmissions(id)
-      .then(({ submissions }) => {
-        if (currentTaskIdRef.current === id) setSubmissions(submissions);
-      })
-      .catch(() => {
-        if (currentTaskIdRef.current === id) setSubmissions([]);
-      });
-  }
+  const loadSubmissions = useCallback(
+    (id: string) => {
+      getPracticeTaskSubmissions(id)
+        .then(({ submissions }) => {
+          if (currentTaskIdRef.current === id) setSubmissions(submissions);
+        })
+        .catch(() => {
+          if (currentTaskIdRef.current === id) setSubmissions([]);
+        });
+    },
+    [currentTaskIdRef],
+  );
 
-  useEffect(() => {
-    if (!taskId || !examId) return;
-    // Nothing of the previous task carries over to this one.
-    let cancelled = false;
+  // Nothing of the previous task carries over to this one.
+  useOnChange(`${examId}/${taskId}`, () => {
     setLoading(true);
     setVerdict(null);
     setRuntimeStderr({});
@@ -155,13 +156,17 @@ export function PracticeTaskPage() {
     setDiffIndex(null);
     setSolvedBySubmit(false);
     setError(null);
+  });
+  useEffect(() => {
+    if (!taskId || !examId) return;
+    let cancelled = false;
     Promise.all([getPracticeTask(taskId), getPracticeExam(examId)])
       .then(([{ task }, { exam }]) => {
         if (cancelled) return;
         setTask(task);
         const initial = task.starterCode ?? '';
         setCode(initial);
-        initialCodeRef.current = initial;
+        setInitialCode(initial);
         setExamTasks(exam.tasks);
         setSetTitle(exam.title);
         loadSubmissions(taskId);
@@ -175,7 +180,7 @@ export function PracticeTaskPage() {
     return () => {
       cancelled = true;
     };
-  }, [taskId, examId]);
+  }, [taskId, examId, loadSubmissions]);
 
   useEffect(() => {
     if (task) prewarmClientRunner(task.language);
@@ -189,7 +194,7 @@ export function PracticeTaskPage() {
     }
   }, [profileId, task, examId, setTitle]);
 
-  const dirty = code !== initialCodeRef.current;
+  const dirty = code !== initialCode;
   useUnsavedGuard(dirty);
 
   // Practice has no server-side draft, so this browser-local copy is the only
@@ -290,7 +295,7 @@ export function PracticeTaskPage() {
       setVerdict(result.verdict);
       markProgress(task.id, result.verdict.overallStatus === 'AC');
       setSolvedBySubmit(result.verdict.overallStatus === 'AC');
-      initialCodeRef.current = code;
+      setInitialCode(code);
       setLastSubmitFlash(true);
       setTimeout(() => setLastSubmitFlash(false), 2000);
       loadSubmissions(task.id);
@@ -324,7 +329,7 @@ export function PracticeTaskPage() {
 
   function applySubmissionCode(s: PracticeSubmissionSummary) {
     setCode(s.code);
-    initialCodeRef.current = s.code;
+    setInitialCode(s.code);
     setVerdict(null);
   }
 
@@ -335,6 +340,15 @@ export function PracticeTaskPage() {
     }
     applySubmissionCode(s);
   }
+
+  // Ctrl/Cmd+Enter in the editor, registered once on mount: it calls through
+  // this ref to always see the latest state.
+  const busy = running || submitting || customRunning;
+  const runActionRef = useLatestRef(() => {
+    if (busy || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
+    void handleRun();
+  });
+  const handleCmdEnter = useCallback(() => runActionRef.current(), [runActionRef]);
 
   if (loading) {
     return <PageSkeleton />;
@@ -350,7 +364,6 @@ export function PracticeTaskPage() {
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
-  const busy = running || submitting || customRunning;
   const customRunAvailable = languageRunnable;
   // 「初期コードに戻す」: only offered once the code differs from the task's
   // starter code. The keystroke/paste metrics are cumulative and stay as is.
@@ -365,11 +378,6 @@ export function PracticeTaskPage() {
   // one offered after an AC goes to the next task not yet solved.
   const nextInOrder = nextTaskInOrder(examTasks, task.id);
   const nextUnsolved = nextUnsolvedTask(examTasks, task.id);
-
-  runActionRef.current = () => {
-    if (busy || !languageRunnable) return;
-    void handleRun();
-  };
 
   return (
     <div className="task-page">

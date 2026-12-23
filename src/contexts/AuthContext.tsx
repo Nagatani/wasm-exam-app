@@ -13,42 +13,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // down, network blip). Not the same as logged out: ProtectedRoute shows a
   // retry screen instead of sending the user to the login page.
   const [unreachable, setUnreachable] = useState(false);
+  // Bumped to load /me again: by the retry timer, or by `retry()`.
+  const [loadCount, setLoadCount] = useState(0);
   const retryStepRef = useRef(0);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refresh = useCallback(async () => {
-    const user = await fetchMe();
-    setProfile(user);
-    setUnreachable(false);
-  }, []);
-
-  const initialLoad = useCallback(async () => {
-    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-    retryTimerRef.current = null;
-    try {
-      await refresh();
-      retryStepRef.current = 0;
-    } catch {
-      setUnreachable(true);
-      const delay = RETRY_STEPS_MS[Math.min(retryStepRef.current, RETRY_STEPS_MS.length - 1)];
-      retryStepRef.current += 1;
-      retryTimerRef.current = setTimeout(() => void initialLoad(), delay);
-    } finally {
-      setLoading(false);
-    }
-  }, [refresh]);
+  const refresh = useCallback(
+    () =>
+      fetchMe().then((user) => {
+        setProfile(user);
+        setUnreachable(false);
+      }),
+    [],
+  );
 
   useEffect(() => {
-    void initialLoad();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    refresh()
+      .then(() => {
+        retryStepRef.current = 0;
+      })
+      .catch(() => {
+        if (cancelled) return; // a newer load decides
+        setUnreachable(true);
+        const delay = RETRY_STEPS_MS[Math.min(retryStepRef.current, RETRY_STEPS_MS.length - 1)];
+        retryStepRef.current += 1;
+        timer = setTimeout(() => setLoadCount((n) => n + 1), delay);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
-      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      cancelled = true;
+      clearTimeout(timer);
     };
-  }, [initialLoad]);
+  }, [refresh, loadCount]);
 
   const retry = useCallback(() => {
     retryStepRef.current = 0;
-    void initialLoad();
-  }, [initialLoad]);
+    setLoadCount((n) => n + 1);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ profile, loading, unreachable, refresh, retry }}>

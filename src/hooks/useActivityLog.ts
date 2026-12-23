@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { apiRequest } from '../api/client';
 import {
   classifyPaste,
@@ -8,6 +8,7 @@ import {
   takeReport,
   type PendingActivityEvent,
 } from '../lib/activityTracker';
+import { useLatestRef } from './useLatestRef';
 
 // 操作の記録 (lib/activityTracker.ts) for a student task page: listens for
 // copies, cuts, pastes and leaving the page while `endpoint` is set (the
@@ -79,8 +80,7 @@ function selectedPageText(target: EventTarget | null): string {
 }
 
 export function useActivityLog(endpoint: string | null) {
-  const endpointRef = useRef(endpoint);
-  endpointRef.current = endpoint;
+  const endpointRef = useLatestRef(endpoint);
 
   useEffect(() => {
     if (!endpoint) return;
@@ -147,7 +147,7 @@ export function useActivityLog(endpoint: string | null) {
     if (!text) return;
     recentCopies.remember(text);
     if (current) push(current, { type: kind === 'copy' ? 'COPY' : 'CUT', at: Date.now(), chars: text.length });
-  }, []);
+  }, [endpointRef]);
 
   return { onEditorCopy };
 }

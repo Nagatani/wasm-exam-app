@@ -20,6 +20,7 @@ import { Section } from '../components/layout/Section';
 import { HelpPopover } from '../components/HelpPopover';
 import { StatStrip } from '../components/layout/StatStrip';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
+import { useOnChange } from '../hooks/useOnChange';
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
 
@@ -69,12 +70,14 @@ function HistoryPanel({
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  useOnChange(`${examId}/${student.id}/${taskId}`, () => {
+    setHistory(null);
+    setError(null);
+  });
   useEffect(() => {
     // A quick click on another cell: the slower answer for the previous one
     // must not replace it.
     let cancelled = false;
-    setHistory(null);
-    setError(null);
     getPracticeHistory(examId, student.id, taskId)
       .then((h) => {
         if (cancelled) return;

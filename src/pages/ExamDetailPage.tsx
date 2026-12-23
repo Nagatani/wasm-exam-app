@@ -39,6 +39,8 @@ import { MoreIcon } from '../components/layout/icons';
 import { ObjectivesSection } from '../components/examDetail/ObjectivesSection';
 import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
 import { objectiveLabel } from '../lib/learningUnits';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { useOnChange } from '../hooks/useOnChange';
 
 const EDITOR_COMPLETION_HELP_TEXT =
   'オンにすると、解答画面のエディタで、その言語のキーワードや基本的な関数（Java の IO.println、Python の print・input、C の printf・scanf など）とコード中にある名前が入力候補に出ます。オフにすると、入力候補は一切出ません。候補を確定して入力した文字もキー入力数には1回分しか数えられないため、オンの試験ではキー入力数が少なめに出ます。';
@@ -72,8 +74,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamDetail | null>(null);
-  const examRef = useRef(exam);
-  examRef.current = exam;
+  const examRef = useLatestRef(exam);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -86,7 +87,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const savedSnapshotRef = useRef('');
+  // examFormKey of the exam as the server holds it ('' until loaded).
+  const [savedSnapshot, setSavedSnapshot] = useState('');
   const [addingTask, setAddingTask] = useState(false);
   const [objectivesDirty, setObjectivesDirty] = useState(false);
   const [scaffoldOpen, setScaffoldOpen] = useState(false);
@@ -106,27 +108,20 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
       .catch(() => setCourses([]));
   }, []);
 
-  async function load() {
-    if (!examId) return;
-    setLoading(true);
-    try {
-      const { exam } = await getExam(examId);
-      setExam(exam);
-      savedSnapshotRef.current = examFormKey(exam);
-      refreshPublishCheck(examId);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '試験の取得に失敗しました。');
-    } finally {
-      setLoading(false);
-    }
-  }
-
+  useOnChange(examId, () => setLoading(true));
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!examId) return;
+    getExam(examId)
+      .then(({ exam }) => {
+        setExam(exam);
+        setSavedSnapshot(examFormKey(exam));
+        refreshPublishCheck(examId);
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : '試験の取得に失敗しました。'))
+      .finally(() => setLoading(false));
   }, [examId]);
 
-  // Same fetch as `load()`, but without the `loading` flip — used to refresh
+  // Same fetch as the initial load, but without the `loading` flip — used to refresh
   // the task list after a bank picker action (add / import) without
   // replacing the whole page with <PageSkeleton /> (which would unmount the
   // still-open picker modal along with it, discarding its in-progress
@@ -170,7 +165,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         isTrial: exam.mode === 'EXAM' && exam.isTrial,
         editorCompletion: exam.editorCompletion,
       });
-      savedSnapshotRef.current = examFormKey({ ...sent, ...updated });
+      setSavedSnapshot(examFormKey({ ...sent, ...updated }));
       // Edits typed while the save was in flight stay (and stay unsaved).
       const current = examRef.current;
       if (current && examFormKey(current) === sentKey) {
@@ -267,7 +262,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
       reorderingRef.current = false;
     }
   }
-  const formDirty = exam ? examFormKey(exam) !== savedSnapshotRef.current : false;
+  const formDirty = exam ? examFormKey(exam) !== savedSnapshot : false;
   const dirty = formDirty || objectivesDirty;
   const handleObjectivesDirty = useCallback((d: boolean) => setObjectivesDirty(d), []);
   useUnsavedGuard(dirty);
@@ -275,8 +270,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const readOnly = exam ? !exam.canEdit : false;
   // The header, breadcrumbs and tabs follow the saved exam, not the form's
   // unsaved edits (a mode switch changes the tabs only once saved).
-  const saved: Pick<ExamDetail, 'title' | 'mode' | 'status'> | null = savedSnapshotRef.current
-    ? JSON.parse(savedSnapshotRef.current)
+  const saved: Pick<ExamDetail, 'title' | 'mode' | 'status'> | null = savedSnapshot
+    ? JSON.parse(savedSnapshot)
     : null;
 
   if (loading) {

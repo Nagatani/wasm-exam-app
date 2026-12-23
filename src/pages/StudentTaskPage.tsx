@@ -36,6 +36,8 @@ import { ApiError } from '../api/client';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type { StudentTask, StudentTaskSummary } from '../types/student';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
+import { useLatestRef } from '../hooks/useLatestRef';
+import { useOnChange } from '../hooks/useOnChange';
 
 interface ExecutionResult {
   compileFailed: boolean;
@@ -116,26 +118,31 @@ export function StudentTaskPage() {
   const [timerAlert, setTimerAlert] = useState('');
   const announcedMilestoneRef = useRef<'none' | '5m' | '1m' | 'timeup'>('none');
 
-  // Ctrl/Cmd+Enter in the editor triggers a preview run. Registered once on
-  // mount, so it calls through this ref to always see the latest state.
-  const runActionRef = useRef<() => void>(() => {});
-  const handleCmdEnter = useCallback(() => runActionRef.current(), []);
   // The last code value persisted to the server draft — used to detect unsaved
   // edits (autosave, the beforeunload guard and the on-navigate save).
+  // The ref is for the saves (current as soon as one finishes), the state for
+  // rendering; markSaved() keeps them together.
   const savedCodeRef = useRef('');
+  const [savedCode, setSavedCode] = useState('');
+  function markSaved(saved: string) {
+    savedCodeRef.current = saved;
+    setSavedCode(saved);
+  }
+  const unsaved = code !== savedCode;
+  const autosaveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(true));
+  const taskRef = useLatestRef(task);
+  const codeRef = useLatestRef(code);
 
   // Accumulated for the whole time the student spends on this task, seeded
   // from the saved draft so revisiting continues rather than resets.
   const keystrokeCountRef = useRef(0);
   const pasteCountRef = useRef(0);
   const pastedCharCountRef = useRef(0);
-  const taskStartTimeRef = useRef(Date.now());
+  const taskStartTimeRef = useRef(0); // set when the task has loaded
   const draftBaseTimeRef = useRef(0);
 
-  useEffect(() => {
-    if (!taskId || !examId) return;
-    // Nothing of the previous task carries over to this one.
-    let cancelled = false;
+  // Nothing of the previous task carries over to this one.
+  useOnChange(`${examId}/${taskId}`, () => {
     setLoading(true);
     setVerdict(null);
     setCompileError(null);
@@ -144,6 +151,10 @@ export function StudentTaskPage() {
     setCustomInput('');
     setError(null);
     setNoAttempt(false);
+  });
+  useEffect(() => {
+    if (!taskId || !examId) return;
+    let cancelled = false;
     Promise.all([getStudentTask(taskId), getStudentExam(examId)])
       .then(([{ task, draft }, state]) => {
         // A quicker switch to another task already replaced this load.
@@ -155,7 +166,7 @@ export function StudentTaskPage() {
         setTask(task);
         const initial = draft?.code ?? task.starterCode ?? '';
         setCode(initial);
-        savedCodeRef.current = initial;
+        markSaved(initial);
         keystrokeCountRef.current = draft?.keystrokeCount ?? 0;
         pasteCountRef.current = draft?.pasteCount ?? 0;
         pastedCharCountRef.current = draft?.pastedCharCount ?? 0;
@@ -205,43 +216,38 @@ export function StudentTaskPage() {
     if (task) prewarmClientRunner(task.language);
   }, [task]);
 
-  useUnsavedGuard(code !== savedCodeRef.current);
+  useUnsavedGuard(unsaved);
 
   // Browser-local copy of edits not yet saved as the draft, offered back
   // after a crash/reload (lib/localBackup). Cleared once the draft is saved,
   // on final submit, and on logout.
   const backupKey =
     !loading && profile && attemptId && task ? examBackupKey(profile.id, attemptId, task.id) : null;
-  const backup = useCodeBackup(backupKey, code, code !== savedCodeRef.current);
+  const backup = useCodeBackup(backupKey, code, unsaved);
 
   // Draft autosave (hooks/useDraftAutosave): a few seconds after the student
   // stops typing, and before any move. The snapshot pairs the task with its
   // code and metrics of the same moment.
   const autosave = useDraftAutosave({
     code,
-    dirty: code !== savedCodeRef.current,
+    dirty: unsaved,
     enabled: !loading && task !== null && !noAttempt && !(deadline !== null && now >= deadline),
     snapshot: () =>
       task && code !== savedCodeRef.current
         ? { taskId: task.id, code, metrics: currentMetrics(), backupKey }
         : null,
-    persist: async ({ taskId: savedTaskId, code: savedCode, metrics, backupKey: savedBackupKey }) => {
-      await saveTaskDraft(savedTaskId, savedCode, metrics);
+    persist: async ({ taskId: savedTaskId, code: sentCode, metrics, backupKey: savedBackupKey }) => {
+      await saveTaskDraft(savedTaskId, sentCode, metrics);
       setDraftedTaskIds((prev) => (prev.includes(savedTaskId) ? prev : [...prev, savedTaskId]));
       // Only while this task is still the open one, and only up to the code
       // that was sent: edits typed meanwhile stay unsaved (and backed up).
       if (taskRef.current?.id !== savedTaskId) return;
-      savedCodeRef.current = savedCode;
-      if (savedBackupKey && codeRef.current === savedCode) clearBackup(savedBackupKey);
+      markSaved(sentCode);
+      if (savedBackupKey && codeRef.current === sentCode) clearBackup(savedBackupKey);
     },
   });
-  const autosaveRef = useRef(autosave.saveNow);
-  const taskRef = useRef(task);
-  const codeRef = useRef(code);
   useEffect(() => {
     autosaveRef.current = autosave.saveNow;
-    taskRef.current = task;
-    codeRef.current = code;
   });
 
   // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
@@ -260,9 +266,9 @@ export function StudentTaskPage() {
 
   // Announce countdown milestones (5 min, 1 min, time-up) once per threshold
   // rather than every second.
+  useOnChange(attemptId, () => setTimerAlert(''));
   useEffect(() => {
     announcedMilestoneRef.current = 'none';
-    setTimerAlert('');
   }, [attemptId]);
 
   useEffect(() => {
@@ -400,6 +406,16 @@ export function StudentTaskPage() {
     return false;
   }
 
+  // Autosave runs in the background and never blocks running the code.
+  const busy = running || customRunning;
+  // Ctrl/Cmd+Enter in the editor triggers a preview run. Registered once on
+  // mount, so it calls through this ref to always see the latest state.
+  const runActionRef = useLatestRef(() => {
+    if (busy || timeUp || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
+    void handleRun();
+  });
+  const handleCmdEnter = useCallback(() => runActionRef.current(), [runActionRef]);
+
   if (loading || noAttempt) {
     return <PageSkeleton />;
   }
@@ -414,8 +430,6 @@ export function StudentTaskPage() {
 
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
-  // Autosave runs in the background and never blocks running the code.
-  const busy = running || customRunning;
   const customRunAvailable = languageRunnable;
   // 「初期コードに戻す」: only offered once the code differs from the task's
   // starter code. The keystroke/paste metrics are cumulative and stay as is.
@@ -440,11 +454,6 @@ export function StudentTaskPage() {
     ? `下書きを保存して、問題 ${nextTask.order + 1}: ${nextTask.title} へ移動します`
     : '下書きを保存して、提出前の確認画面へ移動します';
   const handleMove = () => (nextTask ? goToTask(nextTask.id) : goToReview());
-
-  runActionRef.current = () => {
-    if (busy || timeUp || !languageRunnable) return;
-    void handleRun();
-  };
 
   return (
     <div className="task-page">
