@@ -103,6 +103,7 @@
 - E2E テストは本番と同じ構成（本番ビルドを `server` が配信）でポート 4173 に起動し、CSP を適用した状態で実行します。環境変数で範囲を広げられます。
   - `E2E_WITH_C=1` … C の実行も確認（clang 約106MB を取得）
   - `E2E_JUDGE_URL=<URL>` … 使う judge（既定 `http://localhost:4001`）。試験の提出は judge で採点されるので、judge は必須
+  - `E2E_PREBUILT=1` … ビルドを省き、前の実行で作った `server/dist` と `.e2e-dist` を使う。spec を分けて同時に動かすときに、それぞれ別の `E2E_PORT` と `E2E_DATABASE_URL`（名前は `_test` で終わる）と一緒に指定する。`exam-access`・`exam-flow`・`navigation` は同じデータを使うので、この順で同じ組にする
   - `E2E_RUNTIMES_DIR=<dir>` … `node scripts/fetch-runtimes.mjs <dir>` で取得した実行環境を `/runtimes` から配信するビルドで実行し、Chromium からは外部 CDN（jsDelivr・Wasmer）を名前解決できなくする。学内配信だけで Monaco・Python・C（`E2E_WITH_C=1` と併用）が動くことの確認に使う
 - `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・judge での Java の実行・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
 

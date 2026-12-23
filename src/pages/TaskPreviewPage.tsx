@@ -5,17 +5,19 @@ import { getTask, checkSolution } from '../api/tasks';
 import { ApiError } from '../api/client';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { MarkdownBody } from '../components/MarkdownBody';
-import { CodeEditor, type EditorMarker } from '../components/CodeEditor';
+import { CodeEditor } from '../components/CodeEditor';
 import { UserDrawer } from '../components/UserDrawer';
 import { ColumnDivider } from '../components/ColumnDivider';
 import { TaskColumnToggles } from '../components/TaskColumnToggles';
 import { useTaskLayout } from '../hooks/useTaskLayout';
 import { PageSkeleton } from '../components/Skeleton';
-import { RunStatus, type RunProgress } from '../components/RunStatus';
-import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
+import { RunStatus } from '../components/RunStatus';
+import { RunButton } from '../components/RunButton';
+import { TaskLoadError } from '../components/TaskLoadError';
+import { COMPILE_FAILED_VERDICT, runInBrowser, useCodeRun } from '../hooks/useCodeRun';
+import { prewarmClientRunner } from '../runner/clientRunner';
 import { judgeSubmission } from '../../shared/judging.js';
 import { TestCaseResultList } from '../components/TestCaseResultList';
-import { parseCompileErrors } from '../lib/compileErrors';
 import {
   isServerExec,
   LANGUAGE_FILENAME,
@@ -53,19 +55,11 @@ export function TaskPreviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<RunProgress>(null);
-  const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
-  const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
-  const [compileError, setCompileError] = useState<string | null>(null);
-  const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
+  const run = useCodeRun(taskId ?? '');
 
   useOnChange(taskId, () => {
     setLoading(true);
     setError(null);
-    setVerdict(null);
-    setCompileError(null);
-    setCompileMarkers([]);
   });
   useEffect(() => {
     if (!taskId) return;
@@ -84,60 +78,29 @@ export function TaskPreviewPage() {
     if (task) prewarmClientRunner(task.language);
   }, [task]);
 
-  function showCompileError(stderr: string) {
-    setCompileError(stderr);
-    setCompileMarkers(task ? parseCompileErrors(task.language, stderr) : []);
-  }
-
   async function handleRun() {
     if (!task) return;
     taskLayout.showPanel('right');
-    setRunning(true);
-    setError(null);
-    setVerdict(null);
-    setCompileError(null);
-    setCompileMarkers([]);
-    try {
+    await run.start(task.language, async (ctx) => {
       if (isServerExec(task.language)) {
-        setProgress({ phase: 'server' });
-        const run = await checkSolution(task.id, code);
-        if (run.compileFailed) {
-          showCompileError(run.compileStderr || 'コンパイルエラーが発生しました。');
-          setVerdict({ overallStatus: 'CE', score: 0, results: [] });
-          return;
-        }
-        setRuntimeStderr(
-          Object.fromEntries(run.outcomes.flatMap((o) => (o.stderr ? [[o.testCaseId, o.stderr]] : []))),
-        );
-        setVerdict(previewVerdict(task, run.outcomes));
-        return;
+        ctx.onProgress({ phase: 'server' });
+        const checked = await checkSolution(task.id, code);
+        if (checked.compileFailed) return { verdict: COMPILE_FAILED_VERDICT, compileStderr: checked.compileStderr };
+        return {
+          verdict: previewVerdict(task, checked.outcomes),
+          runtimeStderr: Object.fromEntries(
+            checked.outcomes.flatMap((o) => (o.stderr ? [[o.testCaseId, o.stderr]] : [])),
+          ),
+        };
       }
-
-      const run = await runClientSide(
-        task.language,
-        code,
-        task.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
-        setProgress,
-      );
-      if (run.compileFailed) {
-        showCompileError(run.compileStderr || 'コンパイル／構文エラーが発生しました。');
-        setVerdict({ overallStatus: 'CE', score: 0, results: [] });
-        return;
-      }
-      setRuntimeStderr(run.runtimeStderr);
-      setVerdict(previewVerdict(task, run.outcomes));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '実行に失敗しました。');
-    } finally {
-      setRunning(false);
-      setProgress(null);
-    }
+      return runInBrowser(ctx, task.language, code, task.testCases, ({ outcomes }) => previewVerdict(task, outcomes));
+    });
   }
 
   // Ctrl/Cmd+Enter in the editor, registered once on mount: it calls through
   // this ref to always see the latest state.
   const runActionRef = useLatestRef(() => {
-    if (running || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
+    if (run.running || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
     void handleRun();
   });
   const handleCmdEnter = useCallback(() => runActionRef.current(), [runActionRef]);
@@ -148,9 +111,11 @@ export function TaskPreviewPage() {
 
   if (!task) {
     return (
-      <div role="alert" className="min-h-screen bg-base p-6 text-danger">
-        {error ?? '問題が見つかりません。'}
-      </div>
+      <TaskLoadError
+        message={error ?? '問題が見つかりません。'}
+        backTo="/teacher/exams"
+        backLabel="試験・演習に戻る"
+      />
     );
   }
 
@@ -240,12 +205,12 @@ export function TaskPreviewPage() {
               value={code}
               onChange={(v) => {
                 setCode(v);
-                if (compileMarkers.length > 0) setCompileMarkers([]);
+                run.clearMarkers();
               }}
               language={MONACO_LANGUAGE[task.language]}
               completion={task.examEditorCompletion ?? true}
               height="fill"
-              markers={compileMarkers}
+              markers={run.compileMarkers}
               onCmdEnter={handleCmdEnter}
             />
           </div>
@@ -268,14 +233,12 @@ export function TaskPreviewPage() {
           className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0"
         >
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleRun}
-              disabled={running || !languageRunnable}
-              className="btn btn--primary btn--lg flex-1 text-sm px-3"
-            >
-              {running ? '実行中...' : '▶ 実行（プレビュー）'}
-            </button>
+            <RunButton
+              label="▶ 実行（プレビュー）"
+              run={run}
+              onRun={() => void handleRun()}
+              disabled={run.running || !languageRunnable}
+            />
           </div>
 
           <p className="well p-2 text-xs text-muted">
@@ -288,23 +251,24 @@ export function TaskPreviewPage() {
             </p>
           )}
 
-          {error && (
+          {(error ?? run.error) && (
             <p role="alert" className="text-sm text-danger">
-              {error}
+              {error ?? run.error}
             </p>
           )}
 
           <RunStatus
             language={task.language}
             points={task.points}
-            busy={running}
-            progress={progress}
-            verdict={verdict}
-            compileError={compileError}
+            busy={run.running}
+            stopped={run.stopped}
+            progress={run.progress}
+            verdict={run.verdict}
+            compileError={run.compileError}
           />
 
-          {verdict && verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={verdict} runtimeStderr={runtimeStderr} />
+          {run.verdict && run.verdict.overallStatus !== 'CE' && (
+            <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
           )}
         </div>
       </main>

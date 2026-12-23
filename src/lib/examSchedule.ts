@@ -69,6 +69,24 @@ export function sortExamsBySchedule<T extends ScheduledExam>(exams: readonly T[]
   });
 }
 
+// When the exam list should be loaded again: the next time an exam opens or
+// closes, as a delay from now (null = nothing ahead). `clockOffset` is device
+// clock − server clock, so a device clock that is off doesn't matter. Capped,
+// since setTimeout can't wait longer than about 24 days.
+const MAX_REFRESH_DELAY_MS = 6 * HOUR;
+export function nextRefreshDelay(
+  exams: readonly Pick<ScheduledExam, 'opensAt' | 'closesAt' | 'notYetOpen' | 'closed'>[],
+  now: number,
+  clockOffset: number,
+): number | null {
+  const times = exams.flatMap((e) => [
+    ...(e.notYetOpen && e.opensAt ? [time(e.opensAt)] : []),
+    ...(!e.closed && e.closesAt ? [time(e.closesAt)] : []),
+  ]);
+  if (times.length === 0) return null;
+  return Math.min(MAX_REFRESH_DELAY_MS, Math.max(0, Math.min(...times) + clockOffset - now));
+}
+
 // The score trend's order: exams with a score by when it was submitted, then
 // the rest by creation (oldest first).
 export function sortExamsForTrend<T extends { latestSubmittedAt: string | null; createdAt: string }>(

@@ -15,15 +15,21 @@ import type {
 } from '../types/student';
 import { UserDrawer } from '../components/UserDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TaskLoadError } from '../components/TaskLoadError';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusGlyph, statusTextColor } from '../lib/status';
 import { useAuth } from '../contexts/useAuth';
 import {
+  clearBackup,
   clearBackups,
   examAttemptBackupPrefix,
   examBackupKey,
   readBackup,
 } from '../lib/localBackup';
+import { readLastTask } from '../lib/examLastTask';
+import { RemainingTime } from '../components/RemainingTime';
+import { UnsentCodeNotice } from '../components/student/UnsentCodeNotice';
+import { useNow } from '../hooks/useNow';
 
 type Mode = 'loading' | 'review' | 'result';
 
@@ -70,10 +76,12 @@ export function StudentExamFinishedPage() {
   const autoSubmittedRef = useRef(false);
   const pollStepRef = useRef(0);
   // The attempt's deadline on this device's clock (lib/serverClock), set
-  // with the payload; `deadlineReached` flips when it passes while the
-  // student is still on this page.
+  // with the payload; `deadlineReached`: it had passed by then.
   const [localDeadline, setLocalDeadline] = useState<number | null>(null);
   const [deadlineReached, setDeadlineReached] = useState(false);
+
+  const profileId = profile?.id;
+  const now = useNow(1000);
 
   const loadResult = useCallback(async () => {
     if (!examId) return;
@@ -150,14 +158,15 @@ export function StudentExamFinishedPage() {
         // The judge grades every saved draft after the submit; nothing runs
         // in the browser here.
         await submitExam(examId);
-        // The attempt is final now — its unsaved-edit backups are moot.
-        if (profile) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
+        // Submitted by the student, who was told about edits not saved: the
+        // attempt's backups are moot. At time-up nobody chose to leave them
+        // out, so they stay for the result view (UnsentCodeNotice).
+        if (profile && !deadlineReached) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
         await loadResult();
       } catch (err) {
         // 409: the deadline passed first and the server finalized the
         // attempt at the deadline itself — show that result.
         if (err instanceof ApiError && err.status === 409) {
-          if (profile) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
           try {
             await loadResult();
             return;
@@ -176,7 +185,7 @@ export function StudentExamFinishedPage() {
         setSubmitting(false);
       }
     },
-    [examId, payload, submitting, loadResult, profile],
+    [examId, payload, submitting, loadResult, profile, deadlineReached],
   );
 
   useEffect(() => {
@@ -198,6 +207,13 @@ export function StudentExamFinishedPage() {
         if (cancelled) return;
         setError(null);
         setPayload(p);
+        // A copy the server already has isn't unsaved work.
+        if (profileId) {
+          for (const t of p.tasks) {
+            const key = examBackupKey(profileId, p.attempt.id, t.id);
+            if (readBackup(key)?.code === t.draftCode) clearBackup(key);
+          }
+        }
         const deadline = deviceDeadline(p.attempt.deadline, p.serverNow);
         setLocalDeadline(deadline);
         setDeadlineReached(Date.now() >= deadline);
@@ -222,20 +238,19 @@ export function StudentExamFinishedPage() {
       cancelled = true;
       clearTimeout(retryTimer);
     };
-  }, [examId, loadResult, loadCount]);
+  }, [examId, profileId, loadResult, loadCount]);
 
-  // Flip deadlineReached when the deadline passes while the page is open.
+  // The deadline passed while waiting here: ask the server again. It has
+  // finalized the attempt (→ the result), or the teacher extended the time
+  // meanwhile (→ the new deadline).
+  const ranOut = mode === 'review' && localDeadline !== null && !deadlineReached && now >= localDeadline;
   useEffect(() => {
-    if (mode !== 'review' || localDeadline === null || deadlineReached) return;
-    // Checked every second rather than one long setTimeout (whose delay
-    // overflows past ~24 days and fires at once).
-    const id = setInterval(() => {
-      if (Date.now() >= localDeadline) setDeadlineReached(true);
-    }, 1000);
-    return () => clearInterval(id);
-  }, [mode, localDeadline, deadlineReached]);
+    if (!ranOut) return;
+    const id = setTimeout(() => setLoadCount((n) => n + 1), 0);
+    return () => clearTimeout(id);
+  }, [ranOut]);
 
-  // Auto-submit once the deadline has passed (on load, or while waiting here).
+  // Auto-submit an attempt whose deadline had passed when the page loaded.
   useEffect(() => {
     if (mode !== 'review' || !payload || autoSubmittedRef.current || !deadlineReached) return;
     autoSubmittedRef.current = true;
@@ -276,7 +291,18 @@ export function StudentExamFinishedPage() {
 
   // ---- review (confirm + final submit) ----
   if (mode === 'review' && payload) {
-    const pastDeadline = deadlineReached;
+    const pastDeadline = deadlineReached || ranOut;
+    const taskPath = (id: string) => `/student/exams/${payload.exam.id}/tasks/${id}`;
+    const lastTaskId = readLastTask(payload.attempt.id);
+    const backTask = payload.tasks.find((t) => t.id === lastTaskId) ?? payload.tasks[0];
+    const attemptsLeft = payload.attemptsLeftAfter;
+    // Whether this is the last chance, or how often the exam can be taken again.
+    const retakeNote =
+      attemptsLeft === 0
+        ? '提出後の修正・再提出はできません。'
+        : attemptsLeft === null
+          ? '提出したあとにこの回の答えは直せません。受験し直すと、また最初からになります。'
+          : `提出したあとにこの回の答えは直せません。この試験は、あと${attemptsLeft}回受験できます。`;
     // Tasks with edits left in this browser that never reached the server draft
     // (e.g. after a crash) — only the saved draft gets submitted.
     const unsavedTaskIds = new Set(
@@ -300,6 +326,12 @@ export function StudentExamFinishedPage() {
             {payload.exam.title}（{payload.attempt.attemptNumber} 回目）
           </p>
 
+          {!pastDeadline && localDeadline !== null && (
+            <p className="mb-3 text-center">
+              <RemainingTime remainingMs={localDeadline - now} />
+            </p>
+          )}
+
           {pastDeadline && (
             <p className="mb-3 rounded bg-danger px-3 py-2 text-center text-sm font-bold text-on-accent">
               制限時間が終了しました。現在の下書きを自動提出します。
@@ -318,7 +350,13 @@ export function StudentExamFinishedPage() {
               {payload.tasks.map((t) => (
                 <tr key={t.id} className="border-b border-faint">
                   <td className="py-2">
-                    {t.order + 1}. {t.title}
+                    {pastDeadline ? (
+                      `${t.order + 1}. ${t.title}`
+                    ) : (
+                      <Link to={taskPath(t.id)} className="link">
+                        {t.order + 1}. {t.title}
+                      </Link>
+                    )}
                   </td>
                   <td className="py-2">{t.points}</td>
                   <td
@@ -340,21 +378,25 @@ export function StudentExamFinishedPage() {
 
           {unsavedTaskIds.size > 0 && !pastDeadline && (
             <p className="callout callout--warning mb-3 px-3 py-2 text-xs text-warning">
-              「保存していない編集あり」の問題は、このブラウザに下書きとして保存されていない編集が残っています。提出されるのは保存済みの下書きだけです。反映したい場合は「受験に戻る」でその問題を開き、「復元する」を押してください（復元した内容は自動で下書きに保存されます）。
+              「保存していない編集あり」の問題は、このブラウザに下書きとして保存されていない編集が残っています。提出されるのは保存済みの下書きだけです。反映したい場合は、上の一覧からその問題を開き、「復元する」を押してください（復元した内容は自動で下書きに保存されます）。
             </p>
           )}
 
           <p className="mb-4 text-xs text-muted">
-            「最終提出する」を押すと、下書きが採点され成績が確定します。提出後の修正・再提出はできません。下書きのない問題は未提出（0点）扱いになります。
+            「最終提出する」を押すと、下書きが採点され成績が確定します。{retakeNote}下書きのない問題は未提出（0点）扱いになります。
           </p>
 
-          {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+          {error && (
+            <p role="alert" className="mb-3 text-sm text-danger">
+              {error}
+            </p>
+          )}
           {submitting && <p className="mb-3 text-sm text-accent">提出しています...</p>}
 
           <div className="flex gap-2">
-            {!pastDeadline && (
+            {!pastDeadline && backTask && (
               <button
-                onClick={() => navigate(-1)}
+                onClick={() => navigate(taskPath(backTask.id))}
                 disabled={submitting}
                 className="btn btn--lg flex-1"
               >
@@ -385,7 +427,7 @@ export function StudentExamFinishedPage() {
         <ConfirmDialog
           open={submitStage === 'final'}
           title="最終提出"
-          message="この内容で最終提出します。提出後は再提出できません。よろしいですか？"
+          message={`この内容で最終提出します。${retakeNote}よろしいですか？`}
           confirmLabel="提出する"
           onConfirm={() => {
             setSubmitStage('none');
@@ -416,7 +458,15 @@ export function StudentExamFinishedPage() {
             {attempt ? `（${attempt.attemptNumber} 回目の結果）` : ''}
           </p>
 
-          {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+          {error && (
+            <p role="alert" className="mb-3 text-sm text-danger">
+              {error}
+            </p>
+          )}
+
+          {profile && attempt && (
+            <UnsentCodeNotice userId={profile.id} attemptId={attempt.id} tasks={exam.tasks} />
+          )}
 
           <div role="status" aria-live="polite">
             {result.grading ? (
@@ -527,8 +577,10 @@ export function StudentExamFinishedPage() {
   }
 
   return (
-    <div className="min-h-screen bg-base p-6 text-danger">
-      {error ?? '結果の取得に失敗しました。'}
-    </div>
+    <TaskLoadError
+      message={error ?? '結果の取得に失敗しました。'}
+      backTo="/student/exams"
+      backLabel="試験一覧に戻る"
+    />
   );
 }

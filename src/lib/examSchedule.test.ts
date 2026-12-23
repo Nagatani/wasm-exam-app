@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatRemaining,
+  nextRefreshDelay,
   scheduleLabel,
   sortExamsBySchedule,
   sortExamsForTrend,
@@ -74,4 +75,17 @@ test('sortExamsForTrend: by submission, then the unscored ones by creation', () 
     sortExamsForTrend(list).map((e) => e.id),
     ['taken-early', 'taken-late', 'unscored-old', 'unscored-new'],
   );
+});
+
+test('nextRefreshDelay waits for the next opening or closing on the server clock', () => {
+  const upcoming = exam({ opensAt: at(2), notYetOpen: true });
+  const open = exam({ closesAt: at(1) });
+  assert.equal(nextRefreshDelay([upcoming, open], NOW, 0), 3_600_000);
+  // The device clock is 10 minutes ahead of the server's.
+  assert.equal(nextRefreshDelay([open], NOW + 600_000, 600_000), 3_600_000);
+  // Already past (the answer is a moment old): at once.
+  assert.equal(nextRefreshDelay([open], NOW + 2 * 3_600_000, 0), 0);
+  // Far away: checked again within hours; a setTimeout can't wait for weeks.
+  assert.equal(nextRefreshDelay([exam({ closesAt: at(24 * 60) })], NOW, 0), 6 * 3_600_000);
+  assert.equal(nextRefreshDelay([exam({ closesAt: at(-1), closed: true }), exam()], NOW, 0), null);
 });

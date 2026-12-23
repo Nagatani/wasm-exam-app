@@ -6,8 +6,8 @@ import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { UserDrawer } from '../components/UserDrawer';
-import { getStudentExam, getStudentTask, runTask, DRAFT_SAVE_TIMEOUT_MS, saveTaskDraft } from '../api/student';
-import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
+import { getStudentExam, getStudentTask, runTask, DRAFT_SAVE_TIMEOUT_MS, saveTaskDraft, type DraftSaveReply } from '../api/student';
+import { prewarmClientRunner } from '../runner/clientRunner';
 import {
   LANGUAGE_FILENAME,
   LANGUAGE_LABEL,
@@ -15,7 +15,7 @@ import {
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
-import { JAVA_BROWSER_RUN_NOTE, RunStatus, type RunProgress } from '../components/RunStatus';
+import { JAVA_BROWSER_RUN_NOTE, RunStatus } from '../components/RunStatus';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
 import { TestCaseResultList } from '../components/TestCaseResultList';
@@ -23,8 +23,11 @@ import { ColumnDivider } from '../components/ColumnDivider';
 import { TaskLimits } from '../components/TaskLimits';
 import { useTaskLayout } from '../hooks/useTaskLayout';
 import { TaskColumnToggles } from '../components/TaskColumnToggles';
-import type { EditorMarker } from '../components/CodeEditor';
-import { parseCompileErrors } from '../lib/compileErrors';
+import { RunButton } from '../components/RunButton';
+import { RemainingTime } from '../components/RemainingTime';
+import { TaskLoadError } from '../components/TaskLoadError';
+import { runInBrowser, useCodeRun } from '../hooks/useCodeRun';
+import { writeLastTask } from '../lib/examLastTask';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
@@ -33,18 +36,11 @@ import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { clearBackup, examBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
-import type { JudgeOutcome, JudgeVerdict } from '../types/student';
+import type { JudgeVerdict } from '../types/student';
 import type { StudentTask, StudentTaskSummary } from '../types/student';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { useOnChange } from '../hooks/useOnChange';
-
-interface ExecutionResult {
-  compileFailed: boolean;
-  compileStderr: string;
-  outcomes: JudgeOutcome[];
-  runtimeStderr: Record<string, string>;
-}
 
 // Result of the last 実行 per task in this attempt, for the ✓/✗ in the task
 // navigation. Kept in sessionStorage (this tab only, gone when it closes):
@@ -69,13 +65,9 @@ function writeLastRuns(attemptId: string, runs: LastRunStatuses) {
   }
 }
 
-function formatRemaining(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return hours > 0 ? `${hours}:${minutes}:${seconds}` : `${minutes}:${seconds}`;
-}
+// What the banner says when the teacher changed something while
+// the student is answering.
+type LiveChange = 'deadline' | 'task';
 
 export function StudentTaskPage() {
   // A coding page: keep the screen from dimming while the student (or
@@ -99,15 +91,16 @@ export function StudentTaskPage() {
   // page. Redirect to the review/result page.
   const [noAttempt, setNoAttempt] = useState(false);
 
-  const [running, setRunning] = useState(false);
   // A move to another task (or to the review) waiting for its save.
   const [leaving, setLeaving] = useState(false);
-  const [progress, setProgress] = useState<RunProgress>(null);
-  const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
-  // stderr of the last run's test cases that ended in RE / TLE / MLE.
-  const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
-  const [compileError, setCompileError] = useState<string | null>(null);
-  const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
+  // 実行 (hooks/useCodeRun): moving to another task stops it.
+  const run = useCodeRun(`${examId}/${taskId}`);
+  // What the teacher changed since the page opened (banner).
+  const [liveChanges, setLiveChanges] = useState<LiveChange[]>([]);
+  // The deadline as the server sent it, and the task's version, to notice
+  // those changes.
+  const serverDeadlineRef = useRef<string | null>(null);
+  const taskVersionRef = useRef<string | null>(null);
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
   const [customInput, setCustomInput] = useState('');
   const [customRunning, setCustomRunning] = useState(false);
@@ -144,10 +137,7 @@ export function StudentTaskPage() {
   // Nothing of the previous task carries over to this one.
   useOnChange(`${examId}/${taskId}`, () => {
     setLoading(true);
-    setVerdict(null);
-    setCompileError(null);
-    setCompileMarkers([]);
-    setProgress(null);
+    setLiveChanges([]);
     setCustomInput('');
     setError(null);
     setNoAttempt(false);
@@ -156,7 +146,7 @@ export function StudentTaskPage() {
     if (!taskId || !examId) return;
     let cancelled = false;
     Promise.all([getStudentTask(taskId), getStudentExam(examId)])
-      .then(([{ task, draft }, state]) => {
+      .then(([{ task, draft, taskVersion }, state]) => {
         // A quicker switch to another task already replaced this load.
         if (cancelled) return;
         if (!state.attempt) {
@@ -164,6 +154,7 @@ export function StudentTaskPage() {
           return;
         }
         setTask(task);
+        taskVersionRef.current = taskVersion;
         const initial = draft?.code ?? task.starterCode ?? '';
         setCode(initial);
         markSaved(initial);
@@ -174,7 +165,9 @@ export function StudentTaskPage() {
         taskStartTimeRef.current = Date.now();
         setExamTasks(state.exam.tasks);
         setDraftedTaskIds(state.attempt.draftedTaskIds);
+        serverDeadlineRef.current = state.attempt.deadline;
         setDeadline(deviceDeadline(state.attempt.deadline, state.serverNow));
+        writeLastTask(state.attempt.id, task.id);
         setAttemptId(state.attempt.id);
         setLastRuns(readLastRuns(state.attempt.id));
       })
@@ -237,8 +230,9 @@ export function StudentTaskPage() {
         ? { taskId: task.id, code, metrics: currentMetrics(), backupKey }
         : null,
     persist: async ({ taskId: savedTaskId, code: sentCode, metrics, backupKey: savedBackupKey }) => {
+      let reply: DraftSaveReply;
       try {
-        await saveTaskDraft(savedTaskId, sentCode, metrics);
+        reply = await saveTaskDraft(savedTaskId, sentCode, metrics);
       } catch (err) {
         // 409: the attempt is over (submitted elsewhere, settled, 差し戻し).
         // Retrying can't help; the finished page shows what became of it.
@@ -246,6 +240,10 @@ export function StudentTaskPage() {
           setNoAttempt(true);
         }
         throw err;
+      }
+      applyDeadline(reply.deadline, reply.serverNow);
+      if (taskRef.current?.id === savedTaskId && reply.taskVersion !== taskVersionRef.current) {
+        void reloadTask(savedTaskId);
       }
       setDraftedTaskIds((prev) => (prev.includes(savedTaskId) ? prev : [...prev, savedTaskId]));
       // Only while this task is still the open one, and only up to the code
@@ -259,12 +257,39 @@ export function StudentTaskPage() {
     autosaveRef.current = autosave.saveNow;
   });
 
+  // The teacher extended this student's time (or moved the exam's closing
+  // time): count down to the new deadline. Compared as the server sends it,
+  // since the converted one varies with the response time.
+  function applyDeadline(next: string, serverNow: string): boolean {
+    if (serverDeadlineRef.current === next) return false;
+    serverDeadlineRef.current = next;
+    setDeadline(deviceDeadline(next, serverNow));
+    announcedMilestoneRef.current = 'none';
+    setTimerAlert('');
+    setLiveChanges((prev) => (prev.includes('deadline') ? prev : [...prev, 'deadline']));
+    return true;
+  }
+
+  // The teacher corrected this task: show the new statement and samples. The
+  // student's code stays as it is.
+  async function reloadTask(id: string) {
+    try {
+      const { task: next, taskVersion } = await getStudentTask(id);
+      if (taskRef.current?.id !== id) return;
+      taskVersionRef.current = taskVersion;
+      setTask(next);
+      setLiveChanges((prev) => (prev.includes('task') ? prev : [...prev, 'task']));
+    } catch {
+      // The next save says so again.
+    }
+  }
+
   // Full-width characters typed with the IME on (lib/fullwidthCheck), shown as
   // warnings next to any compile-error markers.
   const { markers: editorMarkers, summary: fullwidthSummary } = useFullwidthCheck(
     task?.language,
     code,
-    compileMarkers,
+    run.compileMarkers,
   );
 
   // Draggable column widths (hooks/useTaskLayout), shared by the exam and
@@ -315,10 +340,21 @@ export function StudentTaskPage() {
       // server-side, and the browser-local backup still holds the code.
       // Never wait longer than one save may take: an earlier save still in
       // flight on a dead connection would otherwise keep the student here.
-      await Promise.race([
-        autosave.saveNow(),
-        new Promise((resolve) => setTimeout(resolve, DRAFT_SAVE_TIMEOUT_MS)),
-      ]);
+      const giveUp = <T,>(work: Promise<T>) =>
+        Promise.race([
+          work,
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), DRAFT_SAVE_TIMEOUT_MS)),
+        ]);
+      const known = serverDeadlineRef.current;
+      await giveUp(autosave.saveNow());
+      // Extended just now, without a save that would have told us? Only asked
+      // after the save: this request finalizes an attempt that is really over.
+      const state = await giveUp(getStudentExam(examId).catch(() => null));
+      if (state?.attempt) applyDeadline(state.attempt.deadline, state.serverNow);
+      if (serverDeadlineRef.current !== known && state?.attempt) {
+        timeUpHandledRef.current = false;
+        if (deviceDeadline(state.attempt.deadline, state.serverNow) > Date.now()) return;
+      }
       navigate(`/student/exams/${examId}/finished`, { replace: true });
     })();
     // Runs once, at the moment time runs out; `code` is frozen by then.
@@ -335,48 +371,19 @@ export function StudentTaskPage() {
     };
   }
 
-  async function executeAgainstAllTestCases(currentTask: StudentTask): Promise<ExecutionResult> {
-    return runClientSide(
-      currentTask.language,
-      code,
-      currentTask.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
-      setProgress,
-    );
-  }
-
-  function showCompileError(stderr: string) {
-    setCompileError(stderr);
-    setCompileMarkers(task ? parseCompileErrors(task.language, stderr) : []);
-  }
-
   async function handleRun() {
     if (!task) return;
     taskLayout.showPanel('right');
-    setRunning(true);
     setError(null);
-    setVerdict(null);
-    setCompileError(null);
-    setCompileMarkers([]);
-    try {
-      // Every language runs in the browser here, Java on Demitasse; the server
-      // compares the outcomes with the (hidden) expected outputs.
-      const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
-      if (compileFailed) {
-        showCompileError(compileStderr);
-        setVerdict({ overallStatus: 'CE', results: [], score: 0 });
-        recordLastRun(task.id, 'CE');
-        return;
-      }
-      const { verdict } = await runTask(task.id, { compileFailed: false, outcomes });
-      setRuntimeStderr(runtimeStderr);
-      setVerdict(verdict);
-      recordLastRun(task.id, verdict.overallStatus);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '実行に失敗しました。');
-    } finally {
-      setRunning(false);
-      setProgress(null);
-    }
+    // Every language runs in the browser here, Java on Demitasse; the server
+    // compares the outcomes with the (hidden) expected outputs.
+    const report = await run.start(task.language, (ctx) =>
+      runInBrowser(ctx, task.language, code, task.testCases, async ({ outcomes }) => {
+        const { verdict } = await runTask(task.id, { compileFailed: false, outcomes });
+        return verdict;
+      }),
+    );
+    if (report) recordLastRun(task.id, report.verdict.overallStatus);
   }
 
   function recordLastRun(id: string, status: JudgeVerdict['overallStatus']) {
@@ -420,8 +427,9 @@ export function StudentTaskPage() {
     return false;
   }
 
-  // Autosave runs in the background and never blocks running the code.
-  const busy = running || customRunning;
+  // Autosave runs in the background and never blocks running the code; a run
+  // never blocks moving on or submitting (it is stopped).
+  const busy = run.running || customRunning;
   // Ctrl/Cmd+Enter in the editor triggers a preview run. Registered once on
   // mount, so it calls through this ref to always see the latest state.
   const runActionRef = useLatestRef(() => {
@@ -436,9 +444,11 @@ export function StudentTaskPage() {
 
   if (!task) {
     return (
-      <div role="alert" className="min-h-screen bg-base p-6 text-danger">
-        {error ?? '問題が見つかりません。'}
-      </div>
+      <TaskLoadError
+        message={error ?? '問題が見つかりません。'}
+        backTo="/student/exams"
+        backLabel="試験一覧に戻る"
+      />
     );
   }
 
@@ -455,14 +465,12 @@ export function StudentTaskPage() {
   };
 
   const remainingMs = deadline !== null ? deadline - now : null;
-  const timeCritical = remainingMs !== null && !timeUp && remainingMs < 60_000;
-  const timeLow = remainingMs !== null && !timeUp && !timeCritical && remainingMs < 5 * 60_000;
   const draftedCount = examTasks.filter((t) => draftedTaskIds.includes(t.id)).length;
   // 次の問題へ / 提出前の確認へ: the task after this one in exam order, else
   // the review page.
   const orderedTasks = [...examTasks].sort((a, b) => a.order - b.order);
   const nextTask = orderedTasks[orderedTasks.findIndex((t) => t.id === task.id) + 1] ?? null;
-  const moveDisabled = busy || leaving || timeUp;
+  const moveDisabled = leaving || timeUp;
   const moveLabel = leaving ? '保存中...' : nextTask ? '次の問題へ →' : '提出前の確認へ →';
   const moveTitle = nextTask
     ? `下書きを保存して、問題 ${nextTask.order + 1}: ${nextTask.title} へ移動します`
@@ -483,23 +491,11 @@ export function StudentTaskPage() {
             問題 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
           <div className="flex items-center gap-3">
-            {remainingMs !== null && (
-              <span
-                className={`rounded px-2 py-1 text-sm font-bold ${
-                  timeUp || timeCritical
-                    ? 'bg-danger text-on-accent'
-                    : timeLow
-                      ? 'text-danger'
-                      : 'text-muted'
-                }`}
-              >
-                残り時間: {timeUp ? '00:00（時間切れ）' : formatRemaining(remainingMs)}
-              </span>
-            )}
+            {remainingMs !== null && <RemainingTime remainingMs={timeUp ? 0 : remainingMs} />}
             <div className="border-l border-default pl-3">
               <button
                 onClick={goToReview}
-                disabled={busy || leaving}
+                disabled={leaving}
                 className="btn btn--highlight"
               >
                 試験を提出する
@@ -522,7 +518,7 @@ export function StudentTaskPage() {
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
-                  disabled={busy || leaving || isCurrent}
+                  disabled={leaving || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
                   aria-label={`問題 ${t.order + 1}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
                   title={`問題 ${t.order + 1}: ${t.title}${isDrafted ? '（下書き保存済み）' : ''}${lastRunLabel}`}
@@ -571,6 +567,22 @@ export function StudentTaskPage() {
       <div role="alert" className="sr-only">
         {timerAlert}
       </div>
+
+      {liveChanges.length > 0 && !timeUp && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 border-b border-accent bg-accent-soft px-4 py-2 text-sm"
+        >
+          <span className="flex-1 font-bold">
+            {liveChanges.includes('deadline') && '先生が試験時間を変更しました。残り時間を更新しました。'}
+            {liveChanges.includes('task') &&
+              '先生がこの問題を修正しました。問題文とサンプルを最新の内容に入れ替えました（あなたのコードはそのままです）。'}
+          </span>
+          <button type="button" onClick={() => setLiveChanges([])} className="btn btn--outline btn--sm">
+            閉じる
+          </button>
+        </div>
+      )}
 
       {timeUp && (
         <div
@@ -658,7 +670,7 @@ export function StudentTaskPage() {
               onCopyText={onEditorCopy}
               onChange={(v) => {
                 setCode(v);
-                if (compileMarkers.length > 0) setCompileMarkers([]);
+                run.clearMarkers();
               }}
               language={MONACO_LANGUAGE[task.language]}
               completion={task.editorCompletion}
@@ -697,13 +709,12 @@ export function StudentTaskPage() {
           className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0"
         >
           <div className="flex gap-2">
-            <button
-              onClick={handleRun}
+            <RunButton
+              label="▶ コンパイル＆テスト実行"
+              run={run}
+              onRun={() => void handleRun()}
               disabled={busy || timeUp || !languageRunnable}
-              className="btn btn--primary btn--lg flex-1 text-sm px-3"
-            >
-              {running ? '実行中...' : '▶ コンパイル＆テスト実行'}
-            </button>
+            />
             <button
               onClick={handleMove}
               disabled={moveDisabled}
@@ -751,34 +762,36 @@ export function StudentTaskPage() {
 
           {customRunAvailable && (
             <CustomInputRunner
+              key={task.id}
               language={task.language}
               code={code}
               input={customInput}
               onInputChange={setCustomInput}
-              disabled={running || leaving || timeUp}
+              disabled={run.running || leaving || timeUp}
               onBusyChange={setCustomRunning}
               focusSignal={customFocusSignal}
             />
           )}
 
-          {error && (
+          {(error ?? run.error) && (
             <p role="alert" className="text-sm text-danger">
-              {error}
+              {error ?? run.error}
             </p>
           )}
 
           <RunStatus
             language={task.language}
             points={task.points}
-            busy={busy}
-            progress={progress}
-            verdict={verdict}
-            compileError={compileError}
+            busy={run.running}
+            stopped={run.stopped}
+            progress={run.progress}
+            verdict={run.verdict}
+            compileError={run.compileError}
             note={task.language === 'JAVA' ? JAVA_BROWSER_RUN_NOTE : undefined}
           />
 
-          {verdict && verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={verdict} runtimeStderr={runtimeStderr} />
+          {run.verdict && run.verdict.overallStatus !== 'CE' && (
+            <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
           )}
         </div>
       </main>
@@ -791,7 +804,7 @@ export function StudentTaskPage() {
         onConfirm={() => {
           setConfirmReset(false);
           setCode(starterCode);
-          setCompileMarkers([]);
+          run.clearMarkers();
         }}
         onCancel={() => setConfirmReset(false)}
       />

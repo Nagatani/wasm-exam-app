@@ -67,7 +67,7 @@ src/styles/
 | `.theme-picker` | 表示テーマの選択（`ThemePicker`。各テーマの見本を並べたラジオボタン） |
 | `.card` | 面の色のパネル。`--compact`・`--tight`・`--flush`（余白なし）・`--divided`（子要素の間に罫線） |
 | `.well` | カードの中に置く、へこんだ箱（ページ背景色）。`--surface` |
-| `.callout` | 色付きのお知らせ枠。`--accent`・`--success`・`--warning`・`--caution`・`--danger`・`--highlight`（文字色は補助クラスで指定） |
+| `.callout` | 色付きのお知らせ枠（余白は 0.75rem。変えたいときだけ補助クラスで指定）。`--accent`・`--success`・`--warning`・`--caution`・`--danger`・`--highlight`（文字色は補助クラスで指定） |
 | `.badge` | 小さなラベル。色は `.callout` と同じ＋`--neutral`（灰色）。塗りつぶしは `--solid` |
 | `.page` / `.page-title` / `.link` / `.skip-link` | ページの枠 / ページ見出し / 本文中のリンク / 「本文へスキップ」 |
 | `.dialog-backdrop` / `.row-striped` / `.progress-indeterminate` | モーダルの外枠 / 表の縞模様 / 進み具合が分からない処理の進捗バー |

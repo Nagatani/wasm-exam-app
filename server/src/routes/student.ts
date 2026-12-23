@@ -3,6 +3,7 @@ import { sql } from '../lib/db.ts';
 import type { TaskDraft } from '../lib/dbTypes.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import {
+  attemptView,
   findActivityAttempt,
   findStudentExamTask,
   saveDraft,
@@ -11,6 +12,7 @@ import {
   getStudentResult,
   listStudentExams,
   startAttempt,
+  studentTaskView,
   submitAttempt,
 } from '../lib/studentExams.ts';
 import { runAndJudge } from '../lib/execution.ts';
@@ -62,26 +64,7 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
     SELECT * FROM task_drafts WHERE "attemptId" = ${attempt.id} AND "taskId" = ${task.id}`;
 
   res.json({
-    task: {
-      id: task.id,
-      examId: task.examId,
-      order: task.order,
-      title: task.title,
-      statementMarkdown: task.statementMarkdown,
-      language: task.language,
-      starterCode: task.starterCode,
-      points: task.points,
-      // 入力補完 in the editor (the exam's setting).
-      editorCompletion: task.editorCompletion,
-      // Hidden (non-sample) test cases expose only `input`.
-      testCases: task.testCases.map((tc) => ({
-        id: tc.id,
-        input: tc.input,
-        order: tc.order,
-        isSample: tc.isSample,
-        expectedOutput: tc.isSample ? tc.expectedOutput : undefined,
-      })),
-    },
+    ...studentTaskView(task),
     draft: draft
       ? {
           code: draft.code,
@@ -111,7 +94,16 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   // The save the client sends at time-up may arrive just after the deadline.
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId, DRAFT_GRACE_MS);
   const draft = await saveDraft(attempt.id, task.id, input);
-  res.json({ ok: true, updatedAt: draft.updatedAt });
+  // The page learns about a time extension or a corrected statement from its
+  // own autosaves, without polling.
+  const { deadline } = await attemptView(attempt.id);
+  res.json({
+    ok: true,
+    updatedAt: draft.updatedAt,
+    deadline,
+    serverNow: new Date(),
+    taskVersion: studentTaskView(task).taskVersion,
+  });
 });
 
 // 操作の記録 (lib/activityLog.ts): the task page's batch of copies, pastes

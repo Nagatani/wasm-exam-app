@@ -18,7 +18,7 @@ import {
   submitPracticeTask,
 } from '../api/practice';
 import { isAiHintEnabled, onAiHintSettingsChanged } from '../ai/aiHintSettings';
-import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
+import { prewarmClientRunner } from '../runner/clientRunner';
 import {
   isServerExec,
   LANGUAGE_FILENAME,
@@ -27,7 +27,7 @@ import {
   RUNNABLE_LANGUAGES,
 } from '../lib/language';
 import { PageSkeleton } from '../components/Skeleton';
-import { JAVA_BROWSER_RUN_NOTE, RunStatus, type RunProgress } from '../components/RunStatus';
+import { JAVA_BROWSER_RUN_NOTE, RunStatus } from '../components/RunStatus';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { CustomInputRunner } from '../components/CustomInputRunner';
 import { TestCaseResultList } from '../components/TestCaseResultList';
@@ -37,8 +37,10 @@ import { useTaskLayout } from '../hooks/useTaskLayout';
 import { TaskColumnToggles } from '../components/TaskColumnToggles';
 import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import { formatDateTime } from '../lib/datetime';
-import type { EditorMarker } from '../components/CodeEditor';
-import { parseCompileErrors } from '../lib/compileErrors';
+import { RunButton } from '../components/RunButton';
+import { TaskLoadError } from '../components/TaskLoadError';
+import { LoadErrorNotice } from '../components/LoadErrorNotice';
+import { COMPILE_FAILED_VERDICT, runInBrowser, useCodeRun } from '../hooks/useCodeRun';
 import { confirmLeaveIfDirty, guardLeaveClick, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
 import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
@@ -47,7 +49,6 @@ import { practiceBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
 import { statusTextColor } from '../lib/status';
-import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
@@ -68,13 +69,6 @@ const HintPanel = lazy(() => import('../components/HintPanel'));
 // PracticeSubmission — unlimited history, unlike the exam flow's immutable
 // per-attempt Submission).
 
-interface ExecutionResult {
-  compileFailed: boolean;
-  compileStderr: string;
-  outcomes: JudgeOutcome[];
-  runtimeStderr: Record<string, string>;
-}
-
 export function PracticeTaskPage() {
   // A coding page: keep the screen from dimming while the student (or
   // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
@@ -92,22 +86,21 @@ export function PracticeTaskPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [running, setRunning] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [progress, setProgress] = useState<RunProgress>(null);
-  const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
-  // The verdict came from 実行 (in the browser), not 提出 (Java: the judge).
-  const [verdictFromRun, setVerdictFromRun] = useState(false);
-  // stderr of the last run's failing test cases (for the AI error explanation).
-  const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
-  const [compileError, setCompileError] = useState<string | null>(null);
-  const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
+  // 実行 / 提出 (hooks/useCodeRun): moving to another task stops a run.
+  const run = useCodeRun(`${examId}/${taskId}`);
+  // Which of the two the current (or last) one is. A 実行's verdict came from
+  // the browser; a 提出's, for Java, from the judge.
+  const [runKind, setRunKind] = useState<'run' | 'submit'>('run');
+  const submitting = run.running && runKind === 'submit';
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
   const [customInput, setCustomInput] = useState('');
   const [customRunning, setCustomRunning] = useState(false);
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [submissions, setSubmissions] = useState<PracticeSubmissionSummary[]>([]);
+  // null: not loaded yet, or the load failed (`submissionsFailed`).
+  const [loadedSubmissions, setLoadedSubmissions] = useState<PracticeSubmissionSummary[] | null>(null);
+  const [submissionsFailed, setSubmissionsFailed] = useState(false);
+  const submissions = loadedSubmissions ?? [];
   // 前の提出との差分: the index (in `submissions`, latest first) of the newer one.
   const [diffIndex, setDiffIndex] = useState<number | null>(null);
   const [lastSubmitFlash, setLastSubmitFlash] = useState(false);
@@ -134,10 +127,12 @@ export function PracticeTaskPage() {
     (id: string) => {
       getPracticeTaskSubmissions(id)
         .then(({ submissions }) => {
-          if (currentTaskIdRef.current === id) setSubmissions(submissions);
+          if (currentTaskIdRef.current !== id) return;
+          setLoadedSubmissions(submissions);
+          setSubmissionsFailed(false);
         })
         .catch(() => {
-          if (currentTaskIdRef.current === id) setSubmissions([]);
+          if (currentTaskIdRef.current === id) setSubmissionsFailed(true);
         });
     },
     [currentTaskIdRef],
@@ -146,13 +141,9 @@ export function PracticeTaskPage() {
   // Nothing of the previous task carries over to this one.
   useOnChange(`${examId}/${taskId}`, () => {
     setLoading(true);
-    setVerdict(null);
-    setRuntimeStderr({});
-    setCompileError(null);
-    setCompileMarkers([]);
-    setProgress(null);
     setCustomInput('');
-    setSubmissions([]);
+    setLoadedSubmissions(null);
+    setSubmissionsFailed(false);
     setDiffIndex(null);
     setSolvedBySubmit(false);
     setError(null);
@@ -208,103 +199,59 @@ export function PracticeTaskPage() {
   const { markers: editorMarkers, summary: fullwidthSummary } = useFullwidthCheck(
     task?.language,
     code,
-    compileMarkers,
+    run.compileMarkers,
   );
 
   // Draggable column widths (hooks/useTaskLayout), shared by the exam and
   // practice task pages.
   const taskLayout = useTaskLayout();
 
-  async function executeAgainstAllTestCases(currentTask: PracticeTask): Promise<ExecutionResult> {
-    return runClientSide(
-      currentTask.language,
-      code,
-      currentTask.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
-      setProgress,
-    );
-  }
-
-  function showCompileError(stderr: string) {
-    setCompileError(stderr);
-    setCompileMarkers(task ? parseCompileErrors(task.language, stderr) : []);
-  }
-
   async function handleRun() {
     if (!task) return;
     taskLayout.showPanel('right');
-    setVerdictFromRun(true);
-    setRunning(true);
+    setRunKind('run');
     setSolvedBySubmit(false);
     setError(null);
-    setVerdict(null);
-    setRuntimeStderr({});
-    setCompileError(null);
-    setCompileMarkers([]);
-    try {
-      // Every language's 実行 runs in the browser, Java on Demitasse. Java's
-      // 提出 still runs on the judge's JDK (handleSubmit).
-      const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
-      if (compileFailed) {
-        showCompileError(compileStderr);
-        setVerdict({ overallStatus: 'CE', results: [], score: 0 });
-        return;
-      }
-      const { verdict } = await runPracticeTask(task.id, { compileFailed: false, outcomes, code });
-      setRuntimeStderr(runtimeStderr);
-      setVerdict(verdict);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '実行に失敗しました。');
-    } finally {
-      setRunning(false);
-      setProgress(null);
-    }
+    // Every language's 実行 runs in the browser, Java on Demitasse. Java's
+    // 提出 still runs on the judge's JDK (handleSubmit).
+    await run.start(task.language, (ctx) =>
+      runInBrowser(ctx, task.language, code, task.testCases, async ({ outcomes }) => {
+        const { verdict } = await runPracticeTask(task.id, { compileFailed: false, outcomes, code });
+        return verdict;
+      }),
+    );
   }
 
   async function handleSubmit() {
     if (!task) return;
     taskLayout.showPanel('right');
-    setVerdictFromRun(false);
-    setSubmitting(true);
+    setRunKind('submit');
     setSolvedBySubmit(false);
     setError(null);
-    setVerdict(null);
-    setRuntimeStderr({});
-    setCompileError(null);
-    setCompileMarkers([]);
-    try {
-      let result;
+    const report = await run.start(task.language, async (ctx) => {
       if (isServerExec(task.language)) {
-        setProgress({ phase: 'server' });
-        result = await submitPracticeTask(task.id, { code });
-      } else {
-        const { compileFailed, compileStderr, outcomes, runtimeStderr: browserStderr } =
-          await executeAgainstAllTestCases(task);
-        if (compileFailed) {
-          showCompileError(compileStderr);
-          setVerdict({ overallStatus: 'CE', results: [], score: 0 });
-          await submitPracticeTask(task.id, { compileFailed: true, outcomes: [], code });
-          markProgress(task.id, false);
-          loadSubmissions(task.id);
-          return;
-        }
-        result = await submitPracticeTask(task.id, { compileFailed: false, outcomes, code });
-        result = { ...result, runtimeStderr: browserStderr };
+        ctx.onProgress({ phase: 'server' });
+        return submitPracticeTask(task.id, { code });
       }
-      setRuntimeStderr(result.runtimeStderr ?? {});
-      if (result.verdict.overallStatus === 'CE') showCompileError(result.compileStderr ?? '');
-      setVerdict(result.verdict);
-      markProgress(task.id, result.verdict.overallStatus === 'AC');
-      setSolvedBySubmit(result.verdict.overallStatus === 'AC');
-      setInitialCode(code);
-      setLastSubmitFlash(true);
-      setTimeout(() => setLastSubmitFlash(false), 2000);
-      loadSubmissions(task.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '提出に失敗しました。');
-    } finally {
-      setSubmitting(false);
-      setProgress(null);
-    }
+      const executed = await runInBrowser(ctx, task.language, code, task.testCases, async ({ outcomes }) => {
+        const { verdict } = await submitPracticeTask(task.id, { compileFailed: false, outcomes, code });
+        return verdict;
+      });
+      if (executed.verdict === COMPILE_FAILED_VERDICT) {
+        // A compile error is recorded like any other answer.
+        ctx.onProgress({ phase: 'judging' });
+        await submitPracticeTask(task.id, { compileFailed: true, outcomes: [], code });
+      }
+      return executed;
+    });
+    if (!report) return;
+    const solved = report.verdict.overallStatus === 'AC';
+    markProgress(task.id, solved);
+    setSolvedBySubmit(solved);
+    setInitialCode(code);
+    setLastSubmitFlash(true);
+    setTimeout(() => setLastSubmitFlash(false), 2000);
+    loadSubmissions(task.id);
   }
 
   // Keep the navigation's ✓ / • in step with a submission made on this page.
@@ -330,7 +277,7 @@ export function PracticeTaskPage() {
   function applySubmissionCode(s: PracticeSubmissionSummary) {
     setCode(s.code);
     setInitialCode(s.code);
-    setVerdict(null);
+    run.clear();
   }
 
   function loadSubmissionCode(s: PracticeSubmissionSummary) {
@@ -343,7 +290,7 @@ export function PracticeTaskPage() {
 
   // Ctrl/Cmd+Enter in the editor, registered once on mount: it calls through
   // this ref to always see the latest state.
-  const busy = running || submitting || customRunning;
+  const busy = run.running || customRunning;
   const runActionRef = useLatestRef(() => {
     if (busy || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
     void handleRun();
@@ -356,9 +303,11 @@ export function PracticeTaskPage() {
 
   if (!task) {
     return (
-      <div role="alert" className="min-h-screen bg-base p-6 text-danger">
-        {error ?? '問題が見つかりません。'}
-      </div>
+      <TaskLoadError
+        message={error ?? '問題が見つかりません。'}
+        backTo={examId ? `/student/practice/exams/${examId}` : '/student/practice'}
+        backLabel="演習セットに戻る"
+      />
     );
   }
 
@@ -369,6 +318,10 @@ export function PracticeTaskPage() {
   // starter code. The keystroke/paste metrics are cumulative and stay as is.
   const starterCode = task.starterCode ?? '';
   const canReset = code !== starterCode;
+  // An unchanged starter on a task already submitted: offer the last answer.
+  const latestSubmission = submissions[0];
+  const canLoadLatest =
+    latestSubmission !== undefined && !backup.pending && code === starterCode && latestSubmission.code !== starterCode;
   const tryInCustomRunner = (input: string) => {
     setCustomInput(input);
     setCustomFocusSignal((n) => n + 1);
@@ -416,7 +369,7 @@ export function PracticeTaskPage() {
                 <button
                   key={t.id}
                   onClick={() => goToTask(t.id)}
-                  disabled={busy || isCurrent}
+                  disabled={submitting || isCurrent}
                   aria-current={isCurrent ? 'page' : undefined}
                   aria-label={`問題 ${t.order + 1}${progressLabel}`}
                   title={`問題 ${t.order + 1}: ${t.title}${progressLabel}`}
@@ -454,6 +407,17 @@ export function PracticeTaskPage() {
         />
       )}
 
+      {canLoadLatest && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-accent bg-accent-soft px-4 py-2 text-sm">
+          <span className="flex-1">
+            前回の提出（{formatDateTime(latestSubmission.submittedAt)}・{latestSubmission.overallStatus}）があります。続きから書けます。
+          </span>
+          <button type="button" onClick={() => applySubmissionCode(latestSubmission)} className="btn btn--sm">
+            前回の提出を読み込む
+          </button>
+        </div>
+      )}
+
       <main
         id="main-content"
         tabIndex={-1}
@@ -479,8 +443,11 @@ export function PracticeTaskPage() {
           />
 
           <h2 className="mb-2 mt-4 text-sm font-bold text-muted">提出履歴</h2>
+          {submissionsFailed && (
+            <LoadErrorNotice message="提出履歴を取得できませんでした。" onRetry={() => loadSubmissions(task.id)} />
+          )}
           {submissions.length === 0 ? (
-            <p className="text-sm text-muted">まだ提出していません。</p>
+            loadedSubmissions && <p className="text-sm text-muted">まだ提出していません。</p>
           ) : (
             <ul className="space-y-1">
               {submissions.map((s, i) => (
@@ -563,7 +530,7 @@ export function PracticeTaskPage() {
               onCopyText={onEditorCopy}
               onChange={(v) => {
                 setCode(v);
-                if (compileMarkers.length > 0) setCompileMarkers([]);
+                run.clearMarkers();
               }}
               language={MONACO_LANGUAGE[task.language]}
               completion={task.editorCompletion}
@@ -594,20 +561,25 @@ export function PracticeTaskPage() {
           className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0"
         >
           <div className="flex gap-2">
-            <button
-              onClick={handleRun}
+            <RunButton
+              label="▶ 実行（お試し）"
+              run={runKind === 'run' ? run : { ...run, canStop: false, running: false }}
+              onRun={() => void handleRun()}
               disabled={busy || !languageRunnable}
-              className="btn btn--primary btn--lg flex-1 text-sm px-3"
-            >
-              {running ? '実行中...' : '▶ 実行（お試し）'}
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={busy || !languageRunnable}
-              className="btn btn--highlight btn--lg flex-1 text-sm px-3"
-            >
-              {submitting ? '提出中...' : '提出する'}
-            </button>
+            />
+            {submitting && run.canStop ? (
+              <button type="button" onClick={run.stop} className="btn btn--danger btn--outline btn--lg flex-1 text-sm px-3">
+                ■ 提出をやめる
+              </button>
+            ) : (
+              <button
+                onClick={() => void handleSubmit()}
+                disabled={busy || !languageRunnable}
+                className="btn btn--highlight btn--lg flex-1 text-sm px-3"
+              >
+                {submitting ? '提出中...' : '提出する'}
+              </button>
+            )}
           </div>
 
           {solvedBySubmit && (
@@ -649,7 +621,7 @@ export function PracticeTaskPage() {
           </div>
 
           <p className="well p-2 text-xs text-muted">
-            演習モードには時間制限がなく、何度でも提出できます。「実行」は採点のみで記録されません。「提出する」は全テストケースで判定し、提出履歴に記録されます。コードはこのページを離れると保存されません。
+            演習には時間制限がなく、何度でも提出できます。「実行」は試すだけで記録されません。「提出する」は判定の結果を提出履歴に残します。まだ提出していないコードは、このブラウザにだけ24時間残り、次に開いたときに復元できます（ログアウトすると消えます）。
           </p>
 
           {!languageRunnable && (
@@ -660,30 +632,32 @@ export function PracticeTaskPage() {
 
           {customRunAvailable && (
             <CustomInputRunner
+              key={task.id}
               language={task.language}
               code={code}
               input={customInput}
               onInputChange={setCustomInput}
-              disabled={running || submitting}
+              disabled={run.running}
               onBusyChange={setCustomRunning}
               focusSignal={customFocusSignal}
             />
           )}
 
-          {error && (
+          {(error ?? run.error) && (
             <p role="alert" className="text-sm text-danger">
-              {error}
+              {error ?? run.error}
             </p>
           )}
 
           <RunStatus
             language={task.language}
             points={task.points}
-            busy={busy}
-            progress={progress}
-            verdict={verdict}
-            compileError={compileError}
-            note={task.language === 'JAVA' && verdictFromRun ? JAVA_BROWSER_RUN_NOTE : undefined}
+            busy={run.running}
+            stopped={run.stopped}
+            progress={run.progress}
+            verdict={run.verdict}
+            compileError={run.compileError}
+            note={task.language === 'JAVA' && runKind === 'run' ? JAVA_BROWSER_RUN_NOTE : undefined}
           />
 
           {task.aiHintEnabled && aiHintOptedIn && (
@@ -694,16 +668,16 @@ export function PracticeTaskPage() {
                 key={task.id}
                 task={task}
                 code={code}
-                verdict={verdict}
-                compileStderr={compileError}
-                runtimeStderr={runtimeStderr}
-                isAc={verdict?.overallStatus === 'AC'}
+                verdict={run.verdict}
+                compileStderr={run.compileError}
+                runtimeStderr={run.runtimeStderr}
+                isAc={run.verdict?.overallStatus === 'AC'}
               />
             </Suspense>
           )}
 
-          {verdict && verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={verdict} runtimeStderr={runtimeStderr} />
+          {run.verdict && run.verdict.overallStatus !== 'CE' && (
+            <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
           )}
 
           <QuestionTextCopy
@@ -713,8 +687,8 @@ export function PracticeTaskPage() {
             language={task.language}
             code={code}
             testCases={task.testCases}
-            verdict={verdict}
-            compileError={compileError}
+            verdict={run.verdict}
+            compileError={run.compileError}
           />
         </div>
       </main>
@@ -737,7 +711,7 @@ export function PracticeTaskPage() {
         onConfirm={() => {
           setConfirmReset(false);
           setCode(starterCode);
-          setCompileMarkers([]);
+          run.clearMarkers();
         }}
         onCancel={() => setConfirmReset(false)}
       />
@@ -747,12 +721,12 @@ export function PracticeTaskPage() {
         title={
           pendingAction?.kind === 'loadSubmission'
             ? '提出コードを読み込む'
-            : '未保存の変更を破棄して移動'
+            : '提出していない編集があります'
         }
         message={
           pendingAction?.kind === 'loadSubmission'
             ? '現在の編集内容を破棄して、この提出のコードを読み込みますか？'
-            : 'このページの編集内容は保存されません。移動しますか？'
+            : 'まだ提出していない編集があります。移動しても、このブラウザに24時間残り、次に開いたときに復元できます。移動しますか？'
         }
         confirmLabel={pendingAction?.kind === 'loadSubmission' ? '読み込む' : '移動する'}
         onConfirm={() => {

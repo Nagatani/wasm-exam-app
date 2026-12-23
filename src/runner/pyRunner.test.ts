@@ -151,8 +151,32 @@ describe('pyRunner', () => {
     assert.match(result.error, /Pyodide）の読み込みに失敗しました/);
     assert.equal(FakeWorker.all[0].terminated, true);
 
-    void py.preparePy('pass');
+    const retry = py.preparePy('pass');
     await tick();
     assert.equal(FakeWorker.all.length, 2);
+    // Answered, or its 90 s load timer would keep the test process alive.
+    const w2 = FakeWorker.all[1];
+    w2.reply(w2.requests[0], { ok: true });
+    assert.equal((await retry).ok, true);
+  });
+
+  it('stopping a run replaces a loaded worker, but never one still loading Pyodide', async () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const py = await load();
+    const prep = py.preparePy('pass');
+    await tick();
+    const w1 = FakeWorker.all[0];
+    py.stopPyRun();
+    assert.equal(w1.terminated, false);
+    w1.reply(w1.requests[0], { ok: true });
+    await prep;
+
+    void py.runPyOnce('while True: pass', '');
+    await tick();
+    py.stopPyRun();
+    assert.equal(w1.terminated, true);
+    // The next worker is already loading for the next run.
+    assert.equal(FakeWorker.all.length, 2);
+    assert.equal(FakeWorker.all[1].requests[0].op, 'prepare');
   });
 });

@@ -88,6 +88,14 @@ async function ensureLoaded(): Promise<boolean> {
   return reply.ok === true;
 }
 
+// Stops the program that is running now (the student pressed 停止) and loads
+// a fresh worker for the next run. One still loading is left alone.
+export function stopJavaRun(): void {
+  if (!worker || loadedWorker !== worker) return;
+  resetWorkerIfCurrent(worker);
+  prewarmJavaRunner();
+}
+
 export async function runJavaOnce(source: string, stdin: string): Promise<JavaRunResult> {
   // The load has its own timeout, so the run limit never includes it.
   if (!(await ensureLoaded())) {

@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { sql, isUniqueViolation } from './db.ts';
-import type { Exam, ExamAttempt, ExamAttemptGrant, Language, Submission, Task, TaskDraft } from './dbTypes.ts';
+import type { Exam, ExamAttempt, ExamAttemptGrant, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
 import { groupBy, withTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { beginGrading, getGradingQueuePosition } from './grading.ts';
@@ -81,6 +82,35 @@ export async function findStudentExamTask(taskId: string, userId: string, graceM
     throw new HttpError(409, '進行中の受験がありません。試験を開始してください。');
   }
   return { task, attempt };
+}
+
+// What a student sees of a task: a hidden test case exposes only its `input`.
+// `taskVersion` changes with any of it, so the page notices a correction made
+// while the exam is running.
+export function studentTaskView(task: Task & { testCases: TestCase[]; editorCompletion: boolean }) {
+  const view = {
+    id: task.id,
+    examId: task.examId,
+    order: task.order,
+    title: task.title,
+    statementMarkdown: task.statementMarkdown,
+    language: task.language,
+    starterCode: task.starterCode,
+    points: task.points,
+    // 入力補完 in the editor (the exam's setting).
+    editorCompletion: task.editorCompletion,
+    testCases: task.testCases.map((tc) => ({
+      id: tc.id,
+      input: tc.input,
+      order: tc.order,
+      isSample: tc.isSample,
+      expectedOutput: tc.isSample ? tc.expectedOutput : undefined,
+    })),
+  };
+  return {
+    task: view,
+    taskVersion: createHash('sha256').update(JSON.stringify(view)).digest('base64url').slice(0, 16),
+  };
 }
 
 // How long after an attempt ended its task page may still report 操作の記録
@@ -186,7 +216,7 @@ export async function listStudentExams(userId: string) {
       ORDER BY e."createdAt" DESC`
   ).filter((e) => examVisible(e.courseId, enrolled));
   const examIds = examRows.map((e) => e.id);
-  if (examIds.length === 0) return { exams: [] };
+  if (examIds.length === 0) return { exams: [], serverNow: new Date() };
 
   const taskRows = await sql<{ examId: string; points: number; language: Language }[]>`
     SELECT "examId", points, language FROM tasks WHERE "examId" IN ${sql(examIds)}`;
@@ -221,6 +251,8 @@ export async function listStudentExams(userId: string) {
 
   const now = Date.now();
   return {
+    // The list reloads itself when the next exam opens or closes.
+    serverNow: new Date(now),
     exams: exams.map((exam) => {
       const list = (byExam.get(exam.id) ?? []).sort((a, b) => b.attemptNumber - a.attemptNumber);
       const latest = list[0] ?? null;
@@ -453,8 +485,12 @@ export async function getAttemptReview(examId: string, userId: string) {
   const drafts = await sql<TaskDraft[]>`SELECT * FROM task_drafts WHERE "attemptId" = ${latest.id}`;
   const draftByTask = new Map(drafts.map((d) => [d.taskId, d]));
   const extra = await extraMinutesFor(exam.id, userId);
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
+  const finished = (await attemptsOf(exam.id, userId)).filter((a) => a.status !== 'IN_PROGRESS').length;
 
   return {
+    // How many more times the exam can be taken after this submit (null = no limit).
+    attemptsLeftAfter: maxAttempts === null ? null : Math.max(0, maxAttempts - finished - 1),
     attempt: {
       id: latest.id,
       attemptNumber: latest.attemptNumber,
@@ -551,6 +587,7 @@ export async function getStudentResult(examId: string, userId: string) {
       queuePosition: queueInfo?.position ?? null,
       gradingTotal: queueInfo?.total ?? null,
       attempt: {
+        id: gradingAttempt.id,
         attemptNumber: gradingAttempt.attemptNumber,
         score: null,
         submittedAt: gradingAttempt.submittedAt,
@@ -589,6 +626,7 @@ export async function getStudentResult(examId: string, userId: string) {
   return {
     ...base,
     attempt: {
+      id: latestSubmitted.id,
       attemptNumber: latestSubmitted.attemptNumber,
       score: latestSubmitted.score ?? 0,
       submittedAt: latestSubmitted.submittedAt,

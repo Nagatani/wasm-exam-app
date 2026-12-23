@@ -31,7 +31,7 @@ interface ServerExecInput {
 type RunInput = ClientExecInput | ServerExecInput;
 
 export function listStudentExams() {
-  return apiFetch<{ exams: StudentExamSummary[] }>('/api/student/exams');
+  return apiFetch<{ exams: StudentExamSummary[]; serverNow: string }>('/api/student/exams');
 }
 
 export function getStudentExam(examId: string) {
@@ -61,8 +61,18 @@ export function runTask(taskId: string, input: RunInput) {
 // never judged. A short timeout: saves run one at a time, so one that never
 // answers would hold up every later save and the time-up hand-off.
 export const DRAFT_SAVE_TIMEOUT_MS = 10_000;
+// `deadline` / `taskVersion` tell the page about a time extension or a
+// corrected statement.
+export interface DraftSaveReply {
+  ok: true;
+  updatedAt: string;
+  deadline: string;
+  serverNow: string;
+  taskVersion: string;
+}
+
 export function saveTaskDraft(taskId: string, code: string, metrics: TaskDraftMetrics) {
-  return apiFetch<{ ok: true; updatedAt: string }>(`/api/student/tasks/${taskId}/draft`, {
+  return apiFetch<DraftSaveReply>(`/api/student/tasks/${taskId}/draft`, {
     method: 'PUT',
     timeoutMs: DRAFT_SAVE_TIMEOUT_MS,
     body: JSON.stringify({ code, ...metrics }),

@@ -692,6 +692,9 @@
   .border-caution-soft {
     border-color: color-mix(in oklab, var(--color-caution) var(--tint-border), transparent);
   }
+  .border-danger {
+    border-color: var(--color-danger);
+  }
   .border-danger-soft {
     border-color: color-mix(in oklab, var(--color-danger) var(--tint-border), transparent);
   }
@@ -706,6 +709,9 @@
   }
   .border-success-soft {
     border-color: color-mix(in oklab, var(--color-success) var(--tint-border), transparent);
+  }
+  .border-transparent {
+    border-color: transparent;
   }
   .border-warning {
     border-color: var(--color-warning);

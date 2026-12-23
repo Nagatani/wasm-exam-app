@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
+import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { SkeletonRows } from '../components/Skeleton';
 import { AttemptHistory, CourseRecord, StudySummary } from '../components/student/StudyRecord';
 import { useStudentOverview } from '../hooks/useStudentOverview';
@@ -9,7 +10,7 @@ import { studentKpi } from '../lib/studentRecord';
 // 成績・受験記録: the summary, each course's score trend and practice
 // progress, and every exam attempt so far.
 export function StudentRecordsPage() {
-  const { exams, practiceExams, loading, practiceLoaded, error } = useStudentOverview();
+  const { exams, practiceExams, loading, practiceLoaded, error, practiceError, reload } = useStudentOverview();
   const kpi = useMemo(() => studentKpi(exams, practiceExams), [exams, practiceExams]);
   const ready = !loading && practiceLoaded;
   return (
@@ -20,10 +21,8 @@ export function StudentRecordsPage() {
           title="成績・受験記録"
           description="お試し試験は平均や推移には含めず、受験の記録にだけ載せています。"
         />
-        {error && (
-          <p role="alert" className="mb-4 text-sm text-danger">
-            {error}
-          </p>
+        {(error ?? practiceError) && (
+          <LoadErrorNotice message={error ?? practiceError ?? ''} onRetry={reload} />
         )}
         {!ready ? (
           <SkeletonRows />

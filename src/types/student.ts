@@ -130,6 +130,8 @@ export interface StudentTaskDraft extends TaskDraftMetrics {
 
 export interface StudentTaskResponse {
   task: StudentTask;
+  // Changes with anything of `task` (a correction made during the exam).
+  taskVersion: string;
   // The current attempt's saved draft for this task, if any.
   draft: StudentTaskDraft | null;
 }
@@ -167,6 +169,8 @@ interface AttemptReviewTask {
 export interface AttemptReview {
   attempt: { id: string; attemptNumber: number; startedAt: string; deadline: string };
   serverNow: string;
+  // How many more times the exam can be taken after this submit (null = no limit).
+  attemptsLeftAfter: number | null;
   exam: { id: string; title: string; totalPoints: number };
   tasks: AttemptReviewTask[];
 }
@@ -183,6 +187,7 @@ export interface ExamResultPerTask {
 export interface StudentExamResult {
   exam: { id: string; title: string; tasks: StudentTaskSummary[]; totalPoints: number };
   attempt: {
+    id: string;
     attemptNumber: number;
     // null while the attempt is still being graded.
     score: number | null;
