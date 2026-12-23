@@ -17,8 +17,7 @@ import { ACCOUNT_NAV, initialOf, MAIN_NAV } from './layout/navigation';
  * editor's form) persist or confirm it before any drawer navigation or
  * logout; returning false cancels the navigation.
  *
- * Renders nothing without a signed-in user (LoginPage/SignupPage keep their
- * own standalone `<ThemeToggle />`).
+ * Renders nothing without a signed-in user.
  */
 export function UserDrawer({
   beforeNavigate,

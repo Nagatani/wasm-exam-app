@@ -8,11 +8,7 @@ import {
   type MonacoStandaloneEditor,
 } from '../runner/monacoLoader';
 import { ensureEditorCompletions } from '../runner/monacoCompletions';
-import {
-  MONACO_DARK_THEME_NAME,
-  MONACO_LIGHT_THEME_NAME,
-  ensureEditorThemes,
-} from '../runner/monacoThemes';
+import { EDITOR_THEMES, ensureEditorThemes } from '../runner/monacoThemes';
 import {
   clampFontSize,
   EDITOR_FONT_SIZE_MAX,
@@ -134,7 +130,7 @@ export function CodeEditor({
   const readOnlySection = useContext(ReadOnlyContext);
   const readOnly = readOnlyProp || readOnlySection;
   const { theme } = useTheme();
-  const themeName = theme === 'dark' ? MONACO_DARK_THEME_NAME : MONACO_LIGHT_THEME_NAME;
+  const themeName = EDITOR_THEMES[theme].name;
   const hintId = useId();
   const resolvedAriaLabel = ariaLabel ?? `${LANGUAGE_DISPLAY[language]} コードエディタ`;
 
