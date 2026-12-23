@@ -180,6 +180,9 @@ export interface Task {
   aiHintMaxStage: number;
   // 学習のねらい this task serves (an exam_objectives row of the same exam).
   objectiveId: string | null;
+  // When what a verdict depends on last changed (set by triggers); null =
+  // never since the column exists.
+  gradingChangedAt: Date | null;
 }
 
 // exam_objectives — 学習のねらい of an exam, written before its tasks
@@ -294,6 +297,9 @@ export interface Submission {
   pastedCharCount: number;
   timeSpentSeconds: number;
   attemptId: string | null;
+  // When the settings it was graded with were read: older than the task's
+  // gradingChangedAt = needs regrading (lib/regrade.ts).
+  gradedAt: Date;
 }
 
 // practice_submissions

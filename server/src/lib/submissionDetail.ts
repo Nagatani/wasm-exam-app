@@ -66,6 +66,9 @@ export async function getSubmissionDetail(
         points: t.points,
         language: t.language,
         submitted: !!s,
+        // Graded with settings the task no longer has: the results beside
+        // today's test cases may not add up.
+        stale: !!s && t.gradingChangedAt !== null && s.gradedAt < t.gradingChangedAt,
         submissionId: s?.id ?? null,
         feedback: (s && feedbackBySubmission.get(s.id)) ?? null,
         overallStatus: s?.overallStatus ?? null,

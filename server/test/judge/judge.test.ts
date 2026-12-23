@@ -8,6 +8,7 @@ import {
   signupTeacher,
   startServer,
   stopServer,
+  regradeAndWait,
   submitAndGrade,
   sql,
   count,
@@ -242,9 +243,9 @@ describe('teacher: regrade', () => {
     expect((await one('submissions', { studentId })).overallStatus).toBe('WA');
 
     await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '30' });
-    const res = await teacher.post(`/api/tasks/${t.id}/regrade`);
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ regraded: 1, changed: 1, failed: 0 });
+    const job = await regradeAndWait(teacher, `/api/tasks/${t.id}/regrade`, examId);
+    expect(job).toMatchObject({ regraded: 1, failures: [] });
+    expect(job.changes).toHaveLength(1);
     expect(await one('submissions', { studentId })).toMatchObject({
       overallStatus: 'AC',
       score: 10,
@@ -252,7 +253,10 @@ describe('teacher: regrade', () => {
     // The attempt total is recomputed too.
     expect((await one('exam_attempts', { studentId })).score).toBe(10);
     // Regrading again with nothing changed reports no changes.
-    expect((await teacher.post(`/api/tasks/${t.id}/regrade`)).body).toEqual({ regraded: 1, changed: 0, failed: 0 });
+    expect(await regradeAndWait(teacher, `/api/tasks/${t.id}/regrade`, examId)).toMatchObject({
+      regraded: 1,
+      changes: [],
+    });
   });
 });
 

@@ -135,6 +135,8 @@ interface StudentResultRowGroupProps {
   // One column per task (score + verdict) in the row itself.
   showTasks: boolean;
   feedback: FeedbackDrafts;
+  // How many regrades ended since the page was opened.
+  regradeCount: number;
 }
 
 export function StudentResultRowGroup({
@@ -149,12 +151,14 @@ export function StudentResultRowGroup({
   readOnly,
   showTasks,
   feedback,
+  regradeCount,
 }: StudentResultRowGroupProps) {
   const [extraAttempts, setExtraAttemptsState] = useState(student.extraAttempts);
   const [extraMinutes, setExtraMinutes] = useState(student.extraMinutes);
   useOnChange(student.extraAttempts, setExtraAttemptsState);
   useOnChange(student.extraMinutes, setExtraMinutes);
-  // Which submission `detail` was loaded for: a newer one may come in.
+  // What `detail` was loaded for: a new submission or a regrade outdates it.
+  const resultsKey = `${student.lastSubmittedAt}|${regradeCount}`;
   const [detailOf, setDetailOf] = useState<string | null>(null);
   const [detail, setDetail] = useState<SubmissionDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -166,7 +170,7 @@ export function StudentResultRowGroup({
     setDetailError(null);
     try {
       setDetail(await getSubmissionDetail(examId, student.id, attemptNumber));
-      setDetailOf(student.lastSubmittedAt);
+      setDetailOf(resultsKey);
     } catch (err) {
       setDetailError(err instanceof ApiError ? err.message : '提出内容の取得に失敗しました。');
     } finally {
@@ -373,9 +377,9 @@ export function StudentResultRowGroup({
                     {loadingDetail ? '読み込み中...' : '提出コードと結果を表示'}
                   </button>
                 )}
-                {detail && detailOf !== student.lastSubmittedAt && (
+                {detail && detailOf !== resultsKey && (
                   <p className="mb-2 text-xs">
-                    新しい提出があります。
+                    この表示のあとに、結果が更新されました。
                     <button type="button" className="link ml-1" disabled={loadingDetail} onClick={() => void loadDetail()}>
                       読み込む
                     </button>

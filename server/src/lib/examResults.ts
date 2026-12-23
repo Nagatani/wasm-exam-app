@@ -13,6 +13,9 @@ export interface TaskColumn {
   title: string;
   order: number;
   points: number;
+  // Submissions (every attempt's) graded before the task's test cases,
+  // points or comparison settings last changed: they need regrading.
+  staleCount: number;
   // How the graded submissions did on each test case (現在の履修者 only). A
   // result of a test case that no longer exists isn't counted.
   testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
@@ -93,7 +96,10 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     return null;
   }
   const tasks = await sql<Omit<TaskColumn, 'testCases'>[]>`
-    SELECT id, title, "order", points FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
+    SELECT t.id, t.title, t."order", t.points,
+      (SELECT count(*)::int FROM submissions s
+       WHERE s."taskId" = t.id AND s."gradedAt" < t."gradingChangedAt") AS "staleCount"
+    FROM tasks t WHERE t."examId" = ${examId} ORDER BY t."order", t.id`;
   const exam = { ...examRow, tasks };
 
   // A course-scoped exam is graded against its enrolled students only; an

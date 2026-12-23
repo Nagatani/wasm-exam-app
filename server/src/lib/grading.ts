@@ -147,6 +147,7 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
       pasteCount: draft.pasteCount,
       pastedCharCount: draft.pastedCharCount,
       timeSpentSeconds: draft.timeSpentSeconds,
+      gradedAt: attempt.loadedAt,
     });
   }
   const score = submissionData.reduce((sum, d) => sum + d.score, 0);

@@ -1,78 +1,209 @@
+import { randomUUID } from 'node:crypto';
 import { sql } from './db.ts';
-import type { Submission } from './dbTypes.ts';
+import type { ExamMode, ExamStatus, Submission, SubmissionStatus } from './dbTypes.ts';
 import { taskWithTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { judgeInputFromContainer } from './attempts.ts';
 import { runOnJudge } from './judgeClient.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
 import { judgeSubmission } from './judge.ts';
+import { computeRetryDelayMs } from './grading.ts';
 
-// Tasks whose regrade is running: a second click would run the same work
-// concurrently.
-const inFlight = new Set<string>();
+// Regrading: running existing exam submissions again, on the judge, against
+// their task's *current* test cases and settings. It mutates otherwise
+// immutable submissions (a teacher-initiated correction, like 差し戻し) and
+// their attempts' scores.
+//
+// A job runs in the background, one per exam at a time, one submission after
+// the other at background priority, so students' previews and Java submits
+// come first. Each submission and its attempt's score are written in one
+// transaction, so stopping anywhere leaves no total that disagrees with its
+// parts. The job itself is only in memory: after a restart, whatever it
+// hadn't reached is still marked as needing it (`gradedAt` older than the
+// task's `gradingChangedAt`), and the teacher starts it again.
 
-// Re-grade every existing exam submission of a task against its *current*
-// test cases + comparison settings, on the judge (every language). Mutates
-// otherwise-immutable submissions (a teacher-initiated correction, like
-// 差し戻し) and recomputes the affected attempts' scores. Each submission
-// runs in the language it was written in. A submission or attempt removed
-// meanwhile (差し戻し) is skipped, not an error. Runs through the judge queue
-// at background priority, so students' Java previews come first.
-export async function regradeTask(taskId: string) {
-  const task = await taskWithTestCases(sql, taskId);
-  if (!task) throw notFound('問題が見つかりません。');
-  if (inFlight.has(task.id)) {
-    throw new HttpError(409, 'この問題の再採点は実行中です。終わってからもう一度お試しください。');
+const MAX_TRIES = 3;
+
+export interface RegradeOutcome {
+  studentId: string;
+  studentNumber: string;
+  displayName: string;
+  attemptNumber: number | null;
+  taskId: string;
+  taskTitle: string;
+}
+
+export interface RegradeChange extends RegradeOutcome {
+  from: { status: SubmissionStatus; score: number };
+  to: { status: SubmissionStatus; score: number };
+}
+
+export interface RegradeJob {
+  id: string;
+  status: 'RUNNING' | 'DONE';
+  startedAt: Date;
+  finishedAt: Date | null;
+  total: number;
+  // Processed so far: regraded, failed, or removed meanwhile.
+  done: number;
+  regraded: number;
+  changes: RegradeChange[];
+  failures: RegradeOutcome[];
+}
+
+type Target = RegradeOutcome & { submissionId: string };
+
+// The latest job of each exam, so the page can show how it went.
+const jobs = new Map<string, RegradeJob>();
+const MAX_KEPT_JOBS = 50;
+
+export function getRegradeJob(examId: string): RegradeJob | null {
+  return jobs.get(examId) ?? null;
+}
+
+/**
+ * Starts regrading an exam's submissions: `taskId` limits it to one task,
+ * `scope: 'stale'` to those graded before the task's settings changed.
+ */
+export async function startRegrade(
+  examId: string,
+  { taskId, scope }: { taskId?: string; scope: 'all' | 'stale' },
+): Promise<RegradeJob> {
+  const running = () => {
+    if (jobs.get(examId)?.status === 'RUNNING') {
+      throw new HttpError(409, 'この試験の再採点は実行中です。終わってからもう一度お試しください。');
+    }
+  };
+  running();
+  const targets = await sql<Target[]>`
+    SELECT s.id AS "submissionId", s."studentId", u."studentNumber", u."displayName",
+           a."attemptNumber", s."taskId", t.title AS "taskTitle"
+    FROM submissions s
+    JOIN tasks t ON t.id = s."taskId"
+    JOIN users u ON u.id = s."studentId"
+    LEFT JOIN exam_attempts a ON a.id = s."attemptId"
+    WHERE s."examId" = ${examId}
+      ${taskId === undefined ? sql`` : sql`AND s."taskId" = ${taskId}`}
+      ${scope === 'stale' ? sql`AND s."gradedAt" < t."gradingChangedAt"` : sql``}
+    ORDER BY t."order", u."studentNumber", a."attemptNumber"`;
+  running(); // another request may have started one while this one queried
+  const job: RegradeJob = {
+    id: randomUUID(),
+    status: 'RUNNING',
+    startedAt: new Date(),
+    finishedAt: null,
+    total: targets.length,
+    done: 0,
+    regraded: 0,
+    changes: [],
+    failures: [],
+  };
+  jobs.delete(examId); // re-inserted last: the map's order is by age
+  jobs.set(examId, job);
+  for (const [id, old] of jobs) {
+    if (jobs.size <= MAX_KEPT_JOBS) break;
+    if (old.status === 'DONE') jobs.delete(id);
   }
-  inFlight.add(task.id);
-  try {
-    const submissions = await sql<Submission[]>`SELECT * FROM submissions WHERE "taskId" = ${task.id}`;
-    const tests = task.testCases.map((tc) => ({
-      id: tc.id,
-      stdin: tc.input,
-      timeLimitMs: tc.timeLimitMs,
-      memoryLimitMb: tc.memoryLimitMb,
-    }));
+  void run(job, targets);
+  return job;
+}
 
-    let regraded = 0;
-    let changed = 0;
-    let failed = 0;
-    const affectedAttemptIds = new Set<string>();
-
-    for (const sub of submissions) {
-      let jr;
-      try {
-        jr = await withJudgeCapacity(() => runOnJudge({ language: sub.language, code: sub.code, tests }));
-      } catch {
-        failed += 1;
-        continue;
+async function run(job: RegradeJob, targets: Target[]): Promise<void> {
+  for (const { submissionId, ...who } of targets) {
+    try {
+      const change = await regradeWithRetries(submissionId);
+      if (change) {
+        job.regraded += 1;
+        if (change.from.status !== change.to.status || change.from.score !== change.to.score) {
+          job.changes.push({ ...who, ...change });
+        }
       }
-      const verdict = judgeSubmission(
-        task.testCases,
-        task.points,
-        judgeInputFromContainer(jr),
-        { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-        task.allowPartialCredit,
-      );
-      const { count } = await sql`
-        UPDATE submissions
-        SET "overallStatus" = ${verdict.overallStatus}, score = ${verdict.score}, results = ${verdict.results as never}
-        WHERE id = ${sub.id}`;
-      if (count === 0) continue; // removed by a 差し戻し meanwhile
-      regraded += 1;
-      if (verdict.overallStatus !== sub.overallStatus || verdict.score !== sub.score) changed += 1;
-      if (sub.attemptId) affectedAttemptIds.add(sub.attemptId);
+    } catch (err) {
+      console.error(`regrade: submission ${submissionId} failed:`, err);
+      job.failures.push(who);
     }
-
-    for (const attemptId of affectedAttemptIds) {
-      await sql`
-        UPDATE exam_attempts
-        SET score = (SELECT COALESCE(sum(score), 0)::int FROM submissions WHERE "attemptId" = ${attemptId})
-        WHERE id = ${attemptId} AND status = 'SUBMITTED'`;
-    }
-
-    return { regraded, changed, failed };
-  } finally {
-    inFlight.delete(task.id);
+    job.done += 1;
   }
+  job.status = 'DONE';
+  job.finishedAt = new Date();
+}
+
+async function regradeWithRetries(submissionId: string) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await regradeSubmission(submissionId);
+    } catch (err) {
+      if (attempt >= MAX_TRIES) throw err;
+      await new Promise((resolve) => setTimeout(resolve, computeRetryDelayMs(attempt - 1)));
+    }
+  }
+}
+
+// One submission, in the language it was written in. null when it (or its
+// task) was removed meanwhile, by a 差し戻し or a deletion.
+async function regradeSubmission(submissionId: string): Promise<Pick<RegradeChange, 'from' | 'to'> | null> {
+  const [{ now }] = await sql<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  const [sub] = await sql<Submission[]>`SELECT * FROM submissions WHERE id = ${submissionId}`;
+  if (!sub) return null;
+  // Read for each submission: an edit while the job runs applies to the rest,
+  // and those before it are marked as needing another run.
+  const task = await taskWithTestCases(sql, sub.taskId);
+  if (!task) return null;
+  const tests = task.testCases.map((tc) => ({
+    id: tc.id,
+    stdin: tc.input,
+    timeLimitMs: tc.timeLimitMs,
+    memoryLimitMb: tc.memoryLimitMb,
+  }));
+  const jr = await withJudgeCapacity(() => runOnJudge({ language: sub.language, code: sub.code, tests }));
+  const verdict = judgeSubmission(
+    task.testCases,
+    task.points,
+    judgeInputFromContainer(jr),
+    { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
+    task.allowPartialCredit,
+  );
+  const written = await sql.begin(async (tx) => {
+    const { count } = await tx`
+      UPDATE submissions
+      SET "overallStatus" = ${verdict.overallStatus}, score = ${verdict.score},
+          results = ${verdict.results as never}, "gradedAt" = ${now}
+      WHERE id = ${sub.id}`;
+    if (count === 0) return false;
+    if (sub.attemptId) {
+      await tx`
+        UPDATE exam_attempts
+        SET score = (SELECT COALESCE(sum(score), 0)::int FROM submissions WHERE "attemptId" = ${sub.attemptId})
+        WHERE id = ${sub.attemptId} AND status = 'SUBMITTED'`;
+    }
+    return true;
+  });
+  if (!written) return null;
+  return {
+    from: { status: sub.overallStatus, score: sub.score },
+    to: { status: verdict.overallStatus, score: verdict.score },
+  };
+}
+
+/** How a task is in use, for the teacher editing it. */
+export interface TaskUsage {
+  examStatus: ExamStatus;
+  examMode: ExamMode;
+  // Students answering it right now.
+  inProgress: number;
+  submissions: number;
+  // Exam submissions graded before the current settings.
+  stale: number;
+}
+
+export async function taskUsage(taskId: string): Promise<TaskUsage> {
+  const [row] = await sql<TaskUsage[]>`
+    SELECT e.status AS "examStatus", e.mode AS "examMode",
+      (SELECT count(*)::int FROM exam_attempts a WHERE a."examId" = e.id AND a.status = 'IN_PROGRESS') AS "inProgress",
+      (SELECT count(*)::int FROM submissions s WHERE s."taskId" = t.id)
+        + (SELECT count(*)::int FROM practice_submissions p WHERE p."taskId" = t.id) AS submissions,
+      (SELECT count(*)::int FROM submissions s WHERE s."taskId" = t.id AND s."gradedAt" < t."gradingChangedAt") AS stale
+    FROM tasks t JOIN exams e ON e.id = t."examId" WHERE t.id = ${taskId}`;
+  if (!row) throw notFound('問題が見つかりません。');
+  return row;
 }

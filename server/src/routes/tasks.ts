@@ -27,7 +27,7 @@ import { testCaseText } from '../lib/testCaseText.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
 import { orderField, pointsField } from '../lib/fields.ts';
-import { regradeTask } from '../lib/regrade.ts';
+import { startRegrade, taskUsage } from '../lib/regrade.ts';
 import { assertObjectiveInExam, examObjectives } from '../lib/examObjectives.ts';
 
 export const tasksRouter = createRouter();
@@ -349,14 +349,22 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
 });
 
 // Re-grade every exam submission of this task against its current test cases
-// and settings (lib/regrade.ts). Needs a judge.
+// and settings, in the background (lib/regrade.ts; its progress:
+// GET /api/exams/:examId/regrade). Needs a judge.
 tasksRouter.post('/:taskId/regrade', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   if (!isJudgeConfigured()) {
     res.status(503).json({ error: 'judge が未設定です。' });
     return;
   }
-  res.json(await regradeTask(req.params.taskId));
+  const [task] = await sql<{ examId: string }[]>`SELECT "examId" FROM tasks WHERE id = ${req.params.taskId}`;
+  res.status(202).json({ job: await startRegrade(task.examId, { taskId: req.params.taskId, scope: 'all' }) });
+});
+
+// Whether students are on this task or have submitted it, and how many of
+// the submissions need regrading.
+tasksRouter.get('/:taskId/usage', async (req, res) => {
+  res.json(await taskUsage(req.params.taskId));
 });
 
 // Duplicate a task (with its test cases + reference solutions) into the same
