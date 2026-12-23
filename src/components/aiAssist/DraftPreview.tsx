@@ -53,7 +53,7 @@ export function DraftPreview({
       {warnings.length > 0 && (
         <ul className="callout callout--caution mb-2 space-y-1 px-3 py-2 text-xs" role="status">
           {warnings.map((w) => (
-            <li key={w}>⚠️ {w}</li>
+            <li key={w}>⚠ {w}</li>
           ))}
         </ul>
       )}
@@ -99,7 +99,7 @@ export function DraftPreview({
       )}
       {draft.unverifiedJava && (
         <p className="mb-2 text-xs text-warning">
-          ⚠️ Java の実行環境（judge）で解答例を実行できなかったため、期待される出力は空欄で追加されます。保存後に「解答例でテストケースを検証」などで必ず確認してください。
+          ⚠ Java の実行環境（judge）で解答例を実行できなかったため、期待される出力は空欄で追加されます。保存後に「解答例でテストケースを検証」などで必ず確認してください。
           {draft.unverifiedReason && `（${draft.unverifiedReason}）`}
         </p>
       )}

@@ -37,6 +37,7 @@ import { DraftPreview } from './aiAssist/DraftPreview';
 import { EdgeCasesPreview } from './aiAssist/EdgeCasesPreview';
 import { StarterPreview } from './aiAssist/StarterPreview';
 import { StatementReview } from './aiAssist/StatementReview';
+import { ErrorText } from './ErrorText';
 
 export interface AiAssistApplyDraft {
   statementMarkdown: string;
@@ -757,7 +758,7 @@ export function AiAssistPanel({
 
           {busy && progressText && <p className="mb-2 text-xs text-muted">{progressText}</p>}
           {abortedMessage && <p className="mb-2 text-xs text-muted">{abortedMessage}</p>}
-          {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+          <ErrorText className="mb-2 text-sm">{error}</ErrorText>
 
           {(mode === 'draft' || mode === 'variation') && draft && (
             <DraftPreview

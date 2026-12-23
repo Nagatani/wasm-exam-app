@@ -15,6 +15,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Link } from '../lib/router';
 import { MarkdownBody } from './MarkdownBody';
 import { TagInput } from './TagInput';
+import { ErrorText } from './ErrorText';
 
 interface TaskBankPickerProps {
   examId: string;
@@ -614,7 +615,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             問題編集画面の「エクスポート」で書き出したJSONファイルをこの試験に取り込みます。
           </p>
           {importMsg && <p className="mt-1 text-sm font-bold text-success">{importMsg}</p>}
-          {importError && <p className="mt-1 text-sm text-danger">{importError}</p>}
+          <ErrorText className="mt-1 text-sm">{importError}</ErrorText>
         </div>
       </div>
     </div>

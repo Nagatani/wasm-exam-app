@@ -17,7 +17,7 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   const { exam } = await res.json();
 
   await page.goto('/teacher');
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード', level: 1 })).toBeVisible();
 
   // The avatar → the one menu (from the right) → クラス管理; navigating
   // closes the drawer. There's no second (☰) menu.

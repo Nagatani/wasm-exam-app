@@ -11,6 +11,7 @@ import {
 } from '../../lib/studentRecord';
 import type { StudentExamSummary } from '../../types/student';
 import type { PracticeExamSummary } from '../../types/practice';
+import { NO_VALUE } from '../../lib/noValue';
 
 // 学習サマリー: the four numbers (studentKpi), on the dashboard and the
 // 成績・受験記録 page.
@@ -33,7 +34,7 @@ export function StudySummary({ kpi }: { kpi: StudentKpi }) {
           },
           {
             label: '試験の平均得点率',
-            value: kpi.avgExamRate !== null ? `${kpi.avgExamRate}%` : '—',
+            value: kpi.avgExamRate !== null ? `${kpi.avgExamRate}%` : NO_VALUE,
             sub: kpi.scoredExamCount > 0 ? `採点済み ${kpi.scoredExamCount}件の平均` : undefined,
           },
           {
@@ -70,7 +71,7 @@ export function CourseRecord({
       <div className="space-y-3">
           {courseGroups.length === 1 && <p className="text-sm font-bold">{selectedCourse.name}</p>}
           {courseGroups.length > 1 && (
-            <div role="group" aria-label="講義を選択" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="クラスを選択" className="flex flex-wrap gap-1.5">
               {courseGroups.map((g) => {
                 const key = courseKey(g.id);
                 const active = key === courseKey(selectedCourse.id);
@@ -92,7 +93,7 @@ export function CourseRecord({
               })}
             </div>
           )}
-          {/* 左: 講義ごとの試験成績グラフ */}
+          {/* 左: クラスごとの試験成績グラフ */}
           <div className="main-aside__cards">
           <div className="card">
             <div className="card__header">
@@ -106,7 +107,7 @@ export function CourseRecord({
               secondarySeriesName={
                 selectedCourse.exams.some((ex) => ex.classAverageScore !== null) ? 'クラス平均' : undefined
               }
-              emptyMessage="この講義に公開中の試験はありません。"
+              emptyMessage="このクラスに公開中の試験はありません。"
               items={selectedCourse.exams.map((ex) => {
                 const hasScore =
                   ex.latestScore !== null &&
@@ -133,9 +134,9 @@ export function CourseRecord({
                   primaryValue: rate,
                   primaryLabel: hasScore
                     ? `${rate}%（${ex.latestScore}/${ex.totalPoints}点）`
-                    : statusBadge ?? '—',
+                    : statusBadge ?? NO_VALUE,
                   secondaryValue: average,
-                  secondaryLabel: average !== null ? `${average}%` : '—',
+                  secondaryLabel: average !== null ? `${average}%` : NO_VALUE,
                   href:
                     ex.attemptsUsed > 0 && !ex.hasInProgress
                       ? `/student/exams/${ex.id}/finished`
@@ -146,7 +147,7 @@ export function CourseRecord({
             />
           </div>
 
-          {/* 右: 講義ごとの演習進捗 */}
+          {/* 右: クラスごとの演習進捗 */}
           <div className="card">
             <div className="card__header">
               <h3 className="card__title">演習の進行状況</h3>
@@ -154,7 +155,7 @@ export function CourseRecord({
             </div>
             {selectedCourse.practices.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">
-                この講義に公開中の演習はありません。
+                このクラスに公開中の演習はありません。
               </p>
             ) : (
               <ul className="space-y-4">
@@ -232,7 +233,7 @@ export function AttemptHistory({ exams }: { exams: StudentExamSummary[] }) {
                 {r.isTrial && <span className="badge badge--neutral ml-2 text-xs">お試し</span>}
               </td>
               <td className="whitespace-nowrap px-3 py-2 tabular-nums">{r.attemptNumber}回目</td>
-              <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatDateTime(r.submittedAt, '—')}</td>
+              <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatDateTime(r.submittedAt, NO_VALUE)}</td>
               <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                 {r.grading ? (
                   <span className="text-muted">採点中</span>

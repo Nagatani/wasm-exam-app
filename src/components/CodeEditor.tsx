@@ -255,7 +255,7 @@ export function CodeEditor({
           disposables.push(
             editor.addAction({
               id: 'code-editor-cmd-enter',
-              label: 'コンパイル＆テスト実行',
+              label: '実行',
               keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
               run: () => latestRef.current.onCmdEnter?.(),
             }),

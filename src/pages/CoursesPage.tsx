@@ -89,7 +89,7 @@ export function CoursesPage() {
       <main id="main-content" tabIndex={-1} className="outline-none">
         <PageHeader
           title="クラス管理"
-          description="クラス（講義）を作成して生徒を登録すると、試験・演習の対象をクラスごとに絞れます。"
+          description="クラスを作成して生徒を登録すると、試験・演習の対象をクラスごとに絞れます。"
           actions={
             <button
               type="button"

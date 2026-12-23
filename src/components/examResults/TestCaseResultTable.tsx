@@ -1,5 +1,6 @@
 import type { SubmissionDetailResult, SubmissionDetailTestCase } from '../../types/exam';
 import { statusGlyph, statusTextColor } from '../../lib/status';
+import { NO_VALUE } from '../../lib/noValue';
 
 // A submission's outcome on each test case, hidden ones included (teacher
 // view): the exam results and the practice stats' history.
@@ -47,7 +48,7 @@ export function TestCaseResultTable({
                 </td>
                 <td className="max-w-[12rem] px-2 py-1">
                   <pre className="whitespace-pre-wrap break-words">
-                    {r ? r.actualOutput || '(空)' : '-'}
+                    {r ? r.actualOutput || '(空)' : NO_VALUE}
                   </pre>
                 </td>
                 <td className="px-2 py-1">
@@ -56,11 +57,11 @@ export function TestCaseResultTable({
                       {statusGlyph(r.status)} {r.status}
                     </span>
                   ) : (
-                    '-'
+                    NO_VALUE
                   )}
                 </td>
                 <td className="whitespace-nowrap px-2 py-1 text-muted">
-                  {r?.timeMs !== undefined ? `${r.timeMs}ms` : '-'}
+                  {r?.timeMs !== undefined ? `${r.timeMs}ms` : NO_VALUE}
                 </td>
               </tr>
             );

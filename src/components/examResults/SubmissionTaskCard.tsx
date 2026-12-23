@@ -5,6 +5,7 @@ import { ActivityLogDetail } from '../ActivityLogView';
 import { FeedbackEditor } from './FeedbackEditor';
 import { formatDuration } from './format';
 import { TestCaseResultTable } from './TestCaseResultTable';
+import { NO_VALUE } from '../../lib/noValue';
 
 // One task of a submitted attempt (teacher view): the code, the comment to
 // the student and the per-test results.
@@ -42,7 +43,7 @@ export function SubmissionTaskCard({
         </span>
         {t.submitted && (
           <span className="text-muted">
-            打鍵 {t.keystrokeCount ?? '-'} ・ 貼り付け {t.pasteCount ?? '-'}回 ・ 解答時間{' '}
+            打鍵 {t.keystrokeCount ?? NO_VALUE} ・ 貼り付け {t.pasteCount ?? NO_VALUE}回 ・ 解答時間{' '}
             {formatDuration(t.timeSpentSeconds)}
           </span>
         )}

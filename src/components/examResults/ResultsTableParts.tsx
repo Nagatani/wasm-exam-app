@@ -1,3 +1,6 @@
+import { SortIcon } from '../layout/icons';
+import { pinStyle } from './pinnedColumns';
+
 // The sortable column header of the exam results and the practice stats tables.
 export function SortHeader<K extends string>({
   label,
@@ -5,6 +8,8 @@ export function SortHeader<K extends string>({
   sort,
   onSort,
   title,
+  align = 'start',
+  pin,
 }: {
   label: string;
   sortKey: K;
@@ -12,21 +17,26 @@ export function SortHeader<K extends string>({
   onSort: (key: K) => void;
   // The full name when `label` is cut short.
   title?: string;
+  // 'end' for a column of numbers.
+  align?: 'start' | 'end';
+  // Keeps the column in view (.data-table__pin): its offset from the left.
+  pin?: string;
 }) {
   const activeDir = sort?.key === sortKey ? sort.dir : null;
   const ariaSort = activeDir === 'asc' ? 'ascending' : activeDir === 'desc' ? 'descending' : 'none';
   return (
-    <th scope="col" aria-sort={ariaSort} className="whitespace-nowrap px-3 py-2 text-left" title={title}>
+    <th scope="col" aria-sort={ariaSort} className={`whitespace-nowrap px-3 py-2 ${align === 'end' ? 'text-right' : 'text-left'} ${pin === undefined ? '' : 'data-table__pin'}`}
+      style={pinStyle(pin)}
+      title={title}
+    >
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        className="flex items-center gap-1 font-bold hover:text-default"
+        className={`inline-flex items-center gap-1 font-bold hover:text-default ${activeDir ? 'text-default' : ''}`}
         aria-label={`${title ?? label}で並べ替え`}
       >
         {label}
-        <span className="text-xs" aria-hidden="true">
-          {activeDir === 'asc' ? '▲' : activeDir === 'desc' ? '▼' : '↕\uFE0E'}
-        </span>
+        <SortIcon dir={activeDir} />
       </button>
     </th>
   );

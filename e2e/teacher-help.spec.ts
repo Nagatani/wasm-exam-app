@@ -24,9 +24,9 @@ test('the teacher reads the guides in the app', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Step 5：終了後の成績確認・振り返り' })).toBeInViewport();
 
   // A link to another document opens it in the app, at its heading.
-  await page.getByRole('link', { name: '講師向けガイドの「操作の記録」' }).click();
+  await page.getByRole('link', { name: '教員向けガイドの「操作の記録」' }).click();
   await expect(page).toHaveURL(/\/teacher\/help\/teacher-guide#/);
-  await expect(page.getByRole('heading', { name: '講師向けガイド', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員向けガイド', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: '操作の記録', exact: true })).toBeInViewport();
 
   // The side navigation switches documents.

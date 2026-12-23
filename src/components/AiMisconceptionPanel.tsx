@@ -225,12 +225,12 @@ export function AiMisconceptionPanel({
         <div className="mt-3 space-y-2 border-t border-default pt-3">
           <WebLlmDownloadBanner presetId={selectedModelPresetId} disabled={busy} />
           <p className="text-xs text-muted">
-            選択した設問の正答・誤答分布および非AC提出コードから、学籍番号・氏名を除外した匿名化データのみをブラウザ内AIで分析し、よくあるつまずき傾向と次回講義の補足ポイントを要約します。
+            選択した問題の正答・誤答分布および非AC提出コードから、学籍番号・氏名を除外した匿名化データのみをブラウザ内AIで分析し、よくあるつまずき傾向と次回の授業の補足ポイントを要約します。
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="ai-misconception-task" className="text-xs text-muted">
-              対象設問
+              対象問題
             </label>
             <select
               id="ai-misconception-task"

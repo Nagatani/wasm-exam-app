@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from '../lib/routerContext';
 import {
   downloadPracticeStatsCsv,
@@ -36,6 +36,9 @@ import { SubmissionDiffDialog } from '../components/SubmissionDiffDialog';
 import { SortHeader } from '../components/examResults/ResultsTableParts';
 import { sortFromParam, sortRows, sortToParam } from '../components/examResults/sorting';
 import { TestCaseResultTable } from '../components/examResults/TestCaseResultTable';
+import { NO_VALUE } from '../lib/noValue';
+import { ErrorText } from '../components/ErrorText';
+import { NUMBER_WIDTH, pinStyle } from '../components/examResults/pinnedColumns';
 
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
 const ROW_FILTERS: RowFilter[] = ['all', 'active', 'inactive', 'struggling'];
@@ -67,7 +70,7 @@ function CellButton({
   onClick: () => void;
 }) {
   if (cell.submissionCount === 0) {
-    return <span className="text-muted">-</span>;
+    return <span className="text-muted">{NO_VALUE}</span>;
   }
   const struggling = isStruggling(cell);
   const label = cell.solved ? `✓ ${cell.attemptsToSolve}回目で正解` : `✗ ${cell.submissionCount}回`;
@@ -110,7 +113,7 @@ function HistoryEntryDetail({ examId, submissionId, title, code }: { examId: str
     <div className="border-t border-default">
       <pre className="max-h-72 overflow-auto p-2 text-xs">{code || '(空)'}</pre>
       <div className="p-2">
-        {error && <p className="text-xs text-danger">{error}</p>}
+        <ErrorText className="text-xs">{error}</ErrorText>
         {!detail && !error && <p className="text-xs text-muted">読み込み中...</p>}
         {detail &&
           (detail.results.length > 0 ? (
@@ -179,7 +182,7 @@ function HistoryPanel({
           ✕
         </button>
       </div>
-      {error && <p className="text-sm text-danger">{error}</p>}
+      <ErrorText className="text-sm">{error}</ErrorText>
       {!history && !error && <p className="text-sm text-muted">読み込み中...</p>}
       {history && (
         <div className="mb-2">
@@ -420,15 +423,15 @@ export function PracticeStatsPage() {
         </span>
       </search>
 
-      <div className="overflow-x-auto rounded-lg border border-default">
-        <table className="w-full min-w-max text-sm">
+      <div className="data-table-box">
+        <table className="data-table">
           <caption className="sr-only">生徒別演習状況一覧</caption>
-          <thead className="bg-surface text-muted">
+          <thead>
             <tr>
-              <SortHeader label="学籍番号" sortKey="studentNumber" sort={sort} onSort={handleSort} />
-              <SortHeader label="氏名" sortKey="displayName" sort={sort} onSort={handleSort} />
-              <SortHeader label="正解" sortKey="solvedCount" sort={sort} onSort={handleSort} />
-              <SortHeader label="提出" sortKey="submissionCount" sort={sort} onSort={handleSort} />
+              <SortHeader label="学籍番号" sortKey="studentNumber" pin="0" sort={sort} onSort={handleSort} />
+              <SortHeader label="氏名" sortKey="displayName" pin={NUMBER_WIDTH} sort={sort} onSort={handleSort} />
+              <SortHeader label="正解" sortKey="solvedCount" align="end" sort={sort} onSort={handleSort} />
+              <SortHeader label="提出" sortKey="submissionCount" align="end" sort={sort} onSort={handleSort} />
               {stats.tasks.map((t) => (
                 <th key={t.id} scope="col" className="whitespace-nowrap px-3 py-2 text-left" title={t.title}>
                   {t.order + 1}. {t.title.length > 10 ? `${t.title.slice(0, 10)}…` : t.title}
@@ -438,14 +441,18 @@ export function PracticeStatsPage() {
               <SortHeader label="操作の記録" sortKey="activity" sort={sort} onSort={handleSort} />
             </tr>
           </thead>
-          <tbody>
             {rows.map((s) => (
-              <Fragment key={s.id}>
-              <tr className="border-t border-default row-striped">
-                <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
+              <tbody key={s.id}>
+              <tr className="data-table__row">
+                <th
+                  scope="row"
+                  className="data-table__pin truncate px-3 py-2 text-left font-normal"
+                  style={pinStyle('0', NUMBER_WIDTH)}
+                  title={s.studentNumber}
+                >
                   {s.studentNumber}
                 </th>
-                <td className="whitespace-nowrap px-3 py-2">
+                <td className="data-table__pin whitespace-nowrap px-3 py-2" style={pinStyle(NUMBER_WIDTH)}>
                   {s.displayName}
                   {!s.enrolled && (
                     <span className="badge ml-1 text-xs" title="今はこの演習のクラスに入っていません。集計には含めていません。">
@@ -453,10 +460,10 @@ export function PracticeStatsPage() {
                     </span>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 font-bold">
+                <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums">
                   {s.solvedCount} / {stats.tasks.length}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-muted">{s.submissionCount}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted">{s.submissionCount}</td>
                 {s.tasks.map((cell) => (
                   <td key={cell.taskId} className="whitespace-nowrap px-3 py-2">
                     <CellButton
@@ -474,7 +481,7 @@ export function PracticeStatsPage() {
                 ))}
                 <td className="whitespace-nowrap px-3 py-2 text-muted">{formatDateTime(s.lastSubmittedAt)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-xs">
-                  {s.activity ? <ActivityCompact activity={s.activity} /> : <span className="text-muted">-</span>}
+                  {s.activity ? <ActivityCompact activity={s.activity} /> : <span className="text-muted">{NO_VALUE}</span>}
                 </td>
               </tr>
               {selected?.studentId === s.id && (
@@ -489,9 +496,8 @@ export function PracticeStatsPage() {
                   </td>
                 </tr>
               )}
-              </Fragment>
+              </tbody>
             ))}
-          </tbody>
         </table>
       </div>
 

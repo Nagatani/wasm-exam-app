@@ -1,6 +1,7 @@
 import { Link } from '../../lib/router';
 import { LANGUAGE_LABEL } from '../../lib/language';
 import type { BatchVerifyRow, BatchVerifyStatus } from '../../hooks/useBatchVerify';
+import { ErrorText } from '../ErrorText';
 
 const VERIFY_STATUS_META: Record<BatchVerifyStatus, { label: string; cls: string }> = {
   AC: { label: 'AC', cls: 'text-success' },
@@ -51,7 +52,7 @@ export function BatchVerifyPanel({
           </button>
         )}
       </div>
-      {error && <p className="mb-2 text-xs text-danger">{error}</p>}
+      <ErrorText className="mb-2 text-xs">{error}</ErrorText>
       {rows && rows.length > 0 && (
         <>
           {!running && (

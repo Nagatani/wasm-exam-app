@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { formatDayTime } from './datetime.ts';
 import {
   formatRemaining,
   nextRefreshDelay,
@@ -30,13 +31,13 @@ test('formatRemaining rounds down to days, hours or minutes', () => {
 
 test('scheduleLabel counts down to the opening or the deadline', () => {
   assert.deepEqual(scheduleLabel(exam({ notYetOpen: true, canStart: false, opensAt: at(50) }), NOW), {
-    text: '開始まであと2日',
+    text: `開始 ${formatDayTime(at(50), NOW)}（あと2日）`,
     tone: 'muted',
   });
-  assert.deepEqual(scheduleLabel(exam({ closesAt: at(72) }), NOW), { text: '締切まであと3日', tone: 'warning' });
-  assert.deepEqual(scheduleLabel(exam({ closesAt: at(5) }), NOW), { text: '締切まであと5時間', tone: 'danger' });
+  assert.deepEqual(scheduleLabel(exam({ closesAt: at(72) }), NOW), { text: `締切 ${formatDayTime(at(72), NOW)}（あと3日）`, tone: 'warning' });
+  assert.deepEqual(scheduleLabel(exam({ closesAt: at(5) }), NOW), { text: `締切 ${formatDayTime(at(5), NOW)}（あと5時間）`, tone: 'danger' });
   assert.deepEqual(scheduleLabel(exam({ closesAt: at(5), canStart: false, hasInProgress: true }), NOW), {
-    text: '締切まであと5時間',
+    text: `締切 ${formatDayTime(at(5), NOW)}（あと5時間）`,
     tone: 'danger',
   });
 });

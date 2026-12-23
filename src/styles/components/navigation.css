@@ -537,3 +537,20 @@
     color: var(--color-on-accent);
   }
 }
+
+/*
+ * Windows contrast themes replace background colors, so what is shown only by
+ * one gets a system color back.
+ */
+@media (forced-colors: active) {
+  .segmented__button[aria-pressed='true'],
+  .underline-nav__link[aria-current='page']::after,
+  [role='progressbar'] > * {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  [role='progressbar'] {
+    border: 1px solid CanvasText;
+  }
+}

@@ -8,6 +8,7 @@ import {
 import type { Language } from '../types/exam';
 import { CustomRunOutput } from './CustomRunOutput';
 import { useOnChange } from '../hooks/useOnChange';
+import { ErrorText } from './ErrorText';
 
 // "自由入力で実行": the student types any stdin and runs their current code
 // once against it — stdout, stderr, how it ended and the time, like
@@ -131,7 +132,7 @@ export function CustomInputRunner({
         )}
 
         <div role="status" aria-live="polite" className="space-y-2">
-          {error && <p className="text-xs text-danger">{error}</p>}
+          <ErrorText className="text-xs">{error}</ErrorText>
           {result && <CustomRunOutput language={language} result={result} />}
         </div>
       </div>

@@ -3,6 +3,7 @@ import { ProgressBar } from '../DashboardCharts';
 import { SegmentedControl } from '../SegmentedControl';
 import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../../lib/practiceFilter';
 import type { PracticeExamSummary } from '../../types/practice';
+import { EmptyState } from '../EmptyState';
 
 // The 演習 page's filter (未着手 / 挑戦中 / 完了, practiceFilter.ts), shown
 // in its section header.
@@ -27,10 +28,10 @@ export function PracticeSetList({
   filter: PracticeFilter;
 }) {
   if (practiceExams.length === 0) {
-    return <p className="text-sm text-muted">現在利用できる演習セットはありません。</p>;
+    return <EmptyState message="現在利用できる演習セットはありません。" />;
   }
   const shown = filterPractice(practiceExams, filter);
-  if (shown.length === 0) return <p className="text-sm text-muted">該当する演習セットはありません。</p>;
+  if (shown.length === 0) return <EmptyState message="該当する演習セットはありません。" />;
   return (
     <ul className="card card--flush card--divided">
       {shown.map((exam) => {

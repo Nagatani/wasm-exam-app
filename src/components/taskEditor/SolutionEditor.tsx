@@ -7,6 +7,7 @@ import { CodeEditor } from '../CodeEditor';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { RestoreBackupBanner } from '../RestoreBackupBanner';
 import { useCodeBackup } from '../../hooks/useCodeBackup';
+import { ErrorText } from '../ErrorText';
 
 // The reference-solution section of TaskEditorPage (saved on its own).
 export interface SolutionEditorHandle {
@@ -177,7 +178,7 @@ export function SolutionEditor({
           onCmdS={onCmdS}
         />
       </div>
-      {saveError && <p className="mb-2 text-xs text-danger">{saveError}</p>}
+      <ErrorText className="mb-2 text-xs">{saveError}</ErrorText>
       <div className="flex flex-wrap items-center gap-2">
         {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
         <button

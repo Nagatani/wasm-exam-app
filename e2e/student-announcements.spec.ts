@@ -40,7 +40,7 @@ test('a teacher posts an announcement and the student reads it', async ({ page, 
   await request.dispose();
 
   await login(page, TEACHER);
-  await expect(page.getByRole('heading', { name: '教師ダッシュボード' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await expect(page.getByRole('link', { name: /E2E お試し試験/ }).locator('..').getByText('お試し', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
   await page.getByRole('dialog', { name: 'メニュー', exact: true }).getByRole('link', { name: 'お知らせ' }).click();
@@ -63,7 +63,7 @@ test('a teacher posts an announcement and the student reads it', async ({ page, 
   await expect(page.getByRole('listitem').filter({ hasText: 'E2E お試し試験' }).getByText('お試し', { exact: true })).toBeVisible();
   // The deadline countdown, and the description as the pre-exam notice.
   const trialRow = page.getByRole('listitem').filter({ hasText: 'E2E お試し試験' });
-  await expect(trialRow.getByText('締切まであと3日')).toBeVisible();
+  await expect(trialRow.getByText(/締切 .*（あと3日）/)).toBeVisible();
   await trialRow.getByRole('button', { name: '受験する' }).click();
   const notice = page.getByRole('dialog').getByRole('region', { name: '先生からの連絡' });
   await expect(notice).toContainText('筆記用具を用意してください');

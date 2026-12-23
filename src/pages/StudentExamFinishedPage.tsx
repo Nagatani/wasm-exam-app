@@ -17,7 +17,7 @@ import { UserDrawer } from '../components/UserDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TaskLoadError } from '../components/TaskLoadError';
 import { PageSkeleton } from '../components/Skeleton';
-import { statusGlyph, statusTextColor } from '../lib/status';
+import { statusLabel, statusTextColor } from '../lib/status';
 import { useAuth } from '../contexts/useAuth';
 import {
   clearBackup,
@@ -449,7 +449,7 @@ export function StudentExamFinishedPage() {
         <div className="card card--flush w-full max-w-lg p-6">
           <div className="mb-1 flex items-center justify-between">
             <h1 className="page-title">
-              {result.grading ? '📨 提出しました' : attempt ? '🎉 提出完了' : '未受験'}
+              {result.grading ? '提出しました' : attempt ? '提出完了' : '未受験'}
             </h1>
             <UserDrawer />
           </div>
@@ -517,7 +517,7 @@ export function StudentExamFinishedPage() {
                             }`}
                           >
                             {cell?.status
-                              ? `${statusGlyph(cell.status)} ${cell.status}`
+                              ? statusLabel(cell.status)
                               : '未提出'}
                           </td>
                           <td className="py-2 text-right">

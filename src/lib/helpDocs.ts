@@ -30,7 +30,7 @@ export const HELP_DOCS: readonly HelpDoc[] = [
   {
     id: 'teacher-guide',
     file: 'teacher-guide.md',
-    title: '講師向けガイド',
+    title: '教員向けガイド',
     description: '各画面の機能と操作の説明',
   },
   {

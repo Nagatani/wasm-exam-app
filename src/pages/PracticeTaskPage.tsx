@@ -36,7 +36,7 @@ import { TaskLimits } from '../components/TaskLimits';
 import { useTaskLayout } from '../hooks/useTaskLayout';
 import { TaskColumnToggles } from '../components/TaskColumnToggles';
 import { QuestionTextCopy } from '../components/QuestionTextCopy';
-import { formatDateTime } from '../lib/datetime';
+import { formatDateTime, formatDateTimeSeconds } from '../lib/datetime';
 import { RunButton } from '../components/RunButton';
 import { TaskLoadError } from '../components/TaskLoadError';
 import { LoadErrorNotice } from '../components/LoadErrorNotice';
@@ -48,7 +48,7 @@ import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { practiceBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
-import { statusTextColor } from '../lib/status';
+import { statusLabel, statusName, statusTextColor } from '../lib/status';
 import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
@@ -341,7 +341,7 @@ export function PracticeTaskPage() {
         >
           本文へスキップ
         </a>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h1 className="text-sm font-bold text-accent">
             演習 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
@@ -410,7 +410,7 @@ export function PracticeTaskPage() {
       {canLoadLatest && (
         <div className="flex flex-wrap items-center gap-2 border-b border-accent bg-accent-soft px-4 py-2 text-sm">
           <span className="flex-1">
-            前回の提出（{formatDateTime(latestSubmission.submittedAt)}・{latestSubmission.overallStatus}）があります。続きから書けます。
+            前回の提出（{formatDateTime(latestSubmission.submittedAt)}・{statusName(latestSubmission.overallStatus)}）があります。続きから書けます。
           </span>
           <button type="button" onClick={() => applySubmissionCode(latestSubmission)} className="btn btn--sm">
             前回の提出を読み込む
@@ -428,7 +428,7 @@ export function PracticeTaskPage() {
         {/* 左カラム: 問題文 + サンプルテストケース */}
         <div
           hidden={!taskLayout.panels.left}
-          className="card flex w-full flex-col overflow-y-auto md:w-(--task-col-left) md:shrink-0"
+          className="card task-col-left flex flex-col overflow-y-auto"
         >
           <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
           <TaskLimits language={task.language} points={task.points} />
@@ -457,9 +457,11 @@ export function PracticeTaskPage() {
                     title="このコードをエディタに読み込む"
                     className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded bg-base px-2 py-1.5 text-left text-xs hover:bg-raised"
                   >
-                    <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
+                    <span className="tabular-nums text-muted" title={formatDateTimeSeconds(s.submittedAt)}>
+                      {formatDateTime(s.submittedAt)}
+                    </span>
                     <span className={`font-bold ${statusTextColor(s.overallStatus)}`}>
-                      {s.overallStatus}（{s.score}点）
+                      {statusLabel(s.overallStatus)} {s.score}点
                     </span>
                   </button>
                   {i < submissions.length - 1 && (
@@ -492,13 +494,13 @@ export function PracticeTaskPage() {
         )}
 
         {/* 中央カラム: エディタ */}
-        <div className="flex w-full min-w-0 flex-col md:flex-1">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        <div className="task-col-center">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold">{LANGUAGE_LABEL[task.language]}</span>
               <span className="text-xs text-muted">{LANGUAGE_FILENAME[task.language]}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {canReset && (
                 <button
                   type="button"
@@ -558,11 +560,11 @@ export function PracticeTaskPage() {
         {/* 右カラム: 実行結果 */}
         <div
           hidden={!taskLayout.panels.right}
-          className="card flex w-full flex-col gap-3 overflow-y-auto md:w-(--task-col-right) md:shrink-0"
+          className="card task-col-right flex flex-col gap-3 overflow-y-auto"
         >
           <div className="flex gap-2">
             <RunButton
-              label="▶ 実行（お試し）"
+              label="▶ 実行"
               run={runKind === 'run' ? run : { ...run, canStop: false, running: false }}
               onRun={() => void handleRun()}
               disabled={busy || !languageRunnable}
@@ -626,7 +628,7 @@ export function PracticeTaskPage() {
 
           {!languageRunnable && (
             <p className="well p-2 text-xs text-muted">
-              {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当教員にお問い合わせください。
+              {LANGUAGE_LABEL[task.language]}の実行環境は現在準備中です。担当の先生に問い合わせください。
             </p>
           )}
 

@@ -3,6 +3,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { StudentExamSummary } from '../types/student';
 import { useNow } from '../hooks/useNow';
+import { formatDayTime } from '../lib/datetime';
 
 // Shown when a student presses 受験する / もう一度受験する, before the attempt
 // (and its countdown) starts: what they're about to start, how long it runs,
@@ -15,10 +16,6 @@ interface StartExamDialogProps {
   starting: boolean;
   onStart: () => void;
   onCancel: () => void;
-}
-
-function formatTime(date: Date): string {
-  return date.toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function StartExamDialog({ exam, ...props }: StartExamDialogProps) {
@@ -76,7 +73,7 @@ function OpenStartExamDialog({
           </dd>
           <dt className="text-muted">終了の目安</dt>
           <dd>
-            {formatTime(cutByClose ? closesAt! : byLimit)}
+            {formatDayTime(cutByClose ? closesAt! : byLimit)}
             {cutByClose && (
               <span className="block text-xs font-bold text-warning">
                 受付終了の時刻が先に来るため、制限時間より早く終了します。

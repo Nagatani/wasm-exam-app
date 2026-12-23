@@ -193,7 +193,7 @@ function App() {
           />
           <Route
             path="/teacher"
-            title="教師ダッシュボード"
+            title="教員ダッシュボード"
             element={
               <ProtectedRoute role="TEACHER">
                 <TeacherDashboard />

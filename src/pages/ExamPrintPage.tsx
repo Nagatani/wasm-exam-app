@@ -71,7 +71,7 @@ export function ExamPrintPage() {
           </p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={withSolutions} onChange={(e) => setWithSolutions(e.target.checked)} />
-            解答例も印刷する（講師用）
+            解答例も印刷する（教員用）
           </label>
           <button
             type="button"
@@ -124,7 +124,7 @@ export function ExamPrintPage() {
               ))}
               {withSolutions && (
                 <div className="mt-4 print:break-inside-avoid">
-                  <p className="mb-0.5 text-xs font-bold">解答例（{LANGUAGE_LABEL[task.language]}・講師用）</p>
+                  <p className="mb-0.5 text-xs font-bold">解答例（{LANGUAGE_LABEL[task.language]}・教員用）</p>
                   <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono text-xs">
                     {solution?.code ?? '（解答例は登録されていません）'}
                   </pre>

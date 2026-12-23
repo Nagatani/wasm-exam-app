@@ -6,7 +6,8 @@
  *             · --divided (a rule between direct children, for lists)
  *   .well     an inset box (page background inside a card; or --surface)
  *   .callout  a tinted notice: --accent · --success · --warning · --caution
- *             · --danger · --highlight (text color stays a utility)
+ *             · --danger · --highlight (text color stays a utility; text-danger
+ *             etc. are deepened on a tint, see utilities.css)
  *   .badge    a small label: same tones (+ --neutral), soft by default, --solid for a fill
  */
 
@@ -43,6 +44,15 @@
   .badge {
     --tone: var(--color-accent);
   }
+  /* Colored text (.text-danger, …) on a tint of its own color. */
+  :is(.callout, [class*='-soft'], [class*='-tint']) {
+    --ink-accent: color-mix(in oklab, var(--color-accent) var(--ink), var(--color-text));
+    --ink-danger: color-mix(in oklab, var(--color-danger) var(--ink), var(--color-text));
+    --ink-warning: color-mix(in oklab, var(--color-warning) var(--ink), var(--color-text));
+    --ink-caution: color-mix(in oklab, var(--color-caution) var(--ink), var(--color-text));
+    --ink-success: color-mix(in oklab, var(--color-success) var(--ink), var(--color-text));
+    --ink-highlight: color-mix(in oklab, var(--color-highlight) var(--ink), var(--color-text));
+  }
   .callout {
     padding: var(--space-3);
     border: 1px solid color-mix(in oklab, var(--tone) 60%, transparent);
@@ -54,7 +64,7 @@
     padding: var(--space-0-5) var(--space-1-5);
     border-radius: var(--radius);
     background-color: color-mix(in oklab, var(--tone) var(--tint-medium), transparent);
-    color: var(--tone);
+    color: color-mix(in oklab, var(--tone) var(--ink), var(--color-text));
     font-size: var(--text-2xs);
     font-weight: var(--weight-semibold);
   }

@@ -20,6 +20,7 @@ import { interruptGenerate, isGenerationAbortedError } from '../ai/webllmEngine'
 import { WebLlmDownloadBanner } from './WebLlmDownloadBanner';
 import type { PracticeTask } from '../types/practice';
 import type { JudgeVerdict } from '../types/student';
+import { ErrorText } from './ErrorText';
 
 const STAGES: HintStage[] = [1, 2, 3];
 
@@ -574,7 +575,7 @@ export function HintPanel({
       )}
 
       {abortedMessage && <p className="mt-2 text-xs text-muted">{abortedMessage}</p>}
-      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+      <ErrorText className="mt-2 text-xs">{error}</ErrorText>
     </div>
   );
 }

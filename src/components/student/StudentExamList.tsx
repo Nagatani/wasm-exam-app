@@ -7,7 +7,7 @@ import { StartExamDialog } from '../StartExamDialog';
 import { scheduleLabel, sortExamsBySchedule } from '../../lib/examSchedule';
 import { prewarmClientRunner } from '../../runner/clientRunner';
 import { LANGUAGE_LABEL } from '../../lib/language';
-import { formatDateTime } from '../../lib/datetime';
+import { formatDayTime } from '../../lib/datetime';
 import { missingRuntimes, type Readiness } from '../../hooks/useStudentOverview';
 import type { StudentExamSummary } from '../../types/student';
 
@@ -127,11 +127,6 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
                   {exam.latestScore !== null &&
                     ` ・ 前回: ${exam.latestScore}/${exam.totalPoints}点`}
                 </p>
-                {exam.notYetOpen && (
-                  <p className="text-sm font-bold text-warning">
-                    公開開始: {formatDateTime(exam.opensAt, '')}
-                  </p>
-                )}
                 {schedule && (
                   <p
                     className={`text-sm font-bold ${
@@ -147,11 +142,11 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
                 )}
                 {!exam.notYetOpen && exam.closed && (
                   <p className="text-sm font-bold text-danger">
-                    受付終了（{formatDateTime(exam.closesAt, '')}）
+                    受付終了{exam.closesAt && `（${formatDayTime(exam.closesAt)}）`}
                   </p>
                 )}
-                {!exam.notYetOpen && !exam.closed && exam.closesAt && (
-                  <p className="text-sm text-muted">受付終了: {formatDateTime(exam.closesAt, '')}</p>
+                {!schedule && !exam.notYetOpen && !exam.closed && exam.closesAt && (
+                  <p className="text-sm text-muted">締切 {formatDayTime(exam.closesAt)}</p>
                 )}
               </div>
               <div className="flex gap-2">

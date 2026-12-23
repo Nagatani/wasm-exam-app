@@ -1,8 +1,28 @@
+import { NO_VALUE } from './noValue.ts';
+
 // Date/time helpers for the UI, in the viewer's local time zone.
 
-// An ISO timestamp as shown in lists and tooltips; `empty` when there is none.
-export function formatDateTime(iso: string | null | undefined, empty = '-'): string {
-  return iso ? new Date(iso).toLocaleString('ja-JP') : empty;
+const WEEKDAYS = '日月火水木金土';
+
+// "2026/12/22 09:05": an ISO timestamp in lists and tooltips; `empty` when
+// there is none.
+export function formatDateTime(iso: string | null | undefined, empty = NO_VALUE): string {
+  if (!iso) return empty;
+  const d = new Date(iso);
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// …with the seconds, where the order of two submissions may matter (titles).
+export function formatDateTimeSeconds(iso: string): string {
+  return `${formatDateTime(iso)}:${pad(new Date(iso).getSeconds())}`;
+}
+
+// "12/22（火）9:05": a time to remember (an opening, a deadline), with the
+// weekday, and the year only when it isn't this one.
+export function formatDayTime(date: string | Date, now: number = Date.now()): string {
+  const d = new Date(date);
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : `${d.getFullYear()}/`;
+  return `${year}${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）${d.getHours()}:${pad(d.getMinutes())}`;
 }
 
 // <input type="datetime-local"> works in local time with the format

@@ -8,9 +8,10 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { LANGUAGE_LABEL } from '../lib/language';
-import { statusGlyph, statusTextColor, VERDICT_LABEL } from '../lib/status';
+import { statusLabel, statusTextColor, verdictLabel } from '../lib/status';
 import type { StudentResultTask } from '../types/student';
 import { useOnChange } from '../hooks/useOnChange';
+import { NO_VALUE } from '../lib/noValue';
 
 // One task of a finished exam, once the teacher released the results: the
 // statement, the student's own submitted code, each test case's verdict
@@ -77,7 +78,7 @@ export function StudentResultTaskPage() {
           </h2>
           <p className="text-lg font-bold">
             {data.submitted && data.overallStatus ? (
-              <span className={statusTextColor(data.overallStatus)}>{VERDICT_LABEL[data.overallStatus]}</span>
+              <span className={statusTextColor(data.overallStatus)}>{verdictLabel(data.overallStatus)}</span>
             ) : (
               <span className="text-muted">未提出</span>
             )}
@@ -145,10 +146,10 @@ export function StudentResultTaskPage() {
                       <td className="px-2 py-1 whitespace-nowrap">
                         {tc.status ? (
                           <span className={`font-bold ${statusTextColor(tc.status)}`}>
-                            {statusGlyph(tc.status)} {tc.status}
+                            {statusLabel(tc.status)}
                           </span>
                         ) : (
-                          '-'
+                          NO_VALUE
                         )}
                         {tc.hint && <span className="block text-xs text-muted">{tc.hint}</span>}
                       </td>
@@ -164,7 +165,7 @@ export function StudentResultTaskPage() {
                           </td>
                           <td className="px-2 py-1">
                             <pre className="font-mono text-xs whitespace-pre-wrap break-words">
-                              {tc.actualOutput === null ? '-' : tc.actualOutput || '(空)'}
+                              {tc.actualOutput === null ? NO_VALUE : tc.actualOutput || '(空)'}
                             </pre>
                           </td>
                         </>

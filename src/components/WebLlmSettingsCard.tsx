@@ -303,7 +303,7 @@ export function WebLlmSettingsCard({
             <span className="shrink-0 text-2xs text-muted">{entry.approxSizeLabel}</span>
           </div>
           {entry.badge && (
-            <span className="badge badge--accent mt-1 inline-block text-3xs">
+            <span className="badge badge--accent mt-1 inline-block text-2xs">
               {entry.badge}
             </span>
           )}
@@ -324,7 +324,7 @@ export function WebLlmSettingsCard({
               type="button"
               disabled={busyAny}
               onClick={() => void handleClearSinglePresetCache(entry.id)}
-              className="btn btn--outline btn--xs text-muted text-3xs font-normal px-1.5"
+              className="btn btn--outline btn--xs text-muted text-2xs font-normal px-1.5"
             >
               {isClearingThis ? '削除中...' : '削除'}
             </button>
@@ -333,7 +333,7 @@ export function WebLlmSettingsCard({
               type="button"
               disabled={busyAny || diagnostics?.hasAdapter === false}
               onClick={() => void handlePrefetchPreset(entry.id)}
-              className="btn btn--accent btn--outline btn--xs text-3xs px-1.5"
+              className="btn btn--accent btn--outline btn--xs text-2xs px-1.5"
             >
               {isDownloadingThis ? '取得中...' : '事前DL'}
             </button>
@@ -536,7 +536,7 @@ export function WebLlmSettingsCard({
                       {entry.label}{' '}
                       <span className="text-2xs text-muted">({entry.approxSizeLabel})</span>
                       {entry.id === selectedPresetId && (
-                        <span className="badge badge--accent ml-1.5 text-3xs">
+                        <span className="badge badge--accent ml-1.5 text-2xs">
                           使用中
                         </span>
                       )}
@@ -625,7 +625,7 @@ export function WebLlmSettingsCard({
             )}
             {lowStorageWarning && (
               <p className="mt-1.5 text-warning">
-                ⚠️ 空き容量が選択中モデル（{activePreset.approxSizeLabel}
+                ⚠ 空き容量が選択中モデル（{activePreset.approxSizeLabel}
                 ）より少ない可能性があります。より軽量なモデル（Qwen3.5 2B や Qwen2.5-Coder
                 1.5B）の利用をご検討ください。
               </p>

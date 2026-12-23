@@ -7,6 +7,7 @@ import { LANGUAGE_LABEL } from '../../lib/language';
 import { LEARNING_UNITS, findLearningUnit, scaffoldTasks } from '../../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK } from '../../../shared/scaffold.js';
 import type { ExamMode, Language } from '../../types/exam';
+import { ErrorText } from '../ErrorText';
 
 const OTHER_UNIT = '__other__';
 const MAX_ROWS = 30;
@@ -241,7 +242,7 @@ export function ScaffoldDialog({
           </button>
         </div>
 
-        {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+        <ErrorText className="mt-2 text-sm">{error}</ErrorText>
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-3">
           <span className={`mr-auto text-sm ${tooMany ? 'text-danger' : 'text-muted'}`}>
             ねらい {rows.length} 件・問題 {totalTasks} 問・合計 {totalPoints} 点

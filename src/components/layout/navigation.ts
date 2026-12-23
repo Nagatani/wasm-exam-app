@@ -33,7 +33,7 @@ export interface NavItem {
 
 export const ROLE_LABEL: Record<Role, string> = {
   STUDENT: '学生',
-  TEACHER: '教師',
+  TEACHER: '教員',
 };
 
 export const MAIN_NAV: Record<Role, NavItem[]> = {
@@ -76,5 +76,5 @@ export function initialOf(profile: UserProfile): string {
 }
 
 export function roleLabel(profile: UserProfile): string {
-  return profile.role === 'TEACHER' && profile.isAdmin ? '教師・管理者' : ROLE_LABEL[profile.role];
+  return profile.role === 'TEACHER' && profile.isAdmin ? '教員・管理者' : ROLE_LABEL[profile.role];
 }

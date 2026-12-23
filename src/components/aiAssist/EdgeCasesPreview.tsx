@@ -30,7 +30,7 @@ export function EdgeCasesPreview({
       )}
       {edgeCases.unverifiedJava && (
         <p className="mb-2 text-xs text-warning">
-          ⚠️ Java の実行環境（judge）で検証できなかったため、期待される出力は空欄で追加されます。
+          ⚠ Java の実行環境（judge）で検証できなかったため、期待される出力は空欄で追加されます。
           {edgeCases.unverifiedReason && `（${edgeCases.unverifiedReason}）`}
         </p>
       )}

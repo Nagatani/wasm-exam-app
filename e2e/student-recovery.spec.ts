@@ -55,8 +55,8 @@ test('exam: a lost session and an unreachable finished page can both be recovere
   await expect(page.getByText('✓ 下書きを保存しました')).toBeVisible();
 
   // Multi-line sample input and output keep their line breaks in the results.
-  await page.getByRole('button', { name: /コンパイル＆テスト実行/ }).click();
-  await expect(page.getByText('AC（全テストケース正解）')).toBeVisible();
+  await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
   await expect(page.locator('pre', { hasText: /^1\n2$/ }).last()).toBeVisible();
 
   // The review page can't be loaded at first: it says so and tries again.

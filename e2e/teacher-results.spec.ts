@@ -60,7 +60,7 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   // The page keeps itself up to date while the answers are graded.
   await page.goto(`/teacher/exams/${exam.id}/results`);
   const row = (n: string) => page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: n, exact: true }) });
-  await expect(row('results02')).toContainText('⚠ CE', { timeout: 60_000 });
+  await expect(row('results02')).toContainText('CE', { timeout: 60_000 });
   await expect(row('results04')).toContainText('受験中 1/2問');
   await expect(row('results01')).toContainText('20');
   await expect(row('results03')).toContainText('未提出');

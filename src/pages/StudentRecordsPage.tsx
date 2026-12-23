@@ -34,7 +34,7 @@ export function StudentRecordsPage() {
             <section className="page-section" aria-labelledby="course-record-heading">
               <div className="section-header">
                 <h2 id="course-record-heading" className="section-header__title">
-                  講義ごとの成績と進み具合
+                  クラスごとの成績と進み具合
                 </h2>
               </div>
               {exams.length === 0 && practiceExams.length === 0 ? (
