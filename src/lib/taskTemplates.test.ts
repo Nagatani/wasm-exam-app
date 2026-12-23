@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { runJsProgram } from '../../judge/runner/shared/jsHarness.js';
 import { compareOutput } from '../../shared/judging.js';
 import { ALL_LANGUAGES } from './language.ts';
-import { getTaskTemplateById, TASK_TEMPLATES } from './taskTemplates.ts';
+import { TASK_TEMPLATES } from './taskTemplates.ts';
 
 const REQUIRED_SECTIONS = ['【問題】', '【入力形式】', '【出力形式】', '【制約】'];
 const VALID_COMPARISON_MODES = new Set([
@@ -87,7 +87,7 @@ describe('taskTemplates', () => {
   });
 
   it('includes a floating-point template configured with FLOAT comparison mode', () => {
-    const floatTpl = getTaskTemplateById('float-calc');
+    const floatTpl = TASK_TEMPLATES.find((t) => t.id === 'float-calc');
     assert.ok(floatTpl);
     assert.equal(floatTpl.comparisonMode, 'FLOAT');
     assert.ok(typeof floatTpl.floatTolerance === 'number' && floatTpl.floatTolerance > 0);

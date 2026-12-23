@@ -41,6 +41,17 @@ const PYODIDE_FILES = [
   'package.json',
 ];
 
+const PYODIDE_NOTICE = `Pyodide ${PYODIDE_VERSION}
+https://pyodide.org/
+
+These files are distributed, unmodified, under the Mozilla Public License 2.0:
+https://www.mozilla.org/MPL/2.0/
+Source code: https://github.com/pyodide/pyodide/tree/${PYODIDE_VERSION}
+
+They include CPython and its standard library, under the Python Software
+Foundation License: https://docs.python.org/3/license.html
+`;
+
 function log(msg) {
   console.log(`[fetch-runtimes] ${msg}`);
 }
@@ -101,12 +112,18 @@ async function main() {
     }
   });
 
+  // The npm package has no license file: say what it is and where its source is.
+  writeFileSync(join(outDir, RUNTIME_PATHS.pyodide, 'LICENSE.txt'), PYODIDE_NOTICE);
+
   // RUNTIME_PATHS.monacoVs ends in min/vs; the whole min/ tree is what the AMD
   // loader needs (vs/ plus nothing else).
   install(join(outDir, RUNTIME_PATHS.monacoVs), (staging) => {
     const pkg = npmPackage(`monaco-editor@${MONACO_VERSION}`);
     try {
       cpSync(join(pkg.dir, 'min', 'vs'), staging, { recursive: true });
+      // Its licenses ask to go with every copy.
+      cpSync(join(pkg.dir, 'LICENSE'), join(staging, 'LICENSE.txt'));
+      cpSync(join(pkg.dir, 'ThirdPartyNotices.txt'), join(staging, 'ThirdPartyNotices.txt'));
     } finally {
       pkg.cleanup();
     }

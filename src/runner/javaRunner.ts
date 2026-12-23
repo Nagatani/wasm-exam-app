@@ -6,7 +6,7 @@ import { interpretDemitasseReply, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply, ty
 // a wall clock like the other browser languages (Demitasse is 10–40× slower
 // than HotSpot, so the judge's per-test Java limit can't be mirrored).
 
-export const JAVA_BROWSER_TIME_LIMIT_MS = 10_000;
+const JAVA_BROWSER_TIME_LIMIT_MS = 10_000;
 const LOAD_TIMEOUT_MS = 30_000;
 const LIMITS = {
   // High enough that the wall clock stops a long run first.

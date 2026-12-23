@@ -34,7 +34,7 @@ const portableSolutionSchema = z.object({
   code: z.string(),
 });
 
-export const portableTaskSchema = z
+const portableTaskSchema = z
   .object({
     title: z.string().min(1),
     statementMarkdown: z.string(),
@@ -107,7 +107,7 @@ const portableObjectiveSchema = z.object({
   description: z.string().trim().min(1).max(500),
 });
 
-export const portableExamSchema = z
+const portableExamSchema = z
   .object({
     format: z.literal(PORTABLE_EXAM_SCHEMA),
     exam: portableExamMetaSchema,

@@ -10,7 +10,7 @@ import { notFound } from './http.ts';
 // sure it is about what is stored now.
 
 /** A hash of everything a verification's result depends on. */
-export function solutionCheckKey(task: TaskWithTestCases, code: string): string {
+function solutionCheckKey(task: TaskWithTestCases, code: string): string {
   // By id: moving a test case changes nothing.
   const cases = [...task.testCases].sort((a, b) => (a.id < b.id ? -1 : 1));
   const content = [

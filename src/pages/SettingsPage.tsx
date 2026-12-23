@@ -193,6 +193,11 @@ export function SettingsPage() {
               <SettingsSection title="コードエディタ" description="このブラウザで使うエディタの表示と入力補助です。">
                 <EditorSettingsSection />
               </SettingsSection>
+              <SettingsSection title="このアプリについて" description="このアプリに含まれるソフトウェアの著作権とライセンスです。">
+                <a href="/licenses/third-party.txt" target="_blank" rel="noreferrer" className="link text-sm">
+                  ライセンスの一覧を開く
+                </a>
+              </SettingsSection>
             </>
           )}
 

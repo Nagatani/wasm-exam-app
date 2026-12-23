@@ -35,8 +35,8 @@
 必要なもの：Node.js **26 以降**（LTS）、Docker。
 
 ```bash
-npm install
-npm --prefix server install
+npm ci
+npm --prefix server ci
 cp .env.example .env
 cp server/.env.example server/.env     # 開発用の既定値のままで動きます
 docker compose up -d db judge          # PostgreSQL（ホストの 5433番）と judge（127.0.0.1:4001）

@@ -4,7 +4,7 @@ import { sql } from './db.ts';
 import type { ExamMode, ExamStatus, Submission, SubmissionStatus } from './dbTypes.ts';
 import { taskWithTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
-import { judgeInputFromContainer } from './attempts.ts';
+import { judgeInputFromContainer } from './judgeInput.ts';
 import { runOnJudge } from './judgeClient.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
 import { judgeSubmission } from './judge.ts';

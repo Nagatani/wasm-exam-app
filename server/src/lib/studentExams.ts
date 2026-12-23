@@ -1,3 +1,4 @@
+import type { StudentExamSummary } from '../../../shared/apiTypes.js';
 import { createHash } from 'node:crypto';
 import { sql, isUniqueViolation } from './db.ts';
 import type { Exam, ExamAttempt, ExamAttemptGrant, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
@@ -24,7 +25,7 @@ import { isRecentlyPublished } from './newMark.ts';
 // ---------------------------------------------------------------------------
 
 // The student's most recent attempt row for an exam (any status), or null.
-export async function latestAttempt(examId: string, studentId: string): Promise<ExamAttempt | null> {
+async function latestAttempt(examId: string, studentId: string): Promise<ExamAttempt | null> {
   const [attempt] = await attemptsOf(examId, studentId);
   return attempt ?? null;
 }
@@ -115,7 +116,7 @@ export function studentTaskView(task: Task & { testCases: TestCase[]; editorComp
 
 // How long after an attempt ended its task page may still report 操作の記録
 // (the report sent when the page is left can arrive after the submit).
-export const ACTIVITY_GRACE_MS = 2 * 60 * 1000;
+const ACTIVITY_GRACE_MS = 2 * 60 * 1000;
 
 // The task and attempt an exam task page's 操作の記録 belongs to: the caller's
 // latest attempt while it is in progress or ended under ACTIVITY_GRACE_MS ago.
@@ -207,7 +208,9 @@ export async function attemptView(attemptId: string): Promise<AttemptView> {
 // GET /api/student/exams: every visible published exam with this student's
 // state (attempts used, in progress, grading, can start, latest score).
 // Settles expired in-progress attempts first.
-export async function listStudentExams(userId: string) {
+export async function listStudentExams(
+  userId: string,
+): Promise<{ exams: StudentExamSummary<Date>[]; serverNow: Date }> {
   const enrolled = await enrolledCourseIds(userId);
   const examRows = (
     await sql<(Exam & { courseName: string | null })[]>`
@@ -272,7 +275,7 @@ export async function listStudentExams(userId: string) {
         courseId: exam.courseId,
         courseName: exam.courseName,
         createdAt: exam.createdAt,
-        timeLimitMinutes: exam.timeLimitMinutes,
+        timeLimitMinutes: exam.timeLimitMinutes!, // an EXAM always has one (routes/exams.ts)
         taskCount: exam.tasks.length,
         totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
         languages: [...new Set(exam.tasks.map((t) => t.language))],
@@ -324,7 +327,7 @@ export async function listStudentExams(userId: string) {
 
 // A class average is shown to students only from this many graded students
 // on, so it can't be used to work out a classmate's score.
-export const CLASS_AVERAGE_MIN_STUDENTS = 5;
+const CLASS_AVERAGE_MIN_STUDENTS = 5;
 
 // Average of every targeted student's latest SUBMITTED score per exam (the
 // same rule as the teacher's results: STUDENT accounts, the course's

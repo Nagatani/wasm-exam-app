@@ -81,5 +81,7 @@ export default defineConfig(({ mode }) => {
       proxy: { '/runtimes': apiBase },
     },
     preview: { headers: crossOriginIsolationHeaders },
+    // The bundled packages' licenses, linked from the settings page.
+    build: { license: { fileName: 'licenses/third-party.txt' } },
   }
 })

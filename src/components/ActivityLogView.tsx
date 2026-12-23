@@ -7,7 +7,7 @@ import type { ActivityEvent, TaskActivity } from '../types/exam';
 // submission detail and the practice stats' per-task history.
 
 /** The one-line summary; notable items (pastes from outside, …) stand out. */
-export function ActivitySummaryLine({ activity, empty = '記録された操作はありません' }: { activity: ActivityCounts | null; empty?: string }) {
+function ActivitySummaryLine({ activity, empty = '記録された操作はありません' }: { activity: ActivityCounts | null; empty?: string }) {
   const parts = activity ? activitySummaryParts(activity) : [];
   if (parts.length === 0) return <span className="text-muted">{empty}</span>;
   return (

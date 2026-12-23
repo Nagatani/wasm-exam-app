@@ -1,0 +1,222 @@
+// Responses of the API that both sides describe: the server builds them, the
+// frontend reads them. Types only (import them with `import type`).
+//
+// `Time` is how a date and time is held: a `Date` on the server
+// (`StudentResultRow<Date>`), the ISO string JSON turns it into on the
+// frontend (the default).
+import type { Language, OverallStatus } from './judging.js';
+
+// Where a student's newest attempt stands.
+export type AttemptState = 'NOT_STARTED' | 'IN_PROGRESS' | 'GRADING' | 'SUBMITTED';
+
+export interface ActivitySummary {
+  copyCount: number;
+  cutCount: number;
+  pageCopyCount: number;
+  internalPasteCount: number;
+  externalPasteCount: number;
+  externalPastedChars: number;
+  leaveCount: number;
+  leaveSeconds: number;
+  // Older events whose time was let go (the counts still include them).
+  droppedEvents: number;
+}
+
+export interface TaskResultColumn {
+  id: string;
+  title: string;
+  order: number;
+  points: number;
+  // Submissions graded before the task's settings last changed.
+  staleCount: number;
+  // How the graded submissions did on each test case.
+  testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
+}
+
+export interface StudentTaskCell<Time = string> {
+  taskId: string;
+  status: OverallStatus | null;
+  score: number;
+  submittedAt: Time | null;
+  keystrokeCount: number | null;
+  pasteCount: number | null;
+  pastedCharCount: number | null;
+  timeSpentSeconds: number | null;
+  hasFeedback: boolean;
+}
+
+export interface StudentResultRow<Time = string> {
+  id: string;
+  studentNumber: string;
+  displayName: string;
+  // false = taken off the course after taking the exam (履修外).
+  enrolled: boolean;
+  // Where the newest attempt stands; the scores are the latest graded one's.
+  state: AttemptState;
+  inProgress: {
+    attemptNumber: number;
+    startedAt: Time;
+    deadline: Time | null;
+    draftedTasks: number;
+    lastSavedAt: Time | null;
+  } | null;
+  results: StudentTaskCell<Time>[];
+  totalScore: number;
+  lastSubmittedAt: Time | null;
+  startedAt: Time | null;
+  elapsedSeconds: number | null;
+  // Number of finished (submitted) attempts. The row's status/score reflect
+  // the latest one.
+  attemptCount: number;
+  // Per-student time accommodation for this exam, in minutes (0 if none).
+  extraMinutes: number;
+  // Per-student extra attempts on top of the exam's maxAttempts (0 if none).
+  extraAttempts: number;
+  // Newest attempt submitted and still being graded on the judge.
+  grading: boolean;
+  // 操作の記録 of the graded attempt, summed over its tasks; null without one.
+  activity: ActivitySummary | null;
+}
+
+export interface ExamResults<Time = string> {
+  exam: { id: string; title: string; maxAttempts: number | null };
+  tasks: TaskResultColumn[];
+  students: StudentResultRow<Time>[];
+}
+
+// GET /api/exams/:examId/practice-stats — activity overview of a PRACTICE-mode
+// exam (server/src/lib/practiceStats.ts).
+export interface PracticeTaskStats {
+  id: string;
+  title: string;
+  order: number;
+  points: number;
+  submissionCount: number;
+  submitterCount: number;
+  solvedCount: number;
+}
+
+export interface PracticeStudentTaskCell<Time = string> {
+  taskId: string;
+  submissionCount: number;
+  solved: boolean;
+  // Which submission was the first AC (1-based); null while unsolved.
+  attemptsToSolve: number | null;
+  bestScore: number | null;
+  lastStatus: OverallStatus | null;
+  lastSubmittedAt: Time | null;
+}
+
+export interface PracticeStudentRow<Time = string> {
+  id: string;
+  studentNumber: string;
+  displayName: string;
+  // false = taken off the course after working on the set (履修外).
+  enrolled: boolean;
+  tasks: PracticeStudentTaskCell<Time>[];
+  solvedCount: number;
+  submissionCount: number;
+  lastSubmittedAt: Time | null;
+  // 操作の記録 summed over the set's tasks; null if none.
+  activity: ActivitySummary | null;
+}
+
+export interface PracticeStats<Time = string> {
+  exam: { id: string; title: string; courseId: string | null };
+  tasks: PracticeTaskStats[];
+  students: PracticeStudentRow<Time>[];
+}
+
+export interface CourseExamAnalytics {
+  id: string;
+  title: string;
+  taskCount: number;
+  totalPoints: number;
+  submittedCount: number;
+  gradingCount: number;
+  avgScore: number | null;
+  avgRate: number | null;
+  submissionRate: number;
+}
+
+export interface CoursePracticeAnalytics {
+  id: string;
+  title: string;
+  taskCount: number;
+  totalPoints: number;
+  activeStudentCount: number;
+  completedStudentCount: number;
+  avgProgressRate: number;
+  totalSubmissions: number;
+}
+
+export interface CourseDashboardSummary {
+  id: string | null;
+  name: string;
+  term: string | null;
+  studentCount: number;
+  exams: CourseExamAnalytics[];
+  practices: CoursePracticeAnalytics[];
+}
+
+export interface TeacherDashboardSummary {
+  overview: {
+    totalCourses: number;
+    totalStudents: number;
+    publishedExams: number;
+    publishedPractices: number;
+    draftCount: number;
+  };
+  courses: CourseDashboardSummary[];
+}
+
+export interface StudentAttemptRecord<Time = string> {
+  attemptNumber: number;
+  submittedAt: Time | null;
+  grading: boolean;
+  score: number | null;
+}
+
+export interface StudentExamSummary<Time = string> {
+  id: string;
+  title: string;
+  description: string | null;
+  courseId: string | null;
+  courseName: string | null;
+  createdAt: Time;
+  timeLimitMinutes: number;
+  taskCount: number;
+  totalPoints: number;
+  // Distinct languages used by this exam's tasks (order not meaningful).
+  languages: Language[];
+  // null = unlimited retakes.
+  maxAttempts: number | null;
+  // ISO datetimes or null.
+  opensAt: Time | null;
+  closesAt: Time | null;
+  notYetOpen: boolean;
+  closed: boolean;
+  // Finished (submitted) attempts so far.
+  attemptsUsed: number;
+  // The student has an attempt currently in progress.
+  hasInProgress: boolean;
+  // The latest attempt is submitted and still being graded on the judge.
+  grading: boolean;
+  // Can enter the exam right now — within the schedule window, and either to
+  // resume an in-progress attempt or start a fresh one within the retake limit.
+  canStart: boolean;
+  // Score of the latest submitted attempt, or null if never submitted.
+  latestScore: number | null;
+  // Published in the last few days and never started (新着).
+  isNew: boolean;
+  // お試し試験: graded, but not counted in the dashboard's record.
+  isTrial: boolean;
+  // When latestScore was submitted (null with no score shown).
+  latestSubmittedAt: Time | null;
+  // The class's average score — only after the results are released and
+  // with enough graded students (server: CLASS_AVERAGE_MIN_STUDENTS).
+  classAverageScore: number | null;
+  // 受験の記録: every finished attempt, oldest first (score null while it's
+  // being graded or while a retake is in progress).
+  attempts: StudentAttemptRecord<Time>[];
+}

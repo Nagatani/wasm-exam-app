@@ -7,7 +7,7 @@ import { getGradingFailure, type GradingFailure } from './grading.ts';
 
 // Grading normally takes seconds, a whole class a minute or two
 // (docs/operations.md): waiting longer than this, someone should look.
-export const GRADING_DELAY_MS = 10 * 60_000;
+const GRADING_DELAY_MS = 10 * 60_000;
 
 export interface GradingBacklog {
   waiting: number;

@@ -1,53 +1,16 @@
 import { sql } from './db.ts';
 import type { AttemptStatus, Course, ExamMode, ExamStatus } from './dbTypes.ts';
 import { groupBy } from './taskQueries.ts';
+import type {
+  CourseDashboardSummary,
+  CourseExamAnalytics,
+  CoursePracticeAnalytics,
+  TeacherDashboardSummary,
+} from '../../../shared/apiTypes.js';
 
 // Teacher dashboard overview: aggregates per-course exam scores/submission rates
 // and practice completion progress in a fixed number of queries (no N+1).
 // Archived courses and their exams are left out.
-
-export interface CourseExamAnalytics {
-  id: string;
-  title: string;
-  taskCount: number;
-  totalPoints: number;
-  submittedCount: number;
-  gradingCount: number;
-  avgScore: number | null;
-  avgRate: number | null; // 0..100
-  submissionRate: number; // 0..100
-}
-
-export interface CoursePracticeAnalytics {
-  id: string;
-  title: string;
-  taskCount: number;
-  totalPoints: number;
-  activeStudentCount: number;
-  completedStudentCount: number;
-  avgProgressRate: number; // 0..100 across target students
-  totalSubmissions: number;
-}
-
-export interface CourseDashboardSummary {
-  id: string | null; // null = course-unscoped ("共通（全員対象）")
-  name: string;
-  term: string | null;
-  studentCount: number;
-  exams: CourseExamAnalytics[];
-  practices: CoursePracticeAnalytics[];
-}
-
-export interface TeacherDashboardSummary {
-  overview: {
-    totalCourses: number;
-    totalStudents: number;
-    publishedExams: number;
-    publishedPractices: number;
-    draftCount: number;
-  };
-  courses: CourseDashboardSummary[];
-}
 
 async function loadCourses(): Promise<(Course & { enrollments: { userId: string }[] })[]> {
   const courses = await sql<Course[]>`SELECT * FROM courses WHERE "archivedAt" IS NULL ORDER BY term DESC, name`;

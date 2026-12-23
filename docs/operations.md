@@ -33,7 +33,7 @@
 ## 必要なもの
 
 - Docker（judge 用。構成B では `server` もコンテナで動かします）
-- PostgreSQL（本番は管理された PostgreSQL を推奨。`docker-compose.yml` の `db` は開発用）
+- PostgreSQL **16 以降**（16 と 19 で動作を確認しています。本番は管理された PostgreSQL を推奨。`docker-compose.yml` の `db` は開発用）
 - Node.js **26 以降**（LTS。構成A のみ。構成B ではホストに不要）
 
 ## デプロイ手順（構成B・推奨）
@@ -118,6 +118,15 @@ npm run deploy
 ```
 
 適用していないマイグレーションがある場合、`npm run deploy` は DB を変える前にバックアップを取ったかを確認します（新しい DB では確認しません）。スクリプトから実行する場合は、バックアップを取ったうえで `npm run deploy -- --backed-up` とします。
+
+### PostgreSQL のメジャー版を上げる
+
+アプリの更新とは別の日に、授業のない時期に行います。
+
+1. server を止め、[バックアップ](#バックアップリストア)を取ります。
+2. 管理された PostgreSQL では、そのサービスのアップグレード機能を使います。自前で動かしている場合は、新しい版のデータベースを別に用意し、バックアップをリストアします（メジャー版が違うと、データのディレクトリはそのままでは使えません）。公式の Docker イメージは 18 から、ボリュームの場所が `/var/lib/postgresql/data` ではなく `/var/lib/postgresql` になっています。
+3. `pg_dump` / `pg_restore` も、サーバーと同じかそれより新しい版にします。
+4. server を起動し、`npm run smoke` と、主なテーブルの件数で確認します。
 
 ### 切り戻し
 
@@ -345,6 +354,7 @@ AI作問サポート（教員）と AIヒント等（生徒・演習モードの
 ### 静的アセットのキャッシュとリバースプロキシ圧縮（gzip / brotli）
 
 - Java の「実行」に使う Demitasse の wasm は、アプリと一緒に `/assets` から配信します。そのライセンスに従い、ビルドには `LICENSE` と `THIRD-PARTY-LICENSES.txt` も入れて、`/licenses/demitasse-wasm/` で配信しています（`vite.config.ts` がビルド時にパッケージからコピーします）。
+- アプリにまとめて入っているライブラリ（React・KaTeX・WebLLM など）のライセンスは、ビルド時に `/licenses/third-party.txt` へ出力し、設定画面の「このアプリについて」からリンクしています。学内配信（`scripts/fetch-runtimes.mjs`）では、Monaco と Pyodide のライセンスの文書も一緒に置きます。
 - C の「実行」に使う `@wasmer/sdk` は、ライセンス（`LICENSE.txt`）も含めて `/assets/wasmer-sdk-<版>/` からそのまま配信します。ライセンスは MIT に条件を加えたもので、月間100万ユーザーまたは月商100万米ドルを超える商用サービスで使う場合は、画面に「Wasmer」と表示する必要があります。
 - `server` は Vite のハッシュ付きビルド成果物（`/assets/*`）に `Cache-Control: public, max-age=31536000, immutable`、`index.html`（SPA フォールバックを含む）に `Cache-Control: no-cache` を付与します。
 - リバースプロキシ（Nginx / Caddy 等）で **gzip / brotli 圧縮**を有効にすると、JS/CSS バンドルや JSON 応答の転送量を削減できます（Nginx 例：`gzip on; gzip_types text/plain text/css application/javascript application/json image/svg+xml;`）。
@@ -571,7 +581,7 @@ MAILTO=admin@example.ac.jp
 | Java の提出・解答例検証が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
 | Java の演習の提出・解答例の検証が 429 になる | 同じ人の前の提出・検証がまだ処理中か、judge の待ち行列があふれている。人数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
 | DB に繋がらない（`role "…" does not exist`・`password authentication failed` など） | 接続先のポート違い（開発環境は 5433。5432 だと別の PostgreSQL に繋がることがある）。`DATABASE_URL` を確認 |
-| `npm install` 後に `build` / `lint` / テストが失敗する | Node が古い（`engines` は 26 以降）。`node -v` を確認し、26 以降に上げる |
+| `npm ci` 後に `build` / `lint` / テストが失敗する | Node が古い（`engines` は 26 以降）。`node -v` を確認し、26 以降に上げる |
 | マイグレーションのずれの警告 | 構成A：`npm --prefix server run db:status` で確認 → `db:migrate`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |
 | 構成B の `server` コンテナがすぐ終了する | 起動時のマイグレーションに失敗している（DB に到達できない・権限不足など）。`docker compose -f docker-compose.prod.yml logs server` の `マイグレーション … に失敗しました` などのエラーを確認。適用後に変更されたマイグレーションがあると止まる（ファイルを元に戻し、変更は新しいマイグレーションにする） |
 | 構成B で画像のアップロードが失敗する（`EACCES`） | 以前のイメージで作られた `uploads` ボリュームが root 所有のまま。`docker compose -f docker-compose.prod.yml run --rm -u root server chown node:node /app/server/uploads` で所有者を直す |

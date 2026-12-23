@@ -1,19 +1,12 @@
 import { Router, type ErrorHandler } from './web.ts';
 import type { Schema } from './schema.ts';
+import { HttpError } from './httpError.ts';
+
+export { HttpError };
 
 // Errors from route handlers and middleware — a throw or a rejected promise —
 // reach errorHandler (the server's error handler, see app.ts): lib/web.ts's
 // Router forwards them, so one failing request never takes the process down.
-
-// An expected failure with a status and a user-facing message, thrown from
-// lib/ or a route: errorHandler answers `{ error: message }` with `status`.
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 // Someone else (or another tab) saved these fields after this editor was
 // opened: the later save must not silently undo theirs.

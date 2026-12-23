@@ -2,7 +2,7 @@ import type { Language } from './dbTypes.ts';
 import { judgeSubmission, type OverallStatus } from './judge.ts';
 import { checkJudgeHealth, isJudgeConfigured, runOnJudge } from './judgeClient.ts';
 import { withJudgeSlot } from './executionQueue.ts';
-import { judgeInputFromContainer } from './attempts.ts';
+import { judgeInputFromContainer } from './judgeInput.ts';
 import { SELF_TEST_PROBLEM } from './sampleExams.ts';
 import { checkDb } from './health.ts';
 
