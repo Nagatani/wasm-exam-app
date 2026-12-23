@@ -3,7 +3,7 @@ import { expect } from './expect.ts';
 import { z } from '../src/lib/schema.ts';
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-const assertType = <T extends true>(_: T) => {};
+const assertType = <T extends true>(value: T) => value;
 
 function issue(result: { success: boolean; error?: { issues: { message: string; path: (string | number)[] }[] } }) {
   expect(result.success).toBe(false);
