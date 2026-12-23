@@ -71,6 +71,8 @@ jobs:
       - run: npm run typecheck:test
       - run: npm test
       - run: npm run test:integration
+      # Needs pg_dump / psql 16+ on the runner, like the service above.
+      - run: bash scripts/test-restore.sh
 
   judge:
     name: Judge (Java / C through the sandboxed container)
