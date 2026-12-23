@@ -1,7 +1,10 @@
 import { sql } from './db.ts';
 import type { Exam, SubmissionStatus } from './dbTypes.ts';
-import { audienceStudents } from './audience.ts';
+import { listedStudents } from './audience.ts';
 import { practiceActivityTotals, type ActivitySummary } from './activityLog.ts';
+import { ACTIVITY_CSV_HEADER, activityCsvCells } from './examResults.ts';
+import { toCsv, UTF8_BOM } from './csv.ts';
+import { formatLocalDateTime } from './localDateTime.ts';
 
 // Teacher-facing overview of a PRACTICE-mode exam ("演習の状況"). Practice has
 // no attempts and unlimited resubmission (PracticeSubmission is append-only),
@@ -23,6 +26,9 @@ export interface PracticeStudentTaskCell {
   taskId: string;
   submissionCount: number;
   solved: boolean;
+  // Which submission was the first AC (1-based); null while unsolved. Later
+  // resubmissions don't make the task look harder than it was.
+  attemptsToSolve: number | null;
   bestScore: number | null; // null = never submitted
   lastStatus: string | null;
   lastSubmittedAt: Date | null;
@@ -32,6 +38,8 @@ export interface PracticeStudentRow {
   id: string;
   studentNumber: string;
   displayName: string;
+  // false = taken off the course after working on the set (履修外).
+  enrolled: boolean;
   tasks: PracticeStudentTaskCell[];
   solvedCount: number;
   submissionCount: number;
@@ -59,7 +67,8 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
   if (exam.mode !== 'PRACTICE') return { ok: false, reason: 'not_practice' };
 
   // Same audience rule as the exam grade dashboard (getExamResults).
-  const audience = await audienceStudents(sql, exam.courseId);
+  const audience = await listedStudents(sql, exam);
+  const enrolledIds = new Set(audience.filter((u) => u.enrolled).map((u) => u.id));
 
   const taskIds = exam.tasks.map((t) => t.id);
   const submissions = taskIds.length
@@ -78,12 +87,16 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
       taskId: s.taskId,
       submissionCount: 0,
       solved: false,
+      attemptsToSolve: null,
       bestScore: null,
       lastStatus: null,
       lastSubmittedAt: null,
     };
     cell.submissionCount += 1;
-    cell.solved ||= s.overallStatus === 'AC';
+    if (s.overallStatus === 'AC' && !cell.solved) {
+      cell.solved = true;
+      cell.attemptsToSolve = cell.submissionCount;
+    }
     cell.bestScore = Math.max(cell.bestScore ?? 0, s.score);
     cell.lastStatus = s.overallStatus;
     cell.lastSubmittedAt = s.submittedAt;
@@ -91,7 +104,9 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
   }
 
   const tasks: PracticeTaskStats[] = exam.tasks.map((t) => {
-    const forTask = [...cells.values()].filter((c) => c.taskId === t.id);
+    // The same students as the audience: a teacher's own tries and former
+    // enrollees don't count.
+    const forTask = [...enrolledIds].flatMap((id) => cells.get(key(id, t.id)) ?? []);
     return {
       ...t,
       submissionCount: forTask.reduce((n, c) => n + c.submissionCount, 0),
@@ -108,6 +123,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
           taskId: t.id,
           submissionCount: 0,
           solved: false,
+          attemptsToSolve: null,
           bestScore: null,
           lastStatus: null,
           lastSubmittedAt: null,
@@ -121,6 +137,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
       id: u.id,
       studentNumber: u.studentNumber,
       displayName: u.displayName,
+      enrolled: u.enrolled,
       tasks: row,
       solvedCount: row.filter((c) => c.solved).length,
       submissionCount: row.reduce((n, c) => n + c.submissionCount, 0),
@@ -130,4 +147,42 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
   });
 
   return { ok: true, stats: { exam: { id: exam.id, title: exam.title, courseId: exam.courseId }, tasks, students } };
+}
+
+// The practice set as a CSV (GET /api/exams/:examId/practice-stats/csv):
+// how far each student got rather than points, which practice doesn't grade.
+export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFilename: string; utf8Filename: string } {
+  const header = [
+    '学籍番号',
+    '氏名',
+    '演習名',
+    '正解した問題数',
+    '問題数',
+    '提出回数',
+    '最終提出日時',
+    ...stats.tasks.map((t) => `${t.title}（状況）`),
+    ...stats.tasks.map((t) => `${t.title}（提出回数）`),
+    ...stats.tasks.map((t) => `${t.title}（正解までの回数）`),
+    '履修',
+    ...ACTIVITY_CSV_HEADER,
+  ];
+  const rows = stats.students.map((s) => [
+    s.studentNumber,
+    s.displayName,
+    stats.exam.title,
+    String(s.solvedCount),
+    String(stats.tasks.length),
+    String(s.submissionCount),
+    s.lastSubmittedAt ? formatLocalDateTime(s.lastSubmittedAt) : '',
+    ...s.tasks.map((c) => (c.solved ? '正解' : c.submissionCount > 0 ? '未正解' : '未着手')),
+    ...s.tasks.map((c) => String(c.submissionCount)),
+    ...s.tasks.map((c) => (c.attemptsToSolve !== null ? String(c.attemptsToSolve) : '')),
+    s.enrolled ? '履修中' : '履修外',
+    ...activityCsvCells(s.activity),
+  ]);
+  return {
+    csv: UTF8_BOM + toCsv([header, ...rows]),
+    asciiFilename: `practice-stats-${stats.exam.id}.csv`,
+    utf8Filename: `${stats.exam.title}-演習の状況.csv`,
+  };
 }

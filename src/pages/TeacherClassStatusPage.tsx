@@ -2,12 +2,13 @@ import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
 import { ClassOverview, TeacherOverviewStats } from '../components/teacher/ClassOverview';
+import { RefreshButton } from '../components/RefreshButton';
 import { useTeacherOverview } from '../hooks/useTeacherOverview';
 
 // クラスの状況: the dashboard's overview numbers and per-class summary as a
 // page of its own.
 export function TeacherClassStatusPage() {
-  const { dashboard, error } = useTeacherOverview();
+  const { dashboard, loading, error, updatedAt, reload } = useTeacherOverview();
   return (
     <div className="page">
       <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/teacher' }, { label: 'クラスの状況' }]} />
@@ -15,6 +16,7 @@ export function TeacherClassStatusPage() {
         <PageHeader
           title="クラスの状況"
           description="クラスごとに、公開中の試験の平均得点率・提出率と演習の進み具合を表示します。"
+          actions={<RefreshButton updatedAt={updatedAt} refreshing={loading} onRefresh={() => void reload()} />}
         />
         {error && (
           <p role="alert" className="mb-4 text-sm text-danger">

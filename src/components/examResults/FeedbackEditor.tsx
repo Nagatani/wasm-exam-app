@@ -1,31 +1,41 @@
 import { useState } from 'react';
 import { setSubmissionFeedback } from '../../api/exams';
 import { ApiError } from '../../api/client';
+import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 
 // The teacher's comment on one submission — the student sees it under that
-// task on their result page. Read-only viewers see it without the form.
+// task on their result page. Read-only viewers see it without the form. The
+// text being written lives in the page (useFeedbackDrafts).
 export function FeedbackEditor({
   examId,
   submissionId,
-  initial,
+  taskId,
+  saved: savedComment,
+  feedback,
   readOnly,
   label,
   onSaved,
 }: {
   examId: string;
   submissionId: string;
-  initial: string | null;
+  taskId: string;
+  saved: string | null;
+  feedback: FeedbackDrafts;
   readOnly: boolean;
   label: string;
-  /** The parent's copy must follow: this form is remounted from it when the row is reopened. */
-  onSaved: (feedback: string | null) => void;
+  onSaved: (comment: string | null) => void;
 }) {
-  const [saved, setSaved] = useState(initial ?? '');
-  const [text, setText] = useState(initial ?? '');
+  const saved = savedComment ?? '';
+  const text = feedback.drafts[submissionId] ?? saved;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
   const dirty = text.trim() !== saved;
+  const used = feedback.usedFor(taskId).filter((c) => c !== saved);
+
+  function setText(next: string) {
+    feedback.setDraft(submissionId, next === saved ? null : next);
+  }
 
   if (readOnly) {
     return saved ? (
@@ -40,10 +50,10 @@ export function FeedbackEditor({
     setSaving(true);
     setError(null);
     try {
-      const { feedback } = await setSubmissionFeedback(examId, submissionId, text);
-      setSaved(feedback ?? '');
-      setText(feedback ?? '');
-      onSaved(feedback);
+      const { feedback: comment } = await setSubmissionFeedback(examId, submissionId, text);
+      feedback.setDraft(submissionId, null);
+      if (comment) feedback.noteUsed(taskId, comment);
+      onSaved(comment);
       setFlash(true);
       setTimeout(() => setFlash(false), 2000);
     } catch (err) {
@@ -64,6 +74,7 @@ export function FeedbackEditor({
         aria-label={label}
         rows={2}
         maxLength={2000}
+        disabled={saving}
         className="input w-full text-sm"
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -78,6 +89,22 @@ export function FeedbackEditor({
         >
           {saving ? '保存中...' : 'コメントを保存'}
         </button>
+        {used.length > 0 && (
+          <select
+            aria-label="これまでのコメントから選ぶ"
+            className="input input--sm max-w-xs"
+            value=""
+            disabled={saving}
+            onChange={(e) => setText(text.trim() ? `${text.trimEnd()}\n${e.target.value}` : e.target.value)}
+          >
+            <option value="">これまでのコメントから選ぶ…</option>
+            {used.map((c) => (
+              <option key={c} value={c}>
+                {c.length > 40 ? `${c.slice(0, 40)}…` : c}
+              </option>
+            ))}
+          </select>
+        )}
         {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
         {!dirty && flash && <span className="text-xs font-bold text-success">保存しました</span>}
         {error && <span className="text-xs text-danger">{error}</span>}

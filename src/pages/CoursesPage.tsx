@@ -629,7 +629,7 @@ function CourseRosterPanel({
       <ConfirmDialog
         open={removeTarget !== null}
         title="クラスから外す"
-        message={`${removeTarget?.studentNumber ?? ''} ${removeTarget?.displayName ?? ''} をこのクラスから外します。アカウントと提出は残ります。よろしいですか？`}
+        message={`${removeTarget?.studentNumber ?? ''} ${removeTarget?.displayName ?? ''} をこのクラスから外します。アカウントと提出は残ります。受験や演習の記録がある試験の一覧には「履修外」と表示され、平均などの集計には入りません。よろしいですか？`}
         confirmLabel="外す"
         onConfirm={() => {
           const target = removeTarget;

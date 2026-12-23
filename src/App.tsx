@@ -30,6 +30,9 @@ const StudentResultTaskPage = lazy(() => import('./pages/StudentResultTaskPage')
 const PracticeSetPage = lazy(() => import('./pages/PracticeSetPage').then((m) => ({ default: m.PracticeSetPage })));
 const PracticeTaskPage = lazy(() => import('./pages/PracticeTaskPage').then((m) => ({ default: m.PracticeTaskPage })));
 const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage').then((m) => ({ default: m.ExamResultsPage })));
+const SubmissionReviewPage = lazy(() =>
+  import('./pages/SubmissionReviewPage').then((m) => ({ default: m.SubmissionReviewPage })),
+);
 const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
 const StudentPracticePage = lazy(() =>
   import('./pages/StudentPracticePage').then((m) => ({ default: m.StudentPracticePage })),
@@ -257,6 +260,15 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <ExamResultsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/exams/:examId/results/review"
+            title="提出の確認"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <SubmissionReviewPage />
               </ProtectedRoute>
             }
           />

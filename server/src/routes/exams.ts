@@ -4,14 +4,15 @@ import { defined, sql, updateById } from '../lib/db.ts';
 import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
 import { examTasks, insertTask, nextTaskOrder, withChildren } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { getPracticeStats } from '../lib/practiceStats.ts';
+import { getPracticeStats, practiceStatsCsv, type PracticeStats } from '../lib/practiceStats.ts';
 import { examResultsCsv, getExamResults } from '../lib/examResults.ts';
 import { getTeacherDashboard } from '../lib/teacherDashboard.ts';
 import { languageSchema } from '../lib/language.ts';
 import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../lib/taskPortable.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
-import { createRouter, notFound, parseRequest } from '../lib/http.ts';
+import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
+import type { Response } from '../lib/web.ts';
 import { findUserByStudentNumber } from '../lib/users.ts';
 import {
   accessFor,
@@ -418,25 +419,46 @@ examsRouter.get('/:examId/results/csv', async (req, res) => {
   const results = await getExamResults(req.params.examId);
   if (!results) throw notFound('試験が見つかりません。');
 
-  const { csv, asciiFilename, utf8Filename } = examResultsCsv(results);
+  sendCsv(res, examResultsCsv(results));
+});
+
+function sendCsv(res: Response, file: { csv: string; asciiFilename: string; utf8Filename: string }) {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(utf8Filename)}`,
+    `attachment; filename="${file.asciiFilename}"; filename*=UTF-8''${encodeURIComponent(file.utf8Filename)}`,
   );
-  res.send(csv);
-});
+  res.send(file.csv);
+}
+
+async function practiceStatsOf(examId: string): Promise<PracticeStats> {
+  const result = await getPracticeStats(examId);
+  if (result.ok) return result.stats;
+  if (result.reason === 'not_found') throw notFound('試験が見つかりません。');
+  throw new HttpError(400, '演習モードの試験ではありません。');
+}
 
 // 演習の状況: activity overview of a PRACTICE-mode exam (lib/practiceStats).
 examsRouter.get('/:examId/practice-stats', async (req, res) => {
-  const result = await getPracticeStats(req.params.examId);
-  if (!result.ok) {
-    res
-      .status(result.reason === 'not_found' ? 404 : 400)
-      .json({ error: result.reason === 'not_found' ? '試験が見つかりません。' : '演習モードの試験ではありません。' });
-    return;
-  }
-  res.json(result.stats);
+  res.json(await practiceStatsOf(req.params.examId));
+});
+
+examsRouter.get('/:examId/practice-stats/csv', async (req, res) => {
+  sendCsv(res, practiceStatsCsv(await practiceStatsOf(req.params.examId)));
+});
+
+// One practice submission's per-test outcomes beside the current test cases,
+// fetched when the teacher opens it: a long history would be heavy otherwise.
+examsRouter.get('/:examId/practice-stats/submissions/:submissionId', async (req, res) => {
+  const { examId, submissionId } = req.params;
+  const [submission] = await sql<Pick<PracticeSubmission, 'taskId' | 'results'>[]>`
+    SELECT p."taskId", p.results FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
+    WHERE p.id = ${submissionId} AND t."examId" = ${examId}`;
+  if (!submission) throw notFound('提出が見つかりません。');
+  const testCases = await sql`
+    SELECT id, "order", input, "expectedOutput", "isSample" FROM test_cases
+    WHERE "taskId" = ${submission.taskId} ORDER BY "order", id`;
+  res.json({ results: submission.results, testCases });
 });
 
 // One student's full practice submission history for one task of this
@@ -488,6 +510,18 @@ examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) 
 examsRouter.get('/:examId/students/:studentId/submission-detail', async (req, res) => {
   const { examId, studentId } = req.params;
   res.json(await getSubmissionDetail(examId, studentId, req.query.attempt));
+});
+
+// The comments already written on this exam's submissions, most used first:
+// the same advice often fits many students.
+examsRouter.get('/:examId/feedback-comments', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const comments = await sql<{ taskId: string; comment: string; count: number }[]>`
+    SELECT s."taskId", f.comment, count(*)::int AS count
+    FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
+    WHERE s."examId" = ${req.params.examId}
+    GROUP BY s."taskId", f.comment ORDER BY count DESC, f.comment LIMIT 200`;
+  res.json({ comments });
 });
 
 const feedbackSchema = z.object({
