@@ -11,7 +11,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
-  # Sandboxed compile/run service (Java + C, see judge/Judge.java). Compilation
+  # Sandboxed compile/run service (all five languages, see judge/Judge.java). Compilation
   # and student code execution happen only inside this container — never on
   # the host — so it behaves the same on macOS and Linux. The container
   # itself is the sandbox: no Linux capabilities, read-only root fs, tmpfs
@@ -26,7 +26,7 @@ services:
   # Docker-internal network as `judge`, so judge needs no published port at
   # all and can be given `internal: true` (verified: this — not the network
   # flag alone — is what actually blocks egress without depending on the
-  # Docker flavor). See docs/operations.md "コンテナ化した運用構成".
+  # Docker flavor). See docs/operations.md "構成B".
   judge:
     build: ./judge
     restart: unless-stopped

@@ -1,0 +1,34 @@
+# Version updates, once a month and grouped so they stay reviewable. Security
+# updates are a repository setting and arrive separately, as needed.
+#
+# Left out on purpose: judge/runner (npm) and the Docker base images. They are
+# the student-code runtimes, pinned to match the browser's, and are bumped by
+# hand together with `npm run test:judge` (docs/development.md「依存の更新」).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      frontend:
+        update-types: [minor, patch]
+    ignore:
+      # Must equal the version in judge/runner (server/test/runtimeParity.test.ts).
+      - dependency-name: sucrase
+
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: monthly
+    groups:
+      server:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
