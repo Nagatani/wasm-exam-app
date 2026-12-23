@@ -125,7 +125,7 @@ test('the source is compiled as Main.java, so a public class with another name i
   assert.equal(right.kind === 'run' && right.stdout, 'a\n');
 });
 
-test('the default locale is the judge JDK\'s ("en"), so dates and weekdays print the same', () => {
+test('the default locale is the judge JDK\'s (ja_JP), so dates and weekdays print the same', () => {
   const source = `import java.time.*;
 import java.time.format.*;
 import java.util.Locale;
@@ -136,7 +136,7 @@ void main() {
     IO.println(String.format("%tA", d));
     IO.println(d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
 }`;
-  // What the judge prints for this program (JDK 25, LANG=C.UTF-8).
+  // What the judge prints for this program (JDK 25, -Duser.language=ja -Duser.country=JP).
   const r = runDemitasse(source);
-  assert.equal(r.kind === 'run' && r.stdout, 'en\nTue Dec\nTuesday\nTuesday, December 23, 2025\n');
+  assert.equal(r.kind === 'run' && r.stdout, 'ja_JP\n火 12月\n火曜日\n2025年12月23日火曜日\n');
 });

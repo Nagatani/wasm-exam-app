@@ -50,7 +50,7 @@ const CASES = [
       '}',
       '',
     ].join('\n'),
-    expected: '-9223372036854775808\n1.0E10 0.1 0.3333333333333333 2.35|1,234,567\n{banana=6, date=4, apple=5, cherry=6}\nTue Dec',
+    expected: '-9223372036854775808\n1.0E10 0.1 0.3333333333333333 2.35|1,234,567\n{banana=6, date=4, apple=5, cherry=6}\n火 12月',
   },
 ] as const;
 

@@ -74,6 +74,14 @@ describe('browser ↔ judge runtime parity', () => {
     expect(read('src/runner/clientRunner.ts')).toContain("from '../../judge/runner/shared/output.js'");
   });
 
+  it('the judge\'s JDK and the browser\'s Demitasse run with the same default locale', () => {
+    const browser = read('src/runner/javaResult.ts').match(/JAVA_LOCALE = '(\w+)-(\w+)'/);
+    expect(browser).not.toBeNull();
+    const java = read('judge/Judge.java');
+    expect(java).toContain(`"-Duser.language=${browser![1]}",`);
+    expect(java).toContain(`"-Duser.country=${browser![2]}",`);
+  });
+
   it('the app server and the editor read limits from judge/runner/shared, not a copy', () => {
     expect(read('server/src/lib/judgeClient.ts')).toContain("from '../../../judge/runner/shared/limits.js'");
     expect(read('src/components/TestCaseRow.tsx')).toContain("from '../../judge/runner/shared/limits.js'");

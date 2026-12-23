@@ -569,6 +569,11 @@ public final class Judge {
             "-XX:-UsePerfData",
             "-Xss16m",
             "-Xmx" + memLimitMb + "m",
+            // The default locale is pinned (not left to LANG): ja_JP, as on a
+            // student's Japanese PC, and the browser's Demitasse runs with the
+            // same one (src/runner/javaResult.ts JAVA_LOCALE, runtimeParity.test).
+            "-Duser.language=ja",
+            "-Duser.country=JP",
             "-cp", artifact.toString(),
             "Main");
 
