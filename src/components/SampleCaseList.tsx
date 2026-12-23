@@ -12,7 +12,7 @@ interface SampleCaseListProps {
   onTryInput?: (input: string) => void;
 }
 
-function Block({ label, text }: { label: string; text: string }) {
+export function SampleBlock({ label, text }: { label: string; text: string }) {
   return (
     <div>
       <p className="mb-0.5 font-sans text-2xs font-semibold text-muted">{label}</p>
@@ -43,8 +43,8 @@ export function SampleCaseList({ samples, onTryInput }: SampleCaseListProps) {
               </button>
             )}
           </div>
-          <Block label="入力例" text={tc.input} />
-          <Block label="期待される出力例" text={tc.expectedOutput ?? ''} />
+          <SampleBlock label="入力例" text={tc.input} />
+          <SampleBlock label="期待される出力例" text={tc.expectedOutput ?? ''} />
         </div>
       ))}
     </div>

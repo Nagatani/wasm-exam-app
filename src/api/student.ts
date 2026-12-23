@@ -58,10 +58,13 @@ export function runTask(taskId: string, input: RunInput) {
 }
 
 // Per-task "下書き保存". Overwrites the current attempt's draft for this task;
-// never judged.
+// never judged. A short timeout: saves run one at a time, so one that never
+// answers would hold up every later save and the time-up hand-off.
+export const DRAFT_SAVE_TIMEOUT_MS = 10_000;
 export function saveTaskDraft(taskId: string, code: string, metrics: TaskDraftMetrics) {
   return apiFetch<{ ok: true; updatedAt: string }>(`/api/student/tasks/${taskId}/draft`, {
     method: 'PUT',
+    timeoutMs: DRAFT_SAVE_TIMEOUT_MS,
     body: JSON.stringify({ code, ...metrics }),
   });
 }

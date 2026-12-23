@@ -6,7 +6,7 @@ import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { UserDrawer } from '../components/UserDrawer';
-import { getStudentExam, getStudentTask, runTask, saveTaskDraft } from '../api/student';
+import { getStudentExam, getStudentTask, runTask, DRAFT_SAVE_TIMEOUT_MS, saveTaskDraft } from '../api/student';
 import { prewarmClientRunner, runClientSide } from '../runner/clientRunner';
 import {
   LANGUAGE_FILENAME,
@@ -237,7 +237,16 @@ export function StudentTaskPage() {
         ? { taskId: task.id, code, metrics: currentMetrics(), backupKey }
         : null,
     persist: async ({ taskId: savedTaskId, code: sentCode, metrics, backupKey: savedBackupKey }) => {
-      await saveTaskDraft(savedTaskId, sentCode, metrics);
+      try {
+        await saveTaskDraft(savedTaskId, sentCode, metrics);
+      } catch (err) {
+        // 409: the attempt is over (submitted elsewhere, settled, 差し戻し).
+        // Retrying can't help; the finished page shows what became of it.
+        if (err instanceof ApiError && err.status === 409 && taskRef.current?.id === savedTaskId) {
+          setNoAttempt(true);
+        }
+        throw err;
+      }
       setDraftedTaskIds((prev) => (prev.includes(savedTaskId) ? prev : [...prev, savedTaskId]));
       // Only while this task is still the open one, and only up to the code
       // that was sent: edits typed meanwhile stay unsaved (and backed up).
@@ -304,7 +313,12 @@ export function StudentTaskPage() {
     void (async () => {
       // A failure is fine here: the attempt may already be settled
       // server-side, and the browser-local backup still holds the code.
-      await autosave.saveNow();
+      // Never wait longer than one save may take: an earlier save still in
+      // flight on a dead connection would otherwise keep the student here.
+      await Promise.race([
+        autosave.saveNow(),
+        new Promise((resolve) => setTimeout(resolve, DRAFT_SAVE_TIMEOUT_MS)),
+      ]);
       navigate(`/student/exams/${examId}/finished`, { replace: true });
     })();
     // Runs once, at the moment time runs out; `code` is frozen by then.

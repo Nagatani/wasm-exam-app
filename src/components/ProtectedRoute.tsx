@@ -4,6 +4,7 @@ import { useLocation } from '../lib/routerContext';
 import { useAuth } from '../contexts/useAuth';
 import type { UserRole } from '../types/user';
 import { loginPathFor } from '../lib/returnPath';
+import { SessionExpiredDialog } from './SessionExpiredDialog';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -14,7 +15,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, role, allowPasswordChangePending }: ProtectedRouteProps) {
-  const { profile, loading, unreachable, retry } = useAuth();
+  const { profile, loading, unreachable, sessionExpired, retry } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -56,5 +57,10 @@ export function ProtectedRoute({ children, role, allowPasswordChangePending }: P
     return <Navigate to="/" replace />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {sessionExpired && <SessionExpiredDialog studentNumber={profile.studentNumber} />}
+    </>
+  );
 }

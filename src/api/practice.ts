@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, LONG_TIMEOUT_MS } from './client';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type {
   PracticeExamDetail,
@@ -48,7 +48,7 @@ export function runPracticeTask(taskId: string, input: RunInput) {
 // Judges and records the result as a PracticeSubmission (unlimited history).
 export function submitPracticeTask(taskId: string, input: RunInput) {
   return apiFetch<PracticeSubmitResult>(`/api/student/practice/tasks/${taskId}/submit`, {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(input),
   });
 }

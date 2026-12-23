@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, LONG_TIMEOUT_MS } from './client';
 import type { UserProfile } from '../types/user';
 import type { Language } from '../types/exam';
 
@@ -48,7 +48,7 @@ export interface SelfTestReport {
 // 採点環境の自己診断: a known-good program in every language through the
 // judge and the server's verdict logic.
 export function runSelfTest() {
-  return apiFetch<SelfTestReport>('/api/admin/self-test', { method: 'POST', body: '{}' });
+  return apiFetch<SelfTestReport>('/api/admin/self-test', { method: 'POST', timeoutMs: LONG_TIMEOUT_MS, body: '{}' });
 }
 
 export function promoteToTeacher(targetStudentNumber: string) {

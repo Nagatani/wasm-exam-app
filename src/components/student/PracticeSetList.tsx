@@ -53,7 +53,7 @@ export function PracticeSetList({
                   )}
                   {exam.isNew && <span className="badge badge--highlight ml-2 text-xs">新着</span>}
                 </p>
-                {exam.description && <p className="text-sm text-muted">{exam.description}</p>}
+                {exam.description && <p className="whitespace-pre-wrap text-sm text-muted">{exam.description}</p>}
                 <p className="text-sm text-muted">
                   問題数: {exam.taskCount} ・ 合計 {exam.totalPoints}点 ・ 時間制限なし
                   {exam.submissionCount > 0 && ` ・ 提出 ${exam.submissionCount}回`}
