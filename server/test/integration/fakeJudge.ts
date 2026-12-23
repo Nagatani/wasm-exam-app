@@ -1,5 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { MAX_CODE_BYTES, MAX_JUDGE_REQUEST_BYTES } from '../../../judge/runner/shared/limits.js';
 
 // A stand-in for the judge container (judge/Judge.java's protocol) so the
 // integration suite exercises the real grading path — submit → GRADING →
@@ -92,8 +93,12 @@ export class FakeJudge {
         const chunks: Buffer[] = [];
         req.on('data', (c: Buffer) => chunks.push(c));
         req.on('end', () => {
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as RunRequest;
+          const raw = Buffer.concat(chunks);
+          const body = JSON.parse(raw.toString('utf8')) as RunRequest;
           this.runs.push(body);
+          // The size limits of Judge.java.
+          if (raw.length > MAX_JUDGE_REQUEST_BYTES) return send(413, { error: 'request_too_large' });
+          if (Buffer.byteLength(body.code) > MAX_CODE_BYTES) return send(400, { error: 'code_too_large' });
           void (this.held ?? Promise.resolve()).then(() => send(200, run(body)));
         });
         return;

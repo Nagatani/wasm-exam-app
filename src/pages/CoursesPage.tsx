@@ -1,4 +1,4 @@
-import { courseDeletionMessage } from '../lib/deletionMessage';
+import { courseDeletable, courseDeletionMessage } from '../lib/deletionMessage';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
@@ -715,6 +715,7 @@ function CourseRosterPanel({
         title="クラスを削除"
         message={courseDeletionMessage(detail)}
         confirmLabel="削除する"
+        confirmDisabled={!courseDeletable(detail)}
         onConfirm={() => {
           setDeleteConfirmOpen(false);
           void handleDeleteCourse();

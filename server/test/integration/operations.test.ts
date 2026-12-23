@@ -20,7 +20,7 @@ import {
 import { sweepGrading } from '../../src/lib/gradingSweeper.ts';
 import { clearHealthCache } from '../../src/lib/health.ts';
 import { SELF_TEST_LANGUAGES } from '../../src/lib/selfTest.ts';
-import { createSql } from '../../src/lib/db.ts';
+import { createSql, sql } from '../../src/lib/db.ts';
 import { isDbUnavailable } from '../../src/lib/http.ts';
 
 // Operational safety nets: health endpoints, the grading self-test, the
@@ -147,6 +147,43 @@ describe('grading sweeper', () => {
       backlog: { waiting: 0, oldestSubmittedAt: null, delayed: false },
       waitingAttempts: [],
     });
+  });
+
+  it('a submission the judge refuses waits for a teacher, without retries, until its task is fixed', async () => {
+    const { studentId } = await inProgressAttempt(10);
+    const teacher = new Client();
+    await teacher.post('/api/auth/login', { studentNumber: 'teacher01', password: PASSWORD });
+    const student = new Client();
+    await student.post('/api/auth/login', { studentNumber: 's001', password: PASSWORD });
+    const attempt = await one('exam_attempts', { studentId });
+    const task = await one('tasks', { examId: attempt.examId });
+    // Stored before saving such an input was refused.
+    const [big] = await sql<{ id: string; input: string }[]>`
+      SELECT id, input FROM test_cases WHERE "taskId" = ${task.id} ORDER BY "order" LIMIT 1`;
+    await update('test_cases', { id: big.id }, { input: 'x'.repeat(2_000_000) });
+
+    await student.post(`/api/student/exams/${attempt.examId}/submit`);
+    await waitForGradingIdle();
+    expect(fakeJudge.runs.length).toBe(1);
+    // Not retried by the sweeper either; no verdict is made up.
+    expect(await sweepGrading()).toEqual({ settled: 0, requeued: 0 });
+    expect(await one('exam_attempts', { studentId })).toMatchObject({ status: 'GRADING', score: null });
+    expect(await count('submissions')).toBe(0);
+    const { body } = await teacher.get('/api/admin/service-health');
+    expect(body.backlog).toMatchObject({ waiting: 1, delayed: false, rejected: 1 });
+    expect(body.waitingAttempts[0].failure).toMatchObject({ count: 1, rejected: { taskId: task.id } });
+    expect(body.waitingAttempts[0].failure.message).toContain('request_too_large');
+
+    // By hand it is tried again, and refused again.
+    expect((await teacher.post('/api/admin/grading/retry')).body).toEqual({ queued: 1 });
+    await waitForGradingIdle();
+    expect(fakeJudge.runs.length).toBe(2);
+
+    expect((await teacher.patch(`/api/test-cases/${big.id}`, { input: big.input })).status).toBe(200);
+    expect(await sweepGrading()).toEqual({ settled: 0, requeued: 1 });
+    await waitForGradingIdle();
+    expect(await one('exam_attempts', { studentId })).toMatchObject({ status: 'SUBMITTED', score: 10 });
+    expect((await teacher.get('/api/admin/service-health')).body.backlog).toMatchObject({ waiting: 0, rejected: 0 });
   });
 });
 

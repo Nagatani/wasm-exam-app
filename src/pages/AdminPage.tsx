@@ -53,6 +53,8 @@ function MessageLine({ id, message }: { id?: string; message: Message }) {
 
 // What a failed try's message (server/src/lib/judgeClient.ts) means.
 function failureReason(message: string): string {
+  if (message.includes('request_too_large')) return 'テストケースの入力が大きすぎる';
+  if (message.includes('code_too_large')) return '提出されたコードが大きすぎる';
   if (message.startsWith('judge_unreachable')) return 'judge に接続できない、または応答が時間内に返らない';
   if (message.startsWith('judge_status_')) return 'judge が採点に失敗した';
   if (message.startsWith('judge_bad_response')) return 'judge の応答が正しくない';
@@ -81,7 +83,7 @@ function GradingBacklogPanel({ health, onRetried }: { health: ServiceHealth; onR
 
   if (!backlog || (backlog.waiting === 0 && !message)) return null;
   return (
-    <section aria-label="採点待ちの受験" className={`callout ${backlog.delayed ? 'callout--danger' : 'callout--accent'}`}>
+    <section aria-label="採点待ちの受験" className={`callout ${backlog.delayed || backlog.rejected > 0 ? 'callout--danger' : 'callout--accent'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-bold">
           採点待ち {backlog.waiting}件
@@ -100,7 +102,18 @@ function GradingBacklogPanel({ health, onRetried }: { health: ServiceHealth; onR
                 {a.examTitle}
               </Link>{' '}
               {a.studentNumber} {a.displayName}（提出 {formatDateTime(a.submittedAt)}）
-              {a.failure && (
+              {a.failure?.rejected && (
+                <span className="block text-danger" title={a.failure.message}>
+                  採点できません：「{a.failure.rejected.taskTitle}」— {failureReason(a.failure.message)}。
+                  {a.failure.message.includes('code_too_large')
+                    ? '成績画面から差し戻して、受け直してもらってください。'
+                    : '問題のテストケースを直すと、自動で採点し直します。'}{' '}
+                  <Link to={`/teacher/exams/${a.examId}/tasks/${a.failure.rejected.taskId}`} className="link">
+                    問題を開く
+                  </Link>
+                </span>
+              )}
+              {a.failure && !a.failure.rejected && (
                 <span className="block text-caution" title={a.failure.message}>
                   {a.failure.count}回失敗：{failureReason(a.failure.message)}（{formatDateTime(a.failure.at)}）
                 </span>
@@ -110,7 +123,7 @@ function GradingBacklogPanel({ health, onRetried }: { health: ServiceHealth; onR
         </ul>
       )}
       {backlog.waiting > waitingAttempts.length && waitingAttempts.length > 0 && (
-        <p className="mt-1 text-xs text-muted">古い順に{waitingAttempts.length}件を表示しています。</p>
+        <p className="mt-1 text-xs text-muted">先頭の{waitingAttempts.length}件を表示しています。</p>
       )}
     </section>
   );

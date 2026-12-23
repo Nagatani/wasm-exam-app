@@ -5,7 +5,7 @@ import type { ExamMode, ExamStatus, Submission, SubmissionStatus } from './dbTyp
 import { taskWithTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { judgeInputFromContainer } from './judgeInput.ts';
-import { runOnJudge } from './judgeClient.ts';
+import { JudgeRejectedError, runOnJudge } from './judgeClient.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
 import { judgeSubmission } from './judge.ts';
 import { computeRetryDelayMs } from './grading.ts';
@@ -135,7 +135,7 @@ async function regradeWithRetries(actor: Actor, submissionId: string) {
     try {
       return await regradeSubmission(actor, submissionId);
     } catch (err) {
-      if (attempt >= MAX_TRIES) throw err;
+      if (attempt >= MAX_TRIES || err instanceof JudgeRejectedError) throw err;
       await new Promise((resolve) => setTimeout(resolve, computeRetryDelayMs(attempt - 1)));
     }
   }
