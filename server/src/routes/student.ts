@@ -13,7 +13,8 @@ import {
   startAttempt,
   submitAttempt,
 } from '../lib/studentExams.ts';
-import { MAX_CODE_LENGTH, runAndJudge } from '../lib/execution.ts';
+import { runAndJudge } from '../lib/execution.ts';
+import { codeField } from '../lib/judgeLimits.ts';
 import { getStudentResultTask } from '../lib/studentResultDetail.ts';
 import { studentAnnouncements } from '../lib/announcements.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
@@ -96,7 +97,7 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
 const DRAFT_GRACE_MS = 10_000;
 
 const draftSchema = z.object({
-  code: z.string().max(MAX_CODE_LENGTH),
+  code: codeField,
   keystrokeCount: z.number().int().nonnegative(),
   pasteCount: z.number().int().nonnegative(),
   pastedCharCount: z.number().int().nonnegative(),

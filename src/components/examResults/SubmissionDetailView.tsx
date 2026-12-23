@@ -12,12 +12,14 @@ export function SubmissionDetailView({
   loading,
   readOnly,
   onSelectAttempt,
+  onFeedbackSaved,
 }: {
   examId: string;
   detail: SubmissionDetail;
   loading: boolean;
   readOnly: boolean;
   onSelectAttempt: (attemptNumber: number) => void;
+  onFeedbackSaved: (submissionId: string, feedback: string | null) => void;
 }) {
   const isLatest = detail.attemptNumber === detail.latestAttemptNumber;
   return (
@@ -106,6 +108,7 @@ export function SubmissionDetailView({
               initial={t.feedback}
               readOnly={readOnly}
               label={`${t.title}への生徒へのコメント`}
+              onSaved={(feedback) => onFeedbackSaved(t.submissionId!, feedback)}
             />
           )}
 

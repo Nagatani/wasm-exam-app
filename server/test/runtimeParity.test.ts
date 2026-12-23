@@ -10,6 +10,8 @@ import { describe, it } from 'node:test';
 import { expect } from './expect.ts';
 import {
   JAVA_MEMORY_LIMIT_MB,
+  MAX_CODE_BYTES,
+  MAX_JUDGE_REQUEST_BYTES,
   JAVA_TIME_LIMIT_MS,
   PYODIDE_VERSION,
   RUN_TIME_LIMIT_MS,
@@ -68,6 +70,9 @@ describe('browser ↔ judge runtime parity', () => {
 
   it('the judge cuts output at the shared limit with the shared marker', () => {
     const java = read('judge/Judge.java');
+    const grouped = (n: number) => n.toLocaleString('en-US').replace(/,/g, '_');
+    expect(java).toContain(`MAX_CODE_BYTES = ${grouped(MAX_CODE_BYTES)};`);
+    expect(java).toContain(`MAX_REQUEST_BYTES = ${grouped(MAX_JUDGE_REQUEST_BYTES)};`);
     expect(java).toContain(`MAX_STREAM_BYTES = ${OUTPUT_LIMIT_BYTES / 1024} * 1024;`);
     expect(java).toContain(`TRUNCATED_MARKER = ${JSON.stringify(OUTPUT_TRUNCATED_MARKER)};`);
     expect(read('judge/runner/run.mjs')).toContain("from './shared/output.js'");

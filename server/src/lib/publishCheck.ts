@@ -9,6 +9,8 @@ import { isJudgeConfigured } from './judgeClient.ts';
 import { LANGUAGE_NAME } from './language.ts';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads.ts';
 import { OUTPUT_LIMIT_BYTES, outputBytes } from '../../../judge/runner/shared/output.js';
+import { MAX_TASK_INPUT_BYTES } from '../../../judge/runner/shared/limits.js';
+import { TASK_INPUT_LIMIT_TEXT, testInputBytes } from './judgeLimits.ts';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../../shared/scaffold.js';
 import { examObjectives } from './examObjectives.ts';
 
@@ -74,6 +76,14 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         level: 'error',
         taskId: t.id,
         message: `${label}: 期待される出力が ${OUTPUT_LIMIT_BYTES / 1024}KB を超えるテストケースがあります（出力の上限を超えるため、誰も正解できません）。`,
+      });
+    }
+    // Imported or saved before the limit was checked on save.
+    if (testInputBytes(t.testCases.map((tc) => tc.input)) > MAX_TASK_INPUT_BYTES) {
+      issues.push({
+        level: 'error',
+        taskId: t.id,
+        message: `${label}: テストケースの入力が大きすぎて採点できません（${TASK_INPUT_LIMIT_TEXT}）。`,
       });
     }
     if (t.testCases.some((tc) => tc.expectedOutput.trim() === '')) {

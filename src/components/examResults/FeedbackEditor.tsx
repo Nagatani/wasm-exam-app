@@ -10,12 +10,15 @@ export function FeedbackEditor({
   initial,
   readOnly,
   label,
+  onSaved,
 }: {
   examId: string;
   submissionId: string;
   initial: string | null;
   readOnly: boolean;
   label: string;
+  /** The parent's copy must follow: this form is remounted from it when the row is reopened. */
+  onSaved: (feedback: string | null) => void;
 }) {
   const [saved, setSaved] = useState(initial ?? '');
   const [text, setText] = useState(initial ?? '');
@@ -40,6 +43,7 @@ export function FeedbackEditor({
       const { feedback } = await setSubmissionFeedback(examId, submissionId, text);
       setSaved(feedback ?? '');
       setText(feedback ?? '');
+      onSaved(feedback);
       setFlash(true);
       setTimeout(() => setFlash(false), 2000);
     } catch (err) {
