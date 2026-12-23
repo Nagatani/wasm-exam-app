@@ -133,3 +133,42 @@ test('verifying a solution says why it failed, and whether Java also runs for th
   await expect(page.getByRole('heading', { level: 1, name: /Java の和/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '採点と同じ環境で実行' })).toBeVisible();
 });
+
+test("two tabs on one task: the later save doesn't undo the earlier one", async ({ page, context }) => {
+  await apiLoginTeacher(page.request);
+  const { exam } = await api(page, 'post', '/api/exams', { title: 'E2E 同時編集', mode: 'EXAM', timeLimitMinutes: 30 });
+  const { task } = await api(page, 'post', `/api/exams/${exam.id}/tasks`, { title: '元の題名', points: 10 });
+  const url = `/teacher/exams/${exam.id}/tasks/${task.id}`;
+  const other = await context.newPage();
+  for (const p of [page, other]) {
+    await p.goto(url);
+    await expect(p.getByLabel('タイトル')).toHaveValue('元の題名');
+  }
+
+  await page.getByLabel('タイトル').fill('先に変えた題名');
+  await page.getByRole('button', { name: '基本情報を保存' }).click();
+  await expect(page.getByText('未保存の変更があります')).toHaveCount(0);
+
+  // Another field: saved, and the title stays the first tab's.
+  await other.getByLabel('配点').fill('25');
+  await other.getByRole('button', { name: '基本情報を保存' }).click();
+  await expect(other.getByLabel('タイトル')).toHaveValue('先に変えた題名');
+  await expect(other.getByText('未保存の変更があります')).toHaveCount(0);
+
+  // The same field, behind: refused, and the text stays in the form.
+  await page.getByLabel('配点').fill('30');
+  await page.getByRole('button', { name: '基本情報を保存' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '先に変更しています（配点）' })).toBeVisible();
+  await expect(page.getByLabel('配点')).toHaveValue('30');
+
+  // What was done to the exam, from its settings.
+  await api(page, 'patch', `/api/exams/${exam.id}`, { status: 'PUBLISHED' });
+  await other.goto(`/teacher/exams/${exam.id}/settings`);
+  await other.getByRole('link', { name: 'この試験の操作履歴' }).click();
+  await expect(other.getByRole('cell', { name: '下書き → 公開' })).toBeVisible();
+  await other.getByLabel(/絞り込み/).fill('どこにもない');
+  await expect(other.getByText('該当する操作はありません。')).toBeVisible();
+  await other.getByLabel(/絞り込み/).fill('同時編集');
+  await expect(other.getByRole('cell', { name: '公開状態の変更' })).toBeVisible();
+  if (process.env.SHOT_DIR) await other.screenshot({ path: `${process.env.SHOT_DIR}/history.png` });
+});

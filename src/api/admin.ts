@@ -115,6 +115,24 @@ export function transferExams(fromStudentNumber: string, toStudentNumber: string
   });
 }
 
+export interface AuditLog {
+  id: string;
+  at: string;
+  actorLabel: string;
+  action: string;
+  actionLabel: string;
+  examId: string | null;
+  examTitle: string | null;
+  subject: string | null;
+  detail: string;
+}
+
+// 操作履歴, newest first, a page at a time.
+export function listAuditLogs({ examId, q, offset }: { examId?: string; q?: string; offset?: number }) {
+  const query = new URLSearchParams({ examId: examId ?? '', q: q ?? '', offset: String(offset ?? 0) });
+  return apiFetch<{ logs: AuditLog[]; hasMore: boolean }>(`/api/admin/audit-logs?${query}`);
+}
+
 export interface TeacherAccount {
   id: string;
   studentNumber: string;

@@ -49,6 +49,12 @@ export function useSolutionCheck(
     return null;
   }
 
+  // Changing the expected output from the one shown here only.
+  function adoptedOutput(id: string, actual: string) {
+    const shown = task?.testCases.find((tc) => tc.id === id)?.expectedOutput;
+    return { expectedOutput: actual, expected: { expectedOutput: shown } };
+  }
+
   // For the publish check: the last result, sent again after a save since the
   // server ignores one that isn't about what is saved.
   const lastReport = useRef<SolutionCheckReport | null>(null);
@@ -257,7 +263,7 @@ export function useSolutionCheck(
       return;
     }
     try {
-      const { testCase: updated } = await updateTestCase(testCaseId, { expectedOutput: actual });
+      const { testCase: updated } = await updateTestCase(testCaseId, adoptedOutput(testCaseId, actual));
       setTask((prev) =>
         prev
           ? { ...prev, testCases: prev.testCases.map((t) => (t.id === updated.id ? updated : t)) }
@@ -278,7 +284,7 @@ export function useSolutionCheck(
     setCheckError(blocked.length > 0 ? `反映しなかったテストケースがあります：${blocked.join(' ')}` : null);
     try {
       const results = await Promise.allSettled(
-        targets.map((t) => updateTestCase(t.testCaseId, { expectedOutput: t.actual })),
+        targets.map((t) => updateTestCase(t.testCaseId, adoptedOutput(t.testCaseId, t.actual))),
       );
       const updatedById = new Map<string, TestCase>();
       let failedCount = 0;

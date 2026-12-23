@@ -1,3 +1,4 @@
+import { recordAudit, type Actor } from './auditLog.ts';
 import type { Db } from './db.ts';
 import { sql } from './db.ts';
 
@@ -9,14 +10,16 @@ import { sql } from './db.ts';
  */
 export async function transferExams(
   db: typeof sql,
+  actor: Actor,
   input: { examIds: string[]; toUserId: string; keepAsEditor: boolean },
 ): Promise<number> {
   if (input.examIds.length === 0) return 0;
   return db.begin(async (tx) => {
-    const exams = await tx<{ id: string; createdById: string }[]>`
-      SELECT id, "createdById" FROM exams
-      WHERE id IN ${tx(input.examIds)} AND "createdById" <> ${input.toUserId}
-      FOR UPDATE`;
+    const exams = await tx<{ id: string; createdById: string; creator: string }[]>`
+      SELECT e.id, e."createdById", u."studentNumber" || ' ' || u."displayName" AS creator
+      FROM exams e JOIN users u ON u.id = e."createdById"
+      WHERE e.id IN ${tx(input.examIds)} AND e."createdById" <> ${input.toUserId}
+      FOR UPDATE OF e`;
     if (exams.length === 0) return 0;
     const ids = exams.map((e) => e.id);
     await tx`UPDATE exams SET "createdById" = ${input.toUserId} WHERE id IN ${tx(ids)}`;
@@ -25,6 +28,14 @@ export async function transferExams(
       await tx`
         INSERT INTO exam_editors ${tx(exams.map((e) => ({ examId: e.id, userId: e.createdById })))}
         ON CONFLICT DO NOTHING`;
+    }
+    for (const exam of exams) {
+      await recordAudit(tx, actor, {
+        action: 'EXAM_CREATOR',
+        examId: exam.id,
+        userId: input.toUserId,
+        detail: `変更前: ${exam.creator}`,
+      });
     }
     return exams.length;
   });

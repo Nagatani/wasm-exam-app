@@ -1,4 +1,5 @@
 import { z } from '../lib/schema.ts';
+import { recordAudit, type Actor } from '../lib/auditLog.ts';
 import { sql, isUniqueViolation } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
 import { hashPassword } from '../lib/password.ts';
@@ -68,15 +69,18 @@ const displayNamesSchema = z.object({
 studentsRouter.post('/display-names', async (req, res) => {
   const { updates } = parseRequest(displayNamesSchema, req.body);
   const names = new Map(updates.map((u) => [u.studentNumber, u.displayName]));
-  const users = await sql<Pick<User, 'id' | 'studentNumber' | 'role'>[]>`
-    SELECT id, "studentNumber", role FROM users WHERE "studentNumber" IN ${sql([...names.keys()])}`;
+  const users = await sql<Pick<User, 'id' | 'studentNumber' | 'displayName' | 'role'>[]>`
+    SELECT id, "studentNumber", "displayName", role FROM users WHERE "studentNumber" IN ${sql([...names.keys()])}`;
   if (users.length < names.size) throw notFound('その学籍番号のアカウントは見つかりません。');
   if (!req.user!.isAdmin && users.some((u) => u.role !== 'STUDENT')) {
     throw new HttpError(403, '教員の氏名を変更できるのは管理者だけです。');
   }
   await sql.begin(async (tx) => {
     for (const u of users) {
-      await tx`UPDATE users SET "displayName" = ${names.get(u.studentNumber)!} WHERE id = ${u.id}`;
+      const name = names.get(u.studentNumber)!;
+      if (name === u.displayName) continue;
+      await tx`UPDATE users SET "displayName" = ${name} WHERE id = ${u.id}`;
+      await recordAudit(tx, req.user!, { action: 'NAME_CHANGED', userId: u.id, detail: `変更前: ${u.displayName}` });
     }
   });
   for (const u of users) invalidateSessionCacheForUser(u.id);
@@ -112,6 +116,8 @@ studentsRouter.post('/set-disabled', async (req, res) => {
     const ids = targets.map((u) => u.id);
     await sql.begin(async (tx) => {
       await tx`UPDATE users SET "disabledAt" = ${input.disabled ? new Date() : null} WHERE id IN ${tx(ids)}`;
+      const action = input.disabled ? 'ACCOUNT_DISABLED' : 'ACCOUNT_ENABLED';
+      for (const userId of ids) await recordAudit(tx, req.user!, { action, userId });
       if (!input.disabled) return;
       await tx`UPDATE sessions SET revoked = true WHERE "userId" IN ${tx(ids)} AND NOT revoked`;
       await tx`
@@ -128,7 +134,7 @@ studentsRouter.post('/set-disabled', async (req, res) => {
 // A new random initial password + mustChangePassword, every session revoked
 // and the user's pending reset requests approved — one transaction. Returns
 // the plaintext password for the slip.
-async function reissueInitialPassword(userId: string, resolvedById: string): Promise<string> {
+async function reissueInitialPassword(userId: string, actor: Actor): Promise<string> {
   const initialPassword = generateInitialPassword();
   const passwordHash = await hashPassword(initialPassword);
   await sql.begin(async (tx) => {
@@ -138,8 +144,9 @@ async function reissueInitialPassword(userId: string, resolvedById: string): Pro
     await tx`UPDATE sessions SET revoked = true WHERE "userId" = ${userId} AND NOT revoked`;
     await tx`
       UPDATE password_reset_requests
-      SET status = 'APPROVED', "resolvedAt" = ${new Date()}, "resolvedById" = ${resolvedById}
+      SET status = 'APPROVED', "resolvedAt" = ${new Date()}, "resolvedById" = ${actor.id}
       WHERE "userId" = ${userId} AND status = 'PENDING'`;
+    await recordAudit(tx, actor, { action: 'PASSWORD_REISSUED', userId });
   });
   invalidateSessionCacheForUser(userId);
   return initialPassword;
@@ -297,7 +304,7 @@ studentsRouter.post('/reset-password', async (req, res) => {
     return;
   }
 
-  const initialPassword = await reissueInitialPassword(target.id, req.user!.id);
+  const initialPassword = await reissueInitialPassword(target.id, req.user!);
   clearLoginFailuresFor(target.studentNumber);
 
   res.json({
@@ -335,7 +342,7 @@ studentsRouter.post('/reset-requests/:id/approve', async (req, res) => {
     return;
   }
 
-  const initialPassword = await reissueInitialPassword(request.id, req.user!.id);
+  const initialPassword = await reissueInitialPassword(request.id, req.user!);
   clearLoginFailuresFor(request.studentNumber);
 
   res.json({

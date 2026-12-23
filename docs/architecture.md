@@ -131,6 +131,8 @@ sequenceDiagram
 - ログインは学籍番号とパスワードです。セッションは DB に保存し、ブラウザには `httpOnly` の Cookie で渡します。DB にあるので、強制ログアウトがすぐに効きます。
 - 役割は生徒（`STUDENT`）と教員（`TEACHER`）で、教員の一部が管理者（`isAdmin`）です。最初に登録した1人が管理者の教員になり、以後の昇格は教員が行います。使わなくなったアカウントは無効（`disabledAt`）にします。記録は残り、ログインはできません。
 - 教員はすべての試験を閲覧できます。編集できるのは、作成者・共同担当者・管理者だけです（`server/src/lib/examAccess.ts`）。
+- 成績・試験・アカウントを変える教員の操作は、同じトランザクションで `audit_logs`（操作履歴。追記だけ）に残します（`server/src/lib/auditLog.ts`）。
+- 問題や試験の保存では、変更した項目と、画面を開いたときのその値（`expected`）を送ります。DB の値がそれと違えば 409 を返し、ほかの人の変更を上書きしません。
 
 | API | 使える人 | 内容 |
 |---|---|---|
@@ -139,7 +141,7 @@ sequenceDiagram
 | `/api/student`、`/api/student/practice` | ログインした人 | 受験、演習、結果、お知らせ |
 | `/api/exams`、`/api/tasks`、`/api/test-cases`、`/api/task-bank`、`/api/uploads` | 教員 | 作問、成績、画像 |
 | `/api/courses`、`/api/students`、`/api/announcements` | 教員 | クラス、生徒アカウント、お知らせ |
-| `/api/admin` | 教員（管理者の変更は管理者だけ） | 昇格、サービス状態、自己診断 |
+| `/api/admin` | 教員（管理者の変更は管理者だけ） | 昇格、サービス状態、自己診断、操作履歴 |
 
 ルートは `server/src/app.ts` で登録し、処理の本体は `server/src/lib/` にあります。
 
@@ -166,6 +168,7 @@ erDiagram
 | まとまり | テーブル |
 |---|---|
 | アカウント | `users`、`sessions`、`recovery_codes`、`password_reset_requests` |
+| 操作履歴 | `audit_logs` |
 | クラス・連絡 | `courses`、`enrollments`、`announcements` |
 | 作問 | `exams`、`exam_editors`（共同担当者）、`exam_objectives`（学習のねらい）、`tasks`、`test_cases`、`solutions` |
 | 試験 | `exam_attempts`、`task_drafts`、`submissions`、`submission_feedback`（コメント）、`exam_time_extensions`（時間延長）、`exam_attempt_grants`（追加受験） |

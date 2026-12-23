@@ -29,6 +29,7 @@ import {
   type PendingResetRequest,
 } from '../api/students';
 import { ApiError } from '../api/client';
+import { AuditHistory } from '../components/admin/AuditHistory';
 import { AccountSearch } from '../components/accounts/AccountSearch';
 import { DisableAccounts } from '../components/accounts/DisableAccounts';
 import { LoginLocks } from '../components/accounts/LoginLocks';
@@ -763,12 +764,13 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
   );
 }
 
-type AdminSectionId = 'overview' | 'accounts' | 'roles' | 'dev';
+type AdminSectionId = 'overview' | 'accounts' | 'roles' | 'history' | 'dev';
 
 const SECTIONS: { id: AdminSectionId; label: string; path: string; group: string }[] = [
   { id: 'overview', label: '概要', path: '/teacher/admin', group: '運用' },
   { id: 'accounts', label: 'アカウント対応', path: '/teacher/admin/accounts', group: '運用' },
   { id: 'roles', label: '権限', path: '/teacher/admin/roles', group: '運用' },
+  { id: 'history', label: '操作履歴', path: '/teacher/admin/history', group: '運用' },
   { id: 'dev', label: '開発・動作確認', path: '/teacher/admin/dev', group: 'その他' },
 ];
 
@@ -875,6 +877,15 @@ export function AdminPage() {
                 <TransferExams />
               </SettingsSection>
             </>
+          )}
+
+          {current.id === 'history' && (
+            <SettingsSection
+              title="操作履歴"
+              description="差し戻し・再採点・時間延長・削除・公開状態の変更や、アカウントへの操作を、誰がいつ行ったかの記録です。消したり書き換えたりはできません。"
+            >
+              <AuditHistory />
+            </SettingsSection>
           )}
 
           {current.id === 'dev' && (

@@ -53,9 +53,10 @@ export function submitPracticeTask(taskId: string, input: RunInput) {
   });
 }
 
-export function getPracticeTaskSubmissions(taskId: string) {
-  return apiFetch<{ submissions: PracticeSubmissionSummary[] }>(
-    `/api/student/practice/tasks/${taskId}/submissions`,
+// Latest first, a page at a time.
+export function getPracticeTaskSubmissions(taskId: string, offset = 0) {
+  return apiFetch<{ submissions: PracticeSubmissionSummary[]; hasMore: boolean }>(
+    `/api/student/practice/tasks/${taskId}/submissions?offset=${offset}`,
   );
 }
 

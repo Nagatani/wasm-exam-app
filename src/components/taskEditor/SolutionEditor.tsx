@@ -86,7 +86,7 @@ export function SolutionEditor({
     setSaving(true);
     setSaveError(null);
     try {
-      await upsertSolution(taskId, language, code);
+      await upsertSolution(taskId, language, code, savedCode);
       setSavedCode(code);
       onSaved?.(language, code);
       setSaved(true);

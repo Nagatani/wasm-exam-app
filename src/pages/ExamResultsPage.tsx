@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { useParams } from '../lib/routerContext';
+import { useNavigate, useParams } from '../lib/routerContext';
 import { deleteStudentExamResults, downloadExamResultsCsv, getExamResults } from '../api/exams';
 import { ApiError } from '../api/client';
 import type { ExamResults, StudentResultRow } from '../types/exam';
@@ -76,6 +76,10 @@ export function ExamResultsPage() {
   });
   const [regradeScope, setRegradeScope] = useState<'all' | 'stale' | null>(null);
   const beforeNavigate = confirmLeaveIfDirty(feedback.dirty);
+  const navigate = useNavigate();
+  async function openHistory() {
+    if (await beforeNavigate()) navigate(`/teacher/admin/history?exam=${examId}`);
+  }
   const [aiAssistEnabled, setAiAssistEnabled] = useState(() => isAiAssistEnabled());
   useEffect(() => {
     return onAiAssistSettingsChanged(() => {
@@ -192,6 +196,11 @@ export function ExamResultsPage() {
                 ariaLabel="成績のその他の操作"
                 className="btn px-2.5"
                 items={[
+                  {
+                    label: '操作履歴',
+                    description: '差し戻し・時間延長・再採点などを、誰がいつ行ったか',
+                    onSelect: () => void openHistory(),
+                  },
                   {
                     label: regrade.busy ? '再採点中...' : 'すべての提出を再採点',
                     description: '全問題の既存の提出を、現在のテストケース・比較設定・配点で採点し直します',

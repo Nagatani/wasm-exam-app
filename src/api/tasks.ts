@@ -29,6 +29,10 @@ interface TestCaseInput {
   memoryLimitMb?: number;
 }
 
+// `expected` (lib/changedFields.ts): what the changed fields held when the
+// form was loaded; 409 when someone changed one of them since.
+type Expected<T> = { expected?: Partial<T> };
+
 export function createTask(examId: string, input: TaskInput) {
   return apiFetch<{ task: TaskDetail }>(`/api/exams/${examId}/tasks`, {
     method: 'POST',
@@ -40,7 +44,7 @@ export function getTask(taskId: string) {
   return apiFetch<{ task: TaskDetail }>(`/api/tasks/${taskId}`);
 }
 
-export function updateTask(taskId: string, input: Partial<TaskInput>) {
+export function updateTask(taskId: string, input: Partial<TaskInput> & Expected<TaskInput>) {
   return apiFetch<{ task: TaskDetail }>(`/api/tasks/${taskId}`, {
     method: 'PATCH',
     body: JSON.stringify(input),
@@ -102,7 +106,7 @@ export function getTaskUsage(taskId: string) {
   return apiFetch<TaskUsage>(`/api/tasks/${taskId}/usage`);
 }
 
-export function updateTestCase(testCaseId: string, input: Partial<TestCaseInput>) {
+export function updateTestCase(testCaseId: string, input: Partial<TestCaseInput> & Expected<TestCaseInput>) {
   return apiFetch<{ testCase: TestCase }>(`/api/test-cases/${testCaseId}`, {
     method: 'PATCH',
     body: JSON.stringify(input),
@@ -113,10 +117,11 @@ export function deleteTestCase(testCaseId: string) {
   return apiFetch<void>(`/api/test-cases/${testCaseId}`, { method: 'DELETE' });
 }
 
-export function upsertSolution(taskId: string, language: Language, code: string) {
+// `expectedCode`: the saved solution when the editor was opened ('' = none).
+export function upsertSolution(taskId: string, language: Language, code: string, expectedCode: string) {
   return apiFetch<{ solution: Solution }>(`/api/tasks/${taskId}/solutions/${language}`, {
     method: 'PUT',
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, expectedCode }),
   });
 }
 

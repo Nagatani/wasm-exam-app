@@ -28,6 +28,7 @@ import { HelpPopover } from '../components/HelpPopover';
 import { EXAM_MODE_HELP_TEXT } from '../lib/examModeHelp';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { datetimeLocalToIso, toDatetimeLocalValue } from '../lib/datetime';
+import { changedFields } from '../lib/changedFields';
 import { changedOrders, moveItem } from '../lib/reorder';
 import { useBatchVerify } from '../hooks/useBatchVerify';
 import { BatchVerifyPanel } from '../components/examDetail/BatchVerifyPanel';
@@ -170,7 +171,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     setSaving(true);
     setError(null);
     try {
-      const { exam: updated } = await updateExam(exam.id, {
+      const { exam: updated } = await updateExam(exam.id, changedFields(JSON.parse(savedSnapshot) as Partial<ExamDetail>, {
         title: exam.title,
         description: exam.description,
         mode: exam.mode,
@@ -185,7 +186,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         solutionsReleased: exam.mode === 'EXAM' && exam.solutionsReleased,
         isTrial: exam.mode === 'EXAM' && exam.isTrial,
         editorCompletion: exam.editorCompletion,
-      });
+      }));
       setSavedSnapshot(examFormKey({ ...sent, ...updated }));
       // Edits typed while the save was in flight stay (and stay unsaved).
       const current = examRef.current;
@@ -285,11 +286,12 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   async function savePoints(changes: { id: string; points: number }[]) {
     if (changes.length === 0) return;
     const byId = new Map(changes.map((c) => [c.id, c.points]));
+    const shown = new Map((exam?.tasks ?? []).map((t) => [t.id, t.points]));
     setError(null);
     setExam((prev) =>
       prev ? { ...prev, tasks: prev.tasks.map((t) => ({ ...t, points: byId.get(t.id) ?? t.points })) } : prev,
     );
-    const results = await Promise.allSettled(changes.map((c) => updateTask(c.id, { points: c.points })));
+    const results = await Promise.allSettled(changes.map((c) => updateTask(c.id, { points: c.points, expected: { points: shown.get(c.id) } })));
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) {
       setError(failed.reason instanceof ApiError ? failed.reason.message : '配点の保存に失敗しました。');
@@ -994,6 +996,15 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 onChange={(editors) => setExam((prev) => (prev ? { ...prev, editors } : prev))}
                 onTransferred={() => void reloadAccess()}
               />
+              <p className="mt-3 text-sm">
+                <GuardedLink
+                  to={`/teacher/admin/history?exam=${exam.id}`}
+                  beforeNavigate={confirmLeaveIfDirty(dirty)}
+                  className="link underline"
+                >
+                  この{exam.mode === 'PRACTICE' ? '演習' : '試験'}の操作履歴
+                </GuardedLink>
+              </p>
             </SettingsSection>
 
             {!readOnly && (

@@ -1,5 +1,5 @@
 import { sql } from './db.ts';
-import type { AttemptStatus, Course, ExamMode, ExamStatus, SubmissionStatus } from './dbTypes.ts';
+import type { AttemptStatus, Course, ExamMode, ExamStatus } from './dbTypes.ts';
 import { groupBy } from './taskQueries.ts';
 
 // Teacher dashboard overview: aggregates per-course exam scores/submission rates
@@ -103,18 +103,24 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   // お試し試験 are left out of the scores and submission rates.
   const gradedExams = publishedExams.filter((e) => !e.isTrial);
   const publishedExamIds = gradedExams.map((e) => e.id);
-  const practiceTaskIds = publishedPractices.flatMap((e) => e.tasks.map((t) => t.id));
+  const practiceIds = publishedPractices.map((e) => e.id);
 
-  const [attempts, practiceSubmissions] = await Promise.all([
+  const [attempts, practiceWork] = await Promise.all([
     publishedExamIds.length > 0
       ? sql<{ examId: string; studentId: string; attemptNumber: number; status: AttemptStatus; score: number | null }[]>`
           SELECT "examId", "studentId", "attemptNumber", status, score FROM exam_attempts
           WHERE "examId" IN ${sql(publishedExamIds)} AND status IN ('SUBMITTED', 'GRADING')`
       : Promise.resolve([]),
-    practiceTaskIds.length > 0
-      ? sql<{ taskId: string; studentId: string; overallStatus: SubmissionStatus }[]>`
-          SELECT "taskId", "studentId", "overallStatus" FROM practice_submissions
-          WHERE "taskId" IN ${sql(practiceTaskIds)}`
+    practiceIds.length > 0
+      ? sql<{ examId: string; studentId: string; submissions: number; solved: number }[]>`
+          SELECT t."examId", p."studentId", sum(p.submissions)::int AS submissions,
+            (count(*) FILTER (WHERE p.solved))::int AS solved
+          FROM (
+            SELECT "taskId", "studentId", count(*) AS submissions, bool_or("overallStatus" = 'AC') AS solved
+            FROM practice_submissions GROUP BY "taskId", "studentId"
+          ) p JOIN tasks t ON t.id = p."taskId"
+          WHERE t."examId" IN ${sql(practiceIds)}
+          GROUP BY t."examId", p."studentId"`
       : Promise.resolve([]),
   ]);
 
@@ -142,42 +148,8 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
     }
   }
 
-  // Practice aggregation: taskId -> examId mapping
-  const taskToPracticeExam = new Map<string, string>();
-  for (const p of publishedPractices) {
-    for (const t of p.tasks) {
-      taskToPracticeExam.set(t.id, p.id);
-    }
-  }
-
-  // Per practice exam: studentId -> set of AC taskIds, plus submission counts per student
-  const practiceSolvedByExam = new Map<string, Map<string, Set<string>>>();
-  const practiceSubCountByExam = new Map<string, Map<string, number>>();
-  for (const s of practiceSubmissions) {
-    const examId = taskToPracticeExam.get(s.taskId);
-    if (!examId) continue;
-
-    let countMap = practiceSubCountByExam.get(examId);
-    if (!countMap) {
-      countMap = new Map();
-      practiceSubCountByExam.set(examId, countMap);
-    }
-    countMap.set(s.studentId, (countMap.get(s.studentId) ?? 0) + 1);
-
-    if (s.overallStatus === 'AC') {
-      let solvedMap = practiceSolvedByExam.get(examId);
-      if (!solvedMap) {
-        solvedMap = new Map();
-        practiceSolvedByExam.set(examId, solvedMap);
-      }
-      let taskSet = solvedMap.get(s.studentId);
-      if (!taskSet) {
-        taskSet = new Set();
-        solvedMap.set(s.studentId, taskSet);
-      }
-      taskSet.add(s.taskId);
-    }
-  }
+  // Each practice set's students with a submission.
+  const workByPractice = groupBy(practiceWork, (w) => w.examId);
 
   function buildCourseSummary(
     id: string | null,
@@ -238,35 +210,15 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
       .map((e) => {
         const taskCount = e.tasks.length;
         const totalPoints = e.tasks.reduce((sum, t) => sum + t.points, 0);
-        const countMap = practiceSubCountByExam.get(e.id);
-        const solvedMap = practiceSolvedByExam.get(e.id);
+        const work = (workByPractice.get(e.id) ?? []).filter((w) => targetStudents.has(w.studentId));
+        const workers = new Set(work.map((w) => w.studentId));
 
-        let activeStudentCount = 0;
-        let completedStudentCount = 0;
-        let totalSubmissions = 0;
-        let totalSolvedPairs = 0;
+        const activeStudentCount = work.length;
+        const completedStudentCount = work.filter((w) => taskCount > 0 && w.solved >= taskCount).length;
+        const totalSubmissions = work.reduce((n, w) => n + w.submissions, 0);
+        const totalSolvedPairs = work.reduce((n, w) => n + w.solved, 0);
 
-        if (countMap) {
-          for (const [studentId, cnt] of countMap) {
-            if (targetStudents.has(studentId)) {
-              activeStudentCount += 1;
-              totalSubmissions += cnt;
-            }
-          }
-        }
-
-        if (solvedMap && taskCount > 0) {
-          for (const [studentId, solvedTasks] of solvedMap) {
-            if (targetStudents.has(studentId)) {
-              totalSolvedPairs += solvedTasks.size;
-              if (solvedTasks.size >= taskCount) {
-                completedStudentCount += 1;
-              }
-            }
-          }
-        }
-
-        const targeted = audienceSize(targetStudents, (id) => Boolean(countMap?.has(id)));
+        const targeted = audienceSize(targetStudents, (id) => workers.has(id));
         const avgProgressRate =
           targeted > 0 && taskCount > 0
             ? Math.round((totalSolvedPairs / (targeted * taskCount)) * 1000) / 10

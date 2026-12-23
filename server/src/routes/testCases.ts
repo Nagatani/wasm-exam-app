@@ -1,9 +1,9 @@
 import { z } from '../lib/schema.ts';
-import { sql, updateById } from '../lib/db.ts';
+import { conflictingColumns, sql, updateById } from '../lib/db.ts';
 import { closeTestCaseOrderGaps } from '../lib/taskQueries.ts';
 import type { TestCase } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { createRouter, notFound, parseRequest } from '../lib/http.ts';
+import { assertNoConflict, createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { assertCanEditTestCase } from '../lib/examAccess.ts';
 import { orderField } from '../lib/fields.ts';
 import { assertTaskInputsFit } from '../lib/judgeLimits.ts';
@@ -32,7 +32,19 @@ testCasesRouter.patch('/:testCaseId', async (req, res) => {
     if (row) await assertTaskInputsFit(sql, row.taskId, [input.input], req.params.testCaseId);
   }
 
-  const testCase = await updateById<TestCase>(sql, 'test_cases', req.params.testCaseId, input);
+  const testCase = await sql.begin(async (tx) => {
+    const [current] = await tx<TestCase[]>`SELECT * FROM test_cases WHERE id = ${req.params.testCaseId} FOR UPDATE`;
+    if (current) {
+      assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), {
+        input: '入力',
+        expectedOutput: '期待される出力',
+        isSample: 'サンプルの指定',
+        timeLimitMs: '時間制限',
+        memoryLimitMb: 'メモリ制限',
+      });
+    }
+    return updateById<TestCase>(tx, 'test_cases', req.params.testCaseId, input);
+  });
   if (!testCase) {
     res.status(404).json({ error: 'テストケースが見つかりません。' });
     return;

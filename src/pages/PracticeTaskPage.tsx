@@ -102,6 +102,8 @@ export function PracticeTaskPage() {
   // null: not loaded yet, or the load failed (`submissionsFailed`).
   const [loadedSubmissions, setLoadedSubmissions] = useState<PracticeSubmissionSummary[] | null>(null);
   const [submissionsFailed, setSubmissionsFailed] = useState(false);
+  // Older submissions than those loaded exist.
+  const [moreSubmissions, setMoreSubmissions] = useState(false);
   const submissions = loadedSubmissions ?? [];
   // 前の提出との差分: the index (in `submissions`, latest first) of the newer one.
   const [diffIndex, setDiffIndex] = useState<number | null>(null);
@@ -128,8 +130,9 @@ export function PracticeTaskPage() {
   const loadSubmissions = useCallback(
     (id: string) => {
       getPracticeTaskSubmissions(id)
-        .then(({ submissions }) => {
+        .then(({ submissions, hasMore }) => {
           if (currentTaskIdRef.current !== id) return;
+          setMoreSubmissions(hasMore);
           setLoadedSubmissions(submissions);
           setSubmissionsFailed(false);
         })
@@ -139,6 +142,23 @@ export function PracticeTaskPage() {
     },
     [currentTaskIdRef],
   );
+
+  function loadOlderSubmissions(id: string) {
+    getPracticeTaskSubmissions(id, submissions.length)
+      .then(({ submissions: older, hasMore }) => {
+        if (currentTaskIdRef.current !== id) return;
+        setMoreSubmissions(hasMore);
+        // One handed in meanwhile shifts the pages: drop the repeats.
+        setLoadedSubmissions((prev) => {
+          const known = new Set((prev ?? []).map((s) => s.id));
+          return [...(prev ?? []), ...older.filter((s) => !known.has(s.id))];
+        });
+        setSubmissionsFailed(false);
+      })
+      .catch(() => {
+        if (currentTaskIdRef.current === id) setSubmissionsFailed(true);
+      });
+  }
 
   // Nothing of the previous task carries over to this one.
   useOnChange(`${examId}/${taskId}`, () => {
@@ -480,6 +500,11 @@ export function PracticeTaskPage() {
                 </li>
               ))}
             </ul>
+          )}
+          {moreSubmissions && (
+            <button type="button" onClick={() => loadOlderSubmissions(task.id)} className="btn btn--sunken btn--sm mt-2">
+              以前の提出も表示
+            </button>
           )}
           <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="自分用メモ" />}>
             <PracticeNotePanel key={task.id} taskId={task.id} />

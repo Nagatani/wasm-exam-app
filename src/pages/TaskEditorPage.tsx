@@ -46,6 +46,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { HelpPopover } from '../components/HelpPopover';
 import { PageSkeleton } from '../components/Skeleton';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { changedFields } from '../lib/changedFields';
 import { changedOrders, moveItem } from '../lib/reorder';
 import { type BulkTestCase } from '../lib/bulkTestCases';
 import { TASK_TEMPLATES, type TaskTemplate } from '../lib/taskTemplates';
@@ -98,6 +99,23 @@ const AI_HINT_MAX_STAGE_HELP_TEXT =
   'ヒント2（確かめ方）: 手で追うための具体的な入力と、注目する値を示します。\n' +
   'ヒント3（見直す場所）: コードの中で見直す場所を示します。実際のモデルで確認したところ原因に触れることが多かったため、新しい問題はヒント2までの公開が既定です。\n\n' +
   'ヒント2・3も原因や直し方は書かないよう指示していますが、AIモデルは指示に完全には従いません（ヒント2も約3割は直し方まで述べました）。';
+
+type TaskFormFields = Pick<
+  TaskDetail,
+  | 'title'
+  | 'points'
+  | 'statementMarkdown'
+  | 'language'
+  | 'starterCode'
+  | 'comparisonMode'
+  | 'floatTolerance'
+  | 'allowPartialCredit'
+  | 'tags'
+  | 'isPublic'
+  | 'aiHintEnabled'
+  | 'aiHintMaxStage'
+  | 'objectiveId'
+>;
 
 // The subset of task fields the main form's "保存" persists — used to detect
 // unsaved edits (test cases and the reference solution save independently via
@@ -262,21 +280,10 @@ function TaskEditor() {
     setSaving(true);
     setError(null);
     try {
-      const { task: updated } = await updateTask(task.id, {
-        title: task.title,
-        points: task.points,
-        statementMarkdown: task.statementMarkdown,
-        language: task.language,
-        starterCode: task.starterCode,
-        comparisonMode: task.comparisonMode,
-        floatTolerance: task.floatTolerance,
-        allowPartialCredit: task.allowPartialCredit,
-        tags: task.tags,
-        isPublic: task.isPublic,
-        aiHintEnabled: task.aiHintEnabled,
-        aiHintMaxStage: task.aiHintMaxStage,
-        objectiveId: task.objectiveId,
-      });
+      const { task: updated } = await updateTask(
+        task.id,
+        changedFields<TaskFormFields>(JSON.parse(savedSnapshot), JSON.parse(sentKey)),
+      );
       // What the server now holds is what was sent (as it answered it).
       setSavedSnapshot(taskFormKey({ ...sent, ...updated }));
       setSavedLanguage(updated.language);
@@ -641,7 +648,13 @@ function TaskEditor() {
   // Unsaved edits of the form survive a crashed or reloaded tab.
   const backupKey = (part: string) =>
     task?.canEdit && profile ? taskEditorBackupKey(profile.id, task.id, part) : null;
-  const formBackup = useCodeBackup(backupKey('form'), task ? taskFormKey(task) : '', basicInfoDirty);
+  // Only the edited fields, so restoring them on a task changed meanwhile
+  // doesn't bring back old values of the others.
+  const formEdits =
+    task && basicInfoDirty
+      ? JSON.stringify({ ...changedFields<TaskFormFields>(JSON.parse(savedSnapshot), JSON.parse(taskFormKey(task))), expected: undefined })
+      : '{}';
+  const formBackup = useCodeBackup(backupKey('form'), formEdits, basicInfoDirty);
   function restoreForm() {
     const stored = formBackup.restore();
     if (stored === null) return;

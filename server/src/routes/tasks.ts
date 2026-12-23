@@ -1,5 +1,5 @@
 import { z } from '../lib/schema.ts';
-import { sql, updateById, type Db } from '../lib/db.ts';
+import { conflictingColumns, sql, updateById, type Db } from '../lib/db.ts';
 import type { ExamMode, Solution, Task, TestCase } from '../lib/dbTypes.ts';
 import {
   closeTestCaseOrderGaps,
@@ -25,7 +25,7 @@ import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
 import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
-import { createRouter, parseRequest } from '../lib/http.ts';
+import { assertNoConflict, createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
 import { orderField, pointsField } from '../lib/fields.ts';
 import { recordSolutionCheck } from '../lib/solutionCheck.ts';
@@ -64,6 +64,23 @@ const taskUpdateSchema = z.object({
   objectiveId: z.string().nullable().optional(),
 });
 
+// For the message of a conflicting save.
+const TASK_FIELD_LABELS: Record<string, string> = {
+  title: 'タイトル',
+  statementMarkdown: '問題文',
+  language: '言語',
+  starterCode: '初期コード',
+  points: '配点',
+  comparisonMode: '比較方法',
+  floatTolerance: '許容誤差',
+  allowPartialCredit: '部分点',
+  tags: 'タグ',
+  isPublic: '公開範囲',
+  aiHintEnabled: 'AIヒント',
+  aiHintMaxStage: 'AIヒント',
+  objectiveId: '学習のねらい',
+};
+
 const testCaseInputSchema = z.object({
   input: testCaseText,
   expectedOutput: testCaseText,
@@ -76,6 +93,8 @@ const testCaseInputSchema = z.object({
 
 const solutionInputSchema = z.object({
   code: z.string(),
+  // The saved code when the editor was opened ('' = none yet).
+  expectedCode: z.string().optional(),
 });
 
 const solutionCheckReportSchema = z.object({
@@ -192,7 +211,13 @@ tasksRouter.patch('/:taskId', async (req, res) => {
 
   if (input.objectiveId) await assertObjectiveInExam(input.objectiveId, existing.examId);
 
-  const task = await updateById<Task>(sql, 'tasks', req.params.taskId, input);
+  const task = await sql.begin(async (tx) => {
+    const [current] = await tx<Task[]>`SELECT * FROM tasks WHERE id = ${existing.id} FOR UPDATE`;
+    if (current) {
+      assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), TASK_FIELD_LABELS);
+    }
+    return updateById<Task>(tx, 'tasks', existing.id, input);
+  });
   res.json({ task });
 });
 
@@ -304,7 +329,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
 
 tasksRouter.delete('/:taskId', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
-  await deleteTask(req.params.taskId);
+  await deleteTask(req.user!, req.params.taskId);
   res.status(204).end();
 });
 
@@ -401,7 +426,7 @@ tasksRouter.post('/:taskId/regrade', async (req, res) => {
     return;
   }
   const [task] = await sql<{ examId: string }[]>`SELECT "examId" FROM tasks WHERE id = ${req.params.taskId}`;
-  res.status(202).json({ job: await startRegrade(task.examId, { taskId: req.params.taskId, scope: 'all' }) });
+  res.status(202).json({ job: await startRegrade(req.user!, task.examId, { taskId: req.params.taskId, scope: 'all' }) });
 });
 
 // Whether students are on this task or have submitted it, and how many of
@@ -455,10 +480,19 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
   const taskId = req.params.taskId;
   const input = parseRequest(solutionInputSchema, req.body);
 
-  const [solution] = await sql<Solution[]>`
-    INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${input.code})
-    ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code
-    RETURNING *`;
+  const solution = await sql.begin(async (tx) => {
+    const [current] = await tx<Solution[]>`
+      SELECT * FROM solutions WHERE "taskId" = ${taskId} AND language = ${language} FOR UPDATE`;
+    assertNoConflict(
+      conflictingColumns({ code: current?.code ?? '' }, { code: input.code }, { code: input.expectedCode ?? current?.code }),
+      { code: '解答例' },
+    );
+    const [saved] = await tx<Solution[]>`
+      INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${input.code})
+      ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code
+      RETURNING *`;
+    return saved;
+  });
 
   res.json({ solution });
 });
