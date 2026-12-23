@@ -240,7 +240,8 @@ export interface TaskBankEntry {
   };
 }
 
-export type TaskBankScope = 'all' | 'mine' | 'public';
+export type TaskBankScope = 'all' | 'editable' | 'mine' | 'public';
+export type TaskBankTagMatch = 'any' | 'all';
 export type TaskBankSort = 'newest' | 'title' | 'points';
 
 export type SubmissionOverallStatus = OverallStatus;

@@ -247,6 +247,10 @@ export interface Solution {
   taskId: string;
   language: Language;
   code: string;
+  // The last 検証 of this solution (lib/solutionCheck.ts).
+  checkedKey: string | null;
+  checkedPassed: number | null;
+  checkedTotal: number | null;
 }
 
 // activity_logs (操作の記録, lib/activityLog.ts)

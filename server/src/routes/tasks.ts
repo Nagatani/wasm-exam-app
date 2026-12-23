@@ -28,6 +28,7 @@ import { testCaseText } from '../lib/testCaseText.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
 import { orderField, pointsField } from '../lib/fields.ts';
+import { recordSolutionCheck } from '../lib/solutionCheck.ts';
 import { startRegrade, taskUsage } from '../lib/regrade.ts';
 import { assertObjectiveInExam, examObjectives } from '../lib/examObjectives.ts';
 
@@ -75,6 +76,13 @@ const testCaseInputSchema = z.object({
 
 const solutionInputSchema = z.object({
   code: z.string(),
+});
+
+const solutionCheckReportSchema = z.object({
+  code: z.string(),
+  comparisonMode: z.string(),
+  floatTolerance: z.number(),
+  cases: z.array(z.object({ id: z.string(), input: z.string(), expectedOutput: z.string(), passed: z.boolean() })).max(1000),
 });
 
 tasksRouter.get('/:taskId', async (req, res) => {
@@ -424,7 +432,8 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
     insertTask(tx, targetExamId, {
       ...taskContent(src),
       order: await nextTaskOrder(tx, targetExamId),
-      title: `${src.title}（コピー）`,
+      // Told apart from the original only where both are in one list.
+      title: targetExamId === src.examId ? `${src.title}（コピー）` : src.title,
       // A copy starts private, like every new task.
       isPublic: false,
       // 学習のねらい belong to one exam: only a copy within it keeps one.
@@ -452,6 +461,14 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
     RETURNING *`;
 
   res.json({ solution });
+});
+
+// What a 検証 of the reference solution found (run by the teacher's browser),
+// for the publish check. `recorded: false` when it isn't about what is saved.
+tasksRouter.post('/:taskId/solution-check-result', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
+  const report = parseRequest(solutionCheckReportSchema, req.body);
+  res.json({ recorded: await recordSolutionCheck(req.params.taskId, report) });
 });
 
 tasksRouter.delete('/:taskId/solutions/:language', async (req, res) => {

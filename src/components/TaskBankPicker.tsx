@@ -8,10 +8,13 @@ import type {
   TaskBankEntry,
   TaskBankScope,
   TaskBankSort,
+  TaskBankTagMatch,
   TaskDetail,
 } from '../types/exam';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { Link } from '../lib/router';
 import { MarkdownBody } from './MarkdownBody';
+import { TagInput } from './TagInput';
 
 interface TaskBankPickerProps {
   examId: string;
@@ -23,9 +26,10 @@ interface TaskBankPickerProps {
 }
 
 const SCOPE_LABEL: Record<TaskBankScope, string> = {
-  all: 'すべて（自分＋公開）',
-  mine: '自分の問題のみ',
-  public: '公開されている問題のみ',
+  all: 'すべて（担当＋公開）',
+  editable: '担当する試験の問題（共同担当を含む）',
+  mine: '自分が作成した試験の問題',
+  public: '公開されている問題',
 };
 
 const SORT_LABEL: Record<TaskBankSort, string> = {
@@ -59,7 +63,9 @@ function TaskUsage({ stats }: { stats: TaskBankEntry['stats'] }) {
 export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps) {
   const [q, setQ] = useState('');
   const [language, setLanguage] = useState<Language | ''>('');
-  const [tagsText, setTagsText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagMatch, setTagMatch] = useState<TaskBankTagMatch>('any');
+  const [truncated, setTruncated] = useState(false);
   const [scope, setScope] = useState<TaskBankScope>('all');
   const [sort, setSort] = useState<TaskBankSort>('newest');
   const [availableTags, setAvailableTags] = useState<string[]>([]);
@@ -81,19 +87,17 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   function fetchTasks(overrideSort?: TaskBankSort): Promise<void> {
-    const tags = tagsText
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
     return searchTaskBank({
       q: q.trim() || undefined,
       language: language || undefined,
       tags,
+      tagMatch,
       scope,
       sort: overrideSort ?? sort,
     })
-      .then(({ tasks: found }) => {
+      .then(({ tasks: found, truncated }) => {
         setTasks(found);
+        setTruncated(truncated);
         const foundIds = new Set(found.map((t) => t.id));
         setSelectedIds((prev) => new Set([...prev].filter((id) => foundIds.has(id))));
       })
@@ -276,7 +280,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
         </div>
 
         <search aria-label="問題バンクの検索">
-          <form onSubmit={handleSearchSubmit} className="mb-3 flex flex-wrap items-end gap-2">
+          <form onSubmit={handleSearchSubmit} className="mb-3 flex flex-wrap items-start gap-2">
             <div className="min-w-40 flex-1">
               <label className="field-label field-label--sm" htmlFor="bank-q">
                 キーワード検索
@@ -312,20 +316,31 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             <label className="field-label field-label--sm" htmlFor="bank-tags">
               タグ
             </label>
-            <input
+            <TagInput
               id="bank-tags"
-              list="bank-tags-datalist"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-              placeholder="カンマ区切り"
-              className="input input--sm w-full py-1.5"
+              compact
+              value={tags}
+              onChange={setTags}
+              suggestions={availableTags}
+              placeholder="選ぶか入力"
             />
-            <datalist id="bank-tags-datalist">
-              {availableTags.map((tag) => (
-                <option key={tag} value={tag} />
-              ))}
-            </datalist>
           </div>
+          {tags.length > 1 && (
+            <div>
+              <label className="field-label field-label--sm" htmlFor="bank-tag-match">
+                タグの条件
+              </label>
+              <select
+                id="bank-tag-match"
+                value={tagMatch}
+                onChange={(e) => setTagMatch(e.target.value as TaskBankTagMatch)}
+                className="input input--sm py-1.5"
+              >
+                <option value="any">いずれかを含む</option>
+                <option value="all">すべてを含む</option>
+              </select>
+            </div>
+          )}
           <div>
             <label className="field-label field-label--sm" htmlFor="bank-scope">
               範囲
@@ -367,7 +382,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           <button
             type="submit"
             disabled={loading}
-            className="btn btn--primary"
+            className="btn btn--primary self-end"
           >
             {loading ? '検索中...' : '検索'}
           </button>
@@ -408,6 +423,12 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
           </div>
         )}
 
+        {truncated && tasks && (
+          <p role="status" className="mb-2 text-xs text-caution">
+            先頭の {tasks.length} 件だけを表示しています。条件を加えて絞り込んでください。
+          </p>
+        )}
+
         <div className="min-h-0 flex-1 overflow-y-auto rounded border border-default">
           {loading ? (
             <p className="p-4 text-sm text-muted">検索中...</p>
@@ -420,7 +441,8 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                 const detail = previewCache[t.id];
                 const isPreviewLoading = previewLoading[t.id] ?? false;
                 const rowPreviewError = previewError[t.id];
-                const sampleCases = detail?.testCases.filter((tc) => tc.isSample) ?? [];
+                const sampleCount = detail?.testCases.filter((tc) => tc.isSample).length ?? 0;
+                const solution = detail?.solutions.find((s) => s.language === t.language)?.code;
                 return (
                   <li key={t.id} className="p-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -450,12 +472,16 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                           {t.tags.length > 0 && (
                             <p className="mt-1 flex flex-wrap gap-1">
                               {t.tags.map((tag) => (
-                                <span
+                                <button
                                   key={tag}
+                                  type="button"
+                                  disabled={tags.includes(tag)}
+                                  title="このタグを検索条件に加える（「検索」で反映）"
+                                  onClick={() => setTags([...tags, tag])}
                                   className="well px-1.5 py-0.5 text-xs text-muted"
                                 >
                                   {tag}
-                                </span>
+                                </button>
                               ))}
                             </p>
                           )}
@@ -500,29 +526,27 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                               )}
                             </div>
 
-                            {sampleCases.length > 0 && (
+                            {detail.testCases.length > 0 && (
                               <div>
                                 <p className="mb-1 font-bold text-muted">
-                                  サンプルテストケース（{sampleCases.length}件）
+                                  テストケース（{detail.testCases.length}件、うちサンプル {sampleCount}件）
                                 </p>
                                 <div className="space-y-2">
-                                  {sampleCases.map((tc, idx) => (
+                                  {detail.testCases.map((tc, idx) => (
                                     <div
                                       key={tc.id}
                                       className="well well--surface grid gap-2 p-2 sm:grid-cols-2"
                                     >
                                       <div>
                                         <p className="mb-0.5 text-2xs text-muted">
-                                          入力 {idx + 1}
+                                          入力 {idx + 1}（{tc.isSample ? 'サンプル' : '非公開'}）
                                         </p>
                                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs">
                                           {tc.input || '（空）'}
                                         </pre>
                                       </div>
                                       <div>
-                                        <p className="mb-0.5 text-2xs text-muted">
-                                          期待出力 {idx + 1}
-                                        </p>
+                                        <p className="mb-0.5 text-2xs text-muted">期待される出力 {idx + 1}</p>
                                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs">
                                           {tc.expectedOutput || '（空）'}
                                         </pre>
@@ -541,6 +565,25 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                                 </pre>
                               </div>
                             )}
+                            <div>
+                              <p className="mb-1 font-bold text-muted">解答例</p>
+                              {solution?.trim() ? (
+                                <pre className="well well--surface max-h-36 overflow-auto whitespace-pre p-2 font-mono text-xs">
+                                  {solution}
+                                </pre>
+                              ) : (
+                                <p className="text-muted">（登録されていません）</p>
+                              )}
+                            </div>
+                            <p>
+                              <Link
+                                to={`/teacher/exams/${t.examId}/tasks/${t.id}`}
+                                target="_blank"
+                                className="link"
+                              >
+                                元の問題を新しいタブで開く
+                              </Link>
+                            </p>
                           </div>
                         ) : null}
                       </div>

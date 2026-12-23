@@ -91,7 +91,7 @@ export async function closeTestCaseOrderGaps(db: Db, taskId: string): Promise<vo
 export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveId' | 'gradingChangedAt'> & {
   objectiveId?: string | null;
   testCases: Omit<TestCase, 'id' | 'taskId'>[];
-  solutions: Omit<Solution, 'id' | 'taskId'>[];
+  solutions: Pick<Solution, 'language' | 'code'>[];
 };
 
 // The copyable content of a loaded task.

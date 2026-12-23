@@ -108,6 +108,9 @@
   .items-start {
     align-items: flex-start;
   }
+  .self-end {
+    align-self: flex-end;
+  }
   .justify-between {
     justify-content: space-between;
   }

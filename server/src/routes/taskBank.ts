@@ -5,7 +5,7 @@ import { parseLanguageParam } from '../lib/language.ts';
 import { createRouter } from '../lib/http.ts';
 
 // A searchable view across every task the caller is allowed to discover:
-// their own (via the task's exam's `createdById`) plus anything another
+// those of the exams they created or co-edit, plus anything another
 // teacher has marked `isPublic`. This is a *discovery* boundary only — it
 // doesn't restrict direct task/exam access, which stays the existing
 // "any teacher can edit any exam" admin-console model (see CLAUDE.md). No
@@ -39,6 +39,9 @@ interface TaskUsageStats {
   practiceStudents: number;
   practiceSolvedStudents: number;
 }
+
+// Search results per request; the page says when there are more.
+const MAX_RESULTS = 200;
 
 const EMPTY_STATS: TaskUsageStats = {
   examSubmissions: 0,
@@ -80,9 +83,12 @@ async function usageStats(taskIds: string[]): Promise<Map<string, TaskUsageStats
   return result;
 }
 
+// The exams the caller works on: their own and the ones they co-edit.
+const editableBy = (userId: string) => sql`(e."createdById" = ${userId}
+  OR EXISTS (SELECT 1 FROM exam_editors x WHERE x."examId" = e.id AND x."userId" = ${userId}))`;
+
 taskBankRouter.get('/', async (req, res) => {
   const userId = req.user!.id;
-  const scope = req.query.scope === 'mine' || req.query.scope === 'public' ? req.query.scope : 'all';
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const language = typeof req.query.language === 'string' ? parseLanguageParam(req.query.language) : null;
   const tags = parseTags(req.query.tags);
@@ -90,11 +96,13 @@ taskBankRouter.get('/', async (req, res) => {
     req.query.sort === 'title' || req.query.sort === 'points' ? req.query.sort : 'newest';
 
   const visibility =
-    scope === 'mine'
+    req.query.scope === 'mine'
       ? sql`e."createdById" = ${userId}`
-      : scope === 'public'
-        ? sql`t."isPublic"`
-        : sql`(e."createdById" = ${userId} OR t."isPublic")`;
+      : req.query.scope === 'editable'
+        ? editableBy(userId)
+        : req.query.scope === 'public'
+          ? sql`t."isPublic"`
+          : sql`(${editableBy(userId)} OR t."isPublic")`;
   // A case-insensitive substring: LIKE's wildcards in q are taken literally.
   const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
   const orderBy =
@@ -104,7 +112,7 @@ taskBankRouter.get('/', async (req, res) => {
         ? sql`t.points DESC, t."createdAt" DESC`
         : sql`t."createdAt" DESC`;
 
-  const tasks = await sql<
+  const found = await sql<
     (Task & { examTitle: string; examCreatedById: string; ownerName: string; testCaseCount: number })[]
   >`
     SELECT t.*, e.title AS "examTitle", e."createdById" AS "examCreatedById", u."displayName" AS "ownerName",
@@ -113,13 +121,16 @@ taskBankRouter.get('/', async (req, res) => {
     WHERE ${visibility}
       ${q ? sql`AND (t.title ILIKE ${pattern} OR t."statementMarkdown" ILIKE ${pattern})` : sql``}
       ${language ? sql`AND t.language = ${language}` : sql``}
-      ${tags.length > 0 ? sql`AND t.tags && ${tags}::text[]` : sql``}
+      ${tags.length > 0 ? (req.query.tagMatch === 'all' ? sql`AND t.tags @> ${tags}::text[]` : sql`AND t.tags && ${tags}::text[]`) : sql``}
     ORDER BY ${orderBy}
-    LIMIT 200`;
+    LIMIT ${MAX_RESULTS + 1}`;
+  const tasks = found.slice(0, MAX_RESULTS);
 
   const stats = await usageStats(tasks.map((t) => t.id));
 
   res.json({
+    // More matched than are listed.
+    truncated: found.length > MAX_RESULTS,
     tasks: tasks.map((t) => ({
       id: t.id,
       title: t.title,
@@ -145,7 +156,7 @@ taskBankRouter.get('/tags', async (req, res) => {
   const userId = req.user!.id;
   const tasks = await sql<{ tags: string[] }[]>`
     SELECT t.tags FROM tasks t JOIN exams e ON e.id = t."examId"
-    WHERE e."createdById" = ${userId} OR t."isPublic"`;
+    WHERE ${editableBy(userId)} OR t."isPublic"`;
   const tagSet = new Set<string>();
   for (const t of tasks) for (const tag of t.tags) tagSet.add(tag);
   res.json({ tags: [...tagSet].sort((a, b) => a.localeCompare(b, 'ja')) });
