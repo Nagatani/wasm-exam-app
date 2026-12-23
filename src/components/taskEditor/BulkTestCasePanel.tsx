@@ -5,9 +5,12 @@ import { SegmentedControl } from '../SegmentedControl';
 import {
   exportCasesToCsv,
   exportCasesToJson,
+  formatOfFile,
+  guessFormat,
   parseBulkCases,
   parseCsvTsvCases,
   parseJsonCases,
+  type BulkFormat,
   type BulkTestCase,
 } from '../../lib/bulkTestCases';
 import { codeClass } from './styles';
@@ -15,7 +18,7 @@ import { saveBlob } from '../../api/client';
 
 // TaskEditorPage's 一括追加: paste / load test cases (standard, CSV/TSV, JSON),
 // preview, add; export the current ones.
-type BulkFormat = 'standard' | 'csv' | 'json';
+const FORMAT_LABEL: Record<BulkFormat, string> = { standard: '標準書式', csv: 'CSV・TSV', json: 'JSON' };
 
 function downloadTextFile(filename: string, content: string, mimeType: string) {
   saveBlob(new Blob([content], { type: mimeType }), filename);
@@ -26,6 +29,7 @@ export function BulkTestCasePanel({
   error,
   existingCases,
   taskTitle,
+  withLimits,
   insertSnippet,
   onImport,
 }: {
@@ -33,6 +37,8 @@ export function BulkTestCasePanel({
   error: string | null;
   existingCases: TestCase[];
   taskTitle: string;
+  // A Java task: its time / memory limits are exported and read back.
+  withLimits: boolean;
   insertSnippet?: { seq: number; text: string } | null;
   onImport: (cases: BulkTestCase[]) => void;
 }) {
@@ -67,18 +73,20 @@ export function BulkTestCasePanel({
       parseError = err instanceof Error ? err.message : '書式を解析できませんでした。';
     }
   }
+  // The standard format reads anything as test cases, also a pasted JSON.
+  const guessed = format === 'standard' ? guessFormat(text) : 'standard';
   const sampleCount = parsedCases.filter((c) => c.isSample).length;
   const previewRows = parsedCases.slice(0, 5);
   const safeBaseName = (taskTitle.trim() || 'test-cases').replace(/[\\/:*?"<>|]/g, '_');
 
   function handleExportJson() {
-    const content = exportCasesToJson(existingCases);
+    const content = exportCasesToJson(existingCases, withLimits);
     downloadTextFile(`${safeBaseName}-testcases.json`, content, 'application/json;charset=utf-8');
   }
 
   function handleExportCsv() {
     // Prepend UTF-8 BOM so Excel opens Japanese text without mojibake.
-    const content = `\uFEFF${exportCasesToCsv(existingCases)}`;
+    const content = `\uFEFF${exportCasesToCsv(existingCases, withLimits)}`;
     downloadTextFile(`${safeBaseName}-testcases.csv`, content, 'text/csv;charset=utf-8');
   }
 
@@ -88,9 +96,9 @@ export function BulkTestCasePanel({
         <SegmentedControl
           label="一括追加の入力形式"
           options={[
-            ['standard', '標準書式'],
-            ['csv', 'CSV・TSV'],
-            ['json', 'JSON'],
+            ['standard', FORMAT_LABEL.standard],
+            ['csv', FORMAT_LABEL.csv],
+            ['json', FORMAT_LABEL.json],
           ]}
           value={format}
           onChange={setFormat}
@@ -131,18 +139,23 @@ export function BulkTestCasePanel({
         <p className="mb-2 text-xs text-muted">
           スプレッドシートからの貼り付け（TSV）または CSV を読み込めます。列順は{' '}
           <code>input, expectedOutput, isSample</code>（ヘッダー行は任意）。複数行の値はダブルクォートで囲めます。
+          {withLimits && 'ヘッダー行に timeLimitMs・memoryLimitMb の列があれば、時間・メモリの制限も読み込みます。'}
         </p>
       ) : (
         <p className="mb-2 text-xs text-muted">
           <code>{`[{ "input": "...", "expectedOutput": "...", "isSample": true }]`}</code> 形式の JSON
           配列（または <code>testCases</code> 配列を含むオブジェクト）を読み込めます。
+          {withLimits && 'timeLimitMs・memoryLimitMb があれば、時間・メモリの制限も読み込みます。'}
         </p>
       )}
 
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <FileLoadButton
           accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json"
-          onLoaded={(loaded) => setText(loaded)}
+          onLoaded={(loaded, fileName) => {
+            setText(loaded);
+            setFormat(formatOfFile(fileName, loaded));
+          }}
         />
         {format === 'standard' && (
           <button
@@ -163,6 +176,14 @@ export function BulkTestCasePanel({
         onChange={(e) => setText(e.target.value)}
       />
 
+      {guessed !== 'standard' && (
+        <p role="status" className="callout callout--warning mt-1 flex flex-wrap items-center gap-2 px-2 py-1 text-xs">
+          <span>内容は {FORMAT_LABEL[guessed]} のようです。標準書式のままだと、全体が入力として読み取られます。</span>
+          <button type="button" className="btn btn--sm" onClick={() => setFormat(guessed)}>
+            {FORMAT_LABEL[guessed]} として読み込む
+          </button>
+        </p>
+      )}
       {parseError && (
         <p role="alert" className="mt-1 text-xs text-danger">
           {parseError}

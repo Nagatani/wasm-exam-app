@@ -5,6 +5,8 @@ import type { Language } from '../../types/exam';
 import { LANGUAGE_LABEL, MONACO_LANGUAGE } from '../../lib/language';
 import { CodeEditor } from '../CodeEditor';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { RestoreBackupBanner } from '../RestoreBackupBanner';
+import { useCodeBackup } from '../../hooks/useCodeBackup';
 
 // The reference-solution section of TaskEditorPage (saved on its own).
 export interface SolutionEditorHandle {
@@ -18,6 +20,7 @@ export interface SolutionEditorHandle {
 export function SolutionEditor({
   ref,
   taskId,
+  backupKey,
   language,
   languageChangePending,
   starterCode,
@@ -33,6 +36,8 @@ export function SolutionEditor({
 }: {
   ref?: Ref<SolutionEditorHandle>;
   taskId: string;
+  // Where unsaved edits are kept in this browser; null = not at all (a viewer).
+  backupKey: string | null;
   // The task's saved language (the solution is saved under it).
   language: Language;
   // The basic-info form has an unsaved language change.
@@ -64,6 +69,7 @@ export function SolutionEditor({
   const [copyConfirmOpen, setCopyConfirmOpen] = useState(false);
 
   const dirty = code !== savedCode;
+  const backup = useCodeBackup(backupKey, code, dirty);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -133,6 +139,19 @@ export function SolutionEditor({
           初期テンプレートをコピー
         </button>
       </div>
+      {backup.pending && (
+        <div className="mb-2">
+          <RestoreBackupBanner
+            backup={backup.pending}
+            savedLabel="保存済みの解答例"
+            onRestore={() => {
+              const restored = backup.restore();
+              if (restored !== null) setCode(restored);
+            }}
+            onDiscard={backup.discard}
+          />
+        </div>
+      )}
       {languageChangePending && (
         <p className="callout callout--warning mb-2 px-2 py-1 text-xs text-warning">
           言語の変更はまだ保存されていません。この解答例は保存済みの言語（{LANGUAGE_LABEL[language]}）のものです。基本情報を保存すると、新しい言語の解答例に切り替わります（その前に、この解答例の未保存の編集は保存してください）。

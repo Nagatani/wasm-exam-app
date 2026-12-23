@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { NumberInput } from './NumberInput';
 import { updateTestCase, deleteTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
@@ -58,6 +58,8 @@ interface TestCaseRowProps {
   reorder?: ReactNode;
   // Start folded to a one-line summary (a task with many cases).
   defaultCollapsed?: boolean;
+  // Just added on this page: move the focus to its input.
+  focusOnMount?: boolean;
 }
 
 export function TestCaseRow({
@@ -72,6 +74,7 @@ export function TestCaseRow({
   leading,
   reorder,
   defaultCollapsed = false,
+  focusOnMount = false,
 }: TestCaseRowProps) {
   const idPrefix = useId();
   const [input, setInput] = useState(testCase.input);
@@ -84,6 +87,25 @@ export function TestCaseRow({
   const [duplicating, setDuplicating] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // The saved row changed under this one (実際の出力を期待値にする, a change of
+  // several at once, this row's own save): take over every field that isn't
+  // being edited.
+  const [base, setBase] = useState(testCase);
+  if (base !== testCase) {
+    setBase(testCase);
+    if (input === base.input) setInput(testCase.input);
+    if (expectedOutput === base.expectedOutput) setExpectedOutput(testCase.expectedOutput);
+    if (isSample === base.isSample) setIsSample(testCase.isSample);
+    if (timeLimitMs === base.timeLimitMs) setTimeLimitMs(testCase.timeLimitMs);
+    if (memoryLimitMb === base.memoryLimitMb) setMemoryLimitMb(testCase.memoryLimitMb);
+  }
+
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusOnMount) inputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const dirty =
     input !== testCase.input ||
@@ -218,6 +240,7 @@ export function TestCaseRow({
               </label>
               <textarea
                 id={`${idPrefix}-input`}
+                ref={inputRef}
                 rows={3}
                 className={fieldClass}
                 value={input}

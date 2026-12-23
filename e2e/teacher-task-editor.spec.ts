@@ -1,0 +1,135 @@
+import { expect, test, type Page } from '@playwright/test';
+import { apiLoginTeacher } from './helpers';
+
+// The task editor's everyday work: a new task is clean, several test cases at
+// once, templates that replace, verification details, moving between tasks,
+// and unsaved edits after a reload.
+
+async function api(page: Page, method: 'post' | 'patch' | 'put', url: string, data: unknown) {
+  const res = await page.request[method](url, { data });
+  expect(res.ok(), `${url} → ${res.status()} ${await res.text()}`).toBeTruthy();
+  return res.json();
+}
+
+test('authoring a task', async ({ page }) => {
+  test.setTimeout(120_000);
+  await apiLoginTeacher(page.request);
+  const { exam } = await api(page, 'post', '/api/exams', {
+    title: 'E2E 問題編集',
+    mode: 'EXAM',
+    timeLimitMinutes: 30,
+    defaultLanguage: 'JS',
+  });
+
+  // A task just added has its starter code saved: nothing is unsaved.
+  await page.goto(`/teacher/exams/${exam.id}`);
+  await page.getByRole('button', { name: /問題を追加/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: '問題1' })).toBeVisible();
+  await expect(page.getByText('基本情報を保存')).toBeVisible();
+  await expect(page.getByText('未保存の変更があります')).toHaveCount(0);
+  await expect(page.getByLabel('表示順')).toHaveCount(0);
+
+  // Six cases from a JSON file: the format follows the file.
+  await page.getByRole('button', { name: '一括追加', exact: true }).click();
+  const cases = [1, 2, 3, 4, 5, 6].map((n) => ({ input: `${n}`, expectedOutput: `${n}` }));
+  await page
+    .locator('input[type="file"][accept*=".json"]')
+    .first()
+    .setInputFiles({ name: 'cases.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(cases)) });
+  await expect(page.getByRole('button', { name: 'この内容で追加（6件）' })).toBeVisible();
+  // Pasted as the standard format, the same text is pointed out.
+  await page.getByRole('button', { name: '標準書式' }).click();
+  await page.getByRole('button', { name: 'JSON として読み込む' }).click();
+  await page.getByRole('button', { name: 'この内容で追加（6件）' }).click();
+  const inputs = page.getByLabel('入力（stdin）');
+  await expect(inputs).toHaveCount(6);
+
+  // Loaded with six they are folded; one added afterwards is open and focused.
+  await page.reload();
+  await expect(page.getByText('6件（サンプル 0件）')).toBeVisible();
+  await expect(inputs).toHaveCount(0);
+  await page.getByRole('button', { name: '+ テストケースを追加' }).click();
+  await expect(inputs).toHaveCount(1);
+  await expect(inputs).toBeFocused();
+  // Saving a changed expected output leaves the row open.
+  await page.getByLabel('期待される出力（stdout）').fill('x');
+  await page.getByRole('button', { name: 'このテストケースを保存' }).click();
+  await expect(page.getByText('● 未保存', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('期待される出力（stdout）')).toHaveValue('x');
+
+  // Several at once.
+  await page.getByLabel('テストケース 1 を選択').check();
+  await page.getByLabel('テストケース 2 を選択').check();
+  await page.getByRole('button', { name: 'サンプルにする' }).click();
+  await expect(page.getByText('7件（サンプル 2件）')).toBeVisible();
+  await page.getByLabel('テストケース 6 を選択').check();
+  await page.getByLabel('テストケース 7 を選択').check();
+  await page.getByRole('button', { name: '選択したものを削除' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '削除する' }).click();
+  await expect(page.getByText('5件（サンプル 2件）')).toBeVisible();
+
+  // A template replaces the old problem's test cases.
+  await page.getByRole('button', { name: /^単一/ }).first().click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog.getByRole('radio', { name: /新しいものに置き換える/ })).toBeChecked();
+  await dialog.getByRole('button', { name: '上書きして適用' }).click();
+  await expect(page.getByText(/^[1-4]件（サンプル/)).toBeVisible();
+
+  // Its unsaved statement comes back after a reload.
+  await expect(page.locator('#task-statement')).toHaveValue(/【問題】/);
+  await page.waitForTimeout(800); // the backup's debounce
+  page.once('dialog', (d) => void d.accept());
+  await page.reload();
+  await expect(page.locator('#task-statement')).toHaveValue('');
+  await page.getByRole('button', { name: '復元する' }).first().click();
+  await expect(page.locator('#task-statement')).toHaveValue(/【問題】/);
+  await page.getByRole('button', { name: '基本情報を保存' }).click();
+  await expect(page.getByText('保存しました').first()).toBeVisible();
+});
+
+test('verifying a solution says why it failed, and whether Java also runs for the students', async ({ page }) => {
+  test.setTimeout(120_000);
+  await apiLoginTeacher(page.request);
+  const { exam } = await api(page, 'post', '/api/exams', { title: 'E2E 解答例の検証', mode: 'EXAM', timeLimitMinutes: 30 });
+  const add = async (title: string, language: string, code: string, expectedOutput: string) => {
+    const { task } = await api(page, 'post', `/api/exams/${exam.id}/tasks`, { title, language, points: 10, statementMarkdown: 'x' });
+    await api(page, 'post', `/api/tasks/${task.id}/test-cases`, { input: '1 2\n', expectedOutput, isSample: true });
+    await api(page, 'put', `/api/tasks/${task.id}/solutions/${language}`, { code });
+    return task.id as string;
+  };
+  const js = await add('例外', 'JS', 'throw new Error("こわれた");', '3');
+  await add('Java の和', 'JAVA', 'void main() { var p = IO.readln().split(" "); IO.println(Integer.parseInt(p[0]) + Integer.parseInt(p[1])); }', '3');
+  await add('Java の実行環境', 'JAVA', 'void main() { IO.println(System.getProperty("java.vm.name")); }', 'x');
+
+  await page.goto(`/teacher/exams/${exam.id}/tasks/${js}`);
+  const verify = page.getByRole('button', { name: '解答例でテストケースを検証' });
+  await verify.click();
+  await expect(page.getByText(/Error: こわれた/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '実際の出力を期待値にする' })).toHaveCount(0);
+
+  // On to the next task: nothing of this one stays.
+  await page.getByRole('link', { name: '次の問題 →' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Java の和' })).toBeVisible();
+  await expect(page.getByText(/Error: こわれた/)).toHaveCount(0);
+  await verify.click();
+  await expect(page.getByText('✓ 生徒の「実行」（ブラウザ内の簡易実行）でも同じ結果になりました。')).toBeVisible({ timeout: 60_000 });
+
+  await page.getByLabel('問題を選んで移動').selectOption({ label: '3. Java の実行環境' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Java の実行環境' })).toBeVisible();
+  await verify.click();
+  await expect(page.getByText(/件のテストケースで生徒の「実行」（ブラウザ内の簡易実行）と結果が違います/)).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: test.info().outputPath('verify.png'), fullPage: true });
+
+  // All at once, from the exam.
+  await page.goto(`/teacher/exams/${exam.id}`);
+  await page.getByRole('button', { name: /その他の操作/ }).first().click();
+  await page.getByRole('menuitem', { name: /一括検証/ }).click();
+  await expect(page.getByText(/テストケース 1 で RE/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/では結果が違います（テストケース 1：/)).toBeVisible({ timeout: 60_000 });
+
+  // The preview runs Java like the students, or like grading.
+  await page.goto(`/teacher/tasks/${js}/preview`);
+  await page.getByRole('link', { name: '次の問題 →' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Java の和/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '採点と同じ環境で実行' })).toBeVisible();
+});

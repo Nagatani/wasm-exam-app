@@ -64,11 +64,27 @@ export function createTestCase(taskId: string, input: TestCaseInput) {
 
 export function bulkCreateTestCases(
   taskId: string,
-  cases: { input: string; expectedOutput: string; isSample: boolean }[],
+  cases: Pick<TestCaseInput, 'input' | 'expectedOutput' | 'isSample' | 'timeLimitMs' | 'memoryLimitMb'>[],
+  // In place of the existing ones instead of after them.
+  replace = false,
 ) {
   return apiFetch<{ testCases: TestCase[] }>(`/api/tasks/${taskId}/test-cases/bulk`, {
     method: 'POST',
-    body: JSON.stringify({ cases }),
+    body: JSON.stringify({ cases, replace }),
+  });
+}
+
+export function bulkDeleteTestCases(taskId: string, ids: string[]) {
+  return apiFetch<{ testCases: TestCase[] }>(`/api/tasks/${taskId}/test-cases/bulk-delete`, {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
+export function bulkSetSample(taskId: string, ids: string[], isSample: boolean) {
+  return apiFetch<{ testCases: TestCase[] }>(`/api/tasks/${taskId}/test-cases/bulk-sample`, {
+    method: 'POST',
+    body: JSON.stringify({ ids, isSample }),
   });
 }
 
@@ -112,9 +128,9 @@ export interface SolutionCheckResponse {
   compileStderr: string;
   outcomes: {
     testCaseId: string;
-    stage: 'success' | 'runtime_error';
+    stage: 'success' | 'runtime_error' | 'tle' | 'mle';
     stdout: string;
-    // Failed runs only, capped (AI作問サポート's auto-repair reads it).
+    // Failed runs only, capped.
     stderr?: string;
     timeMs?: number;
   }[];

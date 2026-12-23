@@ -1,10 +1,12 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
+  // A choice that belongs to the decision, below the message.
+  children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   onConfirm: () => void;
@@ -24,6 +26,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
+  children,
   confirmLabel = '実行する',
   cancelLabel = 'キャンセル',
   onConfirm,
@@ -59,6 +62,7 @@ export function ConfirmDialog({
         <p id="confirm-dialog-message" className="mb-4 text-sm text-muted">
           {message}
         </p>
+        {children}
         <div className="flex items-center justify-end gap-2">
           <button
             ref={cancelButtonRef}

@@ -5,6 +5,9 @@ import type { BatchVerifyRow, BatchVerifyStatus } from '../../hooks/useBatchVeri
 const VERIFY_STATUS_META: Record<BatchVerifyStatus, { label: string; cls: string }> = {
   AC: { label: 'AC', cls: 'text-success' },
   WA: { label: 'WA', cls: 'text-danger' },
+  RE: { label: 'RE', cls: 'text-danger' },
+  TLE: { label: 'TLE', cls: 'text-danger' },
+  MLE: { label: 'MLE', cls: 'text-danger' },
   CE: { label: 'CE', cls: 'text-danger' },
   NO_SOLUTION: { label: '解答例未登録', cls: 'text-caution' },
   NO_TESTS: { label: 'テストケース未登録', cls: 'text-muted' },
@@ -54,7 +57,7 @@ export function BatchVerifyPanel({
           {!running && (
             <p className="mb-2 text-xs text-muted">
               AC: {rows.filter((r) => r.status === 'AC').length} 問 / 不一致・エラー:{' '}
-              {rows.filter((r) => r.status === 'WA' || r.status === 'CE' || r.status === 'ERROR').length}{' '}
+              {rows.filter((r) => !['AC', 'NO_SOLUTION', 'NO_TESTS'].includes(r.status)).length}{' '}
               問 / 未登録:{' '}
               {rows.filter((r) => r.status === 'NO_SOLUTION' || r.status === 'NO_TESTS').length} 問
             </p>
@@ -88,6 +91,7 @@ export function BatchVerifyPanel({
                       <span className={`font-bold ${meta.cls}`}>{meta.label}</span>
                     </div>
                   </div>
+                  {r.warning && <p className="callout callout--warning mt-1 px-2 py-1">{r.warning}</p>}
                   {r.detail && (
                     <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 text-2xs text-danger">
                       {r.detail}

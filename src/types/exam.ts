@@ -210,6 +210,8 @@ export interface TaskDetail {
   examEditorCompletion?: boolean;
   // Its exam's 学習のねらい (GET /api/tasks/:taskId only).
   objectives?: ExamObjective[];
+  // Its exam's tasks in order, itself included (GET /api/tasks/:taskId only).
+  siblings?: { id: string; title: string }[];
 }
 
 // One row in a GET /api/task-bank search result.

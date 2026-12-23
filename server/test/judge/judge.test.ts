@@ -224,6 +224,8 @@ describe('teacher: check-solution (Java)', () => {
     expect(failed.body.outcomes[0].stderr).toContain('java.lang.RuntimeException: x');
     const ok = await teacher.post(url, { code: JAVA_SUM, inputs: ['1 2'] });
     expect(ok.body.outcomes[0].stderr).toBe(undefined);
+    const endless = 'void main() { while (true) {} }';
+    expect((await teacher.post(url, { code: endless, inputs: ['1'] })).body.outcomes[0].stage).toBe('tle');
   });
 });
 

@@ -205,6 +205,40 @@ describe('test case text', () => {
   });
 });
 
+describe('several test cases at once', () => {
+  it('replaces, deletes and switches the chosen ones, only within the task', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{ language: 'JAVA' }, {}] });
+    const [task, other] = exam.tasks;
+    const url = `/api/tasks/${task.id}/test-cases`;
+    const inputs = (res: { body: { testCases: { input: string; order: number }[] } }) =>
+      res.body.testCases.map((tc) => [tc.order, tc.input]);
+
+    const cases = ['a', 'b', 'c', 'd'].map((input) => ({ input, expectedOutput: input }));
+    const replaced = await teacher.post(`${url}/bulk`, { cases, replace: true });
+    expect(inputs(replaced)).toEqual([[0, 'a'], [1, 'b'], [2, 'c'], [3, 'd']]);
+    const ids = replaced.body.testCases.map((tc: { id: string }) => tc.id);
+
+    const samples = await teacher.post(`${url}/bulk-sample`, { ids: [ids[1], other.testCaseIds[0]], isSample: true });
+    expect(samples.body.testCases.map((tc: { isSample: boolean }) => tc.isSample)).toEqual([false, true, false, false]);
+
+    const left = await teacher.post(`${url}/bulk-delete`, { ids: [ids[0], ids[2], other.testCaseIds[0]] });
+    expect(inputs(left)).toEqual([[0, 'b'], [1, 'd']]);
+    expect((await teacher.get(`/api/tasks/${other.id}`)).body.task.testCases).toHaveLength(2);
+    expect((await teacher.post(`${url}/bulk-delete`, { ids: [] })).status).toBe(400);
+
+    // Limits come along; a refused batch leaves the old test cases.
+    const limited = { input: 'x', expectedOutput: 'x', timeLimitMs: 5000, memoryLimitMb: 64 };
+    const appended = await teacher.post(`${url}/bulk`, { cases: [limited] });
+    expect(appended.body.testCases.at(-1)).toMatchObject({ order: 2, timeLimitMs: 5000, memoryLimitMb: 64 });
+    const tooBig = { input: 'z'.repeat(1_600_000), expectedOutput: '' };
+    expect((await teacher.post(`${url}/bulk`, { cases: [tooBig], replace: true })).status).toBe(400);
+    const detail = (await teacher.get(`/api/tasks/${task.id}`)).body.task;
+    expect(detail.testCases).toHaveLength(3);
+    expect(detail.siblings.map((t: { id: string }) => t.id)).toEqual([task.id, other.id]);
+  });
+});
+
 describe('Java test-case limits (judge/runner/shared/limits.js)', () => {
   it('the API accepts limits within [min, max] and rejects others; new cases get the default', async () => {
     const { client: teacher } = await signupTeacher();

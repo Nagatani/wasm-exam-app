@@ -1,6 +1,6 @@
 import { SampleDiff } from '../SampleDiff';
 
-export type SolutionCheckStatus = 'match' | 'mismatch' | 'error' | 'timeout' | 'missing';
+export type SolutionCheckStatus = 'match' | 'mismatch' | 'error' | 'tle' | 'mle' | 'missing';
 
 export interface SolutionCheckRow {
   testCaseId: string;
@@ -10,7 +10,17 @@ export interface SolutionCheckRow {
   actual: string | null;
   status: SolutionCheckStatus;
   timeMs?: number;
+  // What a failed run printed to stderr.
+  stderr?: string;
+  // Java: how the student's 実行 (Demitasse in the browser) differs from this
+  // result, with its stderr.
+  preview?: { difference: string; stderr?: string };
 }
+
+// Java: whether the student's 実行 was tried too, and why it couldn't be.
+export type PreviewCheck =
+  | { state: 'running' | 'done' }
+  | { state: 'compile_error' | 'failed'; message: string };
 
 // 解答例の検証結果: the reference solution's output per test case, with
 // 実際の出力を期待値にする.
@@ -19,6 +29,7 @@ export function SolutionCheckPanel({
   error,
   applyingBulk,
   staleIds = [],
+  previewCheck,
   onApply,
   onApplyBulk,
   onDismiss,
@@ -28,6 +39,7 @@ export function SolutionCheckPanel({
   applyingBulk: boolean;
   // Rows whose test case input changed after the check ran.
   staleIds?: string[];
+  previewCheck?: PreviewCheck | null;
   onApply: (testCaseId: string, actual: string) => void;
   onApplyBulk: (targets: { testCaseId: string; actual: string }[]) => void;
   onDismiss: () => void;
@@ -36,7 +48,8 @@ export function SolutionCheckPanel({
     match: { label: '一致', cls: 'text-success' },
     mismatch: { label: '不一致', cls: 'text-danger' },
     error: { label: '実行時エラー', cls: 'text-caution' },
-    timeout: { label: '時間／メモリ超過', cls: 'text-warning' },
+    tle: { label: '時間超過', cls: 'text-warning' },
+    mle: { label: 'メモリ超過', cls: 'text-warning' },
     missing: { label: '出力なし', cls: 'text-muted' },
   };
   const mismatchCount = rows?.filter((r) => r.status !== 'match').length ?? 0;
@@ -80,6 +93,7 @@ export function SolutionCheckPanel({
               ? 'すべてのテストケースで期待される出力と一致しました。'
               : `${mismatchCount} 件が期待される出力と一致していません。解答例が正しいことを確認できたら、「実際の出力を期待値にする」で期待される出力を上書きできます。`}
           </p>
+          {previewCheck && <PreviewCheckNote check={previewCheck} rows={rows} />}
           {(mismatchTargets.length > 0 || emptyExpectedTargets.length > 0) && (
             <div className="mb-3 flex flex-wrap gap-2">
               {emptyExpectedTargets.length > 0 && (
@@ -141,7 +155,18 @@ export function SolutionCheckPanel({
                       </div>
                     </div>
                   ) : null}
-                  {(r.status === 'mismatch' || r.status === 'error') && r.actual !== null && (
+                  {r.stderr && (
+                    <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-danger">{r.stderr}</pre>
+                  )}
+                  {r.preview && (
+                    <div className="callout callout--warning mt-2 px-2 py-1">
+                      生徒の「実行」では結果が違います：{r.preview.difference}
+                      {r.preview.stderr && (
+                        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{r.preview.stderr}</pre>
+                      )}
+                    </div>
+                  )}
+                  {r.status === 'mismatch' && r.actual !== null && (
                     <button
                       onClick={() => onApply(r.testCaseId, r.actual as string)}
                       disabled={applyingBulk}
@@ -158,6 +183,32 @@ export function SolutionCheckPanel({
       ) : !error ? (
         <p className="text-xs text-muted">テストケースがありません。</p>
       ) : null}
+    </div>
+  );
+}
+
+// Whether the solution also works with the student's 実行 (Java only).
+function PreviewCheckNote({ check, rows }: { check: PreviewCheck; rows: SolutionCheckRow[] }) {
+  if (check.state === 'running') {
+    return <p role="status" className="mb-2 text-xs text-muted">生徒の「実行」と同じ環境（ブラウザ内の簡易実行）でも確かめています...</p>;
+  }
+  const differing = rows.filter((r) => r.preview).length;
+  if (check.state === 'done' && differing === 0) {
+    return <p role="status" className="mb-2 text-xs text-muted">✓ 生徒の「実行」（ブラウザ内の簡易実行）でも同じ結果になりました。</p>;
+  }
+  return (
+    <div role="status" className="callout callout--warning mb-2 px-2 py-1 text-xs">
+      <p>
+        {check.state === 'failed'
+          ? `生徒の「実行」と同じ環境では確かめられませんでした：${check.message}`
+          : check.state === 'compile_error'
+            ? 'この解答例は、生徒の「実行」（ブラウザ内の簡易実行）ではコンパイルエラーになります。'
+            : `この解答例は、${differing} 件のテストケースで生徒の「実行」（ブラウザ内の簡易実行）と結果が違います。`}
+        {check.state !== 'failed' && '採点と提出は上の結果（JDK）のとおりですが、生徒が「実行」で試すと戸惑うおそれがあります。'}
+      </p>
+      {check.state === 'compile_error' && (
+        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words">{check.message}</pre>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  formatOfFile,
+  guessFormat,
   exportCasesToCsv,
   exportCasesToJson,
   parseBulkCases,
@@ -153,6 +155,37 @@ describe('parseJsonCases', () => {
     assert.throws(() => parseJsonCases('{"foo": 1}'));
     assert.throws(() => parseJsonCases('[{"input": 123}]'));
     assert.throws(() => parseJsonCases('[{"input": "1", "isSample": "yes"}]'));
+  });
+});
+
+describe('formatOfFile / guessFormat', () => {
+  it('goes by the extension, then by the content', () => {
+    assert.equal(formatOfFile('cases.JSON', 'whatever'), 'json');
+    assert.equal(formatOfFile('cases.tsv', '1\t2'), 'csv');
+    assert.equal(formatOfFile('cases.txt', '\uFEFFinput,expectedOutput\n1,2'), 'csv');
+    assert.equal(formatOfFile('cases.txt', '3\n---\n6'), 'standard');
+    assert.equal(guessFormat('[\n  { "input": "1" }\n]'), 'json');
+    assert.equal(guessFormat('{"testCases": []}'), 'json');
+  });
+  it('leaves a test input that only starts like one', () => {
+    assert.equal(guessFormat('[1, 2, 3]\n---\n6'), 'standard');
+    assert.equal(guessFormat('{ "name": "x" }\n---\nx'), 'standard');
+    assert.equal(guessFormat('inputs\n---\n1'), 'standard');
+  });
+});
+
+describe('Java limits', () => {
+  const cases = [{ input: '1', expectedOutput: '2', isSample: false, timeLimitMs: 5000, memoryLimitMb: 64 }];
+  it('round-trip when exported with them, and are left out otherwise', () => {
+    assert.deepEqual(parseCsvTsvCases(exportCasesToCsv(cases, true)), cases);
+    assert.deepEqual(parseJsonCases(exportCasesToJson(cases, true)), cases);
+    const plain = [{ input: '1', expectedOutput: '2', isSample: false }];
+    assert.deepEqual(parseCsvTsvCases(exportCasesToCsv(cases)), plain);
+    assert.deepEqual(parseJsonCases(exportCasesToJson(cases)), plain);
+  });
+  it('are brought into the range the judge applies', () => {
+    const [c] = parseJsonCases('[{"input": "1", "timeLimitMs": 999999, "memoryLimitMb": 1}]');
+    assert.deepEqual([c.timeLimitMs, c.memoryLimitMb], [15000, 16]);
   });
 });
 
