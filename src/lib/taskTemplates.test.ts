@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { runJsProgram } from '../../judge/runner/shared/jsHarness.js';
+import { compareOutput } from '../../shared/judging.js';
 import { ALL_LANGUAGES } from './language.ts';
 import { getTaskTemplateById, TASK_TEMPLATES } from './taskTemplates.ts';
 
@@ -43,6 +45,26 @@ describe('taskTemplates', () => {
         const code = tpl.starterCodeByLanguage[lang];
         assert.equal(typeof code, 'string', `${tpl.id}: missing starter code for ${lang}`);
         assert.ok(code.trim().length > 0, `${tpl.id}: empty starter code for ${lang}`);
+      }
+    }
+  });
+
+  it('the starter code reads the input but leaves the answer to the student', () => {
+    for (const tpl of TASK_TEMPLATES) {
+      const passes = (code: string) =>
+        tpl.sampleCases.filter((tc) => {
+          const run = runJsProgram(code, tc.input);
+          assert.ok(run.ok, `${tpl.id}: ${run.stderr}`);
+          return compareOutput(tc.expectedOutput, run.stdout, {
+            mode: tpl.comparisonMode,
+            floatTolerance: tpl.floatTolerance ?? 0,
+          });
+        }).length;
+      assert.equal(passes(tpl.solutionByLanguage.JS), tpl.sampleCases.length, `${tpl.id}: solution`);
+      assert.equal(passes(tpl.starterCodeByLanguage.JS), 0, `${tpl.id}: starter`);
+      // Nothing is printed after the 「ここに…を書く」 comment in any language.
+      for (const lang of ALL_LANGUAGES) {
+        assert.doesNotMatch(tpl.starterCodeByLanguage[lang], /print|IO\.println/, `${tpl.id} ${lang}`);
       }
     }
   });

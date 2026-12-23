@@ -1,8 +1,10 @@
+import type { DeletionImpact } from '../types/exam';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from '../lib/router';
 import { useNavigate, useParams } from '../lib/routerContext';
 import {
   deleteExam,
+  getExamDeletionImpact,
   exportExam,
   getExam,
   getPublishCheck,
@@ -40,6 +42,7 @@ import { ObjectivesSection } from '../components/examDetail/ObjectivesSection';
 import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
 import { objectiveLabel } from '../lib/learningUnits';
 import { useLatestRef } from '../hooks/useLatestRef';
+import { deletionMessage } from '../lib/deletionMessage';
 import { useOnChange } from '../hooks/useOnChange';
 
 const EDITOR_COMPLETION_HELP_TEXT =
@@ -86,6 +89,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const [reorderError, setReorderError] = useState<string | null>(null);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletionImpact, setDeletionImpact] = useState<DeletionImpact | 'unknown' | null>(null);
   const [exporting, setExporting] = useState(false);
   // examFormKey of the exam as the server holds it ('' until loaded).
   const [savedSnapshot, setSavedSnapshot] = useState('');
@@ -181,6 +185,15 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     }
   }
 
+  function askDelete() {
+    if (!exam) return;
+    setDeletionImpact(null);
+    setDeleteConfirmOpen(true);
+    getExamDeletionImpact(exam.id)
+      .then(setDeletionImpact)
+      .catch(() => setDeletionImpact('unknown'));
+  }
+
   async function handleDelete() {
     if (!exam) return;
     setError(null);
@@ -213,11 +226,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     setAddingTask(true);
     setError(null);
     try {
-      const nextOrder = exam.tasks.length;
-      const { task } = await createTask(exam.id, {
-        order: nextOrder,
-        title: `問題${nextOrder + 1}`,
-      });
+      const { task } = await createTask(exam.id, { title: `問題${exam.tasks.length + 1}` });
       navigate(`/teacher/exams/${exam.id}/tasks/${task.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '問題の追加に失敗しました。');
@@ -866,7 +875,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                         問題・テストケースのほか、生徒の受験記録と提出もすべて削除します。この操作は取り消せません。
                       </p>
                     </div>
-                    <button type="button" onClick={() => setDeleteConfirmOpen(true)} className="btn btn--danger">
+                    <button type="button" onClick={askDelete} className="btn btn--danger">
                       試験を削除
                     </button>
                   </div>
@@ -879,7 +888,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         <ConfirmDialog
           open={deleteConfirmOpen}
           title="試験を削除"
-          message={`「${exam.title}」を削除します。この操作は取り消せません。よろしいですか？`}
+          message={deletionMessage(exam.title, deletionImpact)}
           confirmLabel="削除する"
           onConfirm={() => {
             setDeleteConfirmOpen(false);

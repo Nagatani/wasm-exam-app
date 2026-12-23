@@ -1,3 +1,4 @@
+import type { DeletionImpact } from '../types/exam';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ReadOnlyContext } from '../components/readOnlyContext';
 import { MenuButton } from '../components/MenuButton';
@@ -10,6 +11,7 @@ import {
   getTask,
   updateTask,
   deleteTask,
+  getTaskDeletionImpact,
   createTestCase,
   bulkCreateTestCases,
   updateTestCase,
@@ -58,6 +60,7 @@ import { objectiveLabel } from '../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
+import { deletionMessage } from '../lib/deletionMessage';
 import { useOnChange } from '../hooks/useOnChange';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
@@ -176,6 +179,7 @@ export function TaskEditorPage() {
   const [bankTags, setBankTags] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletionImpact, setDeletionImpact] = useState<DeletionImpact | 'unknown' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   // Set when an AiAssistPanel draft's solution is applied — overrides the
   // saved solution as SolutionEditor's *editable* starting point (still
@@ -341,6 +345,15 @@ export function TaskEditorPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  function askDelete() {
+    if (!task) return;
+    setDeletionImpact(null);
+    setDeleteConfirmOpen(true);
+    getTaskDeletionImpact(task.id)
+      .then(setDeletionImpact)
+      .catch(() => setDeletionImpact('unknown'));
+  }
+
   async function handleDelete() {
     if (!task) return;
     setError(null);
@@ -428,6 +441,12 @@ export function TaskEditorPage() {
             }
           : prev,
       );
+      // The model solution goes into its own (still unsaved) editor. Not with
+      // a language change pending: that editor is for the saved language.
+      if (task.language === solutionLanguage) {
+        setAiSolutionOverride(tpl.solutionByLanguage[task.language]);
+        setAiApplyCounter((c) => c + 1);
+      }
       let addedCasesCount = 0;
       if (includeTemplateCases && tpl.sampleCases.length > 0) {
         const { testCases } = await bulkCreateTestCases(task.id, tpl.sampleCases);
@@ -452,7 +471,9 @@ export function TaskEditorPage() {
   function requestApplyTaskTemplate(tpl: TaskTemplate) {
     if (!task) return;
     const hasExisting =
-      task.statementMarkdown.trim() !== '' || !isUntouchedTemplate(task.starterCode ?? '');
+      task.statementMarkdown.trim() !== '' ||
+      !isUntouchedTemplate(task.starterCode ?? '') ||
+      (solutionEditorRef.current?.getCode() ?? '').trim() !== '';
     if (hasExisting) {
       setPendingTemplate(tpl);
     } else {
@@ -468,7 +489,6 @@ export function TaskEditorPage() {
       const { testCase } = await createTestCase(task.id, {
         input: '',
         expectedOutput: '',
-        order: task.testCases.length,
       });
       setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
     } catch (err) {
@@ -795,7 +815,7 @@ export function TaskEditorPage() {
             <div className="mt-2">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted">
-                  問題文の骨子（【問題】【入力形式】【出力形式】【制約】）と {LANGUAGE_LABEL[task.language]} の入力読み取り済み初期コードを即時挿入します。
+                  問題文の骨子（【問題】【入力形式】【出力形式】【制約】）と {LANGUAGE_LABEL[task.language]} の入力読み取り済み初期コード・解答例を挿入します。
                 </p>
                 <label className="flex items-center gap-1.5 text-xs text-muted">
                   <input
@@ -1180,7 +1200,7 @@ export function TaskEditorPage() {
                   label: '問題を削除',
                   danger: true,
                   disabled: readOnly,
-                  onSelect: () => setDeleteConfirmOpen(true),
+                  onSelect: askDelete,
                 },
               ]}
             />
@@ -1191,7 +1211,7 @@ export function TaskEditorPage() {
       <ConfirmDialog
         open={deleteConfirmOpen}
         title="問題を削除"
-        message={`「${task.title}」を削除します。この操作は取り消せません。よろしいですか？`}
+        message={deletionMessage(task.title, deletionImpact)}
         confirmLabel="削除する"
         onConfirm={() => {
           setDeleteConfirmOpen(false);
@@ -1217,7 +1237,7 @@ export function TaskEditorPage() {
         title="定型テンプレートを適用"
         message={
           pendingTemplate
-            ? `テンプレート「${pendingTemplate.name}」を適用すると、現在の問題文・初期テンプレートコード・出力比較設定が上書きされます。よろしいですか？`
+            ? `テンプレート「${pendingTemplate.name}」を適用すると、現在の問題文・初期テンプレートコード・出力比較設定・解答例が上書きされます（テストケースは、いまあるものに追加されます）。よろしいですか？`
             : ''
         }
         confirmLabel="上書きして適用"
@@ -1332,7 +1352,15 @@ export function TaskEditorPage() {
                 }
                 onDeleted={(id) =>
                   setTask((prev) =>
-                    prev ? { ...prev, testCases: prev.testCases.filter((t) => t.id !== id) } : prev,
+                    prev
+                      ? {
+                          ...prev,
+                          // Renumbered like the server does.
+                          testCases: prev.testCases
+                            .filter((t) => t.id !== id)
+                            .map((t, order) => ({ ...t, order })),
+                        }
+                      : prev,
                   )
                 }
                 onDuplicate={handleDuplicateTestCase}

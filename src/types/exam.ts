@@ -425,3 +425,9 @@ export interface TaskActivity extends ActivitySummary {
   taskId: string;
   events: ActivityEvent[];
 }
+
+// What deleting an exam or task takes with it (students' work, irreversibly).
+export interface DeletionImpact {
+  students: number;
+  submissions: number;
+}

@@ -52,6 +52,38 @@ export async function taskWithTestCases(db: Db, taskId: string): Promise<TaskWit
   return task ? (await withTestCases(db, [task]))[0] : null;
 }
 
+// Where an appended row goes: after the last one. Not the row count — after a
+// deletion that number may already be taken.
+export async function nextTaskOrder(db: Db, examId: string): Promise<number> {
+  const [row] = await db<{ next: number }[]>`
+    SELECT COALESCE(max("order") + 1, 0)::int AS next FROM tasks WHERE "examId" = ${examId}`;
+  return row!.next;
+}
+
+export async function nextTestCaseOrder(db: Db, taskId: string): Promise<number> {
+  const [row] = await db<{ next: number }[]>`
+    SELECT COALESCE(max("order") + 1, 0)::int AS next FROM test_cases WHERE "taskId" = ${taskId}`;
+  return row!.next;
+}
+
+// Renumbers the rows left after a deletion 0, 1, 2, … ("order" + 1 is the
+// number shown to teachers and students).
+export async function closeTaskOrderGaps(db: Db, examId: string): Promise<void> {
+  await db`
+    UPDATE tasks t SET "order" = n.position
+    FROM (SELECT id, (row_number() OVER (ORDER BY "order", id) - 1)::int AS position
+          FROM tasks WHERE "examId" = ${examId}) n
+    WHERE t.id = n.id AND t."order" <> n.position`;
+}
+
+export async function closeTestCaseOrderGaps(db: Db, taskId: string): Promise<void> {
+  await db`
+    UPDATE test_cases t SET "order" = n.position
+    FROM (SELECT id, (row_number() OVER (ORDER BY "order", id) - 1)::int AS position
+          FROM test_cases WHERE "taskId" = ${taskId}) n
+    WHERE t.id = n.id AND t."order" <> n.position`;
+}
+
 // A task's content as it is copied (duplicate, import, samples): everything
 // but the ids and the exam. `objectiveId` names a row of the *target* exam:
 // `taskContent()` never carries it over, a copier that keeps the 学習のねらい

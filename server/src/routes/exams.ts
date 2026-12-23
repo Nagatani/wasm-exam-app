@@ -2,7 +2,7 @@ import { practiceTaskActivity } from '../lib/activityLog.ts';
 import { z } from '../lib/schema.ts';
 import { defined, sql, updateById } from '../lib/db.ts';
 import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
-import { examTasks, insertTask, withChildren } from '../lib/taskQueries.ts';
+import { examTasks, insertTask, nextTaskOrder, withChildren } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getPracticeStats } from '../lib/practiceStats.ts';
 import { examResultsCsv, getExamResults } from '../lib/examResults.ts';
@@ -21,6 +21,7 @@ import {
   examAccess,
 } from '../lib/examAccess.ts';
 import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
+import { examDeletionImpact } from '../lib/deletion.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail, setSubmissionFeedback } from '../lib/submissionDetail.ts';
 import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
@@ -118,7 +119,8 @@ const comparisonModeSchema = z.enum([
 ]);
 
 const taskInputSchema = z.object({
-  order: orderField,
+  // Omitted: appended after the last task.
+  order: orderField.optional(),
   title: z.string().min(1, 'タイトルは必須です。'),
   statementMarkdown: z.string().default(''),
   // Omit to fall back to the exam's defaultLanguage (see the /:examId/tasks
@@ -399,6 +401,12 @@ examsRouter.delete('/:examId', async (req, res) => {
   res.status(204).end();
 });
 
+// What deleting the exam would take with it, for the confirmation dialog.
+examsRouter.get('/:examId/deletion-impact', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  res.json(await examDeletionImpact(req.params.examId));
+});
+
 examsRouter.get('/:examId/results', async (req, res) => {
   const results = await getExamResults(req.params.examId);
   if (!results) throw notFound('試験が見つかりません。');
@@ -511,7 +519,7 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
 
   const values = defined({
     examId: exam.id,
-    order: input.order,
+    order: input.order ?? (await nextTaskOrder(sql, exam.id)),
     title: input.title,
     statementMarkdown: input.statementMarkdown,
     // Falls back to the exam's default when the caller doesn't specify one
@@ -543,8 +551,7 @@ examsRouter.post('/:examId/tasks/import', async (req, res) => {
 
   // All or nothing: a task failing mid-way must not leave the earlier ones.
   const created = await sql.begin(async (tx) => {
-    const [{ base }] = await tx<{ base: number }[]>`
-      SELECT count(*)::int AS base FROM tasks WHERE "examId" = ${examId}`;
+    const base = await nextTaskOrder(tx, examId);
     const out = [];
     for (const [i, t] of parsed.data.tasks.entries()) {
       out.push(await insertTask(tx, examId, portableTaskContent(t, base + i)));
