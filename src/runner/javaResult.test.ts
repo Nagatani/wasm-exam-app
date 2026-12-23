@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initSync, DemitasseSession } from 'demitasse-wasm';
 import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
-import { formatCompileErrors, interpretDemitasseReply, JAVA_FILE_NAME, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply } from './javaResult.ts';
+import { formatCompileErrors, interpretDemitasseReply, JAVA_FILE_NAME, JAVA_LOCALE, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply } from './javaResult.ts';
 import { parseCompileErrors } from '../lib/compileErrors.ts';
 import { runtimeErrorLine } from '../ai/aiErrorExplainContext.ts';
 
@@ -16,6 +16,7 @@ function runDemitasse(source: string, stdin = '', maxSteps = 1_000_000_000n) {
   const session = DemitasseSession.from_files([JAVA_FILE_NAME], [source], 0, 1);
   try {
     session.set_limits(maxSteps, 500_000, 0, JAVA_OUTPUT_CAP_BYTES);
+    assert.equal(session.set_locale(JAVA_LOCALE), true);
     return interpretDemitasseReply(JSON.parse(session.run_with_stdin(stdin)) as DemitasseReply, source);
   } finally {
     session.free();
@@ -122,4 +123,20 @@ test('the source is compiled as Main.java, so a public class with another name i
   assert.match(wrong.kind === 'compile_error' ? wrong.stderr : '', /^Main\.java:1: error: /);
   const right = runDemitasse('public class Main {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
   assert.equal(right.kind === 'run' && right.stdout, 'a\n');
+});
+
+test('the default locale is the judge JDK\'s ("en"), so dates and weekdays print the same', () => {
+  const source = `import java.time.*;
+import java.time.format.*;
+import java.util.Locale;
+void main() {
+    LocalDate d = LocalDate.of(2025, 12, 23);
+    IO.println(Locale.getDefault());
+    IO.println(d.format(DateTimeFormatter.ofPattern("E MMM")));
+    IO.println(String.format("%tA", d));
+    IO.println(d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
+}`;
+  // What the judge prints for this program (JDK 25, LANG=C.UTF-8).
+  const r = runDemitasse(source);
+  assert.equal(r.kind === 'run' && r.stdout, 'en\nTue Dec\nTuesday\nTuesday, December 23, 2025\n');
 });

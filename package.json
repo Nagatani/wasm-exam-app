@@ -27,7 +27,7 @@
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.89",
     "@wasmer/sdk": "^0.10.0",
-    "demitasse-wasm": "https://github.com/Nagatani/Demitasse/releases/download/v0.4.0/demitasse-wasm-web-v0.4.0.tar.gz",
+    "demitasse-wasm": "https://github.com/Nagatani/Demitasse/releases/download/v0.4.1/demitasse-wasm-web-v0.4.1.tar.gz",
     "katex": "^0.19.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
