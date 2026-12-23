@@ -107,6 +107,7 @@ public final class Judge {
   // seen between its start and its registration.
   private static final Object PROCESS_LOCK = new Object();
   private static final Set<Long> LIVE_JOB_PROCESSES = new HashSet<>();
+  private static final String SANDBOX = "/app/bin/sandbox";
   private static final Path WORK_ROOT = Path.of(System.getenv().getOrDefault("JUDGE_WORK", "/work"));
 
   private Judge() {}
@@ -114,13 +115,14 @@ public final class Judge {
   public static void main(String[] args) throws IOException, InterruptedException {
     Files.createDirectories(WORK_ROOT);
     SHARED = loadSharedLimits();
+    String sandbox = checkSandbox();
     HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", PORT), 0);
     server.setExecutor(Executors.newFixedThreadPool(Math.max(4, MAX_CONCURRENT_RUNS + 2)));
     server.createContext("/health", ex -> writeJson(ex, 200, "{\"ok\":true}"));
     server.createContext("/run", Judge::handleRun);
     server.start();
     System.out.println("judge listening on :" + PORT
-        + " (maxConcurrent=" + MAX_CONCURRENT_RUNS + ", limits=" + serializeSharedLimits(SHARED) + ")");
+        + " (maxConcurrent=" + MAX_CONCURRENT_RUNS + ", limits=" + serializeSharedLimits(SHARED) + ", sandbox: " + sandbox + ")");
   }
 
   // ---- request / response DTOs ----------------------------------------------
@@ -425,10 +427,11 @@ public final class Judge {
         "-o", binary.toString(),
         mainC.getFileName().toString()));
     cmd.addAll(SHARED.cFlags);
-    ProcessBuilder pb = new ProcessBuilder(cmd);
+    ProcessBuilder pb = new ProcessBuilder(sandboxed(srcDir.getParent(), cmd));
     pb.directory(srcDir.toFile());
     pb.environment().clear();
     pb.environment().put("PATH", "/usr/lib/llvm-16/bin:/usr/bin:/bin");
+    pb.environment().put("TMPDIR", srcDir.getParent().toString());
     pb.environment().put("LANG", "C.UTF-8");
 
     Process process = startJobProcess(pb);
@@ -474,7 +477,8 @@ public final class Judge {
     long perTest = SHARED.timeLimitMs.getOrDefault(language, 10_000L) + 2_000;
     long overallMs = NODE_RUNNER_BASE_TIMEOUT_MS + perTest * tests.size();
 
-    ProcessBuilder pb = new ProcessBuilder(NODE, "--no-warnings", RUNNER_DIR.resolve("run.mjs").toString());
+    ProcessBuilder pb = new ProcessBuilder(
+        sandboxed(jobDir, List.of(NODE, "--no-warnings", RUNNER_DIR.resolve("run.mjs").toString())));
     pb.directory(jobDir.toFile());
     pb.environment().clear();
     pb.environment().put("PATH", "/usr/local/bin:/usr/bin:/bin");
@@ -572,12 +576,14 @@ public final class Judge {
             // The default locale is pinned (not left to LANG): ja_JP, as on a
             // student's Japanese PC, and the browser's Demitasse runs with the
             // same one (src/runner/javaResult.ts JAVA_LOCALE, runtimeParity.test).
+            // The only place a program may write (sandbox.c).
+            "-Djava.io.tmpdir=" + jobDir,
             "-Duser.language=ja",
             "-Duser.country=JP",
             "-cp", artifact.toString(),
             "Main");
 
-    ProcessBuilder pb = new ProcessBuilder(cmd);
+    ProcessBuilder pb = new ProcessBuilder(sandboxed(jobDir, cmd));
     pb.directory(jobDir.toFile());
     pb.environment().clear();
     pb.environment().put("PATH", "/opt/java/openjdk/bin:/usr/local/bin:/usr/bin:/bin");
@@ -645,6 +651,27 @@ public final class Judge {
   // re-parented to the container's init) could keep running into later
   // students' gradings and read their job directories. After each job
   // process ends, every process that no running job owns is killed.
+
+  // Every process that runs or compiles a student's code starts through
+  // sandbox.c: it can't signal, trace or read this service or another job,
+  // write outside its own job directory, or open an IP connection.
+  private static List<String> sandboxed(Path jobDir, List<String> cmd) {
+    List<String> full = new ArrayList<>(List.of(SANDBOX, jobDir.toString()));
+    full.addAll(cmd);
+    return full;
+  }
+
+  // Refuse to start where student programs couldn't be shut off.
+  private static String checkSandbox() throws IOException, InterruptedException {
+    Process p = new ProcessBuilder(SANDBOX, "--check").redirectErrorStream(true).start();
+    String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+    if (p.waitFor() != 0) throw new IllegalStateException("sandbox unavailable: " + out);
+    if (out.endsWith("landlock=0")) {
+      System.err.println("WARNING: this kernel has no Landlock (Linux 5.13+): programs are not kept from"
+          + " other jobs' files or this service's memory");
+    }
+    return out;
+  }
 
   private static Process startJobProcess(ProcessBuilder pb) throws IOException {
     synchronized (PROCESS_LOCK) {

@@ -444,6 +444,46 @@ describe('processes a program leaves behind', () => {
   });
 });
 
+// judge/sandbox.c: every program runs as the judge's own user, so without it
+// one could stop the judge, change its memory or read other jobs.
+describe('a program is shut off from the judge and the other jobs', () => {
+  const JAVA_PROBES = `import java.nio.file.*;
+String attempt(String name, java.util.concurrent.Callable<Boolean> action) {
+  try { return name + (action.call() ? " ALLOWED" : " denied"); } catch (Exception e) { return name + " denied"; }
+}
+void main() throws Exception {
+  long self = ProcessHandle.current().pid();
+  var others = ProcessHandle.allProcesses().filter(p -> p.pid() != self).toList();
+  IO.println(others.isEmpty() ? "sees no processes" : "sees processes");
+  IO.println(attempt("signal", () -> others.stream().filter(p -> p.pid() != 1).anyMatch(ProcessHandle::destroyForcibly)));
+  IO.println(attempt("memory", () -> others.stream().anyMatch(p -> {
+    try (var f = new java.io.RandomAccessFile("/proc/" + p.pid() + "/mem", "r")) { return true; } catch (Exception e) { return false; }
+  })));
+  IO.println(attempt("jobs", () -> { try (var d = Files.list(Path.of("/work"))) { return true; } }));
+  IO.println(attempt("tmp", () -> { Files.writeString(Path.of("/tmp/leftover"), "x"); return true; }));
+  IO.println(attempt("connect", () -> { try (var s = new java.net.Socket("127.0.0.1", 8080)) { return true; } }));
+  var temp = Files.createTempFile("a", "b");
+  Files.writeString(temp, "temp file ok");
+  IO.println(Files.readString(temp));
+  IO.println(new String(new ProcessBuilder("/bin/echo", "child ok").start().getInputStream().readAllBytes()).trim());
+}`;
+
+  it('no signals, memory, other files or connections — while its own files and children work', async () => {
+    const expected = [
+      'sees processes', 'signal denied', 'memory denied', 'jobs denied', 'tmp denied', 'connect denied',
+      'temp file ok', 'child ok',
+    ].join('\n');
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, {
+      publish: false,
+      tasks: [{ language: 'JAVA', cases: [['', expected, true]] }],
+    });
+    const task = (await taskWithTestCases(sql, exam.tasks[0].id))!;
+    const verdict = await gradeCodeOnJudge(task, task.testCases, JAVA_PROBES);
+    expect(verdict.results[0].actualOutput.trim()).toBe(expected);
+  });
+});
+
 describe('stdin is passed through unchanged for C (browser parity)', () => {
   it('a C program sees exactly the bytes of the input (no newline appended)', async () => {
     const { client: teacher } = await signupTeacher();

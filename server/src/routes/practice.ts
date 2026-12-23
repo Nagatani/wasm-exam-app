@@ -3,7 +3,8 @@ import { sql } from '../lib/db.ts';
 import type { Exam, Language, PracticeSubmission, SubmissionStatus, Task } from '../lib/dbTypes.ts';
 import { groupBy, withTestCases } from '../lib/taskQueries.ts';
 import { requireAuth } from '../middleware/auth.ts';
-import { runAndJudge } from '../lib/execution.ts';
+import { resultsToStore, runAndJudge } from '../lib/execution.ts';
+import { codeField } from '../lib/judgeLimits.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
 import { createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { isRecentlyPublished } from '../lib/newMark.ts';
@@ -272,7 +273,7 @@ practiceRouter.post('/tasks/:taskId/run', async (req, res) => {
 // task the browser already ran the code and reports `{compileFailed,
 // outcomes}`, so the frontend adds `code` alongside those fields just for
 // this persistence step (execution.ts's schemas ignore the extra field).
-const submitCodeSchema = z.object({ code: z.string() });
+const submitCodeSchema = z.object({ code: codeField });
 
 practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
   const userId = req.user!.id;
@@ -282,11 +283,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
     return;
   }
 
-  const parsedCode = submitCodeSchema.safeParse(req.body);
-  if (!parsedCode.success) {
-    res.status(400).json({ error: 'code は必須です。' });
-    return;
-  }
+  const { code } = parseRequest(submitCodeSchema, req.body);
 
   const { verdict, compileStderr, runtimeStderr } = await runAndJudge(req, res, task, userId, { previewOnly: false });
 
@@ -295,8 +292,8 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
       taskId: task.id,
       studentId: userId,
       language: task.language,
-      code: parsedCode.data.code,
-      results: verdict.results as never,
+      code,
+      results: resultsToStore(verdict.results) as never,
       overallStatus: verdict.overallStatus,
       score: verdict.score,
     })}

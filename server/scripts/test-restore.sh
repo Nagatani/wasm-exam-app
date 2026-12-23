@@ -40,6 +40,7 @@ add_user before
 echo image >"$UPLOADS_DIR/a.png"
 backup
 DUMP="$(ls "$BACKUP_DIR"/*.dump)"
+expect 'only the owner can read a backup' -rw------- "$(ls -l "$DUMP" | cut -c1-10)"
 
 # An upgrade since: a new table pointing at an old one, and new data.
 query "$DB" 'CREATE TABLE later (id text REFERENCES users(id)); INSERT INTO later SELECT id FROM users' >/dev/null

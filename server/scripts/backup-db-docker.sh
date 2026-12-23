@@ -19,6 +19,9 @@
 #   server/scripts/backup-db-docker.sh [backup-dir]
 
 set -euo pipefail
+# Dumps hold personal data and unchanged initial passwords: only the user
+# running this may read them.
+umask 077
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BACKUP_DIR="${1:-$REPO_ROOT/server/backups}"
