@@ -1,4 +1,4 @@
-import { apiDownload, apiFetch } from './client';
+import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
   ComparisonMode,
   ExamDetail,
@@ -65,7 +65,7 @@ export function createExam(input: ExamInput) {
 // tasks, test cases and reference solutions are all in `language`.
 export function createSampleExam(mode: ExamMode, language: Language) {
   return apiFetch<{ exam: ExamSummary }>('/api/exams/samples', {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify({ mode, language }),
   });
 }
@@ -84,7 +84,7 @@ export function deleteExam(examId: string) {
 // `asPractice`: copy a timed exam as an untimed practice set (演習として複製).
 export function duplicateExam(examId: string, options: { asPractice?: boolean } = {}) {
   return apiFetch<{ exam: ExamSummary }>(`/api/exams/${examId}/duplicate`, {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     ...(options.asPractice ? { body: JSON.stringify({ as: 'PRACTICE' }) } : {}),
   });
 }
@@ -95,7 +95,7 @@ export function exportExam(examId: string): Promise<void> {
 
 export function importExam(payload: unknown) {
   return apiFetch<{ exam: ExamSummary; hasUploadReferences: boolean }>('/api/exams/import', {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(payload),
   });
 }
@@ -237,7 +237,7 @@ export interface ScaffoldObjectiveInput {
 
 export function scaffoldExam(examId: string, objectives: ScaffoldObjectiveInput[]) {
   return apiFetch<{ objectiveCount: number; taskCount: number }>(`/api/exams/${examId}/scaffold`, {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify({ objectives }),
   });
 }

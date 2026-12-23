@@ -3,6 +3,7 @@ import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
 import { getTask, checkSolution } from '../api/tasks';
 import { ApiError } from '../api/client';
+import { SampleCaseList } from '../components/SampleCaseList';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor, type EditorMarker } from '../components/CodeEditor';
 import { UserDrawer } from '../components/UserDrawer';
@@ -208,22 +209,7 @@ export function TaskPreviewPage() {
           </div>
 
           <h2 className="mb-2 text-sm font-bold text-muted">サンプルテストケース</h2>
-          {sampleTestCases.length === 0 ? (
-            <p className="text-sm text-muted">サンプルはありません。</p>
-          ) : (
-            <div className="space-y-3">
-              {sampleTestCases.map((tc) => (
-                <div key={tc.id} className="rounded bg-base p-2.5 text-xs font-mono">
-                  <p>
-                    <strong>入力例:</strong> {tc.input || '(なし)'}
-                  </p>
-                  <p>
-                    <strong>期待される出力例:</strong> {tc.expectedOutput}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
+          <SampleCaseList samples={sampleTestCases} />
         </div>
 
         {taskLayout.panels.left && (

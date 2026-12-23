@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { ApiError, apiDownload, apiFetch, filenameFromDisposition } from './client.ts';
+import { ApiError, apiDownload, apiFetch, filenameFromDisposition, setSessionLostHandler } from './client.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -57,6 +57,43 @@ describe('apiFetch', () => {
       assert.match(err.message, /サーバーに接続できませんでした/);
       return true;
     });
+  });
+});
+
+describe('apiFetch timeouts and lost sessions', () => {
+  // Never answers, until the request's own signal gives up on it.
+  const hang = (init: RequestInit) =>
+    new Promise<never>((_, reject) => {
+      // Keeps Node running: AbortSignal.timeout's timer doesn't.
+      const alive = setTimeout(() => {}, 5_000);
+      init.signal!.addEventListener('abort', () => {
+        clearTimeout(alive);
+        reject(init.signal!.reason);
+      });
+    });
+
+  it('gives up on a request that never answers', async () => {
+    stubFetch((_url, init) => hang(init));
+    await assert.rejects(apiFetch('/api/x', { timeoutMs: 10 }), { status: 0, message: /応答がありません/ });
+  });
+
+  it('gives up on a body that never ends, instead of taking it as empty', async () => {
+    stubFetch(async (_url, init) => ({ ok: true, status: 200, json: () => hang(init) }) as unknown as Response);
+    await assert.rejects(apiFetch('/api/x', { timeoutMs: 10 }), { status: 0, message: /応答がありません/ });
+  });
+
+  it('reports a refused session, but not a 401 of the login API', async () => {
+    let lost = 0;
+    setSessionLostHandler(() => (lost += 1));
+    try {
+      stubFetch(async () => Response.json({ error: 'x' }, { status: 401 }));
+      await assert.rejects(apiFetch('/api/auth/login'), { status: 401 });
+      assert.equal(lost, 0);
+      await assert.rejects(apiFetch('/api/student/exams'), { status: 401 });
+      assert.equal(lost, 1);
+    } finally {
+      setSessionLostHandler(null);
+    }
   });
 });
 

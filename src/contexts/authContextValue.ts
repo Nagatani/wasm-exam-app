@@ -9,6 +9,9 @@ export interface AuthContextValue {
   loading: boolean;
   // The session couldn't be checked (server unreachable); retried on its own.
   unreachable: boolean;
+  // The signed-in user's session ended while a page was open; the page (and
+  // what was typed in it) stays, under SessionExpiredDialog.
+  sessionExpired: boolean;
   refresh: () => Promise<void>;
   // Check the session again now.
   retry: () => void;

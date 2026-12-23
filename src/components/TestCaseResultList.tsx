@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { SampleBlock } from './SampleCaseList';
 import { SampleDiff } from './SampleDiff';
 import { statusGlyph, statusTextColor } from '../lib/status';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
@@ -94,19 +95,21 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
               </span>
             </div>
             {tc.isSample && result && (
-              <div className="text-muted">
-                <p className="font-mono">入力: {tc.input || '(なし)'}</p>
+              <div className="space-y-1.5 font-mono text-muted">
+                <SampleBlock label="入力" text={tc.input} />
                 {result.status === 'AC' ? (
-                  <p className="font-mono">出力: {result.actualOutput}</p>
+                  <SampleBlock label="出力" text={result.actualOutput} />
                 ) : result.status === 'RE' || result.status === 'TLE' || result.status === 'MLE' ? (
-                  <p className="font-mono">
-                    出力: {result.actualOutput || '(なし)'}
-                    {result.status === 'TLE'
-                      ? '（実行時間超過）'
-                      : result.status === 'MLE'
-                        ? '（メモリ超過）'
-                        : '（実行時エラー）'}
-                  </p>
+                  <SampleBlock
+                    label={`出力（${
+                      result.status === 'TLE'
+                        ? '実行時間超過'
+                        : result.status === 'MLE'
+                          ? 'メモリ超過'
+                          : '実行時エラー'
+                    }）`}
+                    text={result.actualOutput}
+                  />
                 ) : (
                   <SampleDiff expected={tc.expectedOutput ?? ''} actual={result.actualOutput} />
                 )}

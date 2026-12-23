@@ -91,7 +91,7 @@ export function ExamPrintPage() {
             {exam.mode === 'EXAM' && exam.timeLimitMinutes !== null ? `制限時間 ${exam.timeLimitMinutes}分 ・ ` : ''}
             全{tasks.length}問 ・ 合計 {totalPoints}点
           </p>
-          {exam.description && <p className="mt-1 text-sm">{exam.description}</p>}
+          {exam.description && <p className="mt-1 whitespace-pre-wrap text-sm">{exam.description}</p>}
         </header>
 
         {tasks.map((task, index) => {

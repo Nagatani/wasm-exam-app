@@ -14,29 +14,66 @@ export class ApiError extends Error {
 const NETWORK_ERROR_MESSAGE =
   'サーバーに接続できませんでした。ネットワーク環境を確認し、しばらくしてから再度お試しください。';
 
+const TIMEOUT_MESSAGE =
+  'サーバーから応答がありませんでした。ネットワーク環境を確認し、しばらくしてから再度お試しください。';
+
+/** Give up on a request after this long (a connection that never answers). */
+export const DEFAULT_TIMEOUT_MS = 30_000;
+/** For requests that run code on the judge, or create/transfer a lot. */
+export const LONG_TIMEOUT_MS = 10 * 60_000;
+
+export interface ApiRequestInit extends RequestInit {
+  timeoutMs?: number;
+}
+
+// Called when a request is refused because the session has ended (expired,
+// revoked by a teacher, password changed elsewhere). Not for /api/auth/*:
+// there a 401 means a wrong password, or the ordinary "not logged in".
+let onSessionLost: (() => void) | null = null;
+
+export function setSessionLostHandler(handler: (() => void) | null): void {
+  onSessionLost = handler;
+}
+
+// The timeout also covers reading the body, where it surfaces as this error.
+function isTimeout(err: unknown): boolean {
+  return err instanceof Error && err.name === 'TimeoutError';
+}
+
 // `fetch` of an API path with the session cookie. When `fetch` itself rejects
 // (offline, DNS failure, server unreachable, CORS block, ...) the browser's
 // own message ("Failed to fetch") is technical and often in English, so it
 // becomes one consistent, localized ApiError instead; status 0 marks "no HTTP
 // response at all", distinct from any real status code. Every caller already
 // branches on `err instanceof ApiError`.
-export async function apiRequest(path: string, init: RequestInit = {}): Promise<Response> {
+export async function apiRequest(path: string, options: ApiRequestInit = {}): Promise<Response> {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, ...init } = options;
+  let res: Response;
   try {
-    return await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: 'include' });
-  } catch {
-    throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      credentials: 'include',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    throw new ApiError(isTimeout(err) ? TIMEOUT_MESSAGE : NETWORK_ERROR_MESSAGE, 0);
   }
+  if (res.status === 401 && !path.startsWith('/api/auth/')) onSessionLost?.();
+  return res;
 }
 
 // A JSON response's body, or an ApiError with the server's `{ error }` (or
 // `failureMessage` when there is none).
 export async function readJson<T>(res: Response, failureMessage: string): Promise<T> {
-  const body = await res.json().catch(() => ({}));
+  const body = await res.json().catch((err) => {
+    if (isTimeout(err)) throw new ApiError(TIMEOUT_MESSAGE, 0);
+    return {};
+  });
   if (!res.ok) throw new ApiError(body.error ?? failureMessage, res.status);
   return body as T;
 }
 
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, options: ApiRequestInit = {}): Promise<T> {
   const res = await apiRequest(path, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options.headers },
@@ -75,7 +112,7 @@ export function saveBlob(blob: Blob, filename: string): void {
 // Downloads a non-JSON response (an export file, a CSV) and saves it under
 // the name the server gives.
 export async function apiDownload(path: string, fallbackFilename: string, failureMessage: string): Promise<void> {
-  const res = await apiRequest(path);
+  const res = await apiRequest(path, { timeoutMs: LONG_TIMEOUT_MS });
   if (!res.ok) await readJson(res, failureMessage);
   saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition'), fallbackFilename));
 }

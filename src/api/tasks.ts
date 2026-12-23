@@ -1,4 +1,4 @@
-import { apiDownload, apiFetch } from './client';
+import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type { ComparisonMode, Language, Solution, TaskDetail, TestCase } from '../types/exam';
 
 
@@ -72,7 +72,7 @@ export function bulkCreateTestCases(
 // `examId` when given. Returns the new task.
 export function duplicateTask(taskId: string, examId?: string) {
   return apiFetch<{ task: TaskDetail }>(`/api/tasks/${taskId}/duplicate`, {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(examId ? { examId } : {}),
   });
 }
@@ -81,7 +81,7 @@ export function duplicateTask(taskId: string, examId?: string) {
 export function regradeTask(taskId: string) {
   return apiFetch<{ regraded: number; changed: number; failed: number }>(
     `/api/tasks/${taskId}/regrade`,
-    { method: 'POST' },
+    { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
   );
 }
 
@@ -123,7 +123,7 @@ export interface SolutionCheckResponse {
 // stdin values instead of the saved test cases (outcome testCaseId = index).
 export function checkSolution(taskId: string, code: string, inputs?: string[]) {
   return apiFetch<SolutionCheckResponse>(`/api/tasks/${taskId}/check-solution`, {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(inputs ? { code, inputs } : { code }),
   });
 }
@@ -140,7 +140,7 @@ export function exportTask(taskId: string): Promise<void> {
 // containing multiple tasks) into `examId`, appended last.
 export function importTasksIntoExam(examId: string, payload: unknown) {
   return apiFetch<{ tasks: TaskDetail[] }>(`/api/exams/${examId}/tasks/import`, {
-    method: 'POST',
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(payload),
   });
 }

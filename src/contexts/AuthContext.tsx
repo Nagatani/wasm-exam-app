@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fetchMe } from '../api/auth';
+import { setSessionLostHandler } from '../api/client';
 import type { UserProfile } from '../types/user';
 import { AuthContext } from './authContextValue';
 
@@ -13,6 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // down, network blip). Not the same as logged out: ProtectedRoute shows a
   // retry screen instead of sending the user to the login page.
   const [unreachable, setUnreachable] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   // Bumped to load /me again: by the retry timer, or by `retry()`.
   const [loadCount, setLoadCount] = useState(0);
   const retryStepRef = useRef(0);
@@ -22,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fetchMe().then((user) => {
         setProfile(user);
         setUnreachable(false);
+        setSessionExpired(false);
       }),
     [],
   );
@@ -49,13 +52,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh, loadCount]);
 
+  useEffect(() => {
+    setSessionLostHandler(() => setSessionExpired(true));
+    return () => setSessionLostHandler(null);
+  }, []);
+
   const retry = useCallback(() => {
     retryStepRef.current = 0;
     setLoadCount((n) => n + 1);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ profile, loading, unreachable, refresh, retry }}>
+    <AuthContext.Provider value={{ profile, loading, unreachable, sessionExpired, refresh, retry }}>
       {children}
     </AuthContext.Provider>
   );

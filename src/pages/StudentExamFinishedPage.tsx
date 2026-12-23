@@ -5,7 +5,6 @@ import { Link } from '../lib/router';
 import {
   getStudentExamResult,
   getSubmitPayload,
-  startAttempt,
   submitExam,
 } from '../api/student';
 import { ApiError } from '../api/client';
@@ -36,6 +35,10 @@ function nextGradingPollMs(step: number): number {
   return Math.round(base * (0.8 + Math.random() * 0.4));
 }
 
+// Waits before loading this page's data again after a connection or server
+// failure (the last one repeats).
+const LOAD_RETRY_STEPS_MS = [2_000, 5_000, 10_000, 30_000] as const;
+
 function formatGradingQueueText(
   queuePosition?: number | null,
   gradingTotal?: number | null,
@@ -60,7 +63,9 @@ export function StudentExamFinishedPage() {
   const [result, setResult] = useState<StudentExamResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [retaking, setRetaking] = useState(false);
+  // Bumped to load again (automatically after a failure, or by 再試行).
+  const [loadCount, setLoadCount] = useState(0);
+  const loadFailuresRef = useRef(0);
   const [submitStage, setSubmitStage] = useState<'none' | 'undrafted' | 'final'>('none');
   const autoSubmittedRef = useRef(false);
   const pollStepRef = useRef(0);
@@ -177,9 +182,21 @@ export function StudentExamFinishedPage() {
   useEffect(() => {
     if (!examId) return;
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const fail = (err: unknown) => {
+      if (cancelled) return;
+      setError(err instanceof ApiError ? err.message : '結果の取得に失敗しました。');
+      // No answer, or a server-side failure: worth trying again by itself.
+      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        const step = Math.min(loadFailuresRef.current, LOAD_RETRY_STEPS_MS.length - 1);
+        loadFailuresRef.current += 1;
+        retryTimer = setTimeout(() => setLoadCount((n) => n + 1), LOAD_RETRY_STEPS_MS[step]);
+      }
+    };
     getSubmitPayload(examId)
       .then((p) => {
         if (cancelled) return;
+        setError(null);
         setPayload(p);
         const deadline = deviceDeadline(p.attempt.deadline, p.serverNow);
         setLocalDeadline(deadline);
@@ -193,17 +210,19 @@ export function StudentExamFinishedPage() {
         if (err instanceof ApiError && (err.status === 404 || err.status === 409)) {
           try {
             await loadResult();
+            if (!cancelled) setError(null);
           } catch (e) {
-            setError(e instanceof ApiError ? e.message : '結果の取得に失敗しました。');
+            fail(e);
           }
           return;
         }
-        setError(err instanceof ApiError ? err.message : '結果の取得に失敗しました。');
+        fail(err);
       });
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
-  }, [examId, loadResult]);
+  }, [examId, loadResult, loadCount]);
 
   // Flip deadlineReached when the deadline passes while the page is open.
   useEffect(() => {
@@ -223,25 +242,36 @@ export function StudentExamFinishedPage() {
     void handleSubmit();
   }, [mode, payload, handleSubmit, deadlineReached]);
 
-  async function handleRetake(firstTaskId: string | undefined) {
-    if (!examId) return;
-    setRetaking(true);
-    setError(null);
-    try {
-      await startAttempt(examId);
-      navigate(
-        firstTaskId
-          ? `/student/exams/${examId}/tasks/${firstTaskId}`
-          : `/student/exams/${examId}/finished`,
-      );
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '受験の開始に失敗しました。');
-      setRetaking(false);
-    }
-  }
-
   if (mode === 'loading') {
-    return <PageSkeleton />;
+    if (!error) return <PageSkeleton />;
+    return (
+      <div className="page flex items-center justify-center">
+        <div className="card card--flush w-full max-w-lg p-6">
+          <h1 className="page-title mb-3">読み込めませんでした</h1>
+          <p role="alert" className="mb-3 text-sm text-danger">
+            {error}
+          </p>
+          <p className="mb-4 text-sm text-muted">
+            保存済みの下書きはサーバーに残っています。制限時間を過ぎた受験は、保存済みの下書きが自動で提出されます。接続できない場合は、自動で読み込み直します。
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => navigate('/student')} className="btn btn--lg flex-1">
+              試験一覧に戻る
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setLoadCount((n) => n + 1);
+              }}
+              className="btn btn--primary btn--lg flex-1"
+            >
+              再試行
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // ---- review (confirm + final submit) ----
@@ -371,7 +401,6 @@ export function StudentExamFinishedPage() {
   if (mode === 'result' && result) {
     const { exam, attempt, perTask, canRetake } = result;
     const perTaskById = new Map<string, ExamResultPerTask>(perTask.map((p) => [p.taskId, p]));
-    const firstTaskId = exam.tasks[0]?.id;
 
     return (
       <div className="page flex items-center justify-center">
@@ -477,11 +506,12 @@ export function StudentExamFinishedPage() {
           <div className="flex flex-col gap-2">
             {canRetake && (
               <button
-                onClick={() => handleRetake(firstTaskId)}
-                disabled={retaking}
+                // Attempts start only from the exam list, whose dialog shows
+                // the conditions and which waits for the browser runtimes.
+                onClick={() => navigate('/student/exams')}
                 className="btn btn--primary btn--lg text-center"
               >
-                {retaking ? '準備中...' : attempt ? 'もう一度受験する' : '受験する'}
+                {attempt ? '試験一覧からもう一度受験する' : '試験一覧から受験する'}
               </button>
             )}
             <button
