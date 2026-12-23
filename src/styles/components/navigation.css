@@ -258,12 +258,7 @@
     font-weight: var(--weight-bold);
   }
   .drawer__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
     padding: var(--space-1) var(--space-3);
-    font-size: var(--text-sm);
   }
   @media (prefers-reduced-motion: reduce) {
     .drawer__scrim,

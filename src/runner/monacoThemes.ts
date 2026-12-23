@@ -1,12 +1,16 @@
+import type { Theme } from '../lib/theme';
 import type { Monaco } from './monacoLoader';
 
 /**
  * Editor themes matching the page palette (src/styles/tokens.css):
  * dark = the official "Monokai Pro" VS Code theme, light = Solarized Light
- * (Ethan Schoonover's palette with its usual syntax mapping). Syntax colors
+ * (Ethan Schoonover's palette with its usual syntax mapping), white / black =
+ * GitHub Light / Dark syntax colors on pure white / black. Syntax colors
  * are the palettes' own; only the page's accents are deepened for contrast.
  */
 interface EditorThemeSpec {
+  // The name it's registered under in Monaco.
+  name: string;
   base: 'vs-dark' | 'vs';
   colors: {
     background: string;
@@ -30,6 +34,7 @@ interface EditorThemeSpec {
 }
 
 const MONOKAI_PRO_DARK: EditorThemeSpec = {
+  name: 'monokai-pro-dark',
   base: 'vs-dark',
   colors: {
     background: '#2d2a2e',
@@ -56,6 +61,7 @@ const MONOKAI_PRO_DARK: EditorThemeSpec = {
 // rather than base1: Solarized's own values are faint on base3 (about 4:1 and
 // 2.5:1), and students read starter-code comments as instructions.
 const SOLARIZED_LIGHT: EditorThemeSpec = {
+  name: 'solarized-light',
   base: 'vs',
   colors: {
     background: '#fdf6e3',
@@ -76,6 +82,61 @@ const SOLARIZED_LIGHT: EditorThemeSpec = {
     tag: '#268bd2',
     attribute: '#b58900',
   },
+};
+
+const GITHUB_WHITE: EditorThemeSpec = {
+  name: 'github-white',
+  base: 'vs',
+  colors: {
+    background: '#ffffff',
+    foreground: '#1f2328',
+    lineNumber: '#8c959f',
+    selection: '#0969da33',
+  },
+  rules: {
+    comment: '#59636e',
+    string: '#0a3069',
+    keyword: '#cf222e',
+    storage: '#cf222e',
+    storageType: '#953800',
+    number: '#0550ae',
+    function: '#8250df',
+    type: '#953800',
+    constant: '#0550ae',
+    tag: '#116329',
+    attribute: '#0550ae',
+  },
+};
+
+const GITHUB_BLACK: EditorThemeSpec = {
+  name: 'github-black',
+  base: 'vs-dark',
+  colors: {
+    background: '#000000',
+    foreground: '#f0f6fc',
+    lineNumber: '#6e7681',
+    selection: '#388bfd66',
+  },
+  rules: {
+    comment: '#9198a1',
+    string: '#a5d6ff',
+    keyword: '#ff7b72',
+    storage: '#ff7b72',
+    storageType: '#ffa657',
+    number: '#79c0ff',
+    function: '#d2a8ff',
+    type: '#ffa657',
+    constant: '#79c0ff',
+    tag: '#7ee787',
+    attribute: '#79c0ff',
+  },
+};
+
+export const EDITOR_THEMES: Record<Theme, EditorThemeSpec> = {
+  white: GITHUB_WHITE,
+  light: SOLARIZED_LIGHT,
+  dark: MONOKAI_PRO_DARK,
+  black: GITHUB_BLACK,
 };
 
 function toMonacoTheme(spec: EditorThemeSpec): Parameters<Monaco['editor']['defineTheme']>[1] {
@@ -105,14 +166,10 @@ function toMonacoTheme(spec: EditorThemeSpec): Parameters<Monaco['editor']['defi
   };
 }
 
-export const MONACO_DARK_THEME_NAME = 'monokai-pro-dark';
-export const MONACO_LIGHT_THEME_NAME = 'solarized-light';
-
 let defined = false;
 
 export function ensureEditorThemes(monaco: Monaco) {
   if (defined) return;
-  monaco.editor.defineTheme(MONACO_DARK_THEME_NAME, toMonacoTheme(MONOKAI_PRO_DARK));
-  monaco.editor.defineTheme(MONACO_LIGHT_THEME_NAME, toMonacoTheme(SOLARIZED_LIGHT));
+  for (const spec of Object.values(EDITOR_THEMES)) monaco.editor.defineTheme(spec.name, toMonacoTheme(spec));
   defined = true;
 }

@@ -3,7 +3,9 @@
  * Everything else refers to these custom properties, so a redesign starts
  * here: change a token and every component and utility follows.
  *
- * 1. Palette (--pal-*): dark = Monokai Pro, light = Solarized Light. The
+ * 1. Palette (--pal-*), one per theme (src/lib/theme.ts): white = neutral on
+ *    pure white, light = Solarized Light, dark = Monokai Pro (the default),
+ *    black = neutral on pure black. The
  *    Monaco editor themes (src/runner/monacoThemes.ts) use the same sources,
  *    so the page and the editor read as one surface.
  * 2. Semantic colors (--color-*): what components use. Map a role (surface,
@@ -11,7 +13,7 @@
  * 3. Scales: spacing, type, radius, shadow, motion, breakpoints (as comments —
  *    custom properties can't be used in media queries).
  *
- * Contrast targets (checked when the values were chosen): body and muted text
+ * Contrast targets (src/lib/theme.test.ts checks most of them): body and muted text
  * and every accent used as text >= 4.5:1 on bg, surface and surface-hover;
  * text on a solid accent fill >= 4.5:1; control boundaries >= 3:1 (WCAG 1.4.11).
  */
@@ -73,7 +75,55 @@
     --pal-accent: #0063a7;
   }
 
-  :root {
+  [data-theme='white'] {
+    /* Neutral grays on pure white; accents and editor colors after GitHub
+       Light, deepened where needed. */
+    --pal-bg: #ffffff;
+    --pal-surface: #f3f4f6;
+    --pal-surface-hover: #e8eaed;
+    --pal-border: #d8dbe0;
+    --pal-border-strong: #7d848d;
+    --pal-muted: #545b64;
+    --pal-fg: #1f2328;
+    --pal-control: #ffffff;
+    --pal-control-hover: #eff1f3;
+    --pal-control-shadow: 0 1px 0 rgb(31 35 40 / 0.08);
+    --pal-on-accent: #ffffff;
+    --pal-red: #c2182b;
+    --pal-orange: #a84300;
+    --pal-yellow: #7d5600;
+    --pal-green: #116b2e;
+    --pal-purple: #6f42c1;
+    --pal-accent: #0b5cc4;
+  }
+
+  [data-theme='black'] {
+    /* Neutral grays on pure black; accents and editor colors after GitHub
+       Dark. Native scrollbars and controls go dark with it. */
+    color-scheme: dark;
+    --pal-bg: #000000;
+    --pal-surface: #17181a;
+    --pal-surface-hover: #26282b;
+    --pal-border: #34373b;
+    --pal-border-strong: #7c8188;
+    --pal-muted: #b4b8be;
+    --pal-fg: #f2f3f5;
+    --pal-control: #24262a;
+    --pal-control-hover: #33363b;
+    --pal-control-shadow: none;
+    --pal-on-accent: #0a0a0a;
+    --pal-red: #ff7b86;
+    --pal-orange: #ffa057;
+    --pal-yellow: #f2cc60;
+    --pal-green: #6fdd8b;
+    --pal-purple: #c4a7ff;
+    --pal-accent: #6cb6ff;
+  }
+
+  /* Also on every [data-theme], so an element with its own data-theme (the
+     theme picker's samples) resolves the roles from that theme's palette. */
+  :root,
+  [data-theme] {
     /* Surfaces and text */
     --color-bg: var(--pal-bg);
     --color-surface: var(--pal-surface);
@@ -98,7 +148,9 @@
     --color-caution: var(--pal-yellow);
     --color-success: var(--pal-green);
     --color-highlight: var(--pal-purple);
+  }
 
+  :root {
     /* How strongly a tone tints a background / border. */
     --tint-faint: 5%;
     --tint-soft: 10%;

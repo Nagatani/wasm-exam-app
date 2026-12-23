@@ -6,7 +6,7 @@ import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SettingsSection, SideNavLayout } from '../components/layout/SideNavLayout';
 import { homeCrumb } from '../components/layout/navigation';
-import { ThemeToggle } from '../components/ThemeToggle';
+import { ThemePicker } from '../components/ThemePicker';
 import { PasswordField } from '../components/PasswordField';
 import { EditorSettingsSection } from '../components/EditorSettingsSection';
 import { ChangePasswordForm } from '../components/ChangePasswordForm';
@@ -187,11 +187,8 @@ export function SettingsPage() {
         >
           {current.id === 'appearance' && (
             <>
-              <SettingsSection title="表示" description="このブラウザでの画面の配色です。">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm">表示テーマ</span>
-                  <ThemeToggle />
-                </div>
+              <SettingsSection title="表示" description="このブラウザでの画面とコードエディタの配色です。">
+                <ThemePicker />
               </SettingsSection>
               <SettingsSection title="コードエディタ" description="このブラウザで使うエディタの表示と入力補助です。">
                 <EditorSettingsSection />

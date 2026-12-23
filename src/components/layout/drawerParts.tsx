@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import { useLocation } from '../../lib/routerContext';
 import { isNavLinkActive } from '../../lib/routerMatch';
 import type { UserProfile } from '../../types/user';
-import { ThemeToggle } from '../ThemeToggle';
+import { ThemePicker } from '../ThemePicker';
 import { GuardedLink } from './GuardedLink';
 import {
   BellIcon,
@@ -97,8 +97,7 @@ export function AccountSummary({ profile }: { profile: UserProfile }) {
 export function ThemeRow() {
   return (
     <div className="drawer__row">
-      <span>表示テーマ</span>
-      <ThemeToggle />
+      <ThemePicker />
     </div>
   );
 }

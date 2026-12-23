@@ -42,14 +42,14 @@ src/styles/
 
 ## デザイントークン
 
-- **パレット**（`--pal-*`）は、ダークが Monokai Pro、ライトが Solarized Light の配色で、Monaco エディタのテーマ（`src/runner/monacoThemes.ts`）も同じ配色です。ライト／ダークで値が切り替わります（`<html data-theme>`）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
+- **パレット**（`--pal-*`）はテーマごとに1組あり、`<html data-theme>` で切り替わります。`white`（純白に無彩色のグレー、アクセントは GitHub Light 系）・`light`（Solarized Light）・`dark`（Monokai Pro、既定）・`black`（純黒に無彩色のグレー、アクセントは GitHub Dark 系）の4つで、Monaco エディタのテーマ（`src/runner/monacoThemes.ts` の `EDITOR_THEMES`）も同じ系統の配色と同じ背景色です。テーマの一覧は `src/lib/theme.ts` の `THEMES` で、増やすときはここ・`tokens.css`・`EDITOR_THEMES` に追加します（値の過不足・エディタとの背景色の一致・コントラストは `src/lib/theme.test.ts` が検査します）。`data-theme` は要素にも付けられ、その中の `--color-*` はそのテーマの色になります（テーマ選択の見本 `.theme-picker` で使用）。ページ側のアクセント色は、色相を保ったまま明度だけを調整し、文字として使っても白文字を載せても WCAG AA（4.5:1）を満たすようにしています（エディタの構文色は元の配色のまま）。**`tokens.css` 以外では使いません。**
 - **意味づけした色**（`--color-*`）を部品と補助クラスが使います。
 
   | 変数 | 用途 |
   |---|---|
   | `--color-bg` / `--color-surface` / `--color-surface-hover` | ページ背景 / カードなどの面 / ホバー時や一段持ち上げた面 |
   | `--color-border` / `--color-border-strong` | 罫線 / フォーム部品やボタンの枠（コントラスト 3:1 を確保） |
-  | `--color-control` / `--color-control-hover` / `--shadow-control` | 枠付きボタン（`.btn`、`.icon-btn--boxed`）の面 / ホバー時 / 影（ライトのみ）。カードの上でもボタンと分かるよう、面より一段浮かせた色 |
+  | `--color-control` / `--color-control-hover` / `--shadow-control` | 枠付きボタン（`.btn`、`.icon-btn--boxed`）の面 / ホバー時 / 影（ホワイトとライトのみ）。カードの上でもボタンと分かるよう、面より一段浮かせた色 |
   | `--color-text` / `--color-text-muted` / `--color-on-accent` | 本文 / 補足 / 塗りつぶしたボタン上の文字 |
   | `--color-accent` / `--color-success` / `--color-warning` / `--color-caution` / `--color-danger` / `--color-highlight` | 役割ごとの色（主要操作、正解、注意、軽い注意、エラー・削除、強調） |
 
@@ -64,6 +64,7 @@ src/styles/
 | `.icon-btn` | ↑ ↓ などの小さな記号ボタン。枠付きは `--boxed` |
 | `.input` | `<input>`・`<select>`・`<textarea>`。`--sm`・`--xs`・`--lg`・`--surface` |
 | `.field-label` | 入力欄のラベル。`--sm` |
+| `.theme-picker` | 表示テーマの選択（`ThemePicker`。各テーマの見本を並べたラジオボタン） |
 | `.card` | 面の色のパネル。`--compact`・`--tight`・`--flush`（余白なし）・`--divided`（子要素の間に罫線） |
 | `.well` | カードの中に置く、へこんだ箱（ページ背景色）。`--surface` |
 | `.callout` | 色付きのお知らせ枠。`--accent`・`--success`・`--warning`・`--caution`・`--danger`・`--highlight`（文字色は補助クラスで指定） |

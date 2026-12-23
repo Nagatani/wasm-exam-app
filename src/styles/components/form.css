@@ -5,6 +5,7 @@
  *   .input      --sm (dense rows) · --xs (inline in tables) · --lg (auth pages)
  *               · --surface (on the page background instead of a card)
  *   .field-label --sm
+ *   .theme-picker  表示テーマ (ThemePicker): a row of theme samples
  */
 
 @layer components {
@@ -58,5 +59,78 @@
   .field-label--sm {
     font-size: var(--text-xs);
     line-height: var(--text-xs--line);
+  }
+
+  /* 表示テーマ: a radio button per theme, shown as a sample of it (the sample
+     carries its own data-theme, so its colors are that theme's). */
+  .theme-picker {
+    max-width: 24rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .theme-picker__legend {
+    padding: 0;
+    margin-bottom: var(--space-2);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line);
+  }
+  .theme-picker__options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .theme-picker__option {
+    position: relative;
+    cursor: pointer;
+    text-align: center;
+  }
+  .theme-picker__sample {
+    display: flex;
+    height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1-5);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+  .theme-picker__text {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
+  }
+  .theme-picker__accent {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: var(--radius-full);
+    background-color: var(--color-accent);
+  }
+  .theme-picker__label {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+  }
+  /* The rings are drawn on the option, outside the sample, so they take the
+     current theme's colors. */
+  .theme-picker__option:has(:checked)::before,
+  .theme-picker__option:has(:focus-visible)::before {
+    position: absolute;
+    inset: -3px -3px auto;
+    height: calc(2.5rem + 6px);
+    border: 2px solid var(--color-accent);
+    border-radius: var(--radius-lg);
+    content: '';
+    pointer-events: none;
+  }
+  .theme-picker__option:has(:focus-visible)::before {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .theme-picker__option:has(:checked) .theme-picker__label {
+    color: var(--color-text);
+    font-weight: var(--weight-bold);
   }
 }
