@@ -17,7 +17,7 @@ describe('deletionMessage', () => {
 });
 
 describe('courseDeletionMessage', () => {
-  const exam = (status: 'DRAFT' | 'PUBLISHED') => ({ id: status, title: status, status });
+  const exam = (status: 'DRAFT' | 'PUBLISHED') => ({ id: status, title: status, status, mode: 'EXAM' as const });
 
   it('warns that published exams become visible to every student', () => {
     const text = courseDeletionMessage({ name: '1組', exams: [exam('PUBLISHED'), exam('DRAFT')] });

@@ -63,8 +63,16 @@ export const portableTaskSchema = z
     path: ['solutions'],
   });
 
+// The statements' images (lib/portableImages.ts); a file exported before they
+// were embedded has none.
+const portableImagesSchema = z
+  .array(z.object({ name: z.string().min(1).max(200), data: z.string() }))
+  .max(500)
+  .optional();
+
 export const portableTaskFileSchema = z.object({
   format: z.literal(PORTABLE_TASK_FORMAT),
+  images: portableImagesSchema,
   tasks: z.array(portableTaskSchema).min(1).max(200),
 });
 
@@ -106,6 +114,7 @@ export const portableExamSchema = z
     // 学習のねらい; defaulted so a file exported before they existed validates.
     objectives: z.array(portableObjectiveSchema).max(30).default([]),
     tasks: z.array(portableTaskSchema).max(200),
+    images: portableImagesSchema,
   })
   .refine(
     (data) => data.tasks.every((t) => t.objectiveIndex == null || t.objectiveIndex < data.objectives.length),

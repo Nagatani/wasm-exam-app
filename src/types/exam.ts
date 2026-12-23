@@ -29,6 +29,7 @@ export interface ExamSummary {
   taskCount: number;
   courseId: string | null;
   courseName: string | null;
+  courseArchived: boolean;
   // Whether the caller may edit it (creator, co-editor or administrator —
   // server/src/lib/examAccess.ts); other teachers only view.
   canEdit: boolean;

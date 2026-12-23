@@ -22,6 +22,8 @@ export const AUDIT_ACTIONS = {
   ACCOUNT_ENABLED: 'アカウントの有効化',
   PASSWORD_REISSUED: 'パスワード再発行',
   NAME_CHANGED: '氏名の変更',
+  COURSE_ARCHIVE: 'クラスのアーカイブ',
+  COURSE_DELETED: 'クラスの削除',
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

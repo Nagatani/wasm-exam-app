@@ -22,6 +22,7 @@ import {
 import { attachRequestAbort, MAX_RUNTIME_STDERR_CHARS } from '../lib/execution.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
+import { embeddedImages } from '../lib/portableImages.ts';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
 import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
@@ -149,6 +150,7 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
 
   const payload = {
     format: PORTABLE_TASK_FORMAT,
+    images: await embeddedImages([task.statementMarkdown]),
     tasks: [
       {
         title: task.title,

@@ -1,4 +1,4 @@
-import { sql } from './db.ts';
+import { sql, type Db } from './db.ts';
 import type { Exam, ExamObjective } from './dbTypes.ts';
 import { HttpError, notFound } from './http.ts';
 import { objectiveIndex, type PortableExam, type PortableTask } from './taskPortable.ts';
@@ -9,7 +9,7 @@ import { examTasks, insertTask, taskContent, withChildren, type TaskContent } fr
 // (JSON import, 作問サポート samples) or an existing exam (duplicate).
 
 // The teacher's exam-list row (GET /api/exams and the create-like responses).
-export function examSummary(exam: Exam & { taskCount: number; courseName: string | null }) {
+export function examSummary(exam: Exam & { taskCount: number; courseName: string | null; courseArchived?: boolean }) {
   return {
     id: exam.id,
     title: exam.title,
@@ -23,6 +23,7 @@ export function examSummary(exam: Exam & { taskCount: number; courseName: string
     taskCount: exam.taskCount,
     courseId: exam.courseId,
     courseName: exam.courseName,
+    courseArchived: exam.courseArchived ?? false,
   };
 }
 
@@ -50,37 +51,42 @@ export function portableTaskContent(t: PortableTask, order: number): TaskContent
 // A copied task: its 学習のねらい as a position in the copied list.
 type CopiedTask = TaskContent & { objectiveIndex: number | null };
 
-// Inserts an exam, its objectives and its tasks in one transaction; returns
-// its list row.
-async function insertExam(
+// Inserts an exam, its objectives and its tasks (`tx`: in one transaction).
+async function insertExamRows(
+  tx: Db,
   // A copy never carries the release flags (their DB default: off).
   values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased' | 'publishedAt' | 'isTrial'>,
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],
 ) {
-  const exam = await sql.begin(async (tx) => {
-    const [created] = await tx<Exam[]>`INSERT INTO exams ${tx(values)} RETURNING *`;
-    // One row at a time (≤ 30): the position in the list is what tasks refer to.
-    const objectiveIds: string[] = [];
-    for (const [order, o] of objectives.entries()) {
-      const [row] = await tx<{ id: string }[]>`
-        INSERT INTO exam_objectives ("examId", "order", unit, description)
-        VALUES (${created!.id}, ${order}, ${o.unit}, ${o.description})
-        RETURNING id`;
-      objectiveIds.push(row!.id);
-    }
-    for (const { objectiveIndex: index, ...task } of tasks) {
-      await insertTask(tx, created!.id, {
-        ...task,
-        objectiveId: index == null ? null : (objectiveIds[index] ?? null),
-      });
-    }
-    return created!;
-  });
+  const [created] = await tx<Exam[]>`INSERT INTO exams ${tx(values)} RETURNING *`;
+  // One row at a time (≤ 30): the position in the list is what tasks refer to.
+  const objectiveIds: string[] = [];
+  for (const [order, o] of objectives.entries()) {
+    const [row] = await tx<{ id: string }[]>`
+      INSERT INTO exam_objectives ("examId", "order", unit, description)
+      VALUES (${created!.id}, ${order}, ${o.unit}, ${o.description})
+      RETURNING id`;
+    objectiveIds.push(row!.id);
+  }
+  for (const { objectiveIndex: index, ...task } of tasks) {
+    await insertTask(tx, created!.id, {
+      ...task,
+      objectiveId: index == null ? null : (objectiveIds[index] ?? null),
+    });
+  }
+  return created!;
+}
+
+type ExamContent = Parameters<typeof insertExamRows> extends [Db, ...infer Rest] ? Rest : never;
+
+// The same in a transaction of its own; returns the exam's list row.
+async function insertExam(...content: ExamContent) {
+  const exam = await sql.begin((tx) => insertExamRows(tx, ...content));
   const [course] = exam.courseId
     ? await sql<{ name: string }[]>`SELECT name FROM courses WHERE id = ${exam.courseId}`
     : [];
-  return examSummary({ ...exam, taskCount: tasks.length, courseName: course?.name ?? null });
+  return examSummary({ ...exam, taskCount: content[2].length, courseName: course?.name ?? null });
 }
 
 // Creates an exam from a validated `wasm-exam/v1` document — shared by the
@@ -120,20 +126,52 @@ export async function duplicateExam(examId: string, userId: string, asPractice: 
   if (asPractice && src.mode !== 'EXAM') {
     throw new HttpError(400, '演習として複製できるのは試験モードの試験だけです。');
   }
-  const [tasks, objectives] = await Promise.all([
-    withChildren(sql, await examTasks(sql, examId)),
-    examObjectives(sql, examId),
-  ]);
+  const title = asPractice ? `${src.title}（演習）` : `${src.title}（コピー）`;
+  // Not into an archived course, where the copy would be out of sight.
+  const [course] = src.courseId
+    ? await sql`SELECT id FROM courses WHERE id = ${src.courseId} AND "archivedAt" IS NULL`
+    : [];
+  return insertExam(...(await copyOf(sql, src, userId, { title, courseId: course?.id ?? null, asPractice })));
+}
 
-  return insertExam(
+/**
+ * Copies a course's exams (`examIds`) into another one, e.g. for the new year:
+ * under their own titles, otherwise like duplicateExam. All or nothing.
+ */
+export async function copyExamsToCourse(courseId: string, targetCourseId: string, examIds: string[], userId: string) {
+  return sql.begin(async (tx) => {
+    const exams = await tx<Exam[]>`
+      SELECT * FROM exams WHERE "courseId" = ${courseId} AND id IN ${tx(examIds)} ORDER BY "createdAt"`;
+    if (exams.length !== new Set(examIds).size) {
+      throw new HttpError(409, '選んだ試験の一部がこのクラスにありません。ページを開き直してください。');
+    }
+    for (const src of exams) {
+      await insertExamRows(
+        tx,
+        ...(await copyOf(tx, src, userId, { title: src.title, courseId: targetCourseId, asPractice: false })),
+      );
+    }
+    return exams.length;
+  });
+}
+
+async function copyOf(
+  db: Db,
+  src: Exam,
+  userId: string,
+  { title, courseId, asPractice }: { title: string; courseId: string | null; asPractice: boolean },
+): Promise<ExamContent> {
+  const tasks = await withChildren(db, await examTasks(db, src.id));
+  const objectives = await examObjectives(db, src.id);
+  return [
     {
-      title: asPractice ? `${src.title}（演習）` : `${src.title}（コピー）`,
+      title,
       description: src.description,
       // Practice has no time limit or attempt cap.
       timeLimitMinutes: asPractice ? null : src.timeLimitMinutes,
       mode: asPractice ? 'PRACTICE' : src.mode,
       maxAttempts: asPractice ? null : src.maxAttempts,
-      courseId: src.courseId,
+      courseId,
       defaultLanguage: src.defaultLanguage,
       editorCompletion: src.editorCompletion,
       status: 'DRAFT',
@@ -146,5 +184,5 @@ export async function duplicateExam(examId: string, userId: string, asPractice: 
       isPublic: false,
       objectiveIndex: objectiveIndex(objectives, t.objectiveId),
     })),
-  );
+  ];
 }

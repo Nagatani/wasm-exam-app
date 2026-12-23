@@ -116,7 +116,7 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
 
   useEffect(() => {
     listCourses()
-      .then(({ courses }) => setCourses(courses))
+      .then(({ courses }) => setCourses(courses.filter((c) => !c.archivedAt)))
       .catch(() => setCourses([]));
   }, []);
 

@@ -881,10 +881,11 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                         onChange={(e) => setExam({ ...exam, courseId: e.target.value || null })}
                       >
                         <option value="">（クラスなし・全生徒に公開）</option>
-                        {courses.map((c) => (
+                        {courses.filter((c) => !c.archivedAt || c.id === exam.courseId).map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.name}
                             {c.term ? `（${c.term}）` : ''}
+                            {c.archivedAt ? '・アーカイブ済み' : ''}
                           </option>
                         ))}
                       </select>

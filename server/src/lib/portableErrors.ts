@@ -27,6 +27,7 @@ const ITEM_LABEL: Record<string, (n: number) => string> = {
   testCases: (n) => `テストケース${n}`,
   solutions: (n) => `解答例${n}`,
   objectives: (n) => `ねらい${n}`,
+  images: (n) => `画像${n}`,
   tags: (n) => `タグ${n}`,
 };
 

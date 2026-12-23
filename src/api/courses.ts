@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, LONG_TIMEOUT_MS } from './client';
 import type { CourseDetail, CourseSummary, EnrollResult } from '../types/course';
 
 export function listCourses() {
@@ -21,6 +21,18 @@ export function updateCourse(courseId: string, input: { name: string; term: stri
 
 export function getCourse(courseId: string) {
   return apiFetch<{ course: CourseDetail }>(`/api/courses/${courseId}`);
+}
+
+export function setCourseArchived(courseId: string, archived: boolean) {
+  return apiFetch<void>(`/api/courses/${courseId}/archived`, { method: 'PUT', body: JSON.stringify({ archived }) });
+}
+
+export function copyCourseExams(courseId: string, targetCourseId: string, examIds: string[]) {
+  return apiFetch<{ copied: number }>(`/api/courses/${courseId}/copy-exams`, {
+    method: 'POST',
+    timeoutMs: LONG_TIMEOUT_MS,
+    body: JSON.stringify({ targetCourseId, examIds }),
+  });
 }
 
 export function deleteCourse(courseId: string) {

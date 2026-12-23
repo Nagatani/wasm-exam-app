@@ -105,7 +105,7 @@ export function exportExam(examId: string): Promise<void> {
 }
 
 export function importExam(payload: unknown) {
-  return apiFetch<{ exam: ExamSummary; hasUploadReferences: boolean }>('/api/exams/import', {
+  return apiFetch<{ exam: ExamSummary; missingImages: number }>('/api/exams/import', {
     method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(payload),
   });

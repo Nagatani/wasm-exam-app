@@ -1,3 +1,4 @@
+import { missingImagesMessage } from '../lib/missingImages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getTaskBankTags, searchTaskBank } from '../api/taskBank';
 import { duplicateTask, getTask, importTasksIntoExam } from '../api/tasks';
@@ -83,6 +84,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
   const [addedFlash, setAddedFlash] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [importWarn, setImportWarn] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -227,6 +229,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
     setImporting(true);
     setImportError(null);
     setImportMsg(null);
+    setImportWarn(null);
     try {
       const text = await file.text();
       let payload: unknown;
@@ -235,8 +238,9 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
       } catch {
         throw new Error('JSONとして読み込めませんでした。エクスポートしたファイルを指定してください。');
       }
-      const { tasks: imported } = await importTasksIntoExam(examId, payload);
+      const { tasks: imported, missingImages } = await importTasksIntoExam(examId, payload);
       setImportMsg(`${imported.length}件の問題をインポートしました。`);
+      setImportWarn(missingImagesMessage(missingImages));
       onAdded();
     } catch (err) {
       setImportError(
@@ -615,6 +619,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
             問題編集画面の「エクスポート」で書き出したJSONファイルをこの試験に取り込みます。
           </p>
           {importMsg && <p className="mt-1 text-sm font-bold text-success">{importMsg}</p>}
+          {importWarn && <p className="mt-1 text-sm text-caution">{importWarn}</p>}
           <ErrorText className="mt-1 text-sm">{importError}</ErrorText>
         </div>
       </div>

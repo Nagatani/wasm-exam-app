@@ -418,7 +418,7 @@ describe('export / import', () => {
 
     const imported = await teacher.post('/api/exams/import', file);
     expect(imported.status).toBe(201);
-    expect(imported.body.hasUploadReferences).toBe(true);
+    expect(imported.body.missingImages).toBe(1);
     expect(imported.body.exam).toMatchObject({
       title: '期末試験2026',
       status: 'DRAFT',

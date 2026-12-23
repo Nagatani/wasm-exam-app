@@ -181,7 +181,7 @@ export function exportTask(taskId: string): Promise<void> {
 // Counterpart to `exportTask` — imports a previously exported file (or one
 // containing multiple tasks) into `examId`, appended last.
 export function importTasksIntoExam(examId: string, payload: unknown) {
-  return apiFetch<{ tasks: TaskDetail[] }>(`/api/exams/${examId}/tasks/import`, {
+  return apiFetch<{ tasks: TaskDetail[]; missingImages: number }>(`/api/exams/${examId}/tasks/import`, {
     method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
     body: JSON.stringify(payload),
   });

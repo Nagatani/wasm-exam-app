@@ -48,7 +48,7 @@ export function AnnouncementsPage() {
       .then(({ announcements }) => setAnnouncements(announcements))
       .catch((err) => setError(err instanceof ApiError ? err.message : 'お知らせの取得に失敗しました。'));
     listCourses()
-      .then(({ courses }) => setCourses(courses))
+      .then(({ courses }) => setCourses(courses.filter((c) => !c.archivedAt)))
       .catch(() => setCourses(null));
   }, []);
 
