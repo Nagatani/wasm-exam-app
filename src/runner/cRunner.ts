@@ -9,8 +9,7 @@ import { RUNTIME_SOURCES } from './runtimeSources';
 // C runs in two dedicated workers, each with its own @wasmer/sdk: clang in
 // cCompile.worker.ts and the compiled program in cRun.worker.ts. Nothing of
 // the SDK runs on the page itself, so a compile never freezes the page, and a
-// worker that hangs can be terminate()d and replaced (the SDK has no kill
-// API).
+// worker that hangs can be terminate()d and replaced.
 
 export type RunnerReadiness = 'idle' | 'loading' | 'ready' | 'error';
 let clangState: RunnerReadiness = 'idle';
@@ -30,19 +29,13 @@ function clangWebcUrl(): string {
   return new URL(RUNTIME_SOURCES.clangWebcUrl, globalThis.location?.href).href;
 }
 
-// The compile worker and how many compiles it has run. Each clang run leaves
-// something behind in the SDK (see cCompile.worker.ts): about ten compiles in
-// one worker and the next one hangs. So the worker is replaced after
-// COMPILES_PER_WORKER compiles — right away, in the background, so the next
-// compile finds the new one loaded (~2 s: the package comes from Cache
-// Storage) — and on a compile that doesn't finish in time.
-const COMPILES_PER_WORKER = 4;
-
+// The compile worker, reused for every compile and replaced only when one
+// doesn't finish in time. (@wasmer/sdk 0.10 hung at about the 11th compile in
+// one worker; with 0.19, 60 in a row stay at ~50 ms.)
 interface CompileWorker {
   worker: Worker;
   // Resolves once clang is loaded in it; rejects with the load error.
   loaded: Promise<void>;
-  compiles: number;
 }
 
 let current: CompileWorker | null = null;
@@ -72,7 +65,7 @@ function startCompileWorker(): CompileWorker {
   });
   const request: CompileRequest = { id, type: 'load', webcUrl: clangWebcUrl() };
   worker.postMessage(request);
-  const entry: CompileWorker = { worker, loaded, compiles: 0 };
+  const entry: CompileWorker = { worker, loaded };
   current = entry;
   // Only an optimization here; whoever awaits `loaded` sees the error.
   loaded.catch(() => {});
@@ -197,8 +190,6 @@ async function compileOnce(source: string): Promise<AttemptResult> {
   }
   if (!('ok' in reply)) throw new Error('unexpected compile worker reply');
 
-  entry.compiles++;
-  if (entry.compiles >= COMPILES_PER_WORKER && current === entry) startCompileWorker();
   return { ok: reply.ok, wasmBinary: reply.wasm, stderr: reply.stderr, exitCode: reply.exitCode };
 }
 
@@ -224,11 +215,9 @@ export function compileC(sourceCode: string): Promise<CompileResult> {
 }
 
 // Runs the program with a wall-clock timeout in a dedicated worker
-// (cRun.worker.ts). `@wasmer/sdk`'s `Instance` has no kill/abort API, so a
-// runaway program used to keep a thread of the SDK's pool busy — burning a
-// CPU core — until the page was reloaded. Now the whole worker (and its SDK
-// thread pool) is terminate()d on timeout and a fresh one is created for the
-// next run; the worker is otherwise reused across test cases, so the SDK is
+// (cRun.worker.ts). The whole worker (and the SDK's thread workers under it)
+// is terminate()d on timeout, so a runaway program can't keep a CPU core busy,
+// and a fresh one is created for the next run; the worker is otherwise reused across test cases, so the SDK is
 // only initialised again after a timeout. Memory limits (MLE) are still
 // Phase 6.
 let runWorker: Worker | null = null;
@@ -256,6 +245,8 @@ interface RunReply {
   stdout?: string;
   stderr?: string;
   exitCode?: number | null;
+  // The WebAssembly trap that ended the program, if one did.
+  trap?: string | null;
   error?: string;
 }
 
@@ -322,7 +313,7 @@ export async function runCompiledC(
     ok,
     timedOut: false,
     stdout: reply.stdout ?? '',
-    stderr: ok ? (reply.stderr ?? '') : withExitExplanation(reply.stderr ?? '', exitCode),
+    stderr: ok ? (reply.stderr ?? '') : withExitExplanation(reply.stderr ?? '', exitCode, reply.trap),
     exitCode,
   };
 }

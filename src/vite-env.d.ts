@@ -16,3 +16,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// Where the build / dev server serves @wasmer/sdk (vite.config.ts wasmerSdk()).
+declare const __WASMER_SDK_URL__: string;

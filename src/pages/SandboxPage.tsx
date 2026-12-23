@@ -89,7 +89,7 @@ export function SandboxPage() {
             ) : result.stage === 'compile_error' ? (
               <span className="text-danger">コンパイルエラー</span>
             ) : (
-              <span className="text-danger">実行時エラー（終了コード: {result.exitCode}）</span>
+              <span className="text-danger">実行時エラー{result.exitCode === null ? '' : `（終了コード: ${result.exitCode}）`}</span>
             )}
           </p>
 
