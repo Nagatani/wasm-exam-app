@@ -8,6 +8,7 @@ import { PasswordField } from '../components/PasswordField';
 
 export function SignupPage() {
   const [studentId, setStudentId] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function SignupPage() {
 
     setSubmitting(true);
     try {
-      await signUp(studentId, password);
+      await signUp(studentId, password, displayName.trim());
       // role は常にサーバー側で "STUDENT" 固定として作成される。
       await refresh();
       navigate('/');
@@ -76,6 +77,23 @@ export function SignupPage() {
           aria-describedby={error ? 'signup-error' : undefined}
           required
         />
+
+        <label className="field-label" htmlFor="displayName">
+          氏名
+        </label>
+        <input
+          id="displayName"
+          className="input input--lg mb-4 w-full"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          autoComplete="name"
+          maxLength={100}
+          aria-describedby="displayName-help"
+          required
+        />
+        <p id="displayName-help" className="mb-4 text-xs text-muted">
+          先生の成績一覧に表示されます。あとから自分では変更できません。
+        </p>
 
         <PasswordField
           id="password"

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Link } from '../lib/router';
 import { nextTaskInOrder, nextUnsolvedTask } from '../lib/practiceNavigation';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { useActivityLog } from '../hooks/useActivityLog';
@@ -41,7 +40,7 @@ import { RunButton } from '../components/RunButton';
 import { TaskLoadError } from '../components/TaskLoadError';
 import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { COMPILE_FAILED_VERDICT, runInBrowser, useCodeRun } from '../hooks/useCodeRun';
-import { confirmLeaveIfDirty, guardLeaveClick, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
 import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
@@ -55,6 +54,7 @@ import { useLatestRef } from '../hooks/useLatestRef';
 import { useOnChange } from '../hooks/useOnChange';
 import { CrashPanel } from '../components/CrashNotice';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { GuardedLink } from '../components/layout/GuardedLink';
 
 // Lazy: HintPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/aiHint —
 // only worth fetching once we already know both the task allows it and this
@@ -348,13 +348,13 @@ export function PracticeTaskPage() {
             演習 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
           <div className="flex items-center gap-3">
-            <Link
+            <GuardedLink
               to={`/student/practice/exams/${examId}`}
-              onClick={guardLeaveClick(dirty)}
+              beforeNavigate={confirmLeaveIfDirty(dirty)}
               className="btn font-normal"
             >
               演習セットに戻る
-            </Link>
+            </GuardedLink>
             <div className="border-l border-default pl-3">
               <UserDrawer beforeNavigate={confirmLeaveIfDirty(dirty)} />
             </div>
@@ -605,13 +605,13 @@ export function PracticeTaskPage() {
               ) : (
                 <>
                   <p className="font-bold">✓ 正解です！この演習セットの問題をすべて解きました。</p>
-                  <Link
+                  <GuardedLink
                     to={`/student/practice/exams/${examId}`}
-                    onClick={guardLeaveClick(dirty)}
+                    beforeNavigate={confirmLeaveIfDirty(dirty)}
                     className="btn btn--success"
                   >
                     演習セットに戻る
-                  </Link>
+                  </GuardedLink>
                 </>
               )}
             </div>

@@ -295,6 +295,14 @@ export function addExamEditor(examId: string, studentNumber: string) {
   });
 }
 
+// Another teacher becomes the exam's creator.
+export function transferExam(examId: string, studentNumber: string, keepAsEditor: boolean) {
+  return apiFetch<{ ok: true }>(`/api/exams/${examId}/creator`, {
+    method: 'PUT',
+    body: JSON.stringify({ studentNumber, keepAsEditor }),
+  });
+}
+
 export function removeExamEditor(examId: string, userId: string) {
   return apiFetch<void>(`/api/exams/${examId}/editors/${userId}`, { method: 'DELETE' });
 }

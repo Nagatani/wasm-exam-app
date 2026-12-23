@@ -18,6 +18,7 @@ const announcementSchema = z.object({
   body: z.string().max(5000, '本文は5000文字以内で入力してください。').optional(),
   // null = every student.
   courseId: z.string().nullable().optional(),
+  startsAt: z.coerce.date().nullable().optional(),
   expiresAt: z.coerce.date().nullable().optional(),
 });
 
@@ -39,6 +40,7 @@ announcementsRouter.post('/', async (req, res) => {
       title: input.title,
       body: input.body ?? '',
       courseId: input.courseId ?? null,
+      startsAt: input.startsAt ?? null,
       expiresAt: input.expiresAt ?? null,
       createdById: req.user!.id,
     })}

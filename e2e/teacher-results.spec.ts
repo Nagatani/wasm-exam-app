@@ -104,14 +104,9 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   await page.screenshot({ path: test.info().outputPath('review.png'), fullPage: true });
 
   // Leaving with the unsaved one asks first.
-  let asked = 0;
-  page.on('dialog', (d) => {
-    asked += 1;
-    void d.accept();
-  });
   await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('link', { name: '成績', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '破棄して移動' }).click();
   await expect(page.getByRole('heading', { name: '生徒別の成績' })).toBeVisible();
-  expect(asked).toBe(1);
 
   // 差し戻し also works on a first attempt still being answered.
   await row('results04').getByRole('button', { name: /の詳細を開く$/ }).click();

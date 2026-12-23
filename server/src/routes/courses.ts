@@ -1,6 +1,7 @@
 import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
 import type { Course } from '../lib/dbTypes.ts';
+import { normalizeStudentNumber } from '../../../shared/studentNumber.js';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 
@@ -9,8 +10,8 @@ export const coursesRouter = createRouter();
 coursesRouter.use(requireAuth, requireRole('TEACHER'));
 
 const courseInputSchema = z.object({
-  name: z.string().min(1, 'クラス名は必須です。'),
-  term: z.string().nullable().optional(),
+  name: z.string().trim().min(1, 'クラス名は必須です。').max(100, 'クラス名は100文字以内で入力してください。'),
+  term: z.string().trim().max(100, '学期は100文字以内で入力してください。').nullable().optional(),
 });
 
 coursesRouter.get('/', async (_req, res) => {
@@ -40,7 +41,7 @@ coursesRouter.get('/:courseId', async (req, res) => {
   // initialPassword is only present until the student changes their password.
   const students = await sql`
     SELECT u.id AS "userId", u."studentNumber", u."displayName", e."createdAt" AS "enrolledAt",
-           u."initialPassword", u."mustChangePassword"
+           u."initialPassword", u."mustChangePassword", u."disabledAt"
     FROM enrollments e JOIN users u ON u.id = e."userId"
     WHERE e."courseId" = ${course.id}
     ORDER BY u."studentNumber"`;
@@ -82,7 +83,7 @@ coursesRouter.delete('/:courseId', async (req, res) => {
 // Bulk-add students by 学籍番号 (the roster CSV import feeds this). Reports
 // which numbers were added / already enrolled / not a known student account.
 const enrollSchema = z.object({
-  studentNumbers: z.array(z.string().trim().min(1)).min(1).max(1000),
+  studentNumbers: z.array(z.string().transform(normalizeStudentNumber)).min(1).max(1000),
 });
 
 coursesRouter.post('/:courseId/enrollments', async (req, res) => {
@@ -93,9 +94,9 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
   }
   const input = parseRequest(enrollSchema, req.body);
 
-  const wanted = [...new Set(input.studentNumbers.map((s) => s.trim()))];
-  const users = await sql<{ id: string; studentNumber: string }[]>`
-    SELECT id, "studentNumber" FROM users WHERE "studentNumber" IN ${sql(wanted)} AND role = 'STUDENT'`;
+  const wanted = [...new Set(input.studentNumbers)];
+  const users = await sql<{ id: string; studentNumber: string; disabledAt: Date | null }[]>`
+    SELECT id, "studentNumber", "disabledAt" FROM users WHERE "studentNumber" IN ${sql(wanted)} AND role = 'STUDENT'`;
   const byNumber = new Map(users.map((u) => [u.studentNumber, u.id]));
 
   const existing = users.length
@@ -126,6 +127,7 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
     added: toCreate.length,
     alreadyEnrolled,
     notFound,
+    disabled: users.filter((u) => u.disabledAt).map((u) => u.studentNumber),
   });
 });
 

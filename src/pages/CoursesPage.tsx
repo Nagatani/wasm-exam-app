@@ -1,11 +1,10 @@
 import { courseDeletionMessage } from '../lib/deletionMessage';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { SkeletonRows } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { FileLoadButton } from '../components/FileLoadButton';
 import { MenuButton } from '../components/MenuButton';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { MoreIcon } from '../components/layout/icons';
@@ -18,6 +17,7 @@ import {
   getCourse,
   listCourses,
   unenrollStudent,
+  updateCourse,
 } from '../api/courses';
 import { bulkCreateStudents, forceLogoutStudent, resetStudentPassword } from '../api/students';
 import type {
@@ -27,7 +27,12 @@ import type {
   CourseSummary,
   EnrollResult,
 } from '../types/course';
-import { parseAccountRoster, parseRoster } from '../lib/roster';
+import { readRoster } from '../lib/roster';
+import { RosterField } from '../components/accounts/RosterField';
+import { NameDifferences } from '../components/accounts/NameDifferences';
+import { RenameAccountDialog } from '../components/accounts/RenameAccountDialog';
+import { ErrorText } from '../components/ErrorText';
+import { useNavigate, useParams } from '../lib/routerContext';
 
 const POPUP_BLOCKED_MESSAGE =
   '印刷用のウィンドウを開けませんでした（ポップアップがブロックされています）。「初期パスワード一覧を印刷」から開くか、このサイトのポップアップを許可してください。';
@@ -68,14 +73,15 @@ export function CoursesPage() {
   const [courses, setCourses] = useState<CourseSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The course is in the URL; without one, the first is shown.
+  const { courseId } = useParams<{ courseId?: string }>();
+  const navigate = useNavigate();
+  const selectedId = courseId ?? courses?.[0]?.id ?? null;
+  const selected = courses?.find((c) => c.id === selectedId);
 
   function load() {
     listCourses()
-      .then(({ courses }) => {
-        setCourses(courses);
-        setSelectedId((id) => (id && courses.some((c) => c.id === id) ? id : (courses[0]?.id ?? null)));
-      })
+      .then(({ courses }) => setCourses(courses))
       .catch((err) => setError(err instanceof ApiError ? err.message : 'クラス一覧の取得に失敗しました。'));
   }
 
@@ -103,23 +109,22 @@ export function CoursesPage() {
         />
 
         {showCreate && (
-          <CreateCourseForm
-            onCreated={(id) => {
+          <CourseForm
+            label="新しいクラス"
+            submitLabel="作成する"
+            onSubmit={async (input) => {
+              const { course } = await createCourse(input);
               setShowCreate(false);
-              setSelectedId(id);
               load();
+              navigate(`/teacher/courses/${course.id}`);
             }}
           />
         )}
 
-        {error && (
-          <p role="alert" className="mb-4 text-sm text-danger">
-            {error}
-          </p>
-        )}
+        <ErrorText className="mb-4 text-sm">{error}</ErrorText>
 
         {courses === null ? (
-          <SkeletonRows />
+          !error && <SkeletonRows />
         ) : courses.length === 0 ? (
           <EmptyState message="まだクラスがありません。「+ 新規クラス」から作成してください。" />
         ) : (
@@ -128,10 +133,9 @@ export function CoursesPage() {
               <ul className="card card--flush card--divided overflow-hidden">
                 {courses.map((course) => (
                   <li key={course.id}>
-                    <button
-                      type="button"
+                    <Link
+                      to={`/teacher/courses/${course.id}`}
                       aria-current={selectedId === course.id ? 'true' : undefined}
-                      onClick={() => setSelectedId(course.id)}
                       className="list-detail__item"
                     >
                       <span className="list-row__title">
@@ -141,22 +145,24 @@ export function CoursesPage() {
                       <span className="list-row__meta">
                         {course.enrollmentCount} 名 ・ {course.examCount} 試験
                       </span>
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
             </nav>
             <div className="list-detail__detail">
-              {selectedId && (
+              {selected ? (
                 <CourseRosterPanel
-                  key={selectedId}
-                  courseId={selectedId}
+                  key={selected.id}
+                  courseId={selected.id}
                   onChanged={load}
                   onDeleted={() => {
-                    setSelectedId(null);
                     load();
+                    navigate('/teacher/courses', { replace: true });
                   }}
                 />
+              ) : (
+                <ErrorText>このクラスは見つかりません。削除された可能性があります。</ErrorText>
               )}
             </div>
           </div>
@@ -166,9 +172,23 @@ export function CoursesPage() {
   );
 }
 
-function CreateCourseForm({ onCreated }: { onCreated: (id: string) => void }) {
-  const [name, setName] = useState('');
-  const [term, setTerm] = useState('');
+// Name and term, for a new course or an existing one. `onSubmit` rejects with
+// the error to show.
+function CourseForm({
+  label,
+  submitLabel,
+  initial,
+  onSubmit,
+  onCancel,
+}: {
+  label: string;
+  submitLabel: string;
+  initial?: { name: string; term: string | null };
+  onSubmit: (input: { name: string; term: string | null }) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [term, setTerm] = useState(initial?.term ?? '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -177,17 +197,15 @@ function CreateCourseForm({ onCreated }: { onCreated: (id: string) => void }) {
     setSubmitting(true);
     setError(null);
     try {
-      const { course } = await createCourse({ name, term: term || null });
-      onCreated(course.id);
+      await onSubmit({ name, term: term.trim() || null });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '作成に失敗しました。');
-    } finally {
+      setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} aria-label="新しいクラス" className="card page-section max-w-lg">
+    <form onSubmit={handleSubmit} aria-label={label} className="card page-section max-w-lg">
       <label className="field-label" htmlFor="course-name">
         クラス名
       </label>
@@ -217,10 +235,30 @@ function CreateCourseForm({ onCreated }: { onCreated: (id: string) => void }) {
           {error}
         </p>
       )}
-      <button type="submit" disabled={submitting} className="btn btn--primary">
-        {submitting ? '作成中...' : '作成する'}
-      </button>
+      <div className="flex gap-2">
+        <button type="submit" disabled={submitting} className="btn btn--primary">
+          {submitting ? '保存中...' : submitLabel}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="btn btn--sunken">
+            キャンセル
+          </button>
+        )}
+      </div>
     </form>
+  );
+}
+
+function DisabledNote({ numbers }: { numbers: string[] }) {
+  if (numbers.length === 0) return null;
+  return (
+    <p className="text-caution">
+      無効になっているアカウント（ログインできません。
+      <Link to="/teacher/admin/accounts" className="link">
+        アカウント対応
+      </Link>
+      で有効に戻せます）: {numbers.join(', ')}
+    </p>
   );
 }
 
@@ -246,6 +284,9 @@ function CourseRosterPanel({
   const [logoutTarget, setLogoutTarget] = useState<CourseStudent | null>(null);
   const [removeTarget, setRemoveTarget] = useState<CourseStudent | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState<CourseStudent | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [filter, setFilter] = useState('');
   const [addMode, setAddMode] = useState<'closed' | 'create' | 'enroll'>('closed');
 
   function load(): Promise<void> {
@@ -259,16 +300,17 @@ function CourseRosterPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId]);
 
+  const enrollRoster = useMemo(() => readRoster(rosterText, { names: false }), [rosterText]);
+  const accountRoster = useMemo(() => readRoster(acctText, { names: true }), [acctText]);
+
   async function handleEnroll() {
-    const numbers = parseRoster(rosterText);
-    if (numbers.length === 0) {
-      setError('学籍番号を読み取れませんでした。');
-      return;
-    }
     setEnrolling(true);
     setError(null);
     try {
-      const result = await enrollStudents(courseId, numbers);
+      const result = await enrollStudents(
+        courseId,
+        enrollRoster.rows.map((r) => r.studentNumber),
+      );
       setLastResult(result);
       setRosterText('');
       await load();
@@ -281,15 +323,10 @@ function CourseRosterPanel({
   }
 
   async function handleCreateAccounts() {
-    const students = parseAccountRoster(acctText);
-    if (students.length === 0) {
-      setError('「学籍番号,氏名」の形式で入力してください。');
-      return;
-    }
     setCreating(true);
     setError(null);
     try {
-      const result = await bulkCreateStudents({ students, courseId });
+      const result = await bulkCreateStudents({ students: accountRoster.rows, courseId });
       setLastCreated(result);
       setAcctText('');
       await load();
@@ -366,6 +403,10 @@ function CourseRosterPanel({
     }
   }
 
+  const needle = filter.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  const shownStudents = (detail?.students ?? []).filter((s) =>
+    `${s.studentNumber} ${s.displayName}`.normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(needle),
+  );
   const hasInitialPasswords = detail?.students.some((s) => s.initialPassword !== null) ?? false;
 
   return (
@@ -406,6 +447,7 @@ function CourseRosterPanel({
                 ariaLabel="クラスのその他の操作"
                 className="btn px-2.5"
                 items={[
+                  { label: '名前・学期を編集', onSelect: () => setEditing(true) },
                   {
                     label: '初期パスワード一覧を印刷',
                     description: 'まだパスワードを変更していない生徒の初期パスワードを印刷します',
@@ -417,6 +459,21 @@ function CourseRosterPanel({
               />
             </div>
           </div>
+
+          {editing && (
+            <CourseForm
+              label="クラスの編集"
+              submitLabel="保存する"
+              initial={detail}
+              onCancel={() => setEditing(false)}
+              onSubmit={async (input) => {
+                await updateCourse(courseId, input);
+                await load();
+                onChanged();
+                setEditing(false);
+              }}
+            />
+          )}
 
           {addMode !== 'closed' && (
             <div className="card mb-4 space-y-3">
@@ -430,89 +487,79 @@ function CourseRosterPanel({
                 onChange={setAddMode}
               />
               {addMode === 'create' ? (
-                <div>
-                  <label htmlFor={`acct-roster-${courseId}`} className="field-label">
-                    学籍番号,氏名（1行に1人・CSV可）
-                  </label>
-                  <p id={`acct-roster-help-${courseId}`} className="mb-2 text-xs text-muted">
-                    既存の学籍番号はスキップされます。作成後、初期パスワード一覧が印刷用に開きます。
-                  </p>
-                  <textarea
-                    id={`acct-roster-${courseId}`}
-                    rows={5}
-                    className="input input--sm w-full font-mono"
+                <>
+                  <RosterField
+                    label="学籍番号,氏名（1行に1人・CSV可）"
+                    help="登録済みの学籍番号のアカウントは作り直さず、このクラスに登録します。作成後、初期パスワード一覧が印刷用に開きます。"
                     placeholder={'s2600001,山田 太郎\ns2600002,佐藤 花子'}
                     value={acctText}
-                    onChange={(e) => setAcctText(e.target.value)}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={
-                      error
-                        ? `acct-roster-help-${courseId} course-roster-error-${courseId}`
-                        : `acct-roster-help-${courseId}`
-                    }
+                    onChange={setAcctText}
+                    roster={accountRoster}
                   />
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCreateAccounts}
-                      disabled={creating || acctText.trim() === ''}
-                      className="btn btn--primary btn--sm"
-                    >
-                      {creating ? '作成中...' : 'アカウントを作成'}
-                    </button>
-                    <FileLoadButton onLoaded={(loaded) => setAcctText(loaded)} />
-                    {lastCreated && (
-                      <span className="text-xs text-muted">
+                  <button
+                    type="button"
+                    onClick={handleCreateAccounts}
+                    disabled={creating || accountRoster.rows.length === 0}
+                    className="btn btn--primary btn--sm"
+                  >
+                    {creating
+                      ? '作成中...'
+                      : accountRoster.rows.length > 0
+                        ? `${accountRoster.rows.length}名のアカウントを作成`
+                        : 'アカウントを作成'}
+                  </button>
+                  {lastCreated && (
+                    <div role="status" className="space-y-2 text-xs text-muted">
+                      <p>
                         {lastCreated.created.length} 名作成 ・ {lastCreated.enrolled} 名をこのクラスに登録
                         {lastCreated.skipped.length > 0 && (
-                          <span className="text-caution"> ・ 既存でスキップ: {lastCreated.skipped.join(', ')}</span>
+                          <span className="text-caution"> ・ 登録済みのため作成しなかった: {lastCreated.skipped.join(', ')}</span>
                         )}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                      </p>
+                      <DisabledNote numbers={lastCreated.disabled} />
+                      {lastCreated.nameDiffers.length > 0 && (
+                        <NameDifferences
+                          differences={lastCreated.nameDiffers}
+                          onUpdated={(count) => {
+                            setLastCreated({ ...lastCreated, nameDiffers: [] });
+                            setResetNotice(`${count}名の氏名を名簿に合わせました。`);
+                            void load();
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
+                </>
               ) : (
-                <div>
-                  <label htmlFor={`enroll-roster-${courseId}`} className="field-label">
-                    学籍番号（1行に1人・CSV可）
-                  </label>
-                  <p id={`enroll-roster-help-${courseId}`} className="mb-2 text-xs text-muted">
-                    すでにアカウントがある生徒をこのクラスに登録します。CSV は各行の先頭列を学籍番号として読みます。
-                  </p>
-                  <textarea
-                    id={`enroll-roster-${courseId}`}
-                    rows={5}
-                    className="input input--sm w-full font-mono"
+                <>
+                  <RosterField
+                    label="学籍番号（1行に1人・CSV可）"
+                    help="すでにアカウントがある生徒をこのクラスに登録します。CSV は各行の先頭列を学籍番号として読みます。"
                     value={rosterText}
-                    onChange={(e) => setRosterText(e.target.value)}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={
-                      error
-                        ? `enroll-roster-help-${courseId} course-roster-error-${courseId}`
-                        : `enroll-roster-help-${courseId}`
-                    }
+                    onChange={setRosterText}
+                    roster={enrollRoster}
                   />
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleEnroll}
-                      disabled={enrolling || rosterText.trim() === ''}
-                      className="btn btn--primary btn--sm"
-                    >
-                      {enrolling ? '追加中...' : '受講者を追加'}
-                    </button>
-                    <FileLoadButton onLoaded={(loaded) => setRosterText(loaded)} />
-                    {lastResult && (
-                      <span className="text-xs text-muted">
+                  <button
+                    type="button"
+                    onClick={handleEnroll}
+                    disabled={enrolling || enrollRoster.rows.length === 0}
+                    className="btn btn--primary btn--sm"
+                  >
+                    {enrolling ? '追加中...' : '受講者を追加'}
+                  </button>
+                  {lastResult && (
+                    <div role="status" className="text-xs text-muted">
+                      <p>
                         {lastResult.added} 名追加
                         {lastResult.alreadyEnrolled.length > 0 && ` ・ 既存 ${lastResult.alreadyEnrolled.length} 名`}
                         {lastResult.notFound.length > 0 && (
                           <span className="text-danger"> ・ 未登録アカウント: {lastResult.notFound.join(', ')}</span>
                         )}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                      </p>
+                      <DisabledNote numbers={lastResult.disabled} />
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -520,6 +567,25 @@ function CourseRosterPanel({
           {detail.students.length === 0 ? (
             <EmptyState message="まだ受講者がいません。「+ 生徒を追加」から登録してください。" />
           ) : (
+            <>
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <label htmlFor="course-student-filter" className="text-muted">
+                受講者を絞り込む
+              </label>
+              <input
+                id="course-student-filter"
+                type="search"
+                className="input input--sm w-56"
+                placeholder="学籍番号・氏名"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              {needle && (
+                <span role="status" className="text-muted">
+                  {shownStudents.length} / {detail.students.length} 名
+                </span>
+              )}
+            </div>
             <div className="overflow-x-auto rounded-lg border border-default">
               <table className="w-full text-sm">
                 <caption className="sr-only">{detail.name}の受講者</caption>
@@ -534,10 +600,13 @@ function CourseRosterPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {detail.students.map((s) => (
+                  {shownStudents.map((s) => (
                     <tr key={s.userId} className="border-t border-default">
                       <td className="px-3 py-1.5 tabular-nums">{s.studentNumber}</td>
-                      <td className="px-3 py-1.5">{s.displayName}</td>
+                      <td className="px-3 py-1.5">
+                        {s.displayName}
+                        {s.disabledAt && <span className="badge badge--neutral ml-2">無効</span>}
+                      </td>
                       <td className="px-3 py-1.5">
                         {s.initialPassword !== null ? (
                           <span className="font-mono text-xs" title="初期パスワード（本人が変更すると消えます）">
@@ -553,6 +622,7 @@ function CourseRosterPanel({
                           ariaLabel={`${s.studentNumber} ${s.displayName} の操作`}
                           className="icon-btn icon-btn--boxed"
                           items={[
+                            { label: '氏名を修正', onSelect: () => setRenameTarget(s) },
                             { label: 'パスワード再発行', onSelect: () => setResetTarget(s) },
                             { label: 'ログアウトさせる', onSelect: () => setLogoutTarget(s) },
                             { label: 'クラスから外す', danger: true, onSelect: () => setRemoveTarget(s) },
@@ -564,6 +634,7 @@ function CourseRosterPanel({
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {detail.exams.length > 0 && (
@@ -599,6 +670,18 @@ function CourseRosterPanel({
         }}
         onCancel={() => setDeleteConfirmOpen(false)}
       />
+
+      {renameTarget && (
+        <RenameAccountDialog
+          account={renameTarget}
+          onRenamed={(displayName) => {
+            setResetNotice(`${renameTarget.studentNumber} の氏名を「${displayName}」に直しました。`);
+            setRenameTarget(null);
+            void load();
+          }}
+          onCancel={() => setRenameTarget(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={resetTarget !== null}

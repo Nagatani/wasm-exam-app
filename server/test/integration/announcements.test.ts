@@ -35,6 +35,17 @@ describe('announcements', () => {
     expect(first.courseName).toBe('A組');
   });
 
+  it('wait for startsAt, which then counts as their date', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const { announcement } = (await teacher.post('/api/announcements', { title: '予約', startsAt: '2099-01-01T00:00:00Z' })).body;
+    await teacher.post('/api/announcements', { title: '掲載中' });
+    const seen = async () => (await student.get('/api/student/announcements')).body.announcements;
+    expect((await seen()).map((a: { title: string }) => a.title)).toEqual(['掲載中']);
+    await teacher.patch(`/api/announcements/${announcement.id}`, { startsAt: new Date(Date.now() - 1000).toISOString() });
+    expect(await seen()).toHaveLength(2);
+  });
+
   it('are teacher-only to write, editable and deletable', async () => {
     const { client: teacher } = await signupTeacher();
     const { client: student } = await signup('s001');

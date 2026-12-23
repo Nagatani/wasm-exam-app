@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/client';
-import { addExamEditor, removeExamEditor } from '../../api/exams';
+import { addExamEditor, removeExamEditor, transferExam } from '../../api/exams';
+import { ConfirmDialog } from '../ConfirmDialog';
 import type { ExamTeacher } from '../../types/exam';
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   editors: ExamTeacher[];
   canManage: boolean;
   onChange: (editors: ExamTeacher[]) => void;
+  // The creator changed: who may do what changed with it.
+  onTransferred: () => void;
 }
 
 function teacherLabel(t: ExamTeacher): string {
@@ -17,8 +20,10 @@ function teacherLabel(t: ExamTeacher): string {
 
 // Who may edit this exam: its creator and co-editors (plus administrators,
 // not listed). The creator or an administrator adds / removes co-editors.
-export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChange }: Props) {
+export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChange, onTransferred }: Props) {
   const [studentNumber, setStudentNumber] = useState('');
+  const [successor, setSuccessor] = useState<ExamTeacher | null>(null);
+  const [keepAsEditor, setKeepAsEditor] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +57,22 @@ export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChan
     }
   }
 
+  async function handleTransfer() {
+    if (!successor) return;
+    const next = successor;
+    setSuccessor(null);
+    setBusy(true);
+    setError(null);
+    try {
+      await transferExam(examId, next.studentNumber, keepAsEditor);
+      onTransferred();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '作成者を変更できませんでした。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
       <ul className="mb-3 space-y-1.5 text-sm">
@@ -63,6 +84,17 @@ export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChan
           <li key={editor.id} className="flex items-center gap-2">
             <span className="rounded border border-default px-1.5 py-0.5 text-xs text-muted">共同担当</span>
             {teacherLabel(editor)}
+            {canManage && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setSuccessor(editor)}
+                aria-label={`${teacherLabel(editor)} を作成者にする`}
+                className="btn btn--outline btn--xs text-muted text-xs font-normal px-1.5"
+              >
+                作成者にする
+              </button>
+            )}
             {canManage && (
               <button
                 type="button"
@@ -102,6 +134,24 @@ export function ExamEditorsPanel({ examId, createdBy, editors, canManage, onChan
           {error}
         </p>
       )}
+      <ConfirmDialog
+        open={successor !== null}
+        title="作成者を変更"
+        message={
+          successor
+            ? `この試験の作成者を ${teacherLabel(createdBy)} から ${teacherLabel(successor)} に変更します。共同担当者を変更できるのは、新しい作成者と管理者になります。よろしいですか？`
+            : ''
+        }
+        confirmLabel="変更する"
+        tone="primary"
+        onConfirm={() => void handleTransfer()}
+        onCancel={() => setSuccessor(null)}
+      >
+        <label className="mb-4 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={keepAsEditor} onChange={(e) => setKeepAsEditor(e.target.checked)} />
+          {teacherLabel(createdBy)} を共同担当者として残す
+        </label>
+      </ConfirmDialog>
     </div>
   );
 }

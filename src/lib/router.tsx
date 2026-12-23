@@ -21,6 +21,7 @@ import {
   type NavigateOptions,
   type RouterLocation,
 } from './routerContext';
+import { confirmDiscard, isBackGuarded } from './leaveGuard';
 import { isNavLinkActive, matchPath } from './routerMatch';
 
 function readWindowLocation(): RouterLocation {
@@ -28,15 +29,50 @@ function readWindowLocation(): RouterLocation {
     pathname: window.location.pathname,
     search: window.location.search,
     hash: window.location.hash,
-    state: window.history.state,
+    state: window.history.state?.state ?? null,
   };
+}
+
+// Each history entry carries its position in the tab's history beside the
+// caller's `state`, so a back / forward that must be undone knows how far it
+// went.
+function entryIndex(): number | null {
+  const index: unknown = window.history.state?.index;
+  return typeof index === 'number' ? index : null;
 }
 
 export function BrowserRouter({ children }: { children: ReactNode }) {
   const [location, setLocation] = useState<RouterLocation>(readWindowLocation);
+  // The entry on screen (the URL already differs while a back is undone).
+  const shown = useRef({ index: 0, pathname: '' });
 
   useEffect(() => {
+    if (entryIndex() === null) {
+      window.history.replaceState({ index: 0, state: window.history.state?.state ?? null }, '');
+    }
+    shown.current = { index: entryIndex() ?? 0, pathname: window.location.pathname };
+
+    // The next popstate is this handler's own: going back to the page that
+    // asked ('undo'), or on to where the person was heading ('allowed').
+    let own: 'undo' | 'allowed' | null = null;
     const onPopState = () => {
+      const cause = own;
+      own = null;
+      if (cause === 'undo') return;
+      const index = entryIndex();
+      const delta = index === null ? 0 : index - shown.current.index;
+      const leaves = window.location.pathname !== shown.current.pathname;
+      if (cause !== 'allowed' && delta !== 0 && leaves && isBackGuarded()) {
+        own = 'undo';
+        window.history.go(-delta);
+        void confirmDiscard().then((leave) => {
+          if (!leave) return;
+          own = 'allowed';
+          window.history.go(delta);
+        });
+        return;
+      }
+      shown.current = { index: index ?? shown.current.index, pathname: window.location.pathname };
       setLocation(readWindowLocation());
     };
     window.addEventListener('popstate', onPopState);
@@ -51,12 +87,14 @@ export function BrowserRouter({ children }: { children: ReactNode }) {
       }
 
       const prevPathname = window.location.pathname;
-      const nextState = options?.state ?? null;
+      const index = shown.current.index + (options?.replace ? 0 : 1);
+      const entry = { index, state: options?.state ?? null };
       if (options?.replace) {
-        window.history.replaceState(nextState, '', toOrDelta);
+        window.history.replaceState(entry, '', toOrDelta);
       } else {
-        window.history.pushState(nextState, '', toOrDelta);
+        window.history.pushState(entry, '', toOrDelta);
       }
+      shown.current = { index, pathname: window.location.pathname };
 
       const nextLocation = readWindowLocation();
       setLocation(nextLocation);

@@ -11,6 +11,7 @@ import { PageSkeleton } from './components/Skeleton';
 import { CrashPage } from './components/CrashNotice';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useLocation } from './lib/routerContext';
+import { LeaveConfirmDialog } from './components/LeaveConfirmDialog';
 
 // Route-level code splitting: only the login/signup/password pages and the
 // role dispatcher ship in the entry chunk; every other page (and what it
@@ -80,6 +81,7 @@ function App() {
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
+          <LeaveConfirmDialog />
           <PageErrorBoundary>
           <Suspense fallback={<PageSkeleton />}>
           <Routes>
@@ -361,6 +363,15 @@ function App() {
           />
           <Route
             path="/teacher/courses"
+            title="クラス管理"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <CoursesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/courses/:courseId"
             title="クラス管理"
             element={
               <ProtectedRoute role="TEACHER">

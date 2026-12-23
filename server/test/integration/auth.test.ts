@@ -89,7 +89,7 @@ describe('signup / login / logout', () => {
   it('a malformed login body is a 400 with the same message as a wrong password', async () => {
     await signupTeacher();
     const wrong = await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'wrongpass1' });
-    for (const body of [{}, { studentNumber: 'teacher01' }, { studentNumber: 'a b', password: PASSWORD }, { studentNumber: 1, password: 2 }]) {
+    for (const body of [{}, { studentNumber: 'teacher01' }, { studentNumber: 'teacher01', password: 'short' }, { studentNumber: 1, password: 2 }]) {
       const res = await new Client().post('/api/auth/login', body);
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(res.body.error).toBe(wrong.body.error);

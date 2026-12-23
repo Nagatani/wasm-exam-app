@@ -6,13 +6,13 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { SettingsSection, SideNavLayout } from '../components/layout/SideNavLayout';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
-  clearIpLockout,
   getServiceHealth,
   retryGrading,
   listTeachers,
   promoteToTeacher,
   runSelfTest,
   setAdmin,
+  transferExams,
   type SelfTestReport,
   type ServiceHealth,
   type TeacherAccount,
@@ -22,13 +22,17 @@ import { LANGUAGE_LABEL } from '../lib/language';
 import { formatDateTime } from '../lib/datetime';
 import {
   approvePasswordResetRequest,
-  forceLogoutStudent,
   listPasswordResetRequests,
+  lookupAccount,
   rejectPasswordResetRequest,
-  resetStudentPassword,
+  type Account,
   type PendingResetRequest,
 } from '../api/students';
 import { ApiError } from '../api/client';
+import { AccountSearch } from '../components/accounts/AccountSearch';
+import { DisableAccounts } from '../components/accounts/DisableAccounts';
+import { LoginLocks } from '../components/accounts/LoginLocks';
+import { accountLabel } from '../components/accounts/accountLabel';
 
 type Message = { ok: boolean; text: string } | null;
 
@@ -313,13 +317,34 @@ function StudentNumberForm({
 }
 
 function PromoteTeacher() {
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<Account | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<Message>(null);
 
+  // Whose number it is, before asking: a mistyped one would make a student
+  // a teacher.
+  async function lookUp(studentNumber: string) {
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      const { account } = await lookupAccount(studentNumber);
+      if (account.role === 'TEACHER') {
+        setMessage({ ok: false, text: `${accountLabel(account)} はすでに教員です。` });
+      } else if (account.disabledAt) {
+        setMessage({ ok: false, text: `${accountLabel(account)} は無効になっています。先に有効に戻してください。` });
+      } else {
+        setPending(account);
+      }
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : 'アカウントを確認できませんでした。' });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function confirm() {
     if (!pending) return;
-    const studentNumber = pending;
+    const { studentNumber } = pending;
     setPending(null);
     setSubmitting(true);
     setMessage(null);
@@ -341,13 +366,13 @@ function PromoteTeacher() {
         submitting={submitting}
         invalid={Boolean(message && !message.ok)}
         errorId="promote-sn-message"
-        onSubmit={setPending}
+        onSubmit={(n) => void lookUp(n)}
       />
       <MessageLine id="promote-sn-message" message={message} />
       <ConfirmDialog
         open={pending !== null}
         title="教員に昇格"
-        message={`${pending ?? ''} を教員にします。教員は試験を作成でき、すべての試験と成績を閲覧できるようになります（ほかの教員の試験を編集するには、その試験の共同担当者に追加されるか、管理者である必要があります）。よろしいですか？`}
+        message={`${pending ? accountLabel(pending) : ''}（今は生徒）を教員にします。教員は試験を作成でき、すべての試験と成績を閲覧できるようになります。この操作は画面からは取り消せません。よろしいですか？`}
         confirmLabel="昇格する"
         onConfirm={confirm}
         onCancel={() => setPending(null)}
@@ -411,7 +436,8 @@ function Administrators() {
               {teacher.isAdmin && (
                 <span className="badge badge--accent text-xs">管理者</span>
               )}
-              {canChange && (
+              {teacher.disabledAt && <span className="badge badge--neutral text-xs">無効</span>}
+              {canChange && !teacher.disabledAt && (
                 <button
                   type="button"
                   disabled={submitting}
@@ -445,31 +471,47 @@ function Administrators() {
   );
 }
 
-function ForceLogout() {
-  const [pending, setPending] = useState<string | null>(null);
+// Everything a teacher created, to their successor.
+function TransferExams() {
+  const { profile } = useAuth();
+  const [teachers, setTeachers] = useState<TeacherAccount[]>([]);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [keepAsEditor, setKeepAsEditor] = useState(true);
+  const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<Message>(null);
 
+  function load(): Promise<void> {
+    return listTeachers()
+      .then(({ teachers }) => setTeachers(teachers))
+      .catch((err) =>
+        setMessage({ ok: false, text: err instanceof ApiError ? err.message : '教員の一覧を取得できませんでした。' }),
+      );
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  if (!profile?.isAdmin) return <p className="text-xs text-muted">引き継げるのは管理者だけです。</p>;
+
+  const source = teachers.find((t) => t.studentNumber === from);
+  const target = teachers.find((t) => t.studentNumber === to);
+
   async function confirm() {
-    if (!pending) return;
-    const studentNumber = pending;
-    setPending(null);
+    if (!source || !target) return;
+    setConfirming(false);
     setSubmitting(true);
     setMessage(null);
     try {
-      const { displayName, revoked } = await forceLogoutStudent(studentNumber);
-      setMessage({
-        ok: true,
-        text:
-          revoked > 0
-            ? `${studentNumber} ${displayName} をログアウトさせました（${revoked}件のログイン中の端末）。`
-            : `${studentNumber} ${displayName} はどの端末でもログインしていませんでした。`,
-      });
+      const { transferred } = await transferExams(from, to, keepAsEditor);
+      setMessage({ ok: true, text: `${transferred}件の試験・演習を ${accountLabel(target)} に引き継ぎました。` });
+      setFrom('');
+      setTo('');
+      await load();
     } catch (err) {
-      setMessage({
-        ok: false,
-        text: err instanceof ApiError ? err.message : 'ログアウトさせられませんでした。',
-      });
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : '引き継ぎに失敗しました。' });
     } finally {
       setSubmitting(false);
     }
@@ -477,168 +519,66 @@ function ForceLogout() {
 
   return (
     <>
-      <StudentNumberForm
-        id="logout-sn"
-        submitLabel="ログアウトさせる"
-        submitting={submitting}
-        invalid={Boolean(message && !message.ok)}
-        errorId="logout-sn-message"
-        onSubmit={setPending}
-      />
-      <MessageLine id="logout-sn-message" message={message} />
-      <ConfirmDialog
-        open={pending !== null}
-        title="ログアウトさせる"
-        message={`${pending ?? ''} を、ログイン中のすべての端末からログアウトさせます。パスワードは変わらないので、本人は同じパスワードで再ログインできます（受験中の場合、未保存の編集は失われることがあります）。よろしいですか？`}
-        confirmLabel="ログアウトさせる"
-        onConfirm={confirm}
-        onCancel={() => setPending(null)}
-      />
-    </>
-  );
-}
-
-function ResetPassword() {
-  const [pending, setPending] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState<Message>(null);
-  const [issued, setIssued] = useState<{
-    studentNumber: string;
-    displayName: string;
-    initialPassword: string;
-  } | null>(null);
-
-  async function confirm() {
-    if (!pending) return;
-    const studentNumber = pending;
-    setPending(null);
-    setSubmitting(true);
-    setMessage(null);
-    setIssued(null);
-    try {
-      setIssued(await resetStudentPassword(studentNumber));
-    } catch (err) {
-      setMessage({
-        ok: false,
-        text: err instanceof ApiError ? err.message : 'パスワードの再発行に失敗しました。',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <>
-      <StudentNumberForm
-        id="reset-sn"
-        submitLabel="パスワードを再発行"
-        submitting={submitting}
-        invalid={Boolean(message && !message.ok)}
-        errorId="reset-sn-message"
-        onSubmit={setPending}
-      />
-      <MessageLine id="reset-sn-message" message={message} />
-      {issued && (
-        <div className="callout callout--success mt-3 p-3 text-sm">
-          <p>
-            {issued.studentNumber} {issued.displayName} の新しい初期パスワード:
-          </p>
-          <p className="my-1 font-mono text-lg font-bold tracking-wider">{issued.initialPassword}</p>
-          <p className="text-xs text-muted">
-            本人に伝えてください。生徒は次回ログイン時にパスワードの変更を求められます。クラスに所属している生徒なら、クラス管理の受講者一覧からも確認・印刷できます。
-          </p>
+      <form
+        className="space-y-3 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setConfirming(true);
+        }}
+      >
+        <div className="flex flex-wrap gap-3">
+          <div>
+            <label className="field-label field-label--sm" htmlFor="transfer-from">
+              引き継ぎ元
+            </label>
+            <select id="transfer-from" className="input" value={from} onChange={(e) => setFrom(e.target.value)} required>
+              <option value="">選んでください</option>
+              {teachers
+                .filter((t) => t.examCount > 0)
+                .map((t) => (
+                  <option key={t.id} value={t.studentNumber}>
+                    {accountLabel(t)}（{t.examCount}件）
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div>
+            <label className="field-label field-label--sm" htmlFor="transfer-to">
+              引き継ぎ先
+            </label>
+            <select id="transfer-to" className="input" value={to} onChange={(e) => setTo(e.target.value)} required>
+              <option value="">選んでください</option>
+              {teachers
+                .filter((t) => !t.disabledAt && t.studentNumber !== from)
+                .map((t) => (
+                  <option key={t.id} value={t.studentNumber}>
+                    {accountLabel(t)}
+                  </option>
+                ))}
+            </select>
+          </div>
         </div>
-      )}
-      <ConfirmDialog
-        open={pending !== null}
-        title="パスワードを再発行"
-        message={`${pending ?? ''} のパスワードを再発行します。今のパスワードは使えなくなり、ログイン中の端末もすべてログアウトされます（受験中の場合は再ログインが必要です）。よろしいですか？`}
-        confirmLabel="再発行する"
-        onConfirm={confirm}
-        onCancel={() => setPending(null)}
-      />
-    </>
-  );
-}
-
-function ClearIpLockout() {
-  const [ipInput, setIpInput] = useState('');
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState<Message>(null);
-
-  const trimmedIp = ipInput.trim();
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setConfirmOpen(true);
-  }
-
-  async function confirm() {
-    const targetIp = trimmedIp || undefined;
-    setConfirmOpen(false);
-    setSubmitting(true);
-    setMessage(null);
-    try {
-      const { cleared } = await clearIpLockout(targetIp);
-      setMessage({
-        ok: true,
-        text: targetIp
-          ? cleared > 0
-            ? `${targetIp} のログインロックを解除しました。`
-            : `${targetIp} はロックされていませんでした。`
-          : cleared > 0
-            ? `${cleared}件の IP ログインロックを解除しました。`
-            : '現在ロックされている IP はありませんでした。',
-      });
-      if (targetIp && cleared > 0) setIpInput('');
-    } catch (err) {
-      setMessage({
-        ok: false,
-        text: err instanceof ApiError ? err.message : 'IP ロックの解除に失敗しました。',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <>
-      <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-2">
-        <div>
-          <label className="field-label field-label--sm" htmlFor="clear-ip-input">
-            IP アドレス（任意・空欄で全件）
-          </label>
-          <input
-            id="clear-ip-input"
-            className="input input--sm px-3 py-1.5"
-            placeholder="例: 203.0.113.10"
-            value={ipInput}
-            onChange={(e) => setIpInput(e.target.value)}
-            aria-invalid={Boolean(message && !message.ok)}
-            aria-describedby={message && !message.ok ? 'clear-ip-message' : undefined}
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={submitting}
-          className="btn btn--primary"
-        >
-          {submitting ? '処理中...' : 'IP ロックを解除'}
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={keepAsEditor} onChange={(e) => setKeepAsEditor(e.target.checked)} />
+          引き継ぎ元を共同担当者として残す
+        </label>
+        <button type="submit" className="btn btn--primary" disabled={submitting || !source || !target || from === to}>
+          {submitting ? '処理中...' : '作成者を変更'}
         </button>
       </form>
-      <MessageLine id="clear-ip-message" message={message} />
+      <MessageLine message={message} />
       <ConfirmDialog
-        open={confirmOpen}
-        title="IP ログインロックの解除"
+        open={confirming && Boolean(source && target)}
+        title="試験の作成者を変更"
         message={
-          trimmedIp
-            ? `IP アドレス ${trimmedIp} のログイン制限カウントをリセットします。よろしいですか？`
-            : 'すべての IP アドレスのログイン制限カウントをリセットします（アカウント単位のロックは維持されます）。よろしいですか？'
+          source && target
+            ? `${accountLabel(source)} が作成した試験・演習 ${source.examCount}件の作成者を、${accountLabel(target)} に変更します。よろしいですか？`
+            : ''
         }
-        confirmLabel="解除する"
-        onConfirm={confirm}
-        onCancel={() => setConfirmOpen(false)}
+        confirmLabel="変更する"
+        tone="primary"
+        onConfirm={() => void confirm()}
+        onCancel={() => setConfirming(false)}
       />
     </>
   );
@@ -835,9 +775,9 @@ const SECTIONS: { id: AdminSectionId; label: string; path: string; group: string
 /**
  * Teacher-only admin tools, reached from the navigation drawer. A side
  * navigation of sub-pages, each its own URL: 概要 (/teacher/admin: service
- * health, the grading self-test), アカウント対応 (reset requests, password
- * reissue, force logout, IP lockouts — its count shows pending requests),
- * 権限 (promote to teacher, administrators) and 開発・動作確認 (sandbox, AI evaluation).
+ * health, the grading self-test), アカウント対応 (reset requests, finding an
+ * account and acting on it, lockouts, disabling many — its count shows pending
+ * requests), 権限 (promote to teacher, administrators, handing exams over) and 開発・動作確認 (sandbox, AI evaluation).
  */
 export function AdminPage() {
   const { section } = useParams<{ section?: string }>();
@@ -897,22 +837,22 @@ export function AdminPage() {
                 <PendingResetRequests onCountChange={setPendingCount} />
               </SettingsSection>
               <SettingsSection
-                title="パスワードの再発行"
-                description="クラスに所属していない生徒も含め、学籍番号を指定して初期パスワードを再発行します（教員アカウントは対象外）。ログイン失敗によるロックも解除されます。"
+                title="アカウントを探す"
+                description="学籍番号・氏名の一部で探し、行の「…」から、氏名の修正・パスワードの再発行・ログアウト・無効化をします。クラスに所属していない生徒も見つかります。"
               >
-                <ResetPassword />
+                <AccountSearch />
               </SettingsSection>
               <SettingsSection
-                title="強制ログアウト"
-                description="パスワードは変えずに、生徒をログイン中のすべての端末からログアウトさせます（共用PCでのログアウト忘れなど）。教員アカウントは対象外です。"
+                title="ログインのロック"
+                description="ログインの失敗が続いて、今ログインできなくなっているアカウントと IP アドレスです。パスワードを変えずに解除できます。"
               >
-                <ForceLogout />
+                <LoginLocks />
               </SettingsSection>
               <SettingsSection
-                title="IP ログインロックの解除"
-                description="同じ教室ネットワーク（NAT）からのログイン失敗が集中してロック（429）された場合に解除します。IP アドレスを空欄にするとすべての IP ロックを解除します。"
+                title="アカウントをまとめて無効にする"
+                description="卒業・履修取消などでもう使わないアカウントを、学籍番号の一覧で無効にします。ログインできなくなり、新しい試験の成績一覧にも出なくなります。記録は残ります。"
               >
-                <ClearIpLockout />
+                <DisableAccounts />
               </SettingsSection>
             </>
           )}
@@ -927,6 +867,12 @@ export function AdminPage() {
                 description="管理者は、作成者・共同担当者でない試験も含め、すべての試験を編集できます。"
               >
                 <Administrators />
+              </SettingsSection>
+              <SettingsSection
+                title="試験の引き継ぎ"
+                description="担当の交代や退職のときに、ある教員が作成した試験・演習の作成者を、まとめて別の教員に変更します。試験ごとの変更は、その試験の「設定」タブの「担当教員」でできます。"
+              >
+                <TransferExams />
               </SettingsSection>
             </>
           )}

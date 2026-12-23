@@ -89,12 +89,41 @@ export function clearIpLockout(ip?: string) {
   });
 }
 
+export interface LoginLock {
+  ip: string;
+  // null = everyone from the address.
+  studentNumber: string | null;
+  until: string;
+}
+
+export function listLoginLocks() {
+  return apiFetch<{ locks: LoginLock[] }>('/api/admin/login-locks');
+}
+
+export function clearAccountLockout(studentNumber: string) {
+  return apiFetch<{ cleared: boolean }>('/api/admin/clear-account-lockout', {
+    method: 'POST',
+    body: JSON.stringify({ studentNumber }),
+  });
+}
+
+// Administrators only: everything `from` created becomes `to`'s.
+export function transferExams(fromStudentNumber: string, toStudentNumber: string, keepAsEditor: boolean) {
+  return apiFetch<{ transferred: number }>('/api/admin/transfer-exams', {
+    method: 'POST',
+    body: JSON.stringify({ fromStudentNumber, toStudentNumber, keepAsEditor }),
+  });
+}
+
 export interface TeacherAccount {
   id: string;
   studentNumber: string;
   displayName: string;
   // Administrator: may edit every exam (server/src/lib/examAccess.ts).
   isAdmin: boolean;
+  disabledAt: string | null;
+  // Exams and practice sets they created.
+  examCount: number;
 }
 
 export function listTeachers() {

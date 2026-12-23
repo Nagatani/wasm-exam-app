@@ -20,6 +20,9 @@ import { config } from '../config.ts';
 interface Bucket {
   failures: number;
   resetAt: number;
+  ip: string;
+  // As typed; only on a per-account bucket.
+  studentNumber?: string;
 }
 
 const buckets = new Map<string, Bucket>();
@@ -57,10 +60,13 @@ export function loginBlockedForMs(studentNumber: string, ip: string, now = Date.
 
 export function recordLoginFailure(studentNumber: string, ip: string, now = Date.now()): void {
   const { windowMs } = limits();
-  for (const key of [accountKey(studentNumber, ip), ipKey(ip)]) {
+  for (const [key, who] of [
+    [accountKey(studentNumber, ip), { ip, studentNumber }],
+    [ipKey(ip), { ip }],
+  ] as const) {
     const b = live(key, now);
     if (b) b.failures += 1;
-    else buckets.set(key, { failures: 1, resetAt: now + windowMs });
+    else buckets.set(key, { failures: 1, resetAt: now + windowMs, ...who });
   }
   if (buckets.size > 10_000) sweep(now);
 }
@@ -70,12 +76,31 @@ export function recordLoginSuccess(studentNumber: string, ip: string): void {
 }
 
 // A teacher's password reset should also lift any lockout on that account,
-// from every IP.
-export function clearLoginFailuresFor(studentNumber: string): void {
+// from every IP. Returns whether there was anything to clear.
+export function clearLoginFailuresFor(studentNumber: string): boolean {
   const prefix = `acct:${studentNumber.toLowerCase()}|`;
+  let cleared = false;
   for (const key of buckets.keys()) {
-    if (key.startsWith(prefix)) buckets.delete(key);
+    if (key.startsWith(prefix)) cleared = buckets.delete(key) || cleared;
   }
+  return cleared;
+}
+
+export interface LoginLock {
+  ip: string;
+  // null = the whole IP address is locked.
+  studentNumber: string | null;
+  until: Date;
+}
+
+// What is locked right now, the IP addresses first.
+export function currentLoginLocks(now = Date.now()): LoginLock[] {
+  sweep(now);
+  const { perAccount, perIp } = limits();
+  return [...buckets.values()]
+    .filter((b) => b.failures >= (b.studentNumber === undefined ? perIp : perAccount))
+    .map((b) => ({ ip: b.ip, studentNumber: b.studentNumber ?? null, until: new Date(b.resetAt) }))
+    .sort((a, b) => (a.studentNumber ?? '').localeCompare(b.studentNumber ?? ''));
 }
 
 // Lift per-IP lockout(s) — e.g. when a NAT'd classroom trips the shared IP cap

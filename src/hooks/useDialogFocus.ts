@@ -29,6 +29,10 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return result;
 }
 
+// The open dialogs, the last one on top: only that one handles the keyboard
+// (a confirmation opened from a drawer doesn't close the drawer on Escape).
+const openDialogs: object[] = [];
+
 /**
  * Shared accessibility hook for modal dialogs and drawers:
  * - Locks body scroll while open
@@ -48,6 +52,9 @@ export function useDialogFocus(
   useEffect(() => {
     if (!open) return;
 
+    const self = {};
+    openDialogs.push(self);
+
     const previousActive =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -60,6 +67,7 @@ export function useDialogFocus(
     initialTarget?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== self) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onCloseRef.current();
@@ -97,6 +105,7 @@ export function useDialogFocus(
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      openDialogs.splice(openDialogs.indexOf(self), 1);
       document.body.style.overflow = prevOverflow;
       if (previousActive && previousActive.isConnected) {
         previousActive.focus();
