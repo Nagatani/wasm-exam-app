@@ -78,6 +78,8 @@ restore_sql() {
   echo "SET LOCAL lock_timeout = '15s';"
   echo 'DROP SCHEMA public CASCADE;'
   echo 'CREATE SCHEMA public;'
-  "$@" || return 1
+  # pg_restore 17+ sets a parameter in its preamble that older servers reject.
+  # (The callers' pipefail makes a failed pg_restore fail this pipe.)
+  "$@" | sed '1,40{/^SET transaction_timeout = 0;$/d;}' || return 1
   echo 'COMMIT;'
 }
