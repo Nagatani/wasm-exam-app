@@ -37,7 +37,7 @@ for tool in pg_restore psql; do
   fi
 done
 
-warn_if_connected "$(psql --no-psqlrc -At --dbname="$PG_URL" -c "$CONNECTIONS_SQL")"
+warn_if_connected "$(psql --no-psqlrc -At --dbname="$PG_URL" -c "$CONNECTIONS_SQL" </dev/null)"
 echo "This will DROP and recreate every object in the database at:"
 echo "  $MASKED_DB_URL"
 echo "from: $BACKUP_FILE"
