@@ -6,6 +6,7 @@ import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { assertCanEditTestCase } from '../lib/examAccess.ts';
 import { orderField } from '../lib/fields.ts';
+import { assertTaskInputsFit } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 
@@ -25,6 +26,11 @@ const testCaseUpdateSchema = z.object({
 testCasesRouter.patch('/:testCaseId', async (req, res) => {
   await assertCanEditTestCase(req.user!, req.params.testCaseId);
   const input = parseRequest(testCaseUpdateSchema, req.body);
+  if (input.input !== undefined) {
+    const [row] = await sql<{ taskId: string }[]>`
+      SELECT "taskId" FROM test_cases WHERE id = ${req.params.testCaseId}`;
+    if (row) await assertTaskInputsFit(sql, row.taskId, [input.input], req.params.testCaseId);
+  }
 
   const testCase = await updateById<TestCase>(sql, 'test_cases', req.params.testCaseId, input);
   if (!testCase) {

@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from './localDateTime.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
 import { sql } from './db.ts';
 import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission, SubmissionStatus } from './dbTypes.ts';
@@ -217,7 +218,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     // Newest attempt still being graded on the judge (normally seconds).
     student.grading ? '採点中' : String(student.totalScore),
     String(student.attemptCount),
-    student.lastSubmittedAt ? student.lastSubmittedAt.toISOString() : '',
+    student.lastSubmittedAt ? formatLocalDateTime(student.lastSubmittedAt) : '',
     student.elapsedSeconds !== null ? String(student.elapsedSeconds) : '',
     ...student.results.map((r) => (r.timeSpentSeconds !== null ? String(r.timeSpentSeconds) : '')),
     ...student.results.map((r) => (r.keystrokeCount !== null ? String(r.keystrokeCount) : '')),

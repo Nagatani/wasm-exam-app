@@ -308,6 +308,15 @@ export function StudentResultRowGroup({
                     detail={detail}
                     loading={loadingDetail}
                     onSelectAttempt={(n) => void loadDetail(n)}
+                    onFeedbackSaved={(submissionId, feedback) =>
+                      setDetail(
+                        (prev) =>
+                          prev && {
+                            ...prev,
+                            tasks: prev.tasks.map((t) => (t.submissionId === submissionId ? { ...t, feedback } : t)),
+                          },
+                      )
+                    }
                   />
                 )}
               </div>

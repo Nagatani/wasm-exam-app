@@ -91,7 +91,23 @@ export const config = {
   // trusted for the client IP (lib/web.ts clientIp): 0 = none (the socket's
   // address), `true` = every hop. The login rate limit keys on that IP.
   trustProxy: () => trustProxyHops() ?? 0,
+
+  // ---- exports ---------------------------------------------------------------
+  // Time zone of the dates in the results CSV (the pages use the browser's).
+  displayTimeZone: () => {
+    const v = raw('DISPLAY_TIME_ZONE');
+    return v !== undefined && isTimeZone(v) ? v : 'Asia/Tokyo';
+  },
 };
+
+function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function trustProxyHops(): number | null {
   const v = raw('TRUST_PROXY')?.toLowerCase();
@@ -113,6 +129,10 @@ export function validateConfig(): string[] {
   }
   if (trustProxyHops() === null) {
     problems.push(`TRUST_PROXY=${raw('TRUST_PROXY')} は無効です（プロキシの段数の整数、または true / false）`);
+  }
+  const timeZone = raw('DISPLAY_TIME_ZONE');
+  if (timeZone !== undefined && !isTimeZone(timeZone)) {
+    problems.push(`DISPLAY_TIME_ZONE=${timeZone} は無効です（Asia/Tokyo のようなタイムゾーン名）`);
   }
   if (raw('JUDGE_URLS')) {
     problems.push('JUDGE_URLS は廃止しました。judge は1台（JUDGE_URL）にし、処理能力は JUDGE_CPUS で調整してください');

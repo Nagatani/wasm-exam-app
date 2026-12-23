@@ -1,3 +1,4 @@
+import { codeField } from './judgeLimits.ts';
 import type { Request, Response } from './web.ts';
 import { z } from './schema.ts';
 import type { TaskWithTestCases } from './taskQueries.ts';
@@ -39,8 +40,6 @@ export function attachRequestAbort(
 // (client reports outcomes) or in the judge container (server runs it).
 // Extracted so neither flow reimplements or drifts from the other.
 
-export const MAX_CODE_LENGTH = 200_000;
-
 export const outcomeSchema = z.object({
   testCaseId: z.string(),
   stage: z.enum(['success', 'runtime_error', 'tle', 'mle']),
@@ -53,7 +52,7 @@ export const clientExecSchema = z.object({
   outcomes: z.array(outcomeSchema),
 });
 export const serverExecSchema = z.object({
-  code: z.string().min(1).max(MAX_CODE_LENGTH),
+  code: codeField.refine((code) => code !== '', { message: 'code は必須です。' }),
 });
 
 // A run request the server answers with an error status (bad body, judge

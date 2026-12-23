@@ -1,8 +1,9 @@
 import { afterEach, describe, it } from 'node:test';
 import { expect } from './expect.ts';
 import { config, validateConfig } from '../src/config.ts';
+import { formatLocalDateTime } from '../src/lib/localDateTime.ts';
 
-const touched = ['JUDGE_CONCURRENCY', 'GRADING_CONCURRENCY', 'JUDGE_URL', 'JUDGE_URLS', 'PORT'];
+const touched = ['JUDGE_CONCURRENCY', 'GRADING_CONCURRENCY', 'JUDGE_URL', 'JUDGE_URLS', 'PORT', 'DISPLAY_TIME_ZONE'];
 const saved = Object.fromEntries(touched.map((k) => [k, process.env[k]]));
 
 afterEach(() => {
@@ -20,6 +21,17 @@ describe('config', () => {
     expect(config.gradingSweepIntervalSeconds()).toBe(60);
     expect(config.judgeUrl()).toBe('');
     expect(validateConfig()).toEqual([]);
+  });
+
+  it('formats exported dates in the configured time zone', () => {
+    const at = new Date('2026-12-23T15:05:09.000Z');
+    delete process.env.DISPLAY_TIME_ZONE;
+    expect(formatLocalDateTime(at)).toBe('2026-12-24 00:05:09');
+    process.env.DISPLAY_TIME_ZONE = 'UTC';
+    expect(formatLocalDateTime(at)).toBe('2026-12-23 15:05:09');
+    process.env.DISPLAY_TIME_ZONE = 'Asia/Tokio';
+    expect(formatLocalDateTime(at)).toBe('2026-12-24 00:05:09');
+    expect(validateConfig().some((p) => p.startsWith('DISPLAY_TIME_ZONE=Asia/Tokio'))).toBe(true);
   });
 
   it('derives grading concurrency from the judge slots unless set', () => {

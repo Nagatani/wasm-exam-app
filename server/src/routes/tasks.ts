@@ -22,6 +22,7 @@ import { attachRequestAbort, MAX_RUNTIME_STDERR_CHARS } from '../lib/execution.t
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
+import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
@@ -194,7 +195,7 @@ tasksRouter.patch('/:taskId', async (req, res) => {
 // limits) — AI作問サポート uses this to compute expected outputs for a Java
 // draft whose test cases don't exist yet (2026-09-26).
 const checkSolutionSchema = z.object({
-  code: z.string().min(1).max(200_000),
+  code: codeField.refine((code) => code !== '', { message: 'code は必須です。' }),
   inputs: z.array(z.string().max(100_000)).min(1).max(50).optional(),
 });
 
@@ -299,6 +300,7 @@ tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
   const input = parseRequest(testCaseInputSchema, req.body);
+  await assertTaskInputsFit(sql, taskId, [input.input]);
 
   const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({
     taskId,
@@ -328,6 +330,7 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
   const input = parseRequest(bulkTestCaseSchema, req.body);
+  await assertTaskInputsFit(sql, taskId, input.cases.map((c) => c.input));
 
   const base = await nextTestCaseOrder(sql, taskId);
   await sql`

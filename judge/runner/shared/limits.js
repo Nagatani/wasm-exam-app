@@ -19,5 +19,15 @@ export const JAVA_TIME_LIMIT_MS = { default: 2_000, min: 100, max: 15_000 };
 // run can't get another's killed by the container's OOM killer.
 export const JAVA_MEMORY_LIMIT_MB = { default: 128, min: 16, max: 128 };
 
+// What one judge request may carry, in UTF-8 bytes (Judge.java's
+// MAX_CODE_BYTES / MAX_REQUEST_BYTES, checked by runtimeParity.test): past
+// either the judge refuses the request however often it is retried, so the app
+// server must not accept such code or test cases in the first place.
+export const MAX_CODE_BYTES = 200_000;
+export const MAX_JUDGE_REQUEST_BYTES = 2_000_000;
+// All of a task's test inputs together, as sent (JSON): the request minus the
+// code, which JSON escaping (newlines, quotes) can double.
+export const MAX_TASK_INPUT_BYTES = MAX_JUDGE_REQUEST_BYTES - 2 * MAX_CODE_BYTES - 100_000;
+
 // Pyodide release the browser loads from the CDN and the judge bundles.
 export const PYODIDE_VERSION = '0.28.0';

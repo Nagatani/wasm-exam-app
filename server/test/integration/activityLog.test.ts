@@ -81,6 +81,8 @@ describe('activity log: exams', () => {
     expect(detail.body.activity[0].events.length).toBe(5);
 
     const csv = (await teacher.get(`/api/exams/${examId}/results/csv`)).text;
+    // 提出日時 in local time (DISPLAY_TIME_ZONE), not as an ISO / UTC string.
+    expect(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},/.test(csv)).toBe(true);
     expect(csv).toContain('外部からの貼り付け回数');
     expect(csv).toContain('画面を離れた時間（秒）');
     // copies, page copies, internal pastes, external pastes, their chars, leaves, seconds

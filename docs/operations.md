@@ -126,6 +126,7 @@ npm run deploy
 | `TRUST_PROXY` | `false` | 信頼するリバースプロキシの段数（[ログイン・アカウントの保護](#ログインアカウントの保護)） |
 | `ALLOW_SIGNUP` | `true` | `false` で新規登録を閉じる（同上） |
 | `LOGIN_MAX_FAILURES` / `LOGIN_MAX_FAILURES_PER_IP` / `LOGIN_LOCKOUT_MINUTES` | 10 / 300 / 15 | ログイン失敗の上限（学籍番号と IP の組 / IP 全体）とロックの分数（同上） |
+| `DISPLAY_TIME_ZONE` | `Asia/Tokyo` | 成績 CSV の提出日時のタイムゾーン |
 | `SESSION_CLEANUP_INTERVAL_HOURS` | 6 | 期限切れセッションを削除する間隔（0 で無効） |
 | `JUDGE_URL` | なし | judge の URL（構成B は compose が設定） |
 | `JUDGE_CONCURRENCY` ほか `JUDGE_*`・`GRADING_*` | — | [負荷制御の設定](#負荷制御の設定) |

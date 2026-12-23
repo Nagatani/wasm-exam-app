@@ -9,7 +9,7 @@ import { apiLogin, apiLoginTeacher } from './helpers';
 const HIDDEN_INPUT = '40 2';
 const SOLUTION = 'const [a, b] = readline().split(" ").map(Number);\nprint(a + b); // 解答例';
 
-test('the student reads a released result, comment and solution', async ({ page, playwright, baseURL }) => {
+test('the student reads a released result, comment and solution', async ({ page, browser, playwright, baseURL }) => {
   test.setTimeout(120_000);
   const teacher = await playwright.request.newContext({ baseURL });
   await apiLoginTeacher(teacher);
@@ -59,8 +59,22 @@ test('the student reads a released result, comment and solution', async ({ page,
   await post(`/api/exams/${exam.id}`, { resultsReleased: true, solutionsReleased: true }, 'patch');
   const results = await (await teacher.get(`/api/exams/${exam.id}/results`)).json();
   const studentId = results.students.find((s: { studentNumber: string }) => s.studentNumber === 'release01').id;
-  const detail = await (await teacher.get(`/api/exams/${exam.id}/students/${studentId}/submission-detail`)).json();
-  await post(`/api/exams/${exam.id}/submissions/${detail.tasks[0].submissionId}/feedback`, { comment: '引き算になっています。' }, 'put');
+  const studentName = results.students.find((s: { id: string }) => s.id === studentId).displayName;
+  const teacherContext = await browser.newContext({ baseURL, storageState: await teacher.storageState() });
+  const teacherPage = await teacherContext.newPage();
+  await teacherPage.goto(`/teacher/exams/${exam.id}/results`);
+  await teacherPage.getByRole('button', { name: `${studentName}の詳細を開く` }).click();
+  await teacherPage.getByRole('button', { name: '提出コードと結果を表示' }).click();
+  const comment = teacherPage.getByRole('textbox', { name: '足し算への生徒へのコメント' });
+  await comment.fill('引き算になっています。');
+  await teacherPage.getByRole('button', { name: 'コメントを保存' }).click();
+  await expect(teacherPage.getByText('保存しました')).toBeVisible();
+  // Closing and reopening the row still shows the saved comment.
+  await teacherPage.getByRole('button', { name: `${studentName}の詳細を閉じる` }).click();
+  await expect(comment).toHaveCount(0);
+  await teacherPage.getByRole('button', { name: `${studentName}の詳細を開く` }).click();
+  await expect(comment).toHaveValue('引き算になっています。');
+  await teacherContext.close();
 
   await page.reload();
   await expect(page.getByText('先生からのコメント: 引き算になっています。')).toBeVisible();

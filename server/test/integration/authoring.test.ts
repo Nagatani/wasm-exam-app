@@ -2,6 +2,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
 import {
   createExam,
+  draftBody,
   getBaseUrl,
   outcomes,
   count,
@@ -17,8 +18,14 @@ import {
   stopServer,
   type Client,
 } from './helpers.ts';
+import { sql } from '../../src/lib/db.ts';
 import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
-import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
+import {
+  JAVA_MEMORY_LIMIT_MB,
+  JAVA_TIME_LIMIT_MS,
+  MAX_CODE_BYTES,
+  MAX_TASK_INPUT_BYTES,
+} from '../../../judge/runner/shared/limits.js';
 
 before(startServer);
 after(stopServer);
@@ -513,6 +520,40 @@ describe('publish check: output limit', () => {
     });
     const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
     expect(issues.some((i: { level: string; message: string }) => i.level === 'error' && i.message.includes('KB を超える'))).toBe(true);
+  });
+});
+
+describe('size limits shared with the judge', () => {
+  it('refuses test inputs the judge would refuse, and reports ones already stored', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, { publish: false, tasks: [{}] });
+    const taskId = exam.tasks[0].id;
+    const url = `/api/tasks/${taskId}/test-cases`;
+    const half = 'x'.repeat(MAX_TASK_INPUT_BYTES / 2);
+    const first = await teacher.post(url, { input: half, expectedOutput: '1' });
+    expect(first.status).toBe(201);
+    expect((await teacher.post(url, { input: half, expectedOutput: '1' })).status).toBe(400);
+    expect((await teacher.post(`${url}/bulk`, { cases: [{ input: half, expectedOutput: '1' }] })).status).toBe(400);
+    const id = first.body.testCase.id;
+    expect((await teacher.patch(`/api/test-cases/${id}`, { input: half + half })).status).toBe(400);
+
+    // Stored before the limit existed: reported, and may be made smaller.
+    await sql`UPDATE test_cases SET input = ${half + half + half} WHERE id = ${id}`;
+    const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
+    expect(issues.some((i: { level: string; message: string }) => i.level === 'error' && i.message.includes('入力が大きすぎて'))).toBe(true);
+    expect((await teacher.patch(`/api/test-cases/${id}`, { input: half + half })).status).toBe(200);
+  });
+
+  it('limits a draft in bytes, not characters', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const { examId, tasks } = await createExam(teacher);
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    const save = (code: string) => student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody(code));
+    expect((await save('x'.repeat(MAX_CODE_BYTES))).status).toBe(200);
+    const res = await save('あ'.repeat(MAX_CODE_BYTES / 2));
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('コードが大きすぎます');
   });
 });
 
