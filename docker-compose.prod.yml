@@ -32,7 +32,16 @@
 services:
   judge:
     build: ./judge
+    # APP_VERSION tags the images, so the previous ones stay for a rollback
+    # (docs/operations.md アップグレード).
+    image: wasm-exam-app-judge:${APP_VERSION:-latest}
     restart: unless-stopped
+    # Docker's default json-file log has no size limit.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
     init: true
     read_only: true
     cap_drop:
@@ -66,6 +75,7 @@ services:
     # No `ports:` on purpose — see the file-level comment above.
 
   server:
+    image: wasm-exam-app-server:${APP_VERSION:-latest}
     build:
       context: .
       dockerfile: server/Dockerfile
@@ -75,6 +85,12 @@ services:
         # shell or a .env next to this file; see docs/operations.md.
         SELF_HOST_RUNTIMES: ${SELF_HOST_RUNTIMES:-0}
     restart: unless-stopped
+    # Docker's default json-file log has no size limit.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
     env_file:
       - server/.env.prod.docker
     environment:
@@ -119,9 +135,12 @@ services:
       start_period: 60s
     # docker stop sends SIGTERM; the server closes cleanly within ~8s.
     stop_grace_period: 15s
+    # Started after the judge, but not held back by a broken one: logging in,
+    # practice and handing in an exam work without it, and grading resumes once
+    # it answers (/api/health and `npm run smoke` report it).
     depends_on:
       judge:
-        condition: service_healthy
+        condition: service_started
 
 volumes:
   uploads:

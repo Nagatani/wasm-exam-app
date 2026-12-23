@@ -16,6 +16,24 @@ export interface GradingQueueMetrics {
   concurrency: number;
 }
 
+// Mirrors server/src/lib/gradingBacklog.ts.
+export interface GradingBacklog {
+  waiting: number;
+  oldestSubmittedAt: string | null;
+  // Waiting too long: the teacher should look.
+  delayed: boolean;
+}
+
+export interface WaitingAttempt {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  studentNumber: string;
+  displayName: string;
+  submittedAt: string | null;
+  failure: { count: number; message: string; at: string } | null;
+}
+
 export interface ServiceHealth {
   db: 'ok' | 'error';
   judge: 'ok' | 'error' | 'disabled';
@@ -23,6 +41,12 @@ export interface ServiceHealth {
     execution: ExecutionQueueMetrics;
     grading: GradingQueueMetrics;
   };
+  backlog?: GradingBacklog | null;
+  waitingAttempts?: WaitingAttempt[];
+}
+
+export function retryGrading() {
+  return apiFetch<{ queued: number }>('/api/admin/grading/retry', { method: 'POST', body: '{}' });
 }
 
 export function getServiceHealth() {

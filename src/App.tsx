@@ -8,6 +8,9 @@ import { SignupPage } from './pages/SignupPage';
 import { RoleHome } from './pages/RoleHome';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { PageSkeleton } from './components/Skeleton';
+import { CrashPage } from './components/CrashNotice';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { useLocation } from './lib/routerContext';
 
 // Route-level code splitting: only the login/signup/password pages and the
 // role dispatcher ship in the entry chunk; every other page (and what it
@@ -61,11 +64,23 @@ function MainLandmark({ children }: { children: ReactNode }) {
   );
 }
 
+// A page that fails to render leaves a way out instead of a white screen;
+// opening another page starts afresh.
+function PageErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary resetKey={pathname} fallback={<CrashPage />}>
+      {children}
+    </ErrorBoundary>
+  );
+}
+
 function App() {
   return (
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
+          <PageErrorBoundary>
           <Suspense fallback={<PageSkeleton />}>
           <Routes>
           <Route
@@ -412,6 +427,7 @@ function App() {
           <Route path="*" title="ページが見つかりません" element={<NotFoundPage />} />
           </Routes>
           </Suspense>
+          </PageErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

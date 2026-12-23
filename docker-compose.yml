@@ -2,6 +2,12 @@ services:
   db:
     image: postgres:16
     restart: unless-stopped
+    # Docker's default json-file log has no size limit.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
     environment:
       POSTGRES_DB: wasm_exam
       POSTGRES_USER: wasm_exam
@@ -30,6 +36,12 @@ services:
   judge:
     build: ./judge
     restart: unless-stopped
+    # Docker's default json-file log has no size limit.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
     init: true
     read_only: true
     cap_drop:

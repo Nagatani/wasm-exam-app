@@ -83,7 +83,7 @@ cp server/.env.example server/.env
 # 3. インストール・ビルド・マイグレーション・judge の起動をまとめて実行
 npm run deploy
 
-# 4. サーバーを起動（pm2 / systemd などで常駐させる）
+# 4. サーバーを起動（常駐させる設定は「常駐と監視」）
 npm start
 ```
 
@@ -93,12 +93,21 @@ npm start
 
 ## アップグレード
 
+授業や試験の直前は避け、次の順で行います。
+
+1. **バックアップを取る**（[バックアップ・リストア](#バックアップリストア)。DB と画像の両方）。マイグレーションは前に進めるだけで、元に戻す手段はバックアップだけです。
+2. **いまの版を控える**：`git rev-parse HEAD`（構成A は、前回の `npm run deploy` の版が `server/.deployed-commit` にも残っています）。
+3. **更新する**（下記）。
+4. **確認する**：`npm run smoke -- https://exam.example.ac.jp`。管理者メニューの「自己診断を実行」も行います。
+
 **構成B**
 
 ```bash
 git pull
-npm run docker:prod      # judge・server を再ビルドして再起動（マイグレーションは起動時に適用）
+APP_VERSION=$(git rev-parse --short HEAD) npm run docker:prod   # judge・server を再ビルドして再起動（マイグレーションは起動時に適用）
 ```
+
+`APP_VERSION` を付けると、その版の名前でイメージ（`wasm-exam-app-server`・`wasm-exam-app-judge`）が残り、前の版へすぐ戻せます。付けなければ `latest` です。以後の `docker compose` にも同じ値が必要なので、`docker-compose.prod.yml` と同じ場所の `.env` に書いておくと確実です。
 
 **構成A**
 
@@ -107,6 +116,21 @@ git pull
 npm run deploy
 # server を再起動（pm2 restart / systemctl restart など）
 ```
+
+適用していないマイグレーションがある場合、`npm run deploy` は DB を変える前にバックアップを取ったかを確認します（新しい DB では確認しません）。スクリプトから実行する場合は、バックアップを取ったうえで `npm run deploy -- --backed-up` とします。
+
+### 切り戻し
+
+更新で問題が起きたら、まず**更新でマイグレーションが適用されたか**を確認します：`git diff --name-only <前の版> HEAD -- server/db/migrations` に何か出れば、適用されています。
+
+| 場合 | 戻し方 |
+|---|---|
+| マイグレーションなし | コードだけを戻します（下記） |
+| マイグレーションあり | server を止め、更新前のバックアップをリストアしてから、コードを戻します。**更新後に行われた受験・提出は失われます**。提出が始まっている場合は、戻さずに修正版を出すことを先に検討してください |
+
+- **構成A**：`git checkout <前の版>` → `npm run deploy` → server を再起動。
+- **構成B**：`git checkout <前の版>` のうえで、イメージが残っていれば `APP_VERSION=<前の版の短い名前> docker compose -f docker-compose.prod.yml up -d --no-build`、なければ `npm run docker:prod`。
+- 戻した後も `npm run smoke` で確認します。元の更新に戻るときは `git checkout main` です。
 
 マイグレーションの適用状況は、構成A では `npm --prefix server run db:status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
 
@@ -120,6 +144,7 @@ npm run deploy
 |---|---|---|
 | `DATABASE_URL` | なし（必須） | PostgreSQL の接続先 |
 | `DATABASE_POOL_SIZE` | 10 | DB への最大接続数（1〜100） |
+| `DATABASE_TIMEOUT_SECONDS` | 30 | DB の1つの処理にかけてよい秒数。超えたら中止して 503 を返す（0 で無制限。マイグレーションは対象外） |
 | `PORT` | 4000 | 待ち受けるポート（構成B では変えないでください） |
 | `NODE_ENV` | なし（構成B のイメージは `production`） | `production` でセッション Cookie に `Secure` が付く（HTTPS 必須） |
 | `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン |
@@ -222,7 +247,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - **`npm run smoke -- <URL>`**（例：`npm run smoke -- https://exam.example.ac.jp`）：稼働中のサーバーを外から確認します。プロセスの応答、DB と judge への接続、`index.html` の配信と必須ヘッダー（COOP / COEP / CSP / nosniff）、`/assets` のキャッシュ、学内配信している場合は `/runtimes` の Pyodide・Monaco・clang。問題があれば終了コード 1 で終わるので、デプロイ後の確認や cron に使えます。
 - 教員アカウントを `SMOKE_USER` / `SMOKE_PASSWORD` で渡すと、下の自己診断も実行します。
 - **採点環境の自己診断**（メニュー →「管理者メニュー」→「自己診断を実行」、または `POST /api/admin/self-test`）：5言語の模範解答を judge で実行し、本番の採点と同じ判定処理で AC になるかを確かめます（数秒〜十数秒）。
-- **`GET /api/health`**（認証不要）：`{ ok, db, judge }` を返し、DB か judge が使えないと 503。外部の監視サービスから定期的に叩く用途を想定しています（結果は5秒キャッシュ。個人情報は含みません）。`/health` はプロセスが動いているかだけを返します（Docker の healthcheck はこちらを使うので、judge が止まっても server は再起動されません）。
+- **`GET /api/health`**（認証不要）：`{ ok, db, judge, grading }` を返し、DB か judge が使えないと 503。`grading` は、10分以上採点を待っている受験があると `delayed` になります（このときも、DB と judge が使えれば 200）。外部の監視サービスから定期的に叩く用途を想定しています（結果は5秒キャッシュ。個人情報は含みません）。`/health` はプロセスが動いているかだけを返します（Docker の healthcheck はこちらを使うので、judge が止まっても server は再起動されません）。
 
 ### 停止・再起動
 
@@ -265,7 +290,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - 問題1問（テストケース5件）あたりの judge の CPU 消費の目安：C 約0.1秒、JS/TS 約0.12秒、Java 約0.2秒、Python 約0.45秒。
 - **数十人〜100人規模なら既定（2コア）でも1分前後で全員の採点が終わります**。早く結果を返したい場合は、サーバーのコア数に余裕があれば judge に多く割り当ててください（例：8コアのサーバーなら4〜6コア）。
 - 変更方法（構成A）：`JUDGE_CPUS=4 JUDGE_MAX_CONCURRENT=4 JUDGE_MEM_LIMIT=2g docker compose up -d judge` とし、`server/.env` の `JUDGE_CONCURRENCY=4` に揃えてサーバーを再起動。構成B：同じ変数を `docker compose -f docker-compose.prod.yml` の実行時（シェルまたは `.env`）に指定すれば、server 側も自動で揃います。
-- メモリの目安は同時実行1つあたり最大 300MB 程度（Python。Java はヒープ上限 128MB と JVM 自体のぶんで 250MB 程度）。judge 自身も 300MB ほど使うため、`JUDGE_MEM_LIMIT` は「同時実行数 × 0.4GB」程度にしてください（既定の同時2・1GB はこの範囲です）。足りないと、コンテナのメモリ不足で別の生徒の実行が強制終了され、RE になることがあります。
+- メモリの目安は同時実行1つあたり最大 300MB 程度（Python。Java はヒープ上限 128MB と JVM 自体のぶんで 250MB 程度）。judge 自身も 300MB ほど使うため、`JUDGE_MEM_LIMIT` は「同時実行数 × 0.4GB」程度にしてください（既定の同時2・1GB はこの範囲です）。足りないと、コンテナのメモリ不足で別の生徒の実行が強制終了されることがあります。judge はその実行を1回の採点につき2回までやり直し、それでも止められたときだけ RE にして、提出の詳細に「環境による強制終了の可能性」と表示します。judge のログの `a program was killed (137)` が増えていたら、`JUDGE_MEM_LIMIT` を増やすか同時実行数を減らし、該当する提出を再採点してください。
 - 採点が混んでいる間も、Java の演習の提出・教員の解答例検証は優先処理されて約0.5秒で返ります（生徒の「実行」はブラウザ内なので採点の混雑に影響されません）。
 - 自分の環境で測る場合は `server/scripts/loadtest-grading.ts`（使い方はファイル冒頭）を使ってください。
 
@@ -423,13 +448,70 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 - **構成A**：`server/uploads/`（`UPLOADS_DIR` で変更可）に保存されます。
 - **構成B**：名前付きボリューム `uploads` に保存されます。`docker compose -f docker-compose.prod.yml down -v` はボリュームごと削除するので、画像を残すなら `-v` を付けないでください。
 
+## 常駐と監視
+
+### 構成A を systemd で常駐させる（Linux）
+
+`/etc/systemd/system/wasm-exam.service`：
+
+```ini
+[Unit]
+Description=wasm-exam-app server
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+User=wasmexam
+WorkingDirectory=/path/to/wasm-exam-app
+Environment=UV_THREADPOOL_SIZE=16
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`sudo systemctl enable --now wasm-exam` で起動します。異常終了してもホストを再起動しても自動で戻り、ログは `journalctl -u wasm-exam` で見られます（容量の上限は `/etc/systemd/journald.conf` の `SystemMaxUse`）。`npm` の場所は `which npm` で確認してください。
+
+### 構成B と judge
+
+コンテナは `restart: unless-stopped` なので、異常終了やホストの再起動の後に自動で戻ります。Docker のサービス自体を自動起動にしてください（`sudo systemctl enable docker`）。ログは1コンテナあたり 10MB × 5 ファイルまでです。
+
+Docker は、動いたまま応答しなくなった（`unhealthy`）コンテナを自動では再起動しません。次の監視で気付けるようにし、`docker compose restart judge`（構成B は `-f docker-compose.prod.yml` を付ける）で戻します。
+
+### 定期的な確認の例（cron）
+
+```
+# 5分ごとに確認し、異常のときだけメールで知らせる（MAILTO の宛先へ、cron が出力を送る）
+MAILTO=admin@example.ac.jp
+*/5 * * * * cd /path/to/wasm-exam-app && out=$(npm run --silent smoke -- https://exam.example.ac.jp 2>&1) || echo "$out"
+# 毎朝、ディスクの使用率が 80% を超えていたら知らせる
+0 7 * * * df -P / | awk 'NR==2 && $5+0 > 80 {print "disk " $5}'
+```
+
+### 障害のときの対応（試験当日）
+
+生徒の答案は、入力から数秒後にサーバーの DB へ、保存前のものは生徒のブラウザに残ります。あわてて生徒の画面を閉じさせないでください。
+
+| 状況 | 生徒への影響 | 対応 |
+|---|---|---|
+| judge が止まった | 受験・提出はそのままできる。結果が「採点中」のまま。Java の演習の提出だけできない | judge を再起動する。復旧すると自動で採点される。急ぐときは管理者メニューの「今すぐ採点し直す」 |
+| 採点が進まない（教員ダッシュボードに警告） | 結果が出ない | 管理者メニューの「サービス状態」で理由を見る。接続できない → judge を再起動。採点に失敗 → judge のログを確認 |
+| DB が止まった・応答しない | 画面の移動と保存ができない（入力は続けられ、ブラウザに残る） | DB を復旧する。生徒の画面は開いたままにすれば、自動保存が再開する |
+| server が止まった | 同上 | server を再起動する。受験中の回も、採点待ちも残っている |
+| ディスクがいっぱい | 保存できない | `docker system df`・`server/backups/`・ログを確認して空ける |
+| 学内ネットワークの不調 | 保存できない | 復旧を待つ。時間が足りなくなる場合は、成績画面で「時間延長」を入れる |
+| 外部 CDN に届かない | エディタが簡易入力欄になる。C / Python の「実行」ができないことがある | 簡易入力欄のまま提出まで進められる。次回に備えて「学内サーバーからの配信」に切り替える |
+
 ## トラブルシューティング
 
 | 症状 | 原因 / 対処 |
 |---|---|
 | C や Python の「実行」が動かない | COOP/COEP ヘッダーがない。DevTools で `self.crossOriginIsolated` が `true` か、リバースプロキシがヘッダーを消していないか確認 |
 | Java の演習の提出が失敗する | `JUDGE_URL` が空、または judge が停止。「管理者メニュー」の「サービス状態」か judge のヘルスチェックで確認 |
-| 提出が「採点中」のまま進まない | judge が停止している。復旧すれば自動で採点される（提出は失われない）。server のログに `grading attempt ... failed` が出ていないか確認 |
+| 提出が「採点中」のまま進まない | 管理者メニューの「サービス状態」に、待っている受験と失敗の理由が出る。judge が停止しているなら、復旧すれば自動で採点される（提出は失われない） |
 | Java の提出・解答例検証が 502 になる | judge 側のエラー。judge のログを確認。`mem_limit` / `pids_limit` に達していないか |
 | Java の演習の提出・解答例の検証が 429 になる | 同じ人の前の提出・検証がまだ処理中か、judge の待ち行列があふれている。人数に対して足りない場合は `JUDGE_CONCURRENCY` と judge の CPU・同時実行数を増やす |
 | DB に繋がらない（`role "…" does not exist`・`password authentication failed` など） | 接続先のポート違い（開発環境は 5433。5432 だと別の PostgreSQL に繋がることがある）。`DATABASE_URL` を確認 |

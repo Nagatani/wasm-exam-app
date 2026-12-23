@@ -168,8 +168,21 @@ let running = 0;
 // the queue's state when it finishes (running would otherwise go negative).
 let generation = 0;
 let idleWaiters: Array<() => void> = [];
-const retryTimers = new Set<ReturnType<typeof setTimeout>>();
+const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const retryCountByAttempt = new Map<string, number>();
+
+// The failed tries of an attempt still waiting, over every round of retries
+// (since the server started), so a teacher can see why it isn't graded.
+export interface GradingFailure {
+  count: number;
+  message: string;
+  at: Date;
+}
+const failures = new Map<string, GradingFailure>();
+
+export function getGradingFailure(attemptId: string): GradingFailure | null {
+  return failures.get(attemptId) ?? null;
+}
 
 export interface GradingQueueStats {
   running: number;
@@ -226,11 +239,17 @@ function pump(): void {
         queued.delete(id);
         retryCountByAttempt.delete(id);
         taskVerdictCache.delete(id);
+        failures.delete(id);
       })
       .catch((err) => {
         if (gen !== generation) return;
-        const failures = (retryCountByAttempt.get(id) ?? 0) + 1;
-        if (failures > MAX_RETRIES) {
+        const tries = (retryCountByAttempt.get(id) ?? 0) + 1;
+        failures.set(id, {
+          count: (failures.get(id)?.count ?? 0) + 1,
+          message: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+          at: new Date(),
+        });
+        if (tries > MAX_RETRIES) {
           // Not lost: it stays GRADING and the sweeper re-queues it once the
           // judge is healthy again.
           console.error(
@@ -242,19 +261,19 @@ function pump(): void {
           taskVerdictCache.delete(id);
           return;
         }
-        retryCountByAttempt.set(id, failures);
-        const delayMs = computeRetryDelayMs(failures - 1);
+        retryCountByAttempt.set(id, tries);
+        const delayMs = computeRetryDelayMs(tries - 1);
         console.error(
-          `grading attempt ${id} failed (retry ${failures}/${MAX_RETRIES}), retrying in ${delayMs}ms:`,
+          `grading attempt ${id} failed (retry ${tries}/${MAX_RETRIES}), retrying in ${delayMs}ms:`,
           err,
         );
         const timer = setTimeout(() => {
-          retryTimers.delete(timer);
+          retryTimers.delete(id);
           order.push(id);
           pump();
         }, delayMs);
         timer.unref?.();
-        retryTimers.add(timer);
+        retryTimers.set(id, timer);
       })
       .finally(() => {
         if (gen !== generation) return;
@@ -282,6 +301,21 @@ export async function resumePendingGrading(): Promise<number> {
   return fresh.length;
 }
 
+// 今すぐ採点し直す: every waiting attempt is tried again now, with its full
+// number of retries — those between two retries included. Returns how many.
+export async function retryGradingNow(): Promise<number> {
+  if (!isJudgeConfigured()) return 0;
+  const waiting = [...retryTimers.keys()];
+  for (const id of waiting) {
+    clearTimeout(retryTimers.get(id));
+    retryTimers.delete(id);
+    retryCountByAttempt.delete(id);
+    order.push(id);
+  }
+  pump();
+  return waiting.length + (await resumePendingGrading());
+}
+
 // Tests: resolve once nothing is running or queued (pending retries excluded).
 export function waitForGradingIdle(): Promise<void> {
   if (running === 0 && order.length === 0) return Promise.resolve();
@@ -293,6 +327,7 @@ export function resetGradingQueue(): void {
   retryTimers.forEach((t) => clearTimeout(t));
   retryTimers.clear();
   retryCountByAttempt.clear();
+  failures.clear();
   taskVerdictCache.clear();
   runningIds.clear();
   queued.clear();

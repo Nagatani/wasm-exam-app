@@ -171,6 +171,7 @@ interface AmdRequire {
     onError?: (err: unknown) => void,
   ): void;
   config(cfg: { paths: Record<string, string> }): void;
+  reset?(): void;
 }
 
 interface WindowWithMonaco extends Window {
@@ -179,67 +180,75 @@ interface WindowWithMonaco extends Window {
 }
 
 let monacoPromise: Promise<Monaco> | null = null;
+let failed = false;
 
+export type MonacoReadiness = 'idle' | 'loading' | 'ready' | 'error';
+
+/** Whether an editor can open right away (the student pages' 準備状況). */
+export function monacoReadiness(): MonacoReadiness {
+  if ((window as unknown as WindowWithMonaco).monaco) return 'ready';
+  if (monacoPromise) return 'loading';
+  return failed ? 'error' : 'idle';
+}
+
+// The waits before trying again: a CDN or campus server that hiccups.
+const RETRY_DELAYS_MS = [1_000, 3_000];
+
+/**
+ * Monaco, loaded once per page. A failed load is tried again twice by itself;
+ * after that it rejects, and the next call starts over.
+ */
 export function loadMonaco(): Promise<Monaco> {
-  const win = window as unknown as WindowWithMonaco;
-  if (win.monaco) {
-    return Promise.resolve(win.monaco);
-  }
-  if (monacoPromise) {
-    return monacoPromise;
-  }
-
-  monacoPromise = new Promise<Monaco>((resolve, reject) => {
-    const requireEditorMain = () => {
-      const amdRequire = win.require;
-      if (!amdRequire || typeof amdRequire.config !== 'function') {
-        reject(new Error('Monaco AMD loader failed to initialize'));
-        return;
-      }
-      amdRequire.config({ paths: { vs: MONACO_VS_URL } });
-      amdRequire(
-        ['vs/editor/editor.main'],
-        () => {
-          if (win.monaco) {
-            resolve(win.monaco);
-          } else {
-            reject(new Error('Monaco editor loaded but window.monaco is undefined'));
-          }
-        },
-        (err) => {
-          reject(err instanceof Error ? err : new Error(String(err)));
-        },
-      );
-    };
-
-    if (win.require && typeof win.require.config === 'function') {
-      requireEditorMain();
-      return;
-    }
-
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${MONACO_LOADER_URL}"]`,
-    );
-    if (existing) {
-      existing.addEventListener('load', requireEditorMain, { once: true });
-      existing.addEventListener(
-        'error',
-        () => reject(new Error('Failed to load Monaco AMD loader script')),
-        { once: true },
-      );
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = MONACO_LOADER_URL;
-    script.async = true;
-    script.onload = requireEditorMain;
-    script.onerror = () => reject(new Error('Failed to load Monaco AMD loader script'));
-    document.head.appendChild(script);
-  }).catch((err) => {
+  const { monaco } = window as unknown as WindowWithMonaco;
+  if (monaco) return Promise.resolve(monaco);
+  monacoPromise ??= loadWithRetries().catch((err) => {
+    failed = true;
     monacoPromise = null;
     throw err;
   });
-
   return monacoPromise;
+}
+
+async function loadWithRetries(): Promise<Monaco> {
+  for (const delay of RETRY_DELAYS_MS) {
+    try {
+      return await loadOnce();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return loadOnce();
+}
+
+async function loadOnce(): Promise<Monaco> {
+  const win = window as unknown as WindowWithMonaco;
+  if (typeof win.require?.config !== 'function') await loadLoaderScript();
+  const amdRequire = win.require;
+  if (typeof amdRequire?.config !== 'function') throw new Error('Monaco AMD loader failed to initialize');
+  amdRequire.config({ paths: { vs: MONACO_VS_URL } });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      amdRequire(['vs/editor/editor.main'], () => resolve(), reject);
+    });
+  } catch (err) {
+    // The loader remembers a module that failed and never fetches it again.
+    amdRequire.reset?.();
+    throw err;
+  }
+  if (!win.monaco) throw new Error('Monaco editor loaded but window.monaco is undefined');
+  return win.monaco;
+}
+
+function loadLoaderScript(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = MONACO_LOADER_URL;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Failed to load Monaco AMD loader script'));
+    };
+    document.head.appendChild(script);
+  });
 }

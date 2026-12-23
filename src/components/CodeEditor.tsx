@@ -19,6 +19,7 @@ import {
   toMonacoOptions,
 } from '../lib/editorSettings';
 import { editorCopyText } from '../lib/activityTracker';
+import { PlainEditor } from './PlainEditor';
 
 export interface EditorMarker {
   line: number;
@@ -138,7 +139,10 @@ export function CodeEditor({
   const editorRef = useRef<MonacoStandaloneEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const isSyncingFromPropRef = useRef(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Couldn't load Monaco (retries included): a plain text field takes its
+  // place. `loadAttempt` counts the 読み込み直す clicks.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   // Per-browser display preferences (lib/editorSettings), shared by every
   // editor on the page and kept in sync when changed here or on /settings.
   const [settings, setSettings] = useState(loadEditorSettings);
@@ -274,11 +278,10 @@ export function CodeEditor({
         }
 
         applyMarkers(editor, monaco, latest.markers);
-        setLoadError(null);
       })
       .catch(() => {
         if (!cancelled) {
-          setLoadError('エディタの読み込みに失敗しました。ページを再読み込みしてください。');
+          setLoadFailed(true);
         }
       });
 
@@ -300,7 +303,7 @@ export function CodeEditor({
       }
       monacoRef.current = null;
     };
-  }, []);
+  }, [loadAttempt]);
 
   // Sync controlled `value` into the editor without triggering `onChange` or
   // moving the cursor when the model already matches. External calls like
@@ -370,14 +373,24 @@ export function CodeEditor({
       aria-describedby={hintId}
       className={`overflow-hidden rounded border border-default${fill ? ' flex h-full flex-col' : ''}`}
     >
-      {loadError ? (
-        <div
-          role="alert"
-          style={{ height: heightStyle }}
-          className={`flex items-center justify-center bg-base p-4 text-sm text-danger${fill ? ' min-h-0 flex-1' : ''}`}
-        >
-          {loadError}
-        </div>
+      {loadFailed ? (
+        <PlainEditor
+          value={value}
+          onChange={onChange}
+          readOnly={readOnly}
+          ariaLabel={resolvedAriaLabel}
+          fontSize={settings.fontSize}
+          height={heightStyle}
+          onKeystroke={onKeystroke}
+          onPasteText={onPasteText}
+          onCopyText={onCopyText}
+          onCmdEnter={onCmdEnter}
+          onCmdS={onCmdS}
+          onReload={() => {
+            setLoadFailed(false);
+            setLoadAttempt((n) => n + 1);
+          }}
+        />
       ) : (
         <div ref={containerRef} style={{ height: heightStyle }} className={fill ? 'min-h-0 flex-1' : undefined} />
       )}

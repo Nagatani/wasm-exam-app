@@ -497,6 +497,23 @@
     }
   }
 
+  /* The text field standing in for Monaco (components/PlainEditor.tsx). */
+  .plain-editor {
+    width: 100%;
+    min-height: 0;
+    flex: 1;
+    resize: none;
+    border: 0;
+    padding: var(--space-2);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    line-height: 1.4;
+    tab-size: 4;
+    white-space: pre;
+    overflow: auto;
+  }
+
   /* The draggable border between two columns (ColumnDivider): a line with a
      grip in the middle, so it reads as something to drag. */
   .column-divider {

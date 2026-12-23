@@ -6,10 +6,12 @@ import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getHealth } from '../lib/health.ts';
 import { runSelfTest } from '../lib/selfTest.ts';
 import { getExecutionQueueStats } from '../lib/executionQueue.ts';
-import { getGradingQueueStats } from '../lib/grading.ts';
+import { getGradingQueueStats, retryGradingNow } from '../lib/grading.ts';
+import { getGradingBacklog, listWaitingAttempts } from '../lib/gradingBacklog.ts';
+import { isJudgeConfigured } from '../lib/judgeClient.ts';
 import { clearIpRateLimit } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser } from '../lib/session.ts';
-import { createRouter } from '../lib/http.ts';
+import { createRouter, HttpError } from '../lib/http.ts';
 
 export const adminRouter = createRouter();
 
@@ -17,6 +19,8 @@ export const adminRouter = createRouter();
 // teacher admin dashboard.
 adminRouter.get('/service-health', requireAuth, requireRole('TEACHER'), async (_req, res) => {
   const { db, judge } = await getHealth();
+  const [backlog, waitingAttempts] =
+    db === 'ok' ? await Promise.all([getGradingBacklog(), listWaitingAttempts()]) : [null, []];
   res.json({
     db,
     judge,
@@ -24,7 +28,16 @@ adminRouter.get('/service-health', requireAuth, requireRole('TEACHER'), async (_
       execution: getExecutionQueueStats(),
       grading: getGradingQueueStats(),
     },
+    backlog,
+    waitingAttempts,
   });
+});
+
+// 今すぐ採点し直す: every attempt still waiting to be graded, without waiting
+// for the next retry or the sweeper.
+adminRouter.post('/grading/retry', requireAuth, requireRole('TEACHER'), async (_req, res) => {
+  if (!isJudgeConfigured()) throw new HttpError(409, 'judge（採点サーバー）が設定されていないため、採点できません。');
+  res.status(202).json({ queued: await retryGradingNow() });
 });
 
 // 採点環境の自己診断: a known-good program in every language through the

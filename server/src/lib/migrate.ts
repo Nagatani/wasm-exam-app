@@ -88,7 +88,7 @@ export async function migrate(sql: Sql, dir = MIGRATIONS_DIR, log: (line: string
 
 // Read-only: the migrations not yet applied, and applied ones whose file has
 // changed since (which would stop `migrate`).
-export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{ pending: string[]; changed: string[] }> {
+export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{ pending: string[]; changed: string[]; isNew: boolean }> {
   const [{ exists }] = await sql<{ exists: boolean }[]>`
     SELECT to_regclass('public.schema_migrations') IS NOT NULL AS "exists"`;
   const history = exists
@@ -97,6 +97,8 @@ export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{
   const applied = new Map(history.map((r) => [r.name, r.checksum]));
   const migrations = listMigrations(dir);
   return {
+    // No migration was ever applied: there is nothing in it to lose.
+    isNew: history.length === 0,
     pending: migrations.filter((m) => !applied.has(m.name)).map((m) => m.name),
     changed: migrations.filter((m) => applied.has(m.name) && applied.get(m.name) !== m.checksum).map((m) => m.name),
   };

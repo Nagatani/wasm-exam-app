@@ -20,12 +20,17 @@ import { config } from '../config.ts';
 
 export type Db = ISql;
 
-export function createSql(url: string, options: { max?: number } = {}) {
+export function createSql(url: string, options: { max?: number; timeoutSeconds?: number } = {}) {
+  const timeout = options.timeoutSeconds ?? 0;
   return postgres(url, {
     max: options.max ?? config.databasePoolSize(),
     // "timestamp" columns hold UTC: the database's CURRENT_TIMESTAMP must be
     // UTC too (Postgres.js reads and writes them as UTC already).
-    connection: { TimeZone: 'UTC' },
+    connection: { TimeZone: 'UTC', ...(timeout > 0 && { statement_timeout: timeout * 1000 }) },
+    // The database cancels a slow statement itself; the client-side limits are
+    // for one that answers nothing at all (a dead network, a frozen host), and
+    // for a pool whose every connection is stuck.
+    ...(timeout > 0 && { query_timeout: timeout + 5, queue_timeout: timeout, connect_timeout: 10 }),
     // NOTICEs (e.g. from migrations) aren't errors.
     onnotice: () => {},
   });
@@ -35,7 +40,9 @@ const DATABASE_URL = process.env.DATABASE_URL;
 
 // The connection pool. Connections open on the first query, so importing
 // this without a database (unit tests) is harmless.
-export const sql = createSql(DATABASE_URL ?? 'postgresql://localhost/unset');
+export const sql = createSql(DATABASE_URL ?? 'postgresql://localhost/unset', {
+  timeoutSeconds: config.databaseTimeoutSeconds(),
+});
 
 // A unique constraint refused the row: a concurrent request created the same
 // row between our check and our insert.

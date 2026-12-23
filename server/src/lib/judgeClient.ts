@@ -19,6 +19,8 @@ import { config } from '../config.ts';
 export const JUDGE_SLOT_WAIT_MS = 30_000;
 export const JUDGE_COMPILE_TIMEOUT_MS = 25_000;
 export const JUDGE_NODE_RUNNER_BASE_MS = 95_000;
+// Programs killed from outside are run again, this many times per request.
+export const JUDGE_MAX_KILLED_RERUNS = 2;
 const SLACK_MS = 5_000;
 const PER_TEST_OVERHEAD_MS = 2_000;
 
@@ -35,17 +37,22 @@ export function computeJudgeTimeoutMs(
 ): number {
   const lang = req.language ?? 'JAVA';
   let testsBudgetMs: number;
+  // The longest one test may take, for the reruns.
+  let perTestMs = 0;
   if (lang === 'JAVA') {
     testsBudgetMs = req.tests.reduce((sum, t) => {
       const limit =
         Number.isFinite(t.timeLimitMs) && t.timeLimitMs > 0
           ? Math.min(JAVA_TIME_LIMIT_MS.max, t.timeLimitMs)
           : JAVA_TIME_LIMIT_MS.default;
+      perTestMs = Math.max(perTestMs, limit + PER_TEST_OVERHEAD_MS);
       return sum + limit + PER_TEST_OVERHEAD_MS;
     }, 0);
   } else {
     testsBudgetMs = req.tests.length * (RUN_TIME_LIMIT_MS[lang] + PER_TEST_OVERHEAD_MS);
+    if (lang === 'C' && req.tests.length > 0) perTestMs = RUN_TIME_LIMIT_MS.C + PER_TEST_OVERHEAD_MS;
   }
+  testsBudgetMs += JUDGE_MAX_KILLED_RERUNS * perTestMs;
   const startupMs = lang === 'JAVA' || lang === 'C' ? JUDGE_COMPILE_TIMEOUT_MS : JUDGE_NODE_RUNNER_BASE_MS;
   return Math.max(minTimeoutMs, JUDGE_SLOT_WAIT_MS + startupMs + SLACK_MS + testsBudgetMs);
 }
@@ -74,6 +81,9 @@ export interface JudgeTestOutcome {
   oom: boolean;
   // Wall-clock run time; absent from a judge image built before 2026-09-26.
   timeMs?: number;
+  // Killed from outside (most likely the container ran out of memory), also
+  // when run again: the RE may not be the program's fault.
+  killed?: boolean;
 }
 
 export interface JudgeRunResponse {

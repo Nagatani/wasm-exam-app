@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { expect, spyOn } from './expect.ts';
-import { createRouter, errorHandler, HttpError, INTERNAL_ERROR_MESSAGE } from '../src/lib/http.ts';
+import { createRouter, DB_UNAVAILABLE_MESSAGE, errorHandler, HttpError, INTERNAL_ERROR_MESSAGE } from '../src/lib/http.ts';
 import { createServer, jsonBody, Router, type NextFunction, type Request, type Response } from '../src/lib/web.ts';
 
 // An unhandled rejection terminates the process (Node >= 15): every error a
@@ -15,6 +15,9 @@ before(async () => {
   router.use(async (req, _res, next) => {
     if (req.relativePath === '/middleware-rejects') throw new Error('middleware boom');
     next();
+  });
+  router.get('/db-timeout', async () => {
+    throw Object.assign(new Error('timed out'), { code: 'QUERY_TIMEOUT' });
   });
   router.get('/async-throws', async () => {
     throw new Error('boom');
@@ -55,6 +58,15 @@ describe('createRouter + errorHandler', () => {
     expect(log).toHaveBeenCalledOnce();
     log.mockRestore();
     expect((await fetch(`${base}/ok`)).status).toBe(200);
+  });
+
+  it('answers 503 when the database did not answer', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    const res = await fetch(`${base}/db-timeout`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: DB_UNAVAILABLE_MESSAGE });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 
   it('answers a synchronous throw and an async middleware rejection the same way', async () => {

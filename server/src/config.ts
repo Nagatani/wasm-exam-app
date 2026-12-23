@@ -36,6 +36,7 @@ function int(name: string, fallback: number, rule: IntRule): number {
 const INT_RULES: Record<string, IntRule> = {
   PORT: { min: 1, max: 65535 },
   DATABASE_POOL_SIZE: { min: 1, max: 100 },
+  DATABASE_TIMEOUT_SECONDS: { min: 0, max: 3600 },
   JUDGE_CONCURRENCY: { min: 1, max: 64 },
   GRADING_CONCURRENCY: { min: 1, max: 256 },
   JUDGE_REQUEST_TIMEOUT_MS: { min: 1000 },
@@ -57,6 +58,9 @@ export const config = {
   port: () => i('PORT', 4000),
   // Connections the server's pool (lib/db.ts) keeps open at most.
   databasePoolSize: () => i('DATABASE_POOL_SIZE', 10),
+  // Seconds a query of the server may take before it is canceled and the
+  // request answers 503 (0 = no limit). Migrations have none.
+  databaseTimeoutSeconds: () => i('DATABASE_TIMEOUT_SECONDS', 30),
 
   // ---- judge ---------------------------------------------------------------
   // Base URL of the judge container ('' = none: exams can't be graded, and

@@ -31,6 +31,8 @@ import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { useOnChange } from '../hooks/useOnChange';
+import { CrashPanel } from '../components/CrashNotice';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 // What grading would decide: the same judgeSubmission as the server's.
 function previewVerdict(task: TaskDetail, outcomes: JudgeOutcome[]): JudgeVerdict {
@@ -289,7 +291,9 @@ export function TaskPreviewPage() {
           />
 
           {run.verdict && run.verdict.overallStatus !== 'CE' && (
-            <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
+            <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="テストケースごとの結果" />}>
+              <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
+            </ErrorBoundary>
           )}
         </div>
       </main>

@@ -31,6 +31,23 @@ export function createRouter(): Router {
 
 export const INTERNAL_ERROR_MESSAGE = 'サーバーでエラーが発生しました。しばらくしてから再度お試しください。';
 
+export const DB_UNAVAILABLE_MESSAGE =
+  'データベースが応答しないため、処理できませんでした。しばらくしてから再度お試しください。';
+
+// The database didn't answer, or not in time (lib/db.ts's limits) — by error
+// code: Postgres.js's own, the socket's, and PostgreSQL's 57014 (canceled by
+// statement_timeout) / 57P0x (shutting down) / 53300 (too many connections).
+const DB_UNAVAILABLE_CODES = new Set([
+  'QUERY_TIMEOUT', 'QUEUE_TIMEOUT', 'CANCEL_UNANSWERED',
+  'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED',
+  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND',
+  '57014', '57P01', '57P02', '57P03', '53300',
+]);
+
+export function isDbUnavailable(err: unknown): boolean {
+  return err instanceof Error && DB_UNAVAILABLE_CODES.has(String((err as { code?: unknown }).code));
+}
+
 export const errorHandler: ErrorHandler = (err, req, res) => {
   // The client already went away (e.g. a run canceled while it waited for
   // the judge) or a response is under way: nothing useful can be sent.
@@ -45,5 +62,9 @@ export const errorHandler: ErrorHandler = (err, req, res) => {
     return;
   }
   console.error(`[error] ${req.method} ${req.path}:`, err);
+  if (isDbUnavailable(err)) {
+    res.status(503).json({ error: DB_UNAVAILABLE_MESSAGE });
+    return;
+  }
   res.status(500).json({ error: INTERNAL_ERROR_MESSAGE });
 };

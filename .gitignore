@@ -28,6 +28,7 @@ judge/runner/pyodide-snapshot.bin
 
 # Server
 server/dist
+server/.deployed-commit
 server/node_modules
 server/generated
 # Uploaded task-statement images (server/src/lib/uploads.ts) — runtime

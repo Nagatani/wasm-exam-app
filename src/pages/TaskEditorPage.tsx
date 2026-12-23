@@ -75,6 +75,8 @@ import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
 import { useOnChange } from '../hooks/useOnChange';
 import { ErrorText } from '../components/ErrorText';
+import { CrashPanel } from '../components/CrashNotice';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -838,6 +840,7 @@ function TaskEditor() {
         )}
 
         {aiAssistEnabled && (
+          <ErrorBoundary fallback={<CrashPanel name="AI作問サポート" />}>
           <Suspense fallback={<p className="mb-3 text-xs text-muted">読み込み中...</p>}>
             <AiAssistPanel
               taskId={task.id}
@@ -869,6 +872,7 @@ function TaskEditor() {
               onApplyStarterCode={handleApplyAiStarterCode}
             />
           </Suspense>
+          </ErrorBoundary>
         )}
 
         {(task.statementMarkdown.trim() === '' || showTemplatePicker) && (
