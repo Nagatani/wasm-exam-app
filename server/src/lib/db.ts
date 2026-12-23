@@ -56,6 +56,30 @@ export function defined<T extends Record<string, unknown>>(values: T): Partial<T
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
+// null and '' are the same to a form; a Date is compared as sent (ISO).
+function sameValue(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown) =>
+    v === null || v === undefined ? '' : typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : v;
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
+/**
+ * Of the columns being changed, those that no longer hold what the editor saw
+ * when it was opened (`expected`, as sent by the client; a column it doesn't
+ * mention isn't checked). One that already holds the new value is no conflict.
+ */
+export function conflictingColumns(
+  row: Record<string, unknown>,
+  values: Record<string, unknown>,
+  expected: unknown,
+): string[] {
+  if (typeof expected !== 'object' || expected === null) return [];
+  const seen = expected as Record<string, unknown>;
+  return Object.keys(defined(values)).filter(
+    (c) => Object.hasOwn(seen, c) && !sameValue(row[c], seen[c]) && !sameValue(row[c], values[c]),
+  );
+}
+
 // Updates the row `id` of `table` with the defined properties of `values`
 // and returns it (undefined if there is no such row). Nothing to change → the
 // row as it is.

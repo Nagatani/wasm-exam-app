@@ -5,7 +5,6 @@ import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission
 import { listedStudents } from './audience.ts';
 import { attemptDeadline, settleExpiredAttemptsForExam } from './attempts.ts';
 import { groupBy } from './taskQueries.ts';
-import type { PerTestCaseResult } from './judge.ts';
 import { attemptActivityTotals, type ActivitySummary } from './activityLog.ts';
 
 export interface TaskColumn {
@@ -137,7 +136,10 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
 
   const attemptIds = [...latestByStudent.values()].map((a) => a.id);
   const submissions = attemptIds.length
-    ? await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" IN ${sql(attemptIds)}`
+    ? await sql<Omit<Submission, 'code' | 'results'>[]>`
+        SELECT id, "studentId", "taskId", "overallStatus", score, "submittedAt",
+          "keystrokeCount", "pasteCount", "pastedCharCount", "timeSpentSeconds"
+        FROM submissions WHERE "attemptId" IN ${sql(attemptIds)}`
     : [];
   const commented = submissions.length
     ? await sql<{ submissionId: string }[]>`
@@ -228,7 +230,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   const enrolledIds = new Set(students.filter((s) => s.enrolled).map((s) => s.id));
   const testCases = await testCasePassCounts(
     exam.tasks.map((t) => t.id),
-    submissions.filter((s) => enrolledIds.has(s.studentId)),
+    submissions.filter((s) => enrolledIds.has(s.studentId)).map((s) => s.id),
   );
 
   return {
@@ -241,25 +243,25 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
 // Per task: how many of the submissions passed each of its test cases.
 async function testCasePassCounts(
   taskIds: string[],
-  submissions: Submission[],
+  submissionIds: string[],
 ): Promise<Map<string, TaskColumn['testCases']>> {
   if (taskIds.length === 0) return new Map();
   const rows = await sql<{ id: string; taskId: string; order: number; isSample: boolean }[]>`
     SELECT id, "taskId", "order", "isSample" FROM test_cases
     WHERE "taskId" IN ${sql(taskIds)} ORDER BY "order", id`;
-  const counts = new Map(rows.map((tc) => [tc.id, { passed: 0, judged: 0 }]));
-  for (const s of submissions) {
-    for (const r of s.results as PerTestCaseResult[]) {
-      const count = counts.get(r.testCaseId);
-      if (!count) continue;
-      count.judged += 1;
-      if (r.status === 'AC') count.passed += 1;
-    }
-  }
+  // Counted in SQL: the results hold every test case's whole output.
+  const counted = submissionIds.length
+    ? await sql<{ id: string; passed: number; judged: number }[]>`
+        SELECT r->>'testCaseId' AS id, count(*)::int AS judged,
+          (count(*) FILTER (WHERE r->>'status' = 'AC'))::int AS passed
+        FROM submissions s, jsonb_array_elements(s.results) r
+        WHERE s.id IN ${sql(submissionIds)} GROUP BY 1`
+    : [];
+  const counts = new Map(counted.map(({ id, passed, judged }) => [id, { passed, judged }]));
   return new Map(
     [...groupBy(rows, (tc) => tc.taskId)].map(([taskId, list]) => [
       taskId,
-      list.map((tc) => ({ id: tc.id, order: tc.order, isSample: tc.isSample, ...counts.get(tc.id)! })),
+      list.map((tc) => ({ id: tc.id, order: tc.order, isSample: tc.isSample, ...(counts.get(tc.id) ?? { passed: 0, judged: 0 }) })),
     ]),
   );
 }

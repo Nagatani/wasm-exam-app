@@ -6,7 +6,7 @@ import { requireAuth } from '../middleware/auth.ts';
 import { resultsToStore, runAndJudge } from '../lib/execution.ts';
 import { codeField } from '../lib/judgeLimits.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
-import { createRouter, notFound, parseRequest } from '../lib/http.ts';
+import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { isRecentlyPublished } from '../lib/newMark.ts';
 import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 
@@ -339,7 +339,10 @@ practiceRouter.put('/tasks/:taskId/note', async (req, res) => {
   res.json(row);
 });
 
-// The caller's own submission history for this task, most recent first.
+// The caller's own submission history for this task, most recent first, a
+// page at a time (`?offset=`): it has no limit and carries the code.
+const HISTORY_PAGE_SIZE = 30;
+
 practiceRouter.get('/tasks/:taskId/submissions', async (req, res) => {
   const userId = req.user!.id;
   const task = await loadPracticeTask(req.params.taskId, userId);
@@ -348,17 +351,19 @@ practiceRouter.get('/tasks/:taskId/submissions', async (req, res) => {
     return;
   }
 
-  const submissions = await sql<PracticeSubmission[]>`
-    SELECT * FROM practice_submissions
+  const offset = Number(req.query.offset ?? 0);
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new HttpError(400, 'offset の指定が不正です。');
+  const submissions = await sql<Omit<PracticeSubmission, 'results'>[]>`
+    SELECT id, language, code, "overallStatus", score, "submittedAt" FROM practice_submissions
     WHERE "taskId" = ${task.id} AND "studentId" = ${userId}
-    ORDER BY "submittedAt" DESC`;
+    ORDER BY "submittedAt" DESC, id LIMIT ${HISTORY_PAGE_SIZE + 1} OFFSET ${offset}`;
 
   res.json({
-    submissions: submissions.map((s) => ({
+    hasMore: submissions.length > HISTORY_PAGE_SIZE,
+    submissions: submissions.slice(0, HISTORY_PAGE_SIZE).map((s) => ({
       id: s.id,
       language: s.language,
       code: s.code,
-      results: s.results,
       overallStatus: s.overallStatus,
       score: s.score,
       submittedAt: s.submittedAt,

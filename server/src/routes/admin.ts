@@ -1,4 +1,5 @@
 import { z } from '../lib/schema.ts';
+import { listAuditLogs, recordAudit } from '../lib/auditLog.ts';
 import { sql } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
 import { findActiveTeacher, findUserByStudentNumber, studentNumberField, toPublicUser } from '../lib/users.ts';
@@ -75,7 +76,13 @@ adminRouter.post(
       return;
     }
 
-    const [updated] = await sql<User[]>`UPDATE users SET role = 'TEACHER' WHERE id = ${target.id} RETURNING *`;
+    const updated = await sql.begin(async (tx) => {
+      const [row] = await tx<User[]>`UPDATE users SET role = 'TEACHER' WHERE id = ${target.id} RETURNING *`;
+      if (target.role !== 'TEACHER') {
+        await recordAudit(tx, req.user!, { action: 'TEACHER_PROMOTED', userId: target.id });
+      }
+      return row!;
+    });
     invalidateSessionCacheForUser(target.id);
 
     res.json({ user: toPublicUser(updated) });
@@ -125,6 +132,13 @@ adminRouter.post('/set-admin', requireAuth, requireRole('TEACHER'), async (req, 
       if (admins <= 1) return null;
     }
     const [row] = await tx<User[]>`UPDATE users SET "isAdmin" = ${parsed.data.isAdmin} WHERE id = ${target.id} RETURNING *`;
+    if (parsed.data.isAdmin !== target.isAdmin) {
+      await recordAudit(tx, req.user!, {
+        action: 'ADMIN_CHANGED',
+        userId: target.id,
+        detail: parsed.data.isAdmin ? '管理者にした' : '管理者から外した',
+      });
+    }
     return row;
   });
   if (!updated) {
@@ -149,12 +163,21 @@ adminRouter.post('/transfer-exams', requireAuth, requireRole('TEACHER'), async (
   const from = await findUserByStudentNumber(input.fromStudentNumber);
   if (!from) throw notFound('引き継ぎ元のアカウントが見つかりません。');
   const to = await findActiveTeacher(input.toStudentNumber);
-  const transferred = await transferExams(sql, {
+  const transferred = await transferExams(sql, req.user!, {
     examIds: await examIdsCreatedBy(from.id),
     toUserId: to.id,
     keepAsEditor: input.keepAsEditor,
   });
   res.json({ transferred });
+});
+
+// 操作履歴 (lib/auditLog.ts), newest first; any teacher reads it, like the
+// results it explains.
+adminRouter.get('/audit-logs', requireAuth, requireRole('TEACHER'), async (req, res) => {
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const offset = Number(text(req.query.offset) || 0);
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new HttpError(400, 'offset の指定が不正です。');
+  res.json(await listAuditLogs({ examId: text(req.query.examId), q: text(req.query.q), offset }));
 });
 
 // Who and which addresses are locked out by failed logins right now.

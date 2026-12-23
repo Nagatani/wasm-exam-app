@@ -257,6 +257,20 @@ export interface Solution {
   checkedTotal: number | null;
 }
 
+// audit_logs (操作履歴, lib/auditLog.ts)
+export interface AuditLog {
+  id: string;
+  at: Date;
+  actorId: string | null;
+  actorLabel: string;
+  action: string;
+  // Not a foreign key: the exam may be gone.
+  examId: string | null;
+  examTitle: string | null;
+  subject: string | null;
+  detail: string;
+}
+
 // activity_logs (操作の記録, lib/activityLog.ts)
 export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE';
 export interface ActivityEvent {

@@ -205,27 +205,20 @@ function summaryOf(row: ActivityLog): ActivitySummary {
   };
 }
 
-/** Sums summaries (pure): an attempt's total over its tasks. */
-export function sumActivity(rows: ActivitySummary[]): ActivitySummary {
-  const total = { ...EMPTY_SUMMARY };
-  for (const r of rows) {
-    for (const key of Object.keys(total) as (keyof ActivitySummary)[]) total[key] += r[key];
-  }
-  return total;
+// The counters summed in SQL: a row's events (up to 500 in jsonb) stay there.
+const SUMS = Object.keys(EMPTY_SUMMARY);
+const sumColumns = () => SUMS.reduce((list, c) => sql`${list}, sum(${sql(c)})::int AS ${sql(c)}`, sql``);
+
+function totalsById(rows: (ActivitySummary & { id: string })[]): Map<string, ActivitySummary> {
+  return new Map(rows.map(({ id, ...sums }) => [id, sums]));
 }
 
 /** Per attempt id: the sum over its tasks. */
 export async function attemptActivityTotals(attemptIds: string[]): Promise<Map<string, ActivitySummary>> {
   if (attemptIds.length === 0) return new Map();
-  const rows = await sql<ActivityLog[]>`
-    SELECT * FROM activity_logs WHERE "attemptId" IN ${sql(attemptIds)}`;
-  const byAttempt = new Map<string, ActivitySummary[]>();
-  for (const row of rows) {
-    const list = byAttempt.get(row.attemptId!) ?? [];
-    list.push(summaryOf(row));
-    byAttempt.set(row.attemptId!, list);
-  }
-  return new Map([...byAttempt].map(([id, list]) => [id, sumActivity(list)]));
+  return totalsById(await sql<(ActivitySummary & { id: string })[]>`
+    SELECT "attemptId" AS id ${sumColumns()} FROM activity_logs
+    WHERE "attemptId" IN ${sql(attemptIds)} GROUP BY "attemptId"`);
 }
 
 /** One attempt's records, per task. */
@@ -245,13 +238,7 @@ export async function practiceTaskActivity(studentId: string, taskId: string): P
 
 /** Per student id: the sum over a practice set's tasks. */
 export async function practiceActivityTotals(examId: string): Promise<Map<string, ActivitySummary>> {
-  const rows = await sql<ActivityLog[]>`
-    SELECT * FROM activity_logs WHERE "examId" = ${examId} AND "attemptId" IS NULL`;
-  const byStudent = new Map<string, ActivitySummary[]>();
-  for (const row of rows) {
-    const list = byStudent.get(row.studentId) ?? [];
-    list.push(summaryOf(row));
-    byStudent.set(row.studentId, list);
-  }
-  return new Map([...byStudent].map(([id, list]) => [id, sumActivity(list)]));
+  return totalsById(await sql<(ActivitySummary & { id: string })[]>`
+    SELECT "studentId" AS id ${sumColumns()} FROM activity_logs
+    WHERE "examId" = ${examId} AND "attemptId" IS NULL GROUP BY "studentId"`);
 }

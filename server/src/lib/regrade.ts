@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { recordAudit, type Actor } from './auditLog.ts';
 import { sql } from './db.ts';
 import type { ExamMode, ExamStatus, Submission, SubmissionStatus } from './dbTypes.ts';
 import { taskWithTestCases } from './taskQueries.ts';
@@ -66,6 +67,7 @@ export function getRegradeJob(examId: string): RegradeJob | null {
  * `scope: 'stale'` to those graded before the task's settings changed.
  */
 export async function startRegrade(
+  actor: Actor,
   examId: string,
   { taskId, scope }: { taskId?: string; scope: 'all' | 'stale' },
 ): Promise<RegradeJob> {
@@ -104,14 +106,14 @@ export async function startRegrade(
     if (jobs.size <= MAX_KEPT_JOBS) break;
     if (old.status === 'DONE') jobs.delete(id);
   }
-  void run(job, targets);
+  void run(actor, job, targets);
   return job;
 }
 
-async function run(job: RegradeJob, targets: Target[]): Promise<void> {
+async function run(actor: Actor, job: RegradeJob, targets: Target[]): Promise<void> {
   for (const { submissionId, ...who } of targets) {
     try {
-      const change = await regradeWithRetries(submissionId);
+      const change = await regradeWithRetries(actor, submissionId);
       if (change) {
         job.regraded += 1;
         if (change.from.status !== change.to.status || change.from.score !== change.to.score) {
@@ -128,10 +130,10 @@ async function run(job: RegradeJob, targets: Target[]): Promise<void> {
   job.finishedAt = new Date();
 }
 
-async function regradeWithRetries(submissionId: string) {
+async function regradeWithRetries(actor: Actor, submissionId: string) {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await regradeSubmission(submissionId);
+      return await regradeSubmission(actor, submissionId);
     } catch (err) {
       if (attempt >= MAX_TRIES) throw err;
       await new Promise((resolve) => setTimeout(resolve, computeRetryDelayMs(attempt - 1)));
@@ -141,7 +143,10 @@ async function regradeWithRetries(submissionId: string) {
 
 // One submission, in the language it was written in. null when it (or its
 // task) was removed meanwhile, by a 差し戻し or a deletion.
-async function regradeSubmission(submissionId: string): Promise<Pick<RegradeChange, 'from' | 'to'> | null> {
+async function regradeSubmission(
+  actor: Actor,
+  submissionId: string,
+): Promise<Pick<RegradeChange, 'from' | 'to'> | null> {
   const [{ now }] = await sql<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
   const [sub] = await sql<Submission[]>`SELECT * FROM submissions WHERE id = ${submissionId}`;
   if (!sub) return null;
@@ -175,6 +180,14 @@ async function regradeSubmission(submissionId: string): Promise<Pick<RegradeChan
         UPDATE exam_attempts
         SET score = (SELECT COALESCE(sum(score), 0)::int FROM submissions WHERE "attemptId" = ${sub.attemptId})
         WHERE id = ${sub.attemptId} AND status = 'SUBMITTED'`;
+    }
+    if (sub.overallStatus !== verdict.overallStatus || sub.score !== verdict.score) {
+      await recordAudit(tx, actor, {
+        action: 'REGRADE',
+        examId: sub.examId,
+        userId: sub.studentId,
+        detail: `「${task.title}」${sub.overallStatus} ${sub.score}点 → ${verdict.overallStatus} ${verdict.score}点`,
+      });
     }
     return true;
   });

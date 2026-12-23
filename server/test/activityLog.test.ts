@@ -4,7 +4,6 @@ import {
   activityBatchSchema,
   appendEvents,
   countEvent,
-  sumActivity,
   toStoredEvent,
 } from '../src/lib/activityLog.ts';
 import type { ActivityEvent } from '../src/lib/dbTypes.ts';
@@ -89,17 +88,5 @@ describe('appendEvents', () => {
 
   it('drops nothing under the cap', () => {
     expect(appendEvents([], [at(1)], 3).dropped).toBe(0);
-  });
-});
-
-describe('sumActivity', () => {
-  it('adds the tasks of an attempt', () => {
-    const a = { ...zero(), leaveCount: 1, leaveSeconds: 5, droppedEvents: 0 };
-    const b = { ...zero(), leaveCount: 2, leaveSeconds: 7, externalPasteCount: 1, droppedEvents: 3 };
-    const s = sumActivity([a, b]);
-    expect(s.leaveCount).toBe(3);
-    expect(s.leaveSeconds).toBe(12);
-    expect(s.externalPasteCount).toBe(1);
-    expect(s.droppedEvents).toBe(3);
   });
 });

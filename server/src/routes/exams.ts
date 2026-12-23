@@ -1,6 +1,7 @@
 import { practiceTaskActivity } from '../lib/activityLog.ts';
 import { z } from '../lib/schema.ts';
-import { defined, sql, updateById } from '../lib/db.ts';
+import { recordAudit } from '../lib/auditLog.ts';
+import { conflictingColumns, defined, sql, updateById } from '../lib/db.ts';
 import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
 import { examTasks, insertTask, nextTaskOrder, withChildren } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
@@ -18,7 +19,7 @@ import {
 import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
-import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
+import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import type { Response } from '../lib/web.ts';
 import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
 import { transferExams } from '../lib/examTransfer.ts';
@@ -30,7 +31,7 @@ import {
   examAccess,
 } from '../lib/examAccess.ts';
 import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
-import { examDeletionImpact } from '../lib/deletion.ts';
+import { deleteExam, examDeletionImpact } from '../lib/deletion.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail, setSubmissionFeedback } from '../lib/submissionDetail.ts';
 import { getRegradeJob, startRegrade } from '../lib/regrade.ts';
@@ -351,9 +352,13 @@ examsRouter.post('/:examId/editors', async (req, res) => {
     res.status(400).json({ error: '作成者はすでにこの試験を編集できます。' });
     return;
   }
-  await sql`
-    INSERT INTO exam_editors ("examId", "userId") VALUES (${req.params.examId}, ${target.id})
-    ON CONFLICT ("examId", "userId") DO NOTHING`;
+  await sql.begin(async (tx) => {
+    const added = await tx`
+      INSERT INTO exam_editors ("examId", "userId") VALUES (${req.params.examId}, ${target.id})
+      ON CONFLICT ("examId", "userId") DO NOTHING`;
+    if (added.count === 0) return;
+    await recordAudit(tx, req.user!, { action: 'EDITORS', examId: req.params.examId, userId: target.id, detail: '追加' });
+  });
   res.status(201).json({ editor: { id: target.id, studentNumber: target.studentNumber, displayName: target.displayName } });
 });
 
@@ -366,15 +371,37 @@ examsRouter.put('/:examId/creator', async (req, res) => {
   await assertCanManageEditors(req.user!, req.params.examId);
   const input = parseRequest(transferSchema, req.body);
   const target = await findActiveTeacher(input.studentNumber);
-  await transferExams(sql, { examIds: [req.params.examId], toUserId: target.id, keepAsEditor: input.keepAsEditor });
+  await transferExams(sql, req.user!, { examIds: [req.params.examId], toUserId: target.id, keepAsEditor: input.keepAsEditor });
   res.json({ ok: true });
 });
 
 examsRouter.delete('/:examId/editors/:userId', async (req, res) => {
   await assertCanManageEditors(req.user!, req.params.examId);
-  await sql`DELETE FROM exam_editors WHERE "examId" = ${req.params.examId} AND "userId" = ${req.params.userId}`;
+  const { examId, userId } = req.params;
+  await sql.begin(async (tx) => {
+    const removed = await tx`DELETE FROM exam_editors WHERE "examId" = ${examId} AND "userId" = ${userId}`;
+    if (removed.count > 0) await recordAudit(tx, req.user!, { action: 'EDITORS', examId, userId, detail: '解除' });
+  });
   res.status(204).end();
 });
+
+// For the message of a conflicting save.
+const EXAM_FIELD_LABELS: Record<string, string> = {
+  title: 'タイトル',
+  description: '説明',
+  mode: 'モード',
+  timeLimitMinutes: '制限時間',
+  maxAttempts: '受験可能回数',
+  opensAt: '受付開始',
+  closesAt: '受付終了',
+  courseId: '対象クラス',
+  defaultLanguage: '既定の言語',
+  status: '公開状態',
+  resultsReleased: '結果の公開',
+  solutionsReleased: '解答例の公開',
+  isTrial: 'お試し試験',
+  editorCompletion: '入力補完',
+};
 
 examsRouter.patch('/:examId', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
@@ -410,14 +437,37 @@ examsRouter.patch('/:examId', async (req, res) => {
     }
   }
 
-  const exam = await updateById<Exam>(sql, 'exams', req.params.examId, input);
+  const exam = await sql.begin(async (tx) => {
+    const [current] = await tx<Exam[]>`SELECT * FROM exams WHERE id = ${existing.id} FOR UPDATE`;
+    if (!current) throw notFound('試験が見つかりません。');
+    assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), EXAM_FIELD_LABELS);
+    const updated = (await updateById<Exam>(tx, 'exams', current.id, input))!;
+    if (updated.status !== current.status) {
+      await recordAudit(tx, req.user!, {
+        action: 'EXAM_STATUS',
+        examId: current.id,
+        detail: updated.status === 'PUBLISHED' ? '下書き → 公開' : '公開 → 下書き',
+      });
+    }
+    const released = [
+      { name: '結果の詳細', before: current.resultsReleased, after: updated.resultsReleased },
+      { name: '解答例', before: current.solutionsReleased, after: updated.solutionsReleased },
+    ].filter((r) => r.before !== r.after);
+    if (released.length > 0) {
+      await recordAudit(tx, req.user!, {
+        action: 'RESULTS_RELEASE',
+        examId: current.id,
+        detail: released.map((r) => `${r.name}を${r.after ? '公開' : '非公開に'}`).join('、'),
+      });
+    }
+    return updated;
+  });
   res.json({ exam });
 });
 
 examsRouter.delete('/:examId', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  const deleted = await sql`DELETE FROM exams WHERE id = ${req.params.examId}`;
-  if (deleted.count === 0) throw notFound('試験が見つかりません。');
+  await deleteExam(req.user!, req.params.examId);
   res.status(204).end();
 });
 
@@ -508,7 +558,7 @@ examsRouter.put('/:examId/students/:studentId/extra-attempts', async (req, res) 
   await assertCanEditExam(req.user!, req.params.examId);
   const input = parseRequest(extraAttemptsSchema, req.body);
   const { extraAttempts } = input;
-  await setExtraAttempts(req.params.examId, req.params.studentId, extraAttempts);
+  await setExtraAttempts(req.user!, req.params.examId, req.params.studentId, extraAttempts);
   res.json({ extraAttempts });
 });
 
@@ -520,7 +570,7 @@ examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) 
   await assertCanEditExam(req.user!, req.params.examId);
   const input = parseRequest(timeExtensionSchema, req.body);
   const { extraMinutes } = input;
-  await setTimeExtension(req.params.examId, req.params.studentId, extraMinutes);
+  await setTimeExtension(req.user!, req.params.examId, req.params.studentId, extraMinutes);
   res.json({ extraMinutes });
 });
 
@@ -539,7 +589,7 @@ examsRouter.post('/:examId/regrade', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
   const { scope } = parseRequest(regradeSchema, req.body);
   if (!isJudgeConfigured()) throw new HttpError(503, '採点環境（judge）が設定されていないため、再採点できません。');
-  res.status(202).json({ job: await startRegrade(req.params.examId, { scope }) });
+  res.status(202).json({ job: await startRegrade(req.user!, req.params.examId, { scope }) });
 });
 
 // The exam's latest regrade, running or finished (null: none since the
@@ -577,7 +627,7 @@ examsRouter.put('/:examId/submissions/:submissionId/feedback', async (req, res) 
 // "差し戻し" (lib/studentAccommodations.ts resetStudentResults): irreversible.
 examsRouter.delete('/:examId/students/:studentId/results', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
-  await resetStudentResults(req.params.examId, req.params.studentId);
+  await resetStudentResults(req.user!, req.params.examId, req.params.studentId);
   res.status(204).end();
 });
 

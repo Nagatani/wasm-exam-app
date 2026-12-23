@@ -73,7 +73,11 @@ export function createSampleExam(mode: ExamMode, language: Language) {
   });
 }
 
-export function updateExam(examId: string, input: Partial<ExamInput>) {
+// `expected` (lib/changedFields.ts): what the changed fields held when the
+// form was loaded; 409 when someone changed one of them since.
+type Expected<T> = { expected?: Partial<T> };
+
+export function updateExam(examId: string, input: Partial<ExamInput> & Expected<ExamInput>) {
   return apiFetch<{ exam: ExamDetail }>(`/api/exams/${examId}`, {
     method: 'PATCH',
     body: JSON.stringify(input),

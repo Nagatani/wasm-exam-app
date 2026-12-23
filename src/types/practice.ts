@@ -67,7 +67,6 @@ export interface PracticeSubmissionSummary {
   id: string;
   language: Language;
   code: string;
-  results: unknown;
   overallStatus: OverallStatus;
   score: number;
   submittedAt: string;

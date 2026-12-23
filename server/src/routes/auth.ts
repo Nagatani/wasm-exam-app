@@ -314,11 +314,8 @@ authRouter.post('/request-password-reset', async (req, res) => {
 
   const user = await findUserByStudentNumber(studentNumber);
   if (user && user.role === 'STUDENT' && !user.disabledAt) {
-    const [existingPending] = await sql`
-      SELECT 1 FROM password_reset_requests WHERE "userId" = ${user.id} AND status = 'PENDING'`;
-    if (!existingPending) {
-      await sql`INSERT INTO password_reset_requests ("userId") VALUES (${user.id})`;
-    }
+    // One pending request per account (a partial unique index).
+    await sql`INSERT INTO password_reset_requests ("userId") VALUES (${user.id}) ON CONFLICT DO NOTHING`;
   }
 
   res.json({ ok: true });

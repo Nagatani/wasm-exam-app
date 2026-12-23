@@ -2,6 +2,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode
 import { NumberInput } from './NumberInput';
 import { updateTestCase, deleteTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
+import { changedFields } from '../lib/changedFields';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MenuButton } from './MenuButton';
 import { MoreIcon } from './layout/icons';
@@ -130,13 +131,10 @@ export function TestCaseRow({
     setSaving(true);
     setSaveError(null);
     try {
-      const { testCase: updated } = await updateTestCase(testCase.id, {
-        input,
-        expectedOutput,
-        isSample,
-        timeLimitMs,
-        memoryLimitMb,
-      });
+      const { testCase: updated } = await updateTestCase(
+        testCase.id,
+        changedFields(testCase, { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb }),
+      );
       onUpdated(updated);
       return updated;
     } catch (err) {
