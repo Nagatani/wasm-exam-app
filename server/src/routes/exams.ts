@@ -8,7 +8,14 @@ import { getPracticeStats, practiceStatsCsv, type PracticeStats } from '../lib/p
 import { examResultsCsv, getExamResults } from '../lib/examResults.ts';
 import { getTeacherDashboard } from '../lib/teacherDashboard.ts';
 import { languageSchema } from '../lib/language.ts';
-import { parsePortableExam, portableTaskFileSchema, toPortableExam } from '../lib/taskPortable.ts';
+import {
+  parsePortableExam,
+  PORTABLE_EXAM_SCHEMA,
+  PORTABLE_TASK_FORMAT,
+  portableTaskFileSchema,
+  toPortableExam,
+} from '../lib/taskPortable.ts';
+import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
@@ -187,7 +194,7 @@ examsRouter.post('/', async (req, res) => {
 examsRouter.post('/import', async (req, res) => {
   const parsed = parsePortableExam(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'インポートする試験ファイルの形式が正しくありません。' });
+    res.status(400).json({ error: portableImportError(req.body, PORTABLE_EXAM_SCHEMA, parsed.error.issues[0]) });
     return;
   }
 
@@ -599,7 +606,7 @@ examsRouter.post('/:examId/tasks/import', async (req, res) => {
   const examId = req.params.examId;
   const parsed = portableTaskFileSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'インポートするファイルの形式が正しくありません。' });
+    res.status(400).json({ error: portableImportError(req.body, PORTABLE_TASK_FORMAT, parsed.error.issues[0]) });
     return;
   }
 

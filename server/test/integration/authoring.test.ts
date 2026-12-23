@@ -164,7 +164,7 @@ describe('task bank', () => {
     expect(res.status).toBe(201);
     expect(res.body.task).toMatchObject({
       examId: e2.examId,
-      title: '配列の合計（コピー）',
+      title: '配列の合計',
       order: 1,
       tags: ['配列', 'ループ'],
     });
@@ -172,6 +172,21 @@ describe('task bank', () => {
     expect(res.body.task.solutions).toEqual([expect.objectContaining({ language: 'C', code: 'int main(){}' })]);
     // The source is untouched.
     expect(await count('test_cases', { taskId: e1.tasks[0].id })).toBe(2);
+  });
+
+  it('requires every tag with tagMatch=all, and includes co-edited exams’ tasks', async () => {
+    const { t1, t2, e1 } = await setup();
+    const both = encodeURIComponent('配列,ループ');
+    expect(titles(await t2.get(`/api/task-bank?tags=${both}`))).toEqual(['素数判定', '配列の合計'].sort());
+    expect(titles(await t2.get(`/api/task-bank?tags=${both}&tagMatch=all`))).toEqual(['配列の合計']);
+    expect(titles(await t2.get('/api/task-bank?scope=editable'))).toEqual(['素数判定']);
+    const t2Number = (await t2.get('/api/auth/me')).body.user.studentNumber;
+    expect((await t1.post(`/api/exams/${e1.examId}/editors`, { studentNumber: t2Number })).status).toBe(201);
+    const all = ['文字列の反転', '素数判定', '配列の合計'].sort();
+    expect(titles(await t2.get('/api/task-bank?scope=editable'))).toEqual(all);
+    expect(titles(await t2.get('/api/task-bank'))).toEqual(all);
+    expect(titles(await t2.get('/api/task-bank?scope=mine'))).toEqual(['素数判定']);
+    expect((await t2.get('/api/task-bank')).body.truncated).toBe(false);
   });
 
   it('is teacher-only', async () => {
@@ -446,6 +461,18 @@ describe('export / import', () => {
     ]);
   });
 
+  it('says where a file is wrong, and when it is the other kind of file', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { examId } = await createExam(teacher, { publish: false, tasks: [{ title: 'A' }] });
+    const file = (await teacher.get(`/api/exams/${examId}/export`)).body;
+    const asTasks = await teacher.post(`/api/exams/${examId}/tasks/import`, file);
+    expect(asTasks.status).toBe(400);
+    expect(asTasks.body.error).toContain('試験全体のファイル');
+    file.tasks[0].testCases[1].input = 5;
+    const broken = await teacher.post('/api/exams/import', file);
+    expect(broken.body.error).toContain('1問目のテストケース2：入力（input）');
+  });
+
   it('rejects a malformed exam import file without creating an exam', async () => {
     const { client: teacher } = await signupTeacher();
     const before = await count('exams');
@@ -542,6 +569,70 @@ describe('exam settings update (PATCH)', () => {
     await update('exams', { id: exam.examId }, { timeLimitMinutes: null });
     const issues = (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues;
     expect(issues).toContainEqual({ level: 'error', message: '制限時間が設定されていません。' });
+  });
+});
+
+describe('publish check: the solution’s last verification', () => {
+  it('reports an unverified, outdated or failing solution, and a starter that already solves it', async () => {
+    const { client: teacher } = await signupTeacher();
+    const exam = await createExam(teacher, {
+      publish: false,
+      tasks: [{ language: 'JS', cases: [['1', '1', true], ['2', '2', false]] }],
+    });
+    const { id: taskId, testCaseIds } = exam.tasks[0];
+    const messages = async () =>
+      (await teacher.get(`/api/exams/${exam.examId}/publish-check`)).body.issues.map(
+        (i: { message: string }) => i.message,
+      ) as string[];
+    const has = async (text: string) => (await messages()).some((m) => m.includes(text));
+    const code = 'print(readline());';
+    const task = (await teacher.get(`/api/tasks/${taskId}`)).body.task;
+    const reportCases = (passed: boolean[]) =>
+      testCaseIds.map((id: string, i: number) => ({ id, input: `${i + 1}`, expectedOutput: `${i + 1}`, passed: passed[i] }));
+    const report = (passed: boolean[], over: object = {}) =>
+      teacher.post(`/api/tasks/${taskId}/solution-check-result`, {
+        code,
+        comparisonMode: task.comparisonMode,
+        floatTolerance: task.floatTolerance,
+        cases: reportCases(passed),
+        ...over,
+      });
+    const unverified = '検証していない問題があります（問題1）';
+
+    expect((await report([true, true])).body.recorded).toBe(false);
+    await teacher.put(`/api/tasks/${taskId}/solutions/js`, { code });
+    expect(await has(unverified)).toBe(true);
+    // Not what is saved.
+    expect((await report([true, true], { code: 'x' })).body.recorded).toBe(false);
+    expect((await report([true, true], { cases: reportCases([true, true]).slice(1) })).body.recorded).toBe(false);
+
+    expect((await report([true, false])).body.recorded).toBe(true);
+    expect(await has(unverified)).toBe(false);
+    expect(await has('テストケース 2 件のうち 1 件で正解になりませんでした')).toBe(true);
+    await report([true, true]);
+    expect(await has('正解になりませんでした')).toBe(false);
+
+    // Neither the title nor the order matters; the content does.
+    await teacher.patch(`/api/tasks/${taskId}`, { title: '改題' });
+    await teacher.patch(`/api/test-cases/${testCaseIds[0]}`, { order: 5 });
+    expect(await has(unverified)).toBe(false);
+    await teacher.patch(`/api/test-cases/${testCaseIds[0]}`, { expectedOutput: '9' });
+    expect(await has(unverified)).toBe(true);
+    // Checked against the expected output as it was before.
+    expect((await report([true, true])).body.recorded).toBe(false);
+
+    await teacher.patch(`/api/tasks/${taskId}`, { starterCode: `${code}\n` });
+    expect(await has('初期コードが解答例と同じ')).toBe(true);
+    expect(await has('すべてサンプル')).toBe(false);
+    await teacher.patch(`/api/test-cases/${testCaseIds[1]}`, { isSample: true });
+    expect(await has('すべてサンプル')).toBe(true);
+  });
+
+  it('only an editor records one', async () => {
+    const { t1, t2 } = await twoTeachers();
+    const exam = await createExam(t1, { publish: false });
+    const res = await t2.post(`/api/tasks/${exam.tasks[0].id}/solution-check-result`, {});
+    expect(res.status).toBe(403);
   });
 });
 

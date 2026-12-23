@@ -13,6 +13,7 @@ import { MAX_TASK_INPUT_BYTES } from '../../../judge/runner/shared/limits.js';
 import { TASK_INPUT_LIMIT_TEXT, testInputBytes } from './judgeLimits.ts';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../../shared/scaffold.js';
 import { examObjectives } from './examObjectives.ts';
+import { currentSolutionCheck } from './solutionCheck.ts';
 
 export interface PublishIssue {
   level: 'error' | 'warn';
@@ -40,7 +41,8 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
   const uploadRefRe = /\/uploads\/([^\s)"'<>?#]+)/g;
 
   let totalPoints = 0;
-  for (const t of exam.tasks) {
+  const unverified: number[] = [];
+  for (const [index, t] of exam.tasks.entries()) {
     totalPoints += t.points;
     const label = `問題「${t.title}」`;
     if (t.testCases.length === 0) {
@@ -50,6 +52,12 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         level: 'warn',
         taskId: t.id,
         message: `${label}: サンプルテストケースがありません（生徒に入出力例が表示されません）。`,
+      });
+    } else if (t.testCases.every((tc) => tc.isSample)) {
+      issues.push({
+        level: 'warn',
+        taskId: t.id,
+        message: `${label}: テストケースがすべてサンプルです（期待される出力がすべて生徒に見えます）。`,
       });
     }
     if (t.points === 0) {
@@ -64,12 +72,31 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         message: `${label}: 問題文に未記入の箇所（${SCAFFOLD_TODO_MARK}）が残っています。`,
       });
     }
-    if (!t.solutions.some((s) => s.language === t.language && s.code.trim() !== '')) {
+    const solution = t.solutions.find((s) => s.language === t.language && s.code.trim() !== '');
+    if (!solution) {
       issues.push({
         level: 'warn',
         taskId: t.id,
         message: `${label}: ${LANGUAGE_NAME[t.language]} の解答例が登録されていません。`,
       });
+    } else {
+      if (t.starterCode?.trim() === solution.code.trim()) {
+        issues.push({
+          level: 'warn',
+          taskId: t.id,
+          message: `${label}: 初期コードが解答例と同じです（生徒は何も書かずに正解できます）。`,
+        });
+      }
+      const check = currentSolutionCheck(t, solution);
+      if (check && check.passed < check.total) {
+        issues.push({
+          level: 'warn',
+          taskId: t.id,
+          message: `${label}: 解答例が、テストケース ${check.total} 件のうち ${check.total - check.passed} 件で正解になりませんでした。`,
+        });
+      } else if (!check && t.testCases.length > 0) {
+        unverified.push(index + 1);
+      }
     }
     if (t.testCases.some((tc) => outputBytes(tc.expectedOutput) > OUTPUT_LIMIT_BYTES)) {
       issues.push({
@@ -165,6 +192,13 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         message: `ねらい「${o.description}」に対応する問題がありません。`,
       });
     }
+  }
+  // One line for all of them: a new or imported exam has every task here.
+  if (unverified.length > 0) {
+    issues.push({
+      level: 'warn',
+      message: `解答例を今のテストケースで検証していない問題があります（${unverified.map((n) => `問題${n}`).join('、')}）。「問題」タブの「…」→「全問題の解答例を一括検証」で確かめられます。`,
+    });
   }
   if (exam.tasks.length > 0 && totalPoints === 0) {
     issues.push({ level: 'warn', message: '合計配点が0点です。' });

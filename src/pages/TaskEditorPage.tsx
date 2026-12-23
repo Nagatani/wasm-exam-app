@@ -58,6 +58,7 @@ import { codeClass, inputClass } from '../components/taskEditor/styles';
 import { useStatementImages } from '../hooks/useStatementImages';
 import { useRegradeJob } from '../hooks/useRegradeJob';
 import { RegradeStatus } from '../components/examResults/RegradeStatus';
+import { TagInput } from '../components/TagInput';
 import { TaskUsageNotice } from '../components/TaskUsageNotice';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
 import { CaseModeChoice, type CaseMode } from '../components/taskEditor/CaseModeChoice';
@@ -114,10 +115,6 @@ function taskFormKey(t: TaskDetail): string {
     aiHintMaxStage: t.aiHintMaxStage,
     objectiveId: t.objectiveId,
   });
-}
-
-function parseTagsInput(text: string): string[] {
-  return [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))];
 }
 
 const COLLAPSE_TEST_CASES_ABOVE = 5;
@@ -193,10 +190,6 @@ function TaskEditor() {
   const images = useStatementImages(task, setTask, statementView);
   const solutionCheck = useSolutionCheck(task, setTask, dirtyTestCaseIds, testCaseRefs);
   const saveAllRef = useRef<() => void>(() => {});
-  // Task-bank fields. `tagsText` is the raw comma-separated input the teacher
-  // is typing — kept separate from `task.tags` (the parsed array actually
-  // saved) so an in-progress "abc, " doesn't get silently collapsed mid-edit.
-  const [tagsText, setTagsText] = useState('');
   const [bankTags, setBankTags] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -250,7 +243,6 @@ function TaskEditor() {
       .then(({ task }) => {
         setSavedSnapshot(taskFormKey(task));
         setSavedLanguage(task.language);
-        setTagsText(task.tags.join(', '));
         if (task.testCases.length > COLLAPSE_TEST_CASES_ABOVE) {
           setFoldedCaseIds(new Set(task.testCases.map((tc) => tc.id)));
         }
@@ -285,12 +277,12 @@ function TaskEditor() {
       // What the server now holds is what was sent (as it answered it).
       setSavedSnapshot(taskFormKey({ ...sent, ...updated }));
       setSavedLanguage(updated.language);
+      solutionCheck.recordAfterSave();
       // Edits typed while the save was in flight stay (and stay 未保存);
       // only an untouched form takes the server's answer.
       const current = taskRef.current;
       if (current && taskFormKey(current) === sentKey) {
         setTask((prev) => (prev ? { ...prev, ...updated, testCases: prev.testCases } : prev));
-        setTagsText(updated.tags.join(', '));
       }
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
@@ -653,7 +645,6 @@ function TaskEditor() {
     try {
       const fields = JSON.parse(stored) as Partial<TaskDetail>;
       setTask((prev) => (prev ? { ...prev, ...fields } : prev));
-      if (fields.tags) setTagsText(fields.tags.join(', '));
     } catch {
       // Written by this page; an unreadable one is simply not restored.
     }
@@ -1207,25 +1198,15 @@ function TaskEditor() {
             <h3 className="card__title">問題バンク</h3>
             <div>
             <label className="field-label" htmlFor="task-tags">
-              タグ（カンマ区切り）
+              タグ
             </label>
-            <input
+            <TagInput
               id="task-tags"
-              type="text"
-              list="task-bank-tag-suggestions"
-              className={`w-full ${inputClass}`}
-              value={tagsText}
-              placeholder="例: 再帰, 文字列"
-              onChange={(e) => {
-                setTagsText(e.target.value);
-                setTask({ ...task, tags: parseTagsInput(e.target.value) });
-              }}
+              value={task.tags}
+              onChange={(tags) => setTask((prev) => (prev ? { ...prev, tags } : prev))}
+              suggestions={bankTags}
+              placeholder="例: 再帰（Enter で追加）"
             />
-            <datalist id="task-bank-tag-suggestions">
-              {bankTags.map((tag) => (
-                <option key={tag} value={tag} />
-              ))}
-            </datalist>
             </div>
             <label className="flex items-center gap-2 text-sm text-muted">
               <input
@@ -1367,8 +1348,11 @@ function TaskEditor() {
               items={[
                 {
                   label: regrade.busy ? '再採点中...' : '既存の提出を再採点',
-                  description: '現在のテストケース・比較設定で、この問題の既存の提出を judge で採点し直します',
-                  disabled: regrade.busy,
+                  description:
+                    task.examMode === 'PRACTICE'
+                      ? '演習の提出は対象外です（生徒がもう一度提出すると、今の設定で判定されます）'
+                      : '現在のテストケース・比較設定で、この問題の既存の提出を judge で採点し直します',
+                  disabled: regrade.busy || task.examMode === 'PRACTICE',
                   onSelect: () => setRegradeConfirmOpen(true),
                 },
               ]}
@@ -1519,7 +1503,8 @@ function TaskEditor() {
         checking={solutionCheck.checking}
         dirtyTestCaseCount={dirtyTestCaseIds.size}
         onRunCheck={(code) => solutionCheck.run(code, solutionLanguage)}
-        onSaved={(language, code) =>
+        onSaved={(language, code) => {
+          solutionCheck.recordAfterSave();
           // Keep task.solutions current, so a remount (AI apply, language
           // change) starts from what was just saved, not the page-load copy.
           setTask((prev) =>
@@ -1532,8 +1517,8 @@ function TaskEditor() {
                   ],
                 }
               : prev,
-          )
-        }
+          );
+        }}
         onDirtyChange={setSolutionDirty}
         onCmdS={() => saveAllRef.current()}
       />

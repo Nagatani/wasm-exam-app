@@ -1,5 +1,5 @@
 import type { DeletionImpact } from '../types/exam';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from '../lib/router';
 import { useNavigate, useParams } from '../lib/routerContext';
 import {
@@ -11,11 +11,11 @@ import {
   updateExam,
   type PublishIssue,
 } from '../api/exams';
-import { createTask, duplicateTask, updateTask } from '../api/tasks';
+import { createTask, deleteTask, duplicateTask, getTaskDeletionImpact, updateTask } from '../api/tasks';
 import { listCourses } from '../api/courses';
 import { ApiError } from '../api/client';
 import { ALL_LANGUAGES, LANGUAGE_LABEL, LANGUAGE_TEMPLATE } from '../lib/language';
-import type { ExamDetail, ExamMode, ExamStatus, Language } from '../types/exam';
+import type { ExamDetail, ExamMode, ExamStatus, Language, TaskSummary } from '../types/exam';
 import type { CourseSummary } from '../types/course';
 import { TopBar } from '../components/layout/TopBar';
 import { PageError } from '../components/layout/PageError';
@@ -39,6 +39,9 @@ import { SettingsSection } from '../components/layout/SideNavLayout';
 import { MenuButton } from '../components/MenuButton';
 import { MoreIcon } from '../components/layout/icons';
 import { ObjectivesSection } from '../components/examDetail/ObjectivesSection';
+import { CopyTaskDialog } from '../components/examDetail/CopyTaskDialog';
+import { DistributePointsDialog } from '../components/examDetail/DistributePointsDialog';
+import { TaskPointsInput } from '../components/examDetail/TaskPointsInput';
 import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
 import { objectiveLabel } from '../lib/learningUnits';
 import { useLatestRef } from '../hooks/useLatestRef';
@@ -91,6 +94,12 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletionImpact, setDeletionImpact] = useState<DeletionImpact | 'unknown' | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<TaskSummary | null>(null);
+  const [taskToCopy, setTaskToCopy] = useState<TaskSummary | null>(null);
+  const [distributing, setDistributing] = useState(false);
+  // What the last action on the list did.
+  const [listNotice, setListNotice] = useState<ReactNode>(null);
   // examFormKey of the exam as the server holds it ('' until loaded).
   const [savedSnapshot, setSavedSnapshot] = useState('');
   const [addingTask, setAddingTask] = useState(false);
@@ -145,8 +154,15 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     }
   }
 
-  async function handleSave(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // Publishing is never blocked, only confirmed when it may be a slip.
+    const publishing = exam?.status === 'PUBLISHED' && saved?.status !== 'PUBLISHED';
+    if (publishing && (errorCount > 0 || !exam.courseId)) setPublishConfirmOpen(true);
+    else void handleSave();
+  }
+
+  async function handleSave() {
     if (!exam) return;
     const sent = exam;
     const sentKey = examFormKey(sent);
@@ -230,6 +246,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         title: `問題${exam.tasks.length + 1}`,
         language: exam.defaultLanguage,
         starterCode: LANGUAGE_TEMPLATE[exam.defaultLanguage],
+        points: exam.tasks.at(-1)?.points || 10,
       });
       navigate(`/teacher/exams/${exam.id}/tasks/${task.id}`);
     } catch (err) {
@@ -249,6 +266,48 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     } finally {
       setDuplicatingId(null);
     }
+  }
+
+  // Shown at once, saved one PATCH per changed task; what failed goes back.
+  async function savePoints(changes: { id: string; points: number }[]) {
+    if (changes.length === 0) return;
+    const byId = new Map(changes.map((c) => [c.id, c.points]));
+    setError(null);
+    setExam((prev) =>
+      prev ? { ...prev, tasks: prev.tasks.map((t) => ({ ...t, points: byId.get(t.id) ?? t.points })) } : prev,
+    );
+    const results = await Promise.allSettled(changes.map((c) => updateTask(c.id, { points: c.points })));
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) {
+      setError(failed.reason instanceof ApiError ? failed.reason.message : '配点の保存に失敗しました。');
+      await reloadTasksQuietly();
+    } else if (examId) {
+      refreshPublishCheck(examId);
+    }
+  }
+
+  function askDeleteTask(task: TaskSummary) {
+    setDeletionImpact(null);
+    setTaskToDelete(task);
+    getTaskDeletionImpact(task.id)
+      .then(setDeletionImpact)
+      .catch(() => setDeletionImpact('unknown'));
+  }
+
+  async function handleDeleteTask(task: TaskSummary) {
+    setTaskToDelete(null);
+    setError(null);
+    try {
+      await deleteTask(task.id);
+      setListNotice(`「${task.title}」を削除しました。`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '問題の削除に失敗しました。');
+    }
+    await reloadTasksQuietly();
+  }
+
+  async function openPreview(task: TaskSummary) {
+    if (await confirmLeaveIfDirty(dirty)()) navigate(`/teacher/tasks/${task.id}/preview`);
   }
 
   // Reorders the task list (drag-and-drop or the ▲▼ buttons both call this).
@@ -286,6 +345,9 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const saved: Pick<ExamDetail, 'title' | 'mode' | 'status'> | null = savedSnapshot
     ? JSON.parse(savedSnapshot)
     : null;
+
+  const errorCount = publishIssues?.filter((i) => i.level === 'error').length ?? 0;
+  const warningCount = (publishIssues?.length ?? 0) - errorCount;
 
   if (loading) {
     return <PageSkeleton />;
@@ -430,8 +492,18 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                         label: batchVerify.running ? '一括検証中...' : '全問題の解答例を一括検証',
                         description: '各問題の解答例をテストケースで実行して、期待される出力と比べます',
                         disabled: batchVerify.running || exam.tasks.length === 0,
-                        onSelect: () => void batchVerify.verifyAll(exam.id),
+                        onSelect: () => void batchVerify.verifyAll(exam.id).then(() => refreshPublishCheck(exam.id)),
                       },
+                      ...(readOnly
+                        ? []
+                        : [
+                            {
+                              label: '配点を均等に割り当て',
+                              description: '合計（例：100点）を決めて、全問題に割り振ります',
+                              disabled: exam.tasks.length === 0,
+                              onSelect: () => setDistributing(true),
+                            },
+                          ]),
                       {
                         label: exporting ? 'エクスポート中...' : '試験をJSONエクスポート',
                         description: '問題・テストケース・解答例ごと、ファイルに書き出します',
@@ -444,6 +516,11 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
               }
             >
               {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+              {listNotice && (
+                <p role="status" className="callout callout--success mb-2 px-3 py-2 text-sm">
+                  {listNotice}
+                </p>
+              )}
               {scaffoldNotice && (
                 <p role="status" className="callout callout--success mb-2 px-3 py-2 text-sm">
                   {scaffoldNotice}
@@ -539,7 +616,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                             {task.order + 1}. {task.title}
                           </span>
                           <span className="list-row__meta">
-                            {LANGUAGE_LABEL[task.language]} ・ テスト {task._count.testCases} 件 ・ {task.points}点
+                            {LANGUAGE_LABEL[task.language]} ・ テスト {task._count.testCases} 件
+                            {readOnly && ` ・ ${task.points}点`}
                             {(() => {
                               const index = exam.objectives.findIndex((o) => o.id === task.objectiveId);
                               return index < 0 ? null : ` ・ ${objectiveLabel(index, exam.objectives[index]!.unit)}`;
@@ -554,6 +632,13 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                           )}
                         </span>
                         {!readOnly && (
+                          <TaskPointsInput
+                            title={task.title}
+                            points={task.points}
+                            onSave={(points) => void savePoints([{ id: task.id, points }])}
+                          />
+                        )}
+                        {!readOnly && (
                           <MenuButton
                             label={<MoreIcon />}
                             ariaLabel={`問題「${task.title}」のその他の操作`}
@@ -564,6 +649,21 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                                 description: 'この試験の末尾にコピーを追加します',
                                 disabled: duplicatingId === task.id,
                                 onSelect: () => void handleDuplicateTask(task.id),
+                              },
+                              {
+                                label: '別の試験へコピー',
+                                description: '選んだ試験・演習の末尾に追加します',
+                                onSelect: () => setTaskToCopy(task),
+                              },
+                              {
+                                label: 'プレビュー',
+                                description: '生徒の画面で表示します',
+                                onSelect: () => void openPreview(task),
+                              },
+                              {
+                                label: '削除',
+                                danger: true,
+                                onSelect: () => askDeleteTask(task),
                               },
                             ]}
                           />
@@ -577,7 +677,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
           </>
         ) : (
           <div className="max-w-3xl">
-            <form onSubmit={handleSave} aria-label="試験の設定" className="settings-form">
+            <form onSubmit={handleSubmit} aria-label="試験の設定" className="settings-form">
               <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
                 <SettingsSection title="基本情報">
                   <label className="field-label" htmlFor="title">
@@ -727,6 +827,20 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 </SettingsSection>
 
                 <SettingsSection title="公開">
+                  {publishIssues !== null &&
+                    (publishIssues.length === 0 ? (
+                      <p className="mb-3 text-sm text-success">✓ 公開前チェック：問題なし</p>
+                    ) : (
+                      <p className={`callout ${errorCount > 0 ? 'callout--danger' : 'callout--warning'} mb-3 text-sm`}>
+                        公開前チェック：
+                        {[errorCount > 0 && `⚠ 要修正 ${errorCount} 件`, warningCount > 0 && `△ 注意 ${warningCount} 件`]
+                          .filter(Boolean)
+                          .join('、')}
+                        <Link to={`/teacher/exams/${exam.id}`} onClick={leaveGuard} className="link ml-2">
+                          「問題」タブで確認する
+                        </Link>
+                      </p>
+                    ))}
                   <div className="flex flex-wrap gap-4">
                     <div>
                       <label className="field-label" htmlFor="status">
@@ -900,6 +1014,67 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
           }}
           onCancel={() => setDeleteConfirmOpen(false)}
         />
+
+        <ConfirmDialog
+          open={publishConfirmOpen}
+          tone="primary"
+          title={exam.mode === 'PRACTICE' ? '演習を公開' : '試験を公開'}
+          message={[
+            errorCount > 0 && `公開前チェックに要修正（⚠）が ${errorCount} 件残っています。`,
+            !exam.courseId && 'クラスを指定していないため、すべての生徒に公開されます。',
+            'このまま公開しますか？',
+          ]
+            .filter(Boolean)
+            .join('')}
+          confirmLabel="公開する"
+          onConfirm={() => {
+            setPublishConfirmOpen(false);
+            void handleSave();
+          }}
+          onCancel={() => setPublishConfirmOpen(false)}
+        />
+
+        <ConfirmDialog
+          open={taskToDelete !== null}
+          title="問題を削除"
+          message={deletionMessage(taskToDelete?.title ?? '', deletionImpact)}
+          confirmLabel="削除する"
+          onConfirm={() => taskToDelete && void handleDeleteTask(taskToDelete)}
+          onCancel={() => setTaskToDelete(null)}
+        />
+
+        {taskToCopy && (
+          <CopyTaskDialog
+            task={taskToCopy}
+            examId={exam.id}
+            onClose={() => setTaskToCopy(null)}
+            onCopied={(target) => {
+              setListNotice(
+                <>
+                  「{taskToCopy.title}」を
+                  <Link to={`/teacher/exams/${target.id}`} onClick={leaveGuard} className="link">
+                    {target.title}
+                  </Link>
+                  にコピーしました。
+                </>,
+              );
+              setTaskToCopy(null);
+            }}
+          />
+        )}
+
+        {distributing && (
+          <DistributePointsDialog
+            count={exam.tasks.length}
+            onClose={() => setDistributing(false)}
+            onApply={(points) => {
+              setDistributing(false);
+              void savePoints(
+                exam.tasks.flatMap((t, i) => (t.points === points[i] ? [] : [{ id: t.id, points: points[i]! }])),
+              );
+            }}
+          />
+        )}
 
         {bankPickerOpen && (
           <TaskBankPicker

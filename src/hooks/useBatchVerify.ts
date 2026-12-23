@@ -6,7 +6,7 @@ import { judgeSubmission } from '../../shared/judging.js';
 import { previewDifference } from '../lib/javaPreviewCheck';
 import { isServerExec } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
-import { checkSolution, type SolutionCheckResponse } from '../api/tasks';
+import { checkSolution, reportSolutionCheck, type SolutionCheckResponse } from '../api/tasks';
 
 // ExamDetailPage's 全問題の解答例を一括検証: run every task's reference solution
 // against its test cases (Java on the judge, the others in this browser), one
@@ -130,7 +130,21 @@ export function useBatchVerify() {
           const run = onJudge ?? inBrowser!;
           const stderrOf = (id: string) =>
             onJudge?.outcomes.find((o) => o.testCaseId === id)?.stderr ?? inBrowser?.runtimeStderr[id];
+          const solutionCode = task.solutionCode;
+          const report = (passed: (id: string) => boolean) =>
+            reportSolutionCheck(task.id, {
+              code: solutionCode,
+              comparisonMode: task.comparisonMode,
+              floatTolerance: task.floatTolerance,
+              cases: task.testCases.map((tc) => ({
+                id: tc.id,
+                input: tc.input,
+                expectedOutput: tc.expectedOutput,
+                passed: passed(tc.id),
+              })),
+            });
           if (run.compileFailed) {
+            await report(() => false);
             addRow({
               taskId: task.id,
               order: task.order,
@@ -151,6 +165,7 @@ export function useBatchVerify() {
             { compileFailed: false, outcomes: run.outcomes },
             { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
           );
+          await report((id) => verdict.results.some((r) => r.testCaseId === id && r.status === 'AC'));
           const failedIndex = verdict.results.findIndex((r) => r.status !== 'AC');
           const failed = verdict.results[failedIndex];
           const times = run.outcomes.flatMap((o) => (typeof o.timeMs === 'number' ? [o.timeMs] : []));

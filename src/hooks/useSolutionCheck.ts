@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
-import { checkSolution, updateTestCase, type SolutionCheckResponse } from '../api/tasks';
+import { checkSolution, reportSolutionCheck, updateTestCase, type SolutionCheckReport, type SolutionCheckResponse } from '../api/tasks';
 import { ApiError } from '../api/client';
 import type { Language, TaskDetail, TestCase } from '../types/exam';
 import { compareOutput } from '../lib/compareOutput';
@@ -47,6 +47,47 @@ export function useSolutionCheck(
     if (isStale(id)) return `${label}の入力が検証後に変わっています。もう一度検証してください。`;
     if (dirtyTestCaseIds.has(id)) return `${label}に未保存の編集があります。保存してから反映してください。`;
     return null;
+  }
+
+  // For the publish check: the last result, sent again after a save since the
+  // server ignores one that isn't about what is saved.
+  const lastReport = useRef<SolutionCheckReport | null>(null);
+  function report(code: string, testCases: TestCase[], passed: (id: string) => boolean) {
+    if (!task) return;
+    lastReport.current = {
+      code,
+      comparisonMode: task.comparisonMode,
+      floatTolerance: task.floatTolerance,
+      cases: testCases.map((tc) => ({
+        id: tc.id,
+        input: tc.input,
+        expectedOutput: tc.expectedOutput,
+        passed: passed(tc.id),
+      })),
+    };
+    sendReport();
+  }
+  function sendReport() {
+    if (task?.canEdit && lastReport.current) void reportSolutionCheck(task.id, lastReport.current);
+  }
+  // Rows whose actual output became the expected one.
+  function adoptRows(updated: Map<string, TestCase>) {
+    setCheckRows(
+      (prev) =>
+        prev?.map((r) => {
+          const testCase = updated.get(r.testCaseId);
+          return testCase ? { ...r, expected: testCase.expectedOutput, status: 'match' } : r;
+        }) ?? prev,
+    );
+    if (!lastReport.current) return;
+    lastReport.current = {
+      ...lastReport.current,
+      cases: lastReport.current.cases.map((c) => {
+        const testCase = updated.get(c.id);
+        return testCase ? { ...c, expectedOutput: testCase.expectedOutput, passed: true } : c;
+      }),
+    };
+    sendReport();
   }
 
   // Run `code` (the current reference-solution editor content) against every
@@ -108,52 +149,53 @@ export function useSolutionCheck(
         onJudge?.outcomes.find((o) => o.testCaseId === id)?.stderr ?? inBrowser?.runtimeStderr[id];
       if (run.compileFailed) {
         setCheckError(run.compileStderr || 'コンパイル／構文エラーが発生しました。');
+        report(code, testCasesToRun, () => false);
         return;
       }
       setRanInputs(new Map(testCasesToRun.map((tc) => [tc.id, tc.input])));
-      setCheckRows(
-        testCasesToRun.map((tc, i) => {
-          const outcome = run.outcomes.find((o) => o.testCaseId === tc.id);
-          if (!outcome) {
-            return {
-              testCaseId: tc.id,
-              label: `テストケース ${i + 1}`,
-              isSample: tc.isSample,
-              expected: tc.expectedOutput,
-              actual: null,
-              status: 'missing',
-            };
-          }
-          if (outcome.stage !== 'success') {
-            return {
-              testCaseId: tc.id,
-              label: `テストケース ${i + 1}`,
-              isSample: tc.isSample,
-              expected: tc.expectedOutput,
-              actual: outcome.stdout,
-              status: outcome.stage === 'runtime_error' ? 'error' : outcome.stage,
-              stderr: stderrOf(tc.id),
-              timeMs: outcome.timeMs,
-            };
-          }
-          const status: SolutionCheckStatus = compareOutput(
-            tc.expectedOutput,
-            outcome.stdout,
-            { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-          )
-            ? 'match'
-            : 'mismatch';
+      const rows = testCasesToRun.map((tc, i): SolutionCheckRow => {
+        const outcome = run.outcomes.find((o) => o.testCaseId === tc.id);
+        if (!outcome) {
+          return {
+            testCaseId: tc.id,
+            label: `テストケース ${i + 1}`,
+            isSample: tc.isSample,
+            expected: tc.expectedOutput,
+            actual: null,
+            status: 'missing',
+          };
+        }
+        if (outcome.stage !== 'success') {
           return {
             testCaseId: tc.id,
             label: `テストケース ${i + 1}`,
             isSample: tc.isSample,
             expected: tc.expectedOutput,
             actual: outcome.stdout,
-            status,
+            status: outcome.stage === 'runtime_error' ? 'error' : outcome.stage,
+            stderr: stderrOf(tc.id),
             timeMs: outcome.timeMs,
           };
-        }),
-      );
+        }
+        const status: SolutionCheckStatus = compareOutput(
+          tc.expectedOutput,
+          outcome.stdout,
+          { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
+        )
+          ? 'match'
+          : 'mismatch';
+        return {
+          testCaseId: tc.id,
+          label: `テストケース ${i + 1}`,
+          isSample: tc.isSample,
+          expected: tc.expectedOutput,
+          actual: outcome.stdout,
+          status,
+          timeMs: outcome.timeMs,
+        };
+      });
+      setCheckRows(rows);
+      report(code, testCasesToRun, (id) => rows.some((r) => r.testCaseId === id && r.status === 'match'));
       if (onJudge) void runPreviewCheck(language, code, testCasesToRun, onJudge.outcomes);
     } catch (err) {
       setCheckError(err instanceof ApiError ? err.message : '検証の実行に失敗しました。');
@@ -221,13 +263,7 @@ export function useSolutionCheck(
           ? { ...prev, testCases: prev.testCases.map((t) => (t.id === updated.id ? updated : t)) }
           : prev,
       );
-      setCheckRows((prev) =>
-        prev
-          ? prev.map((r) =>
-              r.testCaseId === testCaseId ? { ...r, expected: actual, status: 'match' } : r,
-            )
-          : prev,
-      );
+      adoptRows(new Map([[updated.id, updated]]));
     } catch (err) {
       setCheckError(err instanceof ApiError ? err.message : '期待値の更新に失敗しました。');
     }
@@ -262,16 +298,7 @@ export function useSolutionCheck(
               }
             : prev,
         );
-        setCheckRows((prev) =>
-          prev
-            ? prev.map((r) => {
-                const updated = updatedById.get(r.testCaseId);
-                return updated
-                  ? { ...r, expected: updated.expectedOutput, status: 'match' }
-                  : r;
-              })
-            : prev,
-        );
+        adoptRows(updatedById);
       }
       if (failedCount > 0) {
         setCheckError((prev) => [prev, `${failedCount} 件の期待値更新に失敗しました。`].filter(Boolean).join(' '));
@@ -297,6 +324,8 @@ export function useSolutionCheck(
     staleIds,
     previewCheck,
     run: runSolutionCheck,
+    // After saving the solution or the comparison settings.
+    recordAfterSave: sendReport,
     applyActual: applyActualAsExpected,
     applyBulk: applyBulkActualAsExpected,
     close,

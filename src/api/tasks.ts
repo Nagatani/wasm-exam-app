@@ -145,6 +145,26 @@ export function checkSolution(taskId: string, code: string, inputs?: string[]) {
   });
 }
 
+export interface SolutionCheckReport {
+  code: string;
+  comparisonMode: ComparisonMode;
+  floatTolerance: number;
+  cases: { id: string; input: string; expectedOutput: string; passed: boolean }[];
+}
+
+// Tells the server what a 検証 of the reference solution found, for the
+// publish check (ignored there unless it is about what is saved). Best effort:
+// the teacher already sees the result, and a viewer isn't allowed to record it.
+export function reportSolutionCheck(taskId: string, report: SolutionCheckReport): Promise<void> {
+  return apiFetch(`/api/tasks/${taskId}/solution-check-result`, {
+    method: 'POST',
+    body: JSON.stringify(report),
+  }).then(
+    () => {},
+    () => {},
+  );
+}
+
 // Downloads the task (statement, test cases, solutions) as a portable JSON
 // file — same content `duplicateTask` copies, but as a file a teacher can
 // move between separate server instances or hand to a colleague, which the

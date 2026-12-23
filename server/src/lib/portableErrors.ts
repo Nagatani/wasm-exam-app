@@ -1,0 +1,65 @@
+import type { Issue } from './schema.ts';
+import { PORTABLE_EXAM_SCHEMA, PORTABLE_TASK_FORMAT } from './taskPortable.ts';
+
+// Why an exported file (JSON, possibly edited by hand) can't be imported, in
+// terms of what the teacher sees in it.
+
+const FIELD_LABEL: Record<string, string> = {
+  title: 'タイトル（title）',
+  statementMarkdown: '問題文（statementMarkdown）',
+  language: '言語（language）',
+  starterCode: '初期コード（starterCode）',
+  points: '配点（points）',
+  comparisonMode: '比較方法（comparisonMode）',
+  floatTolerance: '許容誤差（floatTolerance）',
+  allowPartialCredit: '部分点（allowPartialCredit）',
+  testCases: 'テストケース（testCases）',
+  solutions: '解答例（solutions）',
+  tasks: '問題（tasks）',
+  exam: '試験の設定（exam）',
+  input: '入力（input）',
+  expectedOutput: '期待される出力（expectedOutput）',
+  timeLimitMinutes: '制限時間（timeLimitMinutes）',
+};
+
+const ITEM_LABEL: Record<string, (n: number) => string> = {
+  tasks: (n) => `${n}問目`,
+  testCases: (n) => `テストケース${n}`,
+  solutions: (n) => `解答例${n}`,
+  objectives: (n) => `ねらい${n}`,
+  tags: (n) => `タグ${n}`,
+};
+
+/** A message for the file's kind being wrong, or null when it is `expected`. */
+function wrongFormat(raw: unknown, expected: string): string | null {
+  const format = (raw as { format?: unknown } | null)?.format;
+  if (format === expected) return null;
+  if (format === PORTABLE_EXAM_SCHEMA) {
+    return 'これは試験全体のファイルです。「試験・演習」のページの「JSONからインポート」で読み込んでください。';
+  }
+  if (format === PORTABLE_TASK_FORMAT) {
+    return 'これは問題のファイルです。取り込みたい試験を開き、「問題バンクから追加」の「JSONファイルからインポート」で読み込んでください。';
+  }
+  return 'このシステムから書き出したファイルではないようです（format の値が正しくありません）。';
+}
+
+export function portableImportError(raw: unknown, expected: string, issue: Issue | undefined): string {
+  const format = wrongFormat(raw, expected);
+  if (format) return format;
+  if (!issue) return 'ファイルの形式が正しくありません。';
+  const { path, message } = issue;
+  const where: string[] = [];
+  let field = '';
+  for (const [i, key] of path.entries()) {
+    if (typeof key === 'number') {
+      where.push(ITEM_LABEL[String(path[i - 1])]?.(key + 1) ?? `${key + 1}件目`);
+      field = '';
+    } else {
+      field = FIELD_LABEL[key] ?? key;
+    }
+  }
+  // A default message starts with the whole path (tasks.2.points…).
+  const joined = path.join('.');
+  const text = joined !== '' && message.startsWith(joined) ? `${field}${message.slice(joined.length)}` : message;
+  return `ファイルを読み込めませんでした。${where.length > 0 ? `${where.join('の')}：` : ''}${text}`;
+}
