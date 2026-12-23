@@ -338,7 +338,7 @@ export function StudentTaskPage() {
     setCompileError(null);
     setCompileMarkers([]);
     try {
-      // Every language runs in the browser here, Java on Espresso; the server
+      // Every language runs in the browser here, Java on Demitasse; the server
       // compares the outcomes with the (hidden) expected outputs.
       const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
       if (compileFailed) {

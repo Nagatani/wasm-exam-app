@@ -257,7 +257,7 @@ describe('attempt lifecycle', () => {
 });
 
 describe('Java preview', () => {
-  it("judges the browser's outcomes (Espresso), even while the judge is down", async () => {
+  it("judges the browser's outcomes (Demitasse), even while the judge is down", async () => {
     const { student, examId, tasks } = await setup({ tasks: [{ language: 'JAVA' }] });
     await student.post(`/api/student/exams/${examId}/attempts`);
     fakeJudge.down = true;

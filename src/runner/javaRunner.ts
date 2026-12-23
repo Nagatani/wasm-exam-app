@@ -1,9 +1,9 @@
-import { interpretEspressoReply, JAVA_OUTPUT_CAP_BYTES, type EspressoReply, type JavaRunResult } from './javaResult.ts';
+import { interpretDemitasseReply, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply, type JavaRunResult } from './javaResult.ts';
 
-// Java in the browser (java.worker.ts, Espresso). Only the student's 実行 and
+// Java in the browser (java.worker.ts, Demitasse). Only the student's 実行 and
 // 自由入力で実行 use it; practice submits, exam grading and the teacher's
 // checks run on the judge's JDK 25, so the limits here are the browser's own:
-// a wall clock like the other browser languages (Espresso is 10–40× slower
+// a wall clock like the other browser languages (Demitasse is 10–40× slower
 // than HotSpot, so the judge's per-test Java limit can't be mirrored).
 
 export const JAVA_BROWSER_TIME_LIMIT_MS = 10_000;
@@ -38,7 +38,7 @@ function resetWorkerIfCurrent(w: Worker): void {
 interface WorkerReply {
   id: number;
   ok?: boolean;
-  reply?: EspressoReply;
+  reply?: DemitasseReply;
   fatal?: boolean;
   timedOut?: boolean;
 }
@@ -107,5 +107,5 @@ export async function runJavaOnce(source: string, stdin: string): Promise<JavaRu
       oom: false,
     };
   }
-  return interpretEspressoReply(reply.reply, source);
+  return interpretDemitasseReply(reply.reply, source);
 }

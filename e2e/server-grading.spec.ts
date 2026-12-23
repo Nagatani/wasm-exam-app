@@ -6,7 +6,7 @@ import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, TEACHER } from './h
 // The programs deliberately touch behaviour that differs between runtimes if
 // they aren't matched: C type sizes (wasm32 vs native), JS output
 // formatting of objects/floats, Python float/bigint/rounding. Java is the one
-// language whose browser runtime (Espresso) isn't the judge's (JDK 25): its
+// language whose browser runtime (Demitasse) isn't the judge's (JDK 25): its
 // case covers long overflow, Double.toString, String.format and HashMap order.
 
 test.describe.configure({ mode: 'serial' });

@@ -236,7 +236,7 @@ export function PracticeTaskPage() {
     setCompileError(null);
     setCompileMarkers([]);
     try {
-      // Every language's 実行 runs in the browser, Java on Espresso. Java's
+      // Every language's 実行 runs in the browser, Java on Demitasse. Java's
       // 提出 still runs on the judge's JDK (handleSubmit).
       const { compileFailed, compileStderr, outcomes, runtimeStderr } = await executeAgainstAllTestCases(task);
       if (compileFailed) {

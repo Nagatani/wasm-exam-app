@@ -13,7 +13,7 @@ import {
 export type { RunnerReadiness };
 
 // Readiness of the two heavy client runtimes (C toolchain, Pyodide) so a
-// warm-up UI can gate / reassure before an exam. JS/TS and Java (Espresso,
+// warm-up UI can gate / reassure before an exam. JS/TS and Java (Demitasse,
 // ~1MB bundled with the app) need no warm-up gate.
 export function getRuntimeReadiness(): { c: RunnerReadiness; python: RunnerReadiness } {
   return { c: cRunnerState(), python: pyRunnerState() };
@@ -21,7 +21,7 @@ export function getRuntimeReadiness(): { c: RunnerReadiness; python: RunnerReadi
 
 // One entry point for every browser-executed language. C, JS, TS and Python
 // run on the same runtimes as the judge, so their outcomes also grade
-// practice submits. Java runs on Espresso (javaRunner.ts) for the student's
+// practice submits. Java runs on Demitasse (javaRunner.ts) for the student's
 // 実行 / 自由入力で実行 only — its submits and grading go to the judge's
 // JDK 25 (isServerExec). The shape it returns
 // is exactly what the student flow feeds to the server's judge:
@@ -186,7 +186,7 @@ async function executeClientSide(
   }
 
   if (language === 'JAVA') {
-    // Espresso has no compile-only call: each test compiles and runs, and a
+    // Demitasse has no compile-only call: each test compiles and runs, and a
     // compile error shows up on the first.
     for (const [index, tc] of testCases.entries()) {
       onProgress({ phase: 'running', current: index + 1, total });

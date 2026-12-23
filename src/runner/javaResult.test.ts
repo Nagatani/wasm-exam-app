@@ -2,21 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { initSync, EspressoSession } from 'espresso-wasm';
+import { initSync, DemitasseSession } from 'demitasse-wasm';
 import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
-import { formatCompileErrors, interpretEspressoReply, JAVA_FILE_NAME, JAVA_OUTPUT_CAP_BYTES, type EspressoReply } from './javaResult.ts';
+import { formatCompileErrors, interpretDemitasseReply, JAVA_FILE_NAME, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply } from './javaResult.ts';
 import { parseCompileErrors } from '../lib/compileErrors.ts';
 import { runtimeErrorLine } from '../ai/aiErrorExplainContext.ts';
 
-// The real Espresso build the app bundles, run the way java.worker.ts does.
-const wasmPath = createRequire(import.meta.url).resolve('espresso-wasm/espresso_wasm_bg.wasm');
+// The real Demitasse build the app bundles, run the way java.worker.ts does.
+const wasmPath = createRequire(import.meta.url).resolve('demitasse-wasm/demitasse_wasm_bg.wasm');
 initSync({ module: readFileSync(wasmPath) });
 
-function runEspresso(source: string, stdin = '', maxSteps = 1_000_000_000n) {
-  const session = EspressoSession.from_files([JAVA_FILE_NAME], [source], 0, 1);
+function runDemitasse(source: string, stdin = '', maxSteps = 1_000_000_000n) {
+  const session = DemitasseSession.from_files([JAVA_FILE_NAME], [source], 0, 1);
   try {
     session.set_limits(maxSteps, 500_000, 0, JAVA_OUTPUT_CAP_BYTES);
-    return interpretEspressoReply(JSON.parse(session.run_with_stdin(stdin)) as EspressoReply, source);
+    return interpretDemitasseReply(JSON.parse(session.run_with_stdin(stdin)) as DemitasseReply, source);
   } finally {
     session.free();
   }
@@ -31,7 +31,7 @@ test('a compact source file reads stdin to the end and prints', () => {
     }
     IO.println(sum);
 }`;
-  assert.deepEqual(runEspresso(source, '3000000000 4\n5'), {
+  assert.deepEqual(runDemitasse(source, '3000000000 4\n5'), {
     kind: 'run', ok: true, stdout: '3000000009\n', stderr: '', timedOut: false, oom: false,
   });
 });
@@ -44,13 +44,13 @@ public class Main {
         System.out.println(sc.nextInt() * 2);
     }
 }`;
-  const r = runEspresso(source, '21\n');
+  const r = runDemitasse(source, '21\n');
   assert.equal(r.kind === 'run' && r.stdout, '42\n');
 });
 
 test('a compile error is laid out like javac, so the editor gets a marker', () => {
   const source = 'void main() {\n    int x = 1\n    IO.println(x);\n}';
-  const r = runEspresso(source);
+  const r = runDemitasse(source);
   assert.equal(r.kind, 'compile_error');
   const stderr = r.kind === 'compile_error' ? r.stderr : '';
   assert.match(stderr, /^Main\.java:\d+: error: 構文エラー: /);
@@ -67,7 +67,7 @@ test('formatCompileErrors adds the source line and a caret under the column', ()
 
 test('an uncaught exception is a runtime error whose trace names the line', () => {
   const source = 'void main() {\n    IO.println("before");\n    int z = Integer.parseInt("0");\n    IO.println(10 / z);\n}';
-  const r = runEspresso(source);
+  const r = runDemitasse(source);
   assert.equal(r.kind, 'run');
   if (r.kind !== 'run') return;
   assert.equal(r.ok, false);
@@ -77,49 +77,49 @@ test('an uncaught exception is a runtime error whose trace names the line', () =
 });
 
 test('strings read from input or built at run time are not == to a literal, as on the JDK', () => {
-  const r = runEspresso('void main() { String s = IO.readln(); IO.println(s == "yes"); IO.println(s.equals("yes")); }', 'yes\n');
+  const r = runDemitasse('void main() { String s = IO.readln(); IO.println(s == "yes"); IO.println(s.equals("yes")); }', 'yes\n');
   assert.equal(r.kind === 'run' && r.stdout, 'false\ntrue\n');
 });
 
 test('System.err stays out of stdout; System.exit(n) with n != 0 is a runtime error', () => {
-  const r = runEspresso('void main() { System.err.println("debug"); IO.println("out"); System.exit(3); }');
+  const r = runDemitasse('void main() { System.err.println("debug"); IO.println("out"); System.exit(3); }');
   assert.equal(r.kind === 'run' && r.ok, false);
   assert.equal(r.kind === 'run' && r.stdout, 'out\n');
   assert.equal(r.kind === 'run' && r.stderr, 'debug\nSystem.exit(3) で終了しました（終了コード 3）。');
-  const ok = runEspresso('void main() { IO.println("a"); System.exit(0); }');
+  const ok = runDemitasse('void main() { IO.println("a"); System.exit(0); }');
   assert.equal(ok.kind === 'run' && ok.ok, true);
 });
 
 test('the step limit is a time-out, and so is an endless print, as on the judge', () => {
-  const tle = runEspresso('void main() { IO.println("start"); while (true) {} }', '', 1_000_000n);
+  const tle = runDemitasse('void main() { IO.println("start"); while (true) {} }', '', 1_000_000n);
   assert.equal(tle.kind === 'run' && tle.timedOut, true);
   assert.equal(tle.kind === 'run' && tle.stdout, 'start\n');
-  const endless = runEspresso('void main() { int i = 0; while (i < 3) IO.println(i); }');
+  const endless = runDemitasse('void main() { int i = 0; while (i < 3) IO.println(i); }');
   assert.equal(endless.kind === 'run' && endless.timedOut, true);
 });
 
 test('an output past the shared limit that ends is kept whole for clientRunner to cut (a RE)', () => {
-  const r = runEspresso('void main() { for (int i = 0; i < 20000; i++) IO.println("0123456789"); }');
+  const r = runDemitasse('void main() { for (int i = 0; i < 20000; i++) IO.println("0123456789"); }');
   assert.equal(r.kind === 'run' && r.ok, true);
   assert.ok(r.kind === 'run' && Buffer.byteLength(r.stdout) > OUTPUT_LIMIT_BYTES);
 });
 
 test('deep recursion the judge (-Xss16m) handles is fine; endless recursion is a StackOverflowError', () => {
-  const deep = runEspresso('int f(int n) { return n == 0 ? 0 : f(n - 1) + 1; } void main() { IO.println(f(100000)); }');
+  const deep = runDemitasse('int f(int n) { return n == 0 ? 0 : f(n - 1) + 1; } void main() { IO.println(f(100000)); }');
   assert.equal(deep.kind === 'run' && deep.stdout, '100000\n');
-  const endless = runEspresso('int f(int n) { return f(n + 1) + 1; } void main() { IO.println(f(0)); }');
+  const endless = runDemitasse('int f(int n) { return f(n + 1) + 1; } void main() { IO.println(f(0)); }');
   assert.match(endless.kind === 'run' ? endless.stderr : '', /StackOverflowError/);
 });
 
 test('an over-large array is reported as out of memory (MLE, like -Xmx on the judge)', () => {
-  const r = runEspresso('void main() { long[] a = new long[500_000_000]; IO.println(a.length); }');
+  const r = runDemitasse('void main() { long[] a = new long[500_000_000]; IO.println(a.length); }');
   assert.equal(r.kind === 'run' && r.oom, true);
 });
 
 test('the source is compiled as Main.java, so a public class with another name is a compile error, as with javac', () => {
-  const wrong = runEspresso('public class Test {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
+  const wrong = runDemitasse('public class Test {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
   assert.equal(wrong.kind, 'compile_error');
   assert.match(wrong.kind === 'compile_error' ? wrong.stderr : '', /^Main\.java:1: error: /);
-  const right = runEspresso('public class Main {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
+  const right = runDemitasse('public class Main {\n    public static void main(String[] args) {\n        System.out.println("a");\n    }\n}\n');
   assert.equal(right.kind === 'run' && right.stdout, 'a\n');
 });

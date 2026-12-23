@@ -6,7 +6,7 @@ export const ALL_LANGUAGES: Language[] = ['C', 'JAVA', 'JS', 'TS', 'PYTHON'];
 
 // Languages that can actually be compiled/run. If a task's language isn't here
 // (e.g. its `judge` service is down / not configured), the student UI disables
-// run+submit. Every language's 実行 runs in the browser (Java on Espresso);
+// run+submit. Every language's 実行 runs in the browser (Java on Demitasse);
 // Java's submits and grading run on the judge (see SERVER_EXEC_LANGUAGES).
 export const RUNNABLE_LANGUAGES: Language[] = ['C', 'JAVA', 'JS', 'TS', 'PYTHON'];
 
@@ -14,7 +14,7 @@ export const RUNNABLE_LANGUAGES: Language[] = ['C', 'JAVA', 'JS', 'TS', 'PYTHON'
 // outcomes never grade anything: a practice submit sends the source and the
 // judge (JDK 25) runs it, and the teacher's solution checks / preview run
 // there too. Java's 実行 and 自由入力で実行 still run in the browser on
-// Espresso, a quick preview whose result may rarely differ from the JDK's.
+// Demitasse, a quick preview whose result may rarely differ from the JDK's.
 // For the other languages the browser and the judge share one runtime, so
 // the browser's outcomes are what grading would see.
 export const SERVER_EXEC_LANGUAGES: Language[] = ['JAVA'];
