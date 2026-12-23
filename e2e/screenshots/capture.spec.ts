@@ -347,7 +347,7 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   // Courses & roster (expand the demo course)
   await page.goto('/teacher/courses');
   await expect(page.getByRole('heading', { name: 'クラス管理' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'クラス一覧' }).getByRole('button', { name: /情報処理基礎A/ }).click();
+  await page.getByRole('navigation', { name: 'クラス一覧' }).getByRole('link', { name: /情報処理基礎A/ }).click();
   await expect(page.getByText('山田 太郎')).toBeVisible();
   await expect(page.getByText('佐藤 健太')).toBeVisible();
   await settle(page);
@@ -370,6 +370,7 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await page.goto(`/teacher/exams/${ids.examId}/tasks/${ids.task1Id}`);
   await expect(page.getByRole('heading', { name: '2つの整数の和' })).toBeVisible();
   // Wait for Monaco editor to mount if present
+  await page.locator('.monaco-editor').first().waitFor().catch(() => {});
   await page.waitForFunction(() => (window as any).monaco?.editor.getModels().length > 0).catch(() => {});
   const splitBtn = page.getByRole('button', { name: '分割' });
   if (await splitBtn.isVisible().catch(() => false)) {
@@ -380,15 +381,16 @@ test('capture teacher documentation screenshots', async ({ page }) => {
 
   // Task preview (student layout preview)
   await page.goto(`/teacher/tasks/${ids.task1Id}/preview`);
-  await expect(page.getByText('2つの整数の和')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /2つの整数の和/ })).toBeVisible();
+  await page.locator('.monaco-editor').first().waitFor().catch(() => {});
   await page.waitForFunction(() => (window as any).monaco?.editor.getModels().length > 0).catch(() => {});
   await settle(page);
   await snap(page, 'teacher-task-preview.png');
 
   // Exam results (EXAM mode)
   await page.goto(`/teacher/exams/${ids.examId}/results`);
-  await expect(page.getByText('山田 太郎')).toBeVisible();
-  await expect(page.getByText('鈴木 花子')).toBeVisible();
+  await expect(page.getByText('山田 太郎').first()).toBeVisible();
+  await expect(page.getByText('鈴木 花子').first()).toBeVisible();
   await settle(page);
   await snap(page, 'teacher-exam-results.png');
 
