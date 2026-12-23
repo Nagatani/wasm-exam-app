@@ -178,6 +178,6 @@ npm run docs:screenshots
 | sucrase | `package.json` と `judge/runner/package.json` |
 | clang | `src/runner/runtimeVersions.js`（ブラウザ）と `judge/Dockerfile`（judge） |
 | Monaco エディタ | `src/runner/runtimeVersions.js` |
-| `@wasmer/sdk`（ブラウザの C の実行） | `package.json`（judge 側に対応するものはない） |
+| `@wasmer/sdk`（ブラウザの C の実行） | `package.json`（judge 側に対応するものはない。`E2E_WITH_C=1` の E2E で確認する） |
 | Demitasse（ブラウザの Java） | `package.json`（配布ファイルの URL） |
 | judge の Node・JDK | `judge/Dockerfile` |

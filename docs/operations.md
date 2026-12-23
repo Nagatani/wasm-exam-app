@@ -318,6 +318,7 @@ AI作問サポート（講師）と AIヒント等（生徒・演習モードの
 ### 静的アセットのキャッシュとリバースプロキシ圧縮（gzip / brotli）
 
 - Java の「実行」に使う Demitasse の wasm は、アプリと一緒に `/assets` から配信します。そのライセンスに従い、ビルドには `LICENSE` と `THIRD-PARTY-LICENSES.txt` も入れて、`/licenses/demitasse-wasm/` で配信しています（`vite.config.ts` がビルド時にパッケージからコピーします）。
+- C の「実行」に使う `@wasmer/sdk` は、ライセンス（`LICENSE.txt`）も含めて `/assets/wasmer-sdk-<版>/` からそのまま配信します。ライセンスは MIT に条件を加えたもので、月間100万ユーザーまたは月商100万米ドルを超える商用サービスで使う場合は、画面に「Wasmer」と表示する必要があります。
 - `server` は Vite のハッシュ付きビルド成果物（`/assets/*`）に `Cache-Control: public, max-age=31536000, immutable`、`index.html`（SPA フォールバックを含む）に `Cache-Control: no-cache` を付与します。
 - リバースプロキシ（Nginx / Caddy 等）で **gzip / brotli 圧縮**を有効にすると、JS/CSS バンドルや JSON 応答の転送量を削減できます（Nginx 例：`gzip on; gzip_types text/plain text/css application/javascript application/json image/svg+xml;`）。
 

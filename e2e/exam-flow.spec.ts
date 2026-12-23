@@ -678,6 +678,20 @@ test('C: clang compiles and runs in the browser (opt-in: E2E_WITH_C=1)', async (
   await page.getByRole('button', { name: '▶ コンパイル＆実行' }).click();
   await expect(page.getByText('実行時エラー（終了コード: 3）')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('pre', { hasText: 'NULL' })).toBeVisible();
+
+  // A trap is the program's runtime error, with what it printed before it.
+  await setEditorCode(
+    page,
+    '#include <stdio.h>\nint main(void) { volatile int z = 0; puts("before"); fflush(stdout); printf("%d\\n", 1 / z); return 0; }\n',
+  );
+  await page.getByRole('button', { name: '▶ コンパイル＆実行' }).click();
+  await expect(page.getByText('0 で割り算（または余りの計算）をしています。')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('pre', { hasText: 'before' })).toBeVisible();
+
+  // A failed assert is a runtime error, as on the judge.
+  await setEditorCode(page, '#include <assert.h>\nint main(void) { assert(1 == 2); return 0; }\n');
+  await page.getByRole('button', { name: '▶ コンパイル＆実行' }).click();
+  await expect(page.getByText('実行時エラー（終了コード: 134）')).toBeVisible({ timeout: 60_000 });
 });
 
 test('C: a runaway program times out and the next run still works (opt-in: E2E_WITH_C=1)', async ({ page }) => {

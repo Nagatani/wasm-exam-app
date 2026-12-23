@@ -16,8 +16,8 @@ updates:
     ignore:
       # Must equal the version in judge/runner (server/test/runtimeParity.test.ts).
       - dependency-name: sucrase
-      # Runs the students' C programs; a 0.x minor can break its API (0.19
-      # dropped init / Wasmer.fromFile). See docs/roadmap.md.
+      # Runs the students' C programs; a 0.x minor can change its API or
+      # how a program's end is reported: bump by hand and run the E2E with C.
       - dependency-name: '@wasmer/sdk'
 
   - package-ecosystem: npm
