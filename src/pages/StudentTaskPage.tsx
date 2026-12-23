@@ -212,7 +212,7 @@ export function StudentTaskPage() {
     if (task) prewarmClientRunner(task.language);
   }, [task]);
 
-  useUnsavedGuard(unsaved);
+  useUnsavedGuard(unsaved, { back: false });
 
   // Browser-local copy of edits not yet saved as the draft, offered back
   // after a crash/reload (lib/localBackup). Cleared once the draft is saved,

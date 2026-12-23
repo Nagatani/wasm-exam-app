@@ -103,11 +103,25 @@ test('the top bar, drawers, breadcrumbs and tabs take the teacher around', async
   await tabs.getByRole('link', { name: '設定' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/settings$`));
   await page.getByLabel('タイトル', { exact: true }).fill('E2E ナビゲーション（未保存）');
-  page.once('dialog', (d) => void d.dismiss());
+  const leave = page.getByRole('alertdialog', { name: '保存していない変更があります' });
   await crumbs.getByRole('link', { name: 'ダッシュボード' }).click();
+  await leave.getByRole('button', { name: '編集を続ける' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/settings$`));
   await expect(page.getByLabel('タイトル', { exact: true })).toHaveValue('E2E ナビゲーション（未保存）');
-  page.once('dialog', (d) => void d.accept());
+
+  // The browser's back button asks the same, and leaves history as it was.
+  await page.goBack();
+  await leave.getByRole('button', { name: '編集を続ける' }).click();
+  await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/settings$`));
+  await expect(page.getByLabel('タイトル', { exact: true })).toHaveValue('E2E ナビゲーション（未保存）');
+  await page.goBack();
+  await leave.getByRole('button', { name: '破棄して移動' }).click();
+  await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}$`));
+  await page.goForward();
+  await expect(page.getByLabel('タイトル', { exact: true })).toHaveValue('E2E ナビゲーション');
+  await page.getByLabel('タイトル', { exact: true }).fill('E2E ナビゲーション（未保存）');
+
   await tabs.getByRole('link', { name: '印刷' }).click();
+  await leave.getByRole('button', { name: '破棄して移動' }).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/exams/${exam.id}/print$`));
 });

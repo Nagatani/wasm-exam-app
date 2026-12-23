@@ -14,6 +14,9 @@ here, once, instead of as hand-kept copies:
 - `scaffold.js` / `scaffold.d.ts` — `SCAFFOLD_TODO_MARK`, the mark a
   placeholder task made by ねらいから問題枠を作る carries where its statement
   is still to be written (the frontend writes it, the publish check counts it).
+- `studentNumber.js` / `studentNumber.d.ts` — the form of a 学籍番号 and
+  `normalizeStudentNumber` (full-width → half-width), used by the roster
+  reader and by every server route that takes one.
 
 Limits shared with the judge container live in
 [`judge/runner/shared/limits.js`](../judge/runner/shared/limits.js) instead,

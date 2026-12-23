@@ -8,6 +8,8 @@ interface ConfirmDialogProps {
   // A choice that belongs to the decision, below the message.
   children?: ReactNode;
   confirmLabel?: string;
+  // While what `children` asks for is missing.
+  confirmDisabled?: boolean;
   // 'primary' for a decision that destroys nothing.
   tone?: 'danger' | 'primary';
   cancelLabel?: string;
@@ -30,6 +32,7 @@ export function ConfirmDialog({
   message,
   children,
   confirmLabel = '実行する',
+  confirmDisabled = false,
   cancelLabel = 'キャンセル',
   tone = 'danger',
   onConfirm,
@@ -78,6 +81,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
+            disabled={confirmDisabled}
             className={`btn ${tone === 'danger' ? 'btn--danger-solid' : 'btn--primary'}`}
           >
             {confirmLabel}

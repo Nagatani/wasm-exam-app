@@ -46,6 +46,7 @@ function makeUser(id: string): User {
     mustChangePassword: false,
     initialPassword: null,
     isAdmin: false,
+    disabledAt: null,
   };
 }
 

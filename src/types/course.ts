@@ -15,12 +15,24 @@ export interface CourseStudent {
   // Present only until the student changes their password.
   initialPassword: string | null;
   mustChangePassword: boolean;
+  // Can't sign in since then (管理者メニュー → アカウント対応).
+  disabledAt: string | null;
+}
+
+// An existing account whose 氏名 isn't the roster's.
+export interface NameDifference {
+  studentNumber: string;
+  current: string;
+  roster: string;
 }
 
 export interface BulkCreateResult {
   created: { studentNumber: string; displayName: string; initialPassword: string }[];
   skipped: string[];
   enrolled: number;
+  nameDiffers: NameDifference[];
+  // Existing accounts that can't sign in.
+  disabled: string[];
 }
 
 export interface CourseDetail {
@@ -36,4 +48,5 @@ export interface EnrollResult {
   added: number;
   alreadyEnrolled: string[];
   notFound: string[];
+  disabled: string[];
 }

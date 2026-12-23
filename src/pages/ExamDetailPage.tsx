@@ -1,6 +1,5 @@
 import type { DeletionImpact } from '../types/exam';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from '../lib/router';
 import { useNavigate, useParams } from '../lib/routerContext';
 import {
   deleteExam,
@@ -27,7 +26,7 @@ import { PageSkeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { HelpPopover } from '../components/HelpPopover';
 import { EXAM_MODE_HELP_TEXT } from '../lib/examModeHelp';
-import { confirmLeaveIfDirty, guardLeaveClick, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { datetimeLocalToIso, toDatetimeLocalValue } from '../lib/datetime';
 import { changedOrders, moveItem } from '../lib/reorder';
 import { useBatchVerify } from '../hooks/useBatchVerify';
@@ -48,6 +47,7 @@ import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
 import { useOnChange } from '../hooks/useOnChange';
 import { ErrorText } from '../components/ErrorText';
+import { GuardedLink } from '../components/layout/GuardedLink';
 
 const EDITOR_COMPLETION_HELP_TEXT =
   'オンにすると、解答画面のエディタで、その言語のキーワードや基本的な関数（Java の IO.println、Python の print・input、C の printf・scanf など）とコード中にある名前が入力候補に出ます。オフにすると、入力候補は一切出ません。候補を確定して入力した文字もキー入力数には1回分しか数えられないため、オンの試験ではキー入力数が少なめに出ます。';
@@ -202,6 +202,18 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     }
   }
 
+  // Who may edit, after the creator changed; unsaved form edits stay.
+  async function reloadAccess() {
+    if (!exam) return;
+    try {
+      const { exam: next } = await getExam(exam.id);
+      const { createdBy, editors, canEdit, canManageEditors } = next;
+      setExam((prev) => (prev ? { ...prev, createdBy, editors, canEdit, canManageEditors } : prev));
+    } catch {
+      setError('変更後の担当教員を読み込めませんでした。ページを開き直してください。');
+    }
+  }
+
   function askDelete() {
     if (!exam) return;
     setDeletionImpact(null);
@@ -339,7 +351,6 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const dirty = formDirty || objectivesDirty;
   const handleObjectivesDirty = useCallback((d: boolean) => setObjectivesDirty(d), []);
   useUnsavedGuard(dirty);
-  const leaveGuard = guardLeaveClick(dirty);
   const readOnly = exam ? !exam.canEdit : false;
   // The header, breadcrumbs and tabs follow the saved exam, not the form's
   // unsaved edits (a mode switch changes the tabs only once saved).
@@ -417,13 +428,13 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                       {issue.level === 'error' ? '⚠ ' : '△ '}
                       {issue.message}
                       {issue.taskId && (
-                        <Link
+                        <GuardedLink
                           to={`/teacher/exams/${exam.id}/tasks/${issue.taskId}`}
-                          onClick={leaveGuard}
+                          beforeNavigate={confirmLeaveIfDirty(dirty)}
                           className="link ml-2 text-xs"
                         >
                           編集する
-                        </Link>
+                        </GuardedLink>
                       )}
                     </li>
                   ))}
@@ -608,9 +619,9 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                             </span>
                           </span>
                         )}
-                        <Link
+                        <GuardedLink
                           to={`/teacher/exams/${exam.id}/tasks/${task.id}`}
-                          onClick={leaveGuard}
+                          beforeNavigate={confirmLeaveIfDirty(dirty)}
                           className="list-row__main"
                         >
                           <span className="list-row__title">
@@ -624,7 +635,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                               return index < 0 ? null : ` ・ ${objectiveLabel(index, exam.objectives[index]!.unit)}`;
                             })()}
                           </span>
-                        </Link>
+                        </GuardedLink>
                         <span className="list-row__badges">
                           {task._count.solutions > 0 ? (
                             <span className="badge badge--success">解答例あり</span>
@@ -837,9 +848,9 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                         {[errorCount > 0 && `⚠ 要修正 ${errorCount} 件`, warningCount > 0 && `△ 注意 ${warningCount} 件`]
                           .filter(Boolean)
                           .join('、')}
-                        <Link to={`/teacher/exams/${exam.id}`} onClick={leaveGuard} className="link ml-2">
+                        <GuardedLink to={`/teacher/exams/${exam.id}`} beforeNavigate={confirmLeaveIfDirty(dirty)} className="link ml-2">
                           「問題」タブで確認する
-                        </Link>
+                        </GuardedLink>
                       </p>
                     ))}
                   <div className="flex flex-wrap gap-4">
@@ -981,6 +992,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 editors={exam.editors}
                 canManage={exam.canManageEditors}
                 onChange={(editors) => setExam((prev) => (prev ? { ...prev, editors } : prev))}
+                onTransferred={() => void reloadAccess()}
               />
             </SettingsSection>
 
@@ -1053,9 +1065,9 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
               setListNotice(
                 <>
                   「{taskToCopy.title}」を
-                  <Link to={`/teacher/exams/${target.id}`} onClick={leaveGuard} className="link">
+                  <GuardedLink to={`/teacher/exams/${target.id}`} beforeNavigate={confirmLeaveIfDirty(dirty)} className="link">
                     {target.title}
-                  </Link>
+                  </GuardedLink>
                   にコピーしました。
                 </>,
               );

@@ -108,7 +108,7 @@ export async function getUserForSessionToken(token: string) {
     user: withoutSessionColumns(row),
   };
 
-  if (!session || session.revoked || session.expiresAt.getTime() < Date.now()) {
+  if (!session || session.user.disabledAt || session.revoked || session.expiresAt.getTime() < Date.now()) {
     sessionCache.delete(tokenHash);
     return null;
   }

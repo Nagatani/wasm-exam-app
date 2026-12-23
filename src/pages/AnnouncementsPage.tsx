@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
@@ -12,14 +12,25 @@ import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import type { Announcement, AnnouncementInput } from '../types/announcement';
 import type { CourseSummary } from '../types/course';
 import { useNow } from '../hooks/useNow';
+import { ErrorText } from '../components/ErrorText';
+import { confirmDiscard } from '../lib/leaveGuard';
 
-const EMPTY: AnnouncementInput = { title: '', body: '', courseId: null, expiresAt: null };
+const EMPTY: AnnouncementInput = { title: '', body: '', courseId: null, startsAt: null, expiresAt: null };
+
+const DISCARD = {
+  title: '書きかけのお知らせがあります',
+  message: '保存していない内容は失われます。よろしいですか？',
+  confirmLabel: '破棄する',
+};
 
 // お知らせ: notices on the students' dashboards, to every student or one
 // course, optionally until a date. Any teacher may write or edit them.
 export function AnnouncementsPage() {
   const [announcements, setAnnouncements] = useState<Announcement[] | null>(null);
-  const [courses, setCourses] = useState<CourseSummary[]>([]);
+  // null = couldn't be loaded.
+  const [courses, setCourses] = useState<CourseSummary[] | null>([]);
+  const [preview, setPreview] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<AnnouncementInput>(EMPTY);
   // The announcement being edited in the form; null = a new one.
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -38,25 +49,40 @@ export function AnnouncementsPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : 'お知らせの取得に失敗しました。'));
     listCourses()
       .then(({ courses }) => setCourses(courses))
-      .catch(() => setCourses([]));
+      .catch(() => setCourses(null));
   }, []);
 
-  function startEdit(a: Announcement) {
-    const values = { title: a.title, body: a.body, courseId: a.courseId, expiresAt: a.expiresAt };
+  async function startEdit(a: Announcement) {
+    if (dirty && !(await confirmDiscard(DISCARD))) return;
+    const { title, body, courseId, startsAt, expiresAt } = a;
+    const values = { title, body, courseId, startsAt, expiresAt };
     setEditingId(a.id);
     setForm(values);
     setBaseline(values);
     setError(null);
+    // The form is above the list: bring it into view (after the dialog gave
+    // the focus back).
+    requestAnimationFrame(() => titleRef.current?.focus());
+  }
+
+  async function handleClear() {
+    if (dirty && !(await confirmDiscard(DISCARD))) return;
+    resetForm();
   }
 
   function resetForm() {
     setEditingId(null);
     setForm(EMPTY);
     setBaseline(EMPTY);
+    setPreview(false);
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (form.startsAt && form.expiresAt && form.startsAt >= form.expiresAt) {
+      setError('表示の終了日時は、開始日時より後にしてください。');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -107,6 +133,7 @@ export function AnnouncementsPage() {
             タイトル
           </label>
           <input
+            ref={titleRef}
             id="announcement-title"
             className="input mb-3 w-full"
             maxLength={100}
@@ -121,10 +148,24 @@ export function AnnouncementsPage() {
             id="announcement-body"
             rows={4}
             maxLength={5000}
-            className="input mb-3 w-full"
+            className="input mb-2 w-full"
             value={form.body}
             onChange={(e) => setForm({ ...form, body: e.target.value })}
           />
+          <button
+            type="button"
+            className="btn btn--sunken btn--sm mb-3"
+            aria-expanded={preview}
+            disabled={!form.body.trim()}
+            onClick={() => setPreview((v) => !v)}
+          >
+            {preview ? 'プレビューを閉じる' : '本文をプレビュー'}
+          </button>
+          {preview && form.body.trim() && (
+            <section aria-label="本文のプレビュー" className="well markdown-body mb-3 p-3 text-sm">
+              <MarkdownBody headingOffset={3}>{form.body}</MarkdownBody>
+            </section>
+          )}
           <div className="mb-3 flex flex-wrap gap-4">
             <div>
               <label className="field-label" htmlFor="announcement-course">
@@ -137,13 +178,36 @@ export function AnnouncementsPage() {
                 onChange={(e) => setForm({ ...form, courseId: e.target.value || null })}
               >
                 <option value="">全員</option>
-                {courses.map((c) => (
+                {(courses ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                     {c.term ? `（${c.term}）` : ''}
                   </option>
                 ))}
+                {/* The course being edited stays named when the list is missing. */}
+                {form.courseId && !(courses ?? []).some((c) => c.id === form.courseId) && (
+                  <option value={form.courseId}>
+                    {announcements?.find((a) => a.id === editingId)?.courseName ?? '（クラス）'}
+                  </option>
+                )}
               </select>
+              {courses === null && (
+                <ErrorText className="mt-1 text-xs">
+                  クラスの一覧を取得できませんでした。クラス宛てに出すには、ページを開き直してください。
+                </ErrorText>
+              )}
+            </div>
+            <div>
+              <label className="field-label" htmlFor="announcement-starts">
+                表示の開始日時（任意）
+              </label>
+              <input
+                id="announcement-starts"
+                type="datetime-local"
+                className="input"
+                value={toDatetimeLocalValue(form.startsAt)}
+                onChange={(e) => setForm({ ...form, startsAt: datetimeLocalToIso(e.target.value) })}
+              />
             </div>
             <div>
               <label className="field-label" htmlFor="announcement-expires">
@@ -168,7 +232,7 @@ export function AnnouncementsPage() {
               {saving ? '保存中...' : editingId ? '更新する' : '掲載する'}
             </button>
             {(dirty || editingId) && (
-              <button type="button" className="btn btn--sunken" onClick={resetForm}>
+              <button type="button" className="btn btn--sunken" onClick={() => void handleClear()}>
                 {editingId ? '編集をやめる' : 'クリア'}
               </button>
             )}
@@ -177,7 +241,7 @@ export function AnnouncementsPage() {
 
         <section aria-labelledby="announcement-list-heading">
           <h2 id="announcement-list-heading" className="section-header__title mb-2">
-            掲載中・過去のお知らせ
+            お知らせの一覧
           </h2>
           {announcements === null ? (
             <SkeletonRows rows={3} />
@@ -186,15 +250,17 @@ export function AnnouncementsPage() {
           ) : (
             <ul className="space-y-3">
               {announcements.map((a) => {
+                const waiting = a.startsAt !== null && new Date(a.startsAt).getTime() > now;
                 const expired = a.expiresAt !== null && new Date(a.expiresAt).getTime() <= now;
                 return (
                   <li key={a.id} className="card">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                       <h3 className="font-bold">{a.title}</h3>
                       <span className="badge badge--neutral">{a.courseName ?? '全員'}</span>
+                      {waiting && <span className="badge badge--accent">掲載前</span>}
                       {expired && <span className="badge badge--caution">表示終了</span>}
                       <span className="ml-auto flex gap-2">
-                        <button type="button" className="btn btn--sm" onClick={() => startEdit(a)}>
+                        <button type="button" className="btn btn--sm" onClick={() => void startEdit(a)}>
                           編集
                         </button>
                         <button type="button" className="btn btn--sm" onClick={() => setToDelete(a)}>
@@ -205,6 +271,7 @@ export function AnnouncementsPage() {
                     <p className="mb-2 text-xs text-muted">
                       {formatDateTime(a.createdAt)}
                       {a.createdByName ? ` ・ ${a.createdByName}` : ''}
+                      {a.startsAt ? ` ・ ${formatDateTime(a.startsAt)} から表示` : ''}
                       {a.expiresAt ? ` ・ ${formatDateTime(a.expiresAt)} まで表示` : ''}
                     </p>
                     {a.body && (

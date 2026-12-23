@@ -7,8 +7,15 @@ import { generateInitialPassword } from '../lib/provisioning.ts';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session.ts';
 import { assertCourseExists } from '../lib/fields.ts';
-import { createRouter, parseRequest } from '../lib/http.ts';
-import { findUserByStudentNumber } from '../lib/users.ts';
+import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
+import {
+  ACCOUNT_SEARCH_LIMIT,
+  displayNameField,
+  findAccount,
+  findUserByStudentNumber,
+  searchAccounts,
+  studentNumberField,
+} from '../lib/users.ts';
 
 export const studentsRouter = createRouter();
 
@@ -18,11 +25,8 @@ const bulkSchema = z.object({
   students: z
     .array(
       z.object({
-        studentNumber: z
-          .string()
-          .trim()
-          .regex(/^[a-zA-Z0-9_-]{3,32}$/, '学籍番号は英数字・ハイフン・アンダースコアのみ、3〜32文字です。'),
-        displayName: z.string().trim().min(1),
+        studentNumber: studentNumberField,
+        displayName: displayNameField,
       }),
     )
     .min(1)
@@ -33,6 +37,93 @@ const bulkSchema = z.object({
 });
 
 const BULK_HASH_CONCURRENCY = 6;
+
+// Find accounts by part of a number or name, students and teachers alike:
+// the accounts of students in no course are listed nowhere else.
+studentsRouter.get('/search', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const status = req.query.status === 'active' || req.query.status === 'disabled' ? req.query.status : 'all';
+  // Without a word, only the disabled ones are worth listing.
+  if (!q && status !== 'disabled') {
+    res.json({ accounts: [], truncated: false });
+    return;
+  }
+  const accounts = await searchAccounts(q, status);
+  res.json({ accounts: accounts.slice(0, ACCOUNT_SEARCH_LIMIT), truncated: accounts.length > ACCOUNT_SEARCH_LIMIT });
+});
+
+// Whose number this is, for a confirmation that names the person.
+studentsRouter.get('/lookup', async (req, res) => {
+  const account = typeof req.query.studentNumber === 'string' ? await findAccount(req.query.studentNumber) : undefined;
+  if (!account) throw notFound('その学籍番号のアカウントは見つかりません。');
+  res.json({ account });
+});
+
+const displayNamesSchema = z.object({
+  updates: z.array(z.object({ studentNumber: studentNumberField, displayName: displayNameField })).min(1).max(1000),
+});
+
+// Correct 氏名: one account, or the differences a roster showed. Students'
+// by any teacher, a teacher's by an administrator.
+studentsRouter.post('/display-names', async (req, res) => {
+  const { updates } = parseRequest(displayNamesSchema, req.body);
+  const names = new Map(updates.map((u) => [u.studentNumber, u.displayName]));
+  const users = await sql<Pick<User, 'id' | 'studentNumber' | 'role'>[]>`
+    SELECT id, "studentNumber", role FROM users WHERE "studentNumber" IN ${sql([...names.keys()])}`;
+  if (users.length < names.size) throw notFound('その学籍番号のアカウントは見つかりません。');
+  if (!req.user!.isAdmin && users.some((u) => u.role !== 'STUDENT')) {
+    throw new HttpError(403, '教員の氏名を変更できるのは管理者だけです。');
+  }
+  await sql.begin(async (tx) => {
+    for (const u of users) {
+      await tx`UPDATE users SET "displayName" = ${names.get(u.studentNumber)!} WHERE id = ${u.id}`;
+    }
+  });
+  for (const u of users) invalidateSessionCacheForUser(u.id);
+  res.json({ updated: users.length });
+});
+
+const setDisabledSchema = z.object({
+  studentNumbers: z.array(studentNumberField).min(1).max(1000),
+  disabled: z.boolean(),
+});
+
+// Disable accounts (卒業・履修取消・退職) or enable them again: a disabled one
+// is signed out, can't sign in, and is left out of exams it has no records
+// on; its records stay. Teachers' accounts by an administrator only, and
+// never one's own or another administrator's. All or nothing, except the
+// numbers no account has.
+studentsRouter.post('/set-disabled', async (req, res) => {
+  const input = parseRequest(setDisabledSchema, req.body);
+  const wanted = [...new Set(input.studentNumbers)];
+  const users = await sql<Pick<User, 'id' | 'studentNumber' | 'role' | 'isAdmin' | 'disabledAt'>[]>`
+    SELECT id, "studentNumber", role, "isAdmin", "disabledAt" FROM users WHERE "studentNumber" IN ${sql(wanted)}`;
+  if (users.some((u) => u.id === req.user!.id)) throw new HttpError(400, '自分のアカウントは無効にできません。');
+  const teachers = users.filter((u) => u.role !== 'STUDENT');
+  if (teachers.length > 0 && !req.user!.isAdmin) {
+    throw new HttpError(403, '教員のアカウントを無効にしたり戻したりできるのは管理者だけです。');
+  }
+  const admin = teachers.find((u) => u.isAdmin);
+  if (admin && input.disabled) {
+    throw new HttpError(400, `${admin.studentNumber} は管理者です。先に管理者から外してください。`);
+  }
+  const targets = users.filter((u) => (u.disabledAt !== null) !== input.disabled);
+  if (targets.length > 0) {
+    const ids = targets.map((u) => u.id);
+    await sql.begin(async (tx) => {
+      await tx`UPDATE users SET "disabledAt" = ${input.disabled ? new Date() : null} WHERE id IN ${tx(ids)}`;
+      if (!input.disabled) return;
+      await tx`UPDATE sessions SET revoked = true WHERE "userId" IN ${tx(ids)} AND NOT revoked`;
+      await tx`
+        UPDATE password_reset_requests
+        SET status = 'REJECTED', "resolvedAt" = ${new Date()}, "resolvedById" = ${req.user!.id}
+        WHERE "userId" IN ${tx(ids)} AND status = 'PENDING'`;
+    });
+    for (const id of ids) invalidateSessionCacheForUser(id);
+  }
+  const known = new Set(users.map((u) => u.studentNumber));
+  res.json({ changed: targets.length, notFound: wanted.filter((n) => !known.has(n)) });
+});
 
 // A new random initial password + mustChangePassword, every session revoked
 // and the user's pending reset requests approved — one transaction. Returns
@@ -90,12 +181,23 @@ studentsRouter.post('/bulk', async (req, res) => {
     return true;
   });
 
-  const existing = await sql<{ id: string; studentNumber: string; role: string }[]>`
-    SELECT id, "studentNumber", role FROM users WHERE "studentNumber" IN ${sql(rows.map((r) => r.studentNumber))}`;
+  const existing = await sql<Pick<User, 'id' | 'studentNumber' | 'displayName' | 'role' | 'disabledAt'>[]>`
+    SELECT id, "studentNumber", "displayName", role, "disabledAt" FROM users WHERE "studentNumber" IN ${sql(rows.map((r) => r.studentNumber))}`;
   // A course's audience is students: an existing teacher account in the list
   // is skipped and never enrolled.
   const existingStudentIds = new Set(existing.filter((u) => u.role === 'STUDENT').map((u) => u.id));
   const existingByNumber = new Map(existing.map((u) => [u.studentNumber, u.id]));
+  // Existing accounts the teacher may want to look at: a name that isn't the
+  // roster's (POST /display-names takes it over), or one that can't sign in.
+  const rosterNames = new Map(rows.map((r) => [r.studentNumber, r.displayName]));
+  const nameDiffers = existing
+    .filter((u) => u.role === 'STUDENT' && u.displayName !== rosterNames.get(u.studentNumber))
+    .map((u) => ({
+      studentNumber: u.studentNumber,
+      current: u.displayName,
+      roster: rosterNames.get(u.studentNumber)!,
+    }));
+  const disabled = existing.filter((u) => u.disabledAt).map((u) => u.studentNumber);
 
   const skipped: string[] = [];
   const targetUserIds: string[] = [];
@@ -170,7 +272,7 @@ studentsRouter.post('/bulk', async (req, res) => {
     }
   }
 
-  res.status(201).json({ created, skipped, enrolled });
+  res.status(201).json({ created, skipped, enrolled, nameDiffers, disabled });
 });
 
 const resetPasswordSchema = z.object({

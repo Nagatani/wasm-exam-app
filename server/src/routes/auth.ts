@@ -11,7 +11,8 @@ import {
   revokeAllUserSessions,
   revokeSessionByToken,
 } from '../lib/session.ts';
-import { findUserByStudentNumber, toPublicUser } from '../lib/users.ts';
+import { displayNameField, findUserByStudentNumber, studentNumberField, toPublicUser } from '../lib/users.ts';
+import { STUDENT_NUMBER_MESSAGE } from '../../../shared/studentNumber.js';
 import { requireAuth } from '../middleware/auth.ts';
 import {
   clearLoginFailuresFor,
@@ -28,11 +29,11 @@ import { createRouter, parseRequest } from '../lib/http.ts';
 
 export const authRouter = createRouter();
 
-const credentialsSchema = z.object({
-  studentNumber: z
-    .string()
-    .regex(/^[a-zA-Z0-9_-]{3,32}$/, '学籍番号は英数字・ハイフン・アンダースコアのみ、3〜32文字で入力してください。'),
+// The name is optional: without one the lists show the number.
+const signupSchema = z.object({
+  studentNumber: studentNumberField,
   password: z.string().min(8, 'パスワードは8文字以上で入力してください。'),
+  displayName: displayNameField.optional(),
 });
 
 function cookieOptions() {
@@ -75,8 +76,7 @@ authRouter.post('/signup', async (req, res) => {
     });
     return;
   }
-  const input = parseRequest(credentialsSchema, req.body);
-  const { studentNumber, password } = input;
+  const { studentNumber, password, displayName } = parseRequest(signupSchema, req.body);
 
   const existing = await findUserByStudentNumber(studentNumber);
   if (existing) {
@@ -104,7 +104,7 @@ authRouter.post('/signup', async (req, res) => {
       INSERT INTO users ${sql({
         studentNumber,
         passwordHash,
-        displayName: studentNumber,
+        displayName: displayName ?? studentNumber,
         role: first ? 'TEACHER' : 'STUDENT',
         // The bootstrap teacher is also the first administrator.
         isAdmin: first,
@@ -124,10 +124,16 @@ authRouter.post('/signup', async (req, res) => {
   res.status(201).json({ user: toPublicUser(user) });
 });
 
+const WRONG_LOGIN = '学籍番号またはパスワードが正しくありません。';
+
+const loginSchema = z.object({ studentNumber: studentNumberField, password: z.string().min(8) });
+
 authRouter.post('/login', async (req, res) => {
-  const parsed = credentialsSchema.safeParse(req.body);
+  const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: '学籍番号またはパスワードが正しくありません。' });
+    // A number that can't be one says so (it tells nothing about accounts).
+    const [issue] = parsed.error.issues;
+    res.status(400).json({ error: issue.message === STUDENT_NUMBER_MESSAGE ? issue.message : WRONG_LOGIN });
     return;
   }
   const { studentNumber, password } = parsed.data;
@@ -147,10 +153,17 @@ authRouter.post('/login', async (req, res) => {
   const user = await findUserByStudentNumber(studentNumber);
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     recordLoginFailure(studentNumber, ip);
-    res.status(401).json({ error: '学籍番号またはパスワードが正しくありません。' });
+    res.status(401).json({ error: WRONG_LOGIN });
     return;
   }
   recordLoginSuccess(studentNumber, ip);
+  // Only said to someone who knows the password.
+  if (user.disabledAt) {
+    res.status(403).json({
+      error: 'このアカウントは利用を停止しています。必要な場合は担当の先生に問い合わせてください。',
+    });
+    return;
+  }
 
   const token = await createSession(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, cookieOptions());
@@ -227,10 +240,7 @@ authRouter.post('/recovery-codes/regenerate', requireAuth, async (req, res) => {
 });
 
 const resetWithRecoveryCodeSchema = z.object({
-  studentNumber: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9_-]{3,32}$/, '学籍番号の形式が正しくありません。'),
+  studentNumber: studentNumberField,
   recoveryCode: z.string().trim().min(8, 'リカバリーコードを入力してください。'),
   newPassword: z.string().min(8, '新しいパスワードは8文字以上で入力してください。'),
 });
@@ -254,7 +264,7 @@ authRouter.post('/reset-with-recovery-code', async (req, res) => {
   }
 
   const user = await findUserByStudentNumber(studentNumber);
-  if (!user || !(await consumeRecoveryCode(user.id, recoveryCode))) {
+  if (!user || user.disabledAt || !(await consumeRecoveryCode(user.id, recoveryCode))) {
     recordLoginFailure(studentNumber, ip);
     res.status(401).json({ error: '学籍番号またはリカバリーコードが正しくありません。' });
     return;
@@ -276,10 +286,7 @@ authRouter.post('/reset-with-recovery-code', async (req, res) => {
 });
 
 const requestPasswordResetSchema = z.object({
-  studentNumber: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9_-]{3,32}$/, '学籍番号は英数字・ハイフン・アンダースコアのみ、3〜32文字で入力してください。'),
+  studentNumber: studentNumberField,
 });
 
 // Student-initiated password reset request awaiting teacher one-click approval.
@@ -306,7 +313,7 @@ authRouter.post('/request-password-reset', async (req, res) => {
   recordLoginFailure(studentNumber, ip);
 
   const user = await findUserByStudentNumber(studentNumber);
-  if (user && user.role === 'STUDENT') {
+  if (user && user.role === 'STUDENT' && !user.disabledAt) {
     const [existingPending] = await sql`
       SELECT 1 FROM password_reset_requests WHERE "userId" = ${user.id} AND status = 'PENDING'`;
     if (!existingPending) {

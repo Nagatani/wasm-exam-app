@@ -1,14 +1,16 @@
-import { useEffect, type MouseEvent } from 'react';
-
-const LEAVE_MESSAGE = '保存していない変更があります。破棄して移動しますか？';
+import { useEffect } from 'react';
+import { confirmDiscard, guardBack } from '../lib/leaveGuard';
 
 /**
- * While `dirty` is true, warn before a full page unload (refresh, tab close,
- * external navigation) that there are unsaved changes. Client-side React
- * Router navigations are NOT intercepted — a page that needs that must guard
- * its own in-app navigation separately.
+ * While `dirty` is true, ask before the unsaved changes are lost: the
+ * browser's own prompt on a full page unload (refresh, tab close, external
+ * navigation), the app's dialog on the browser's back / forward. In-app
+ * links aren't intercepted: they ask through GuardedLink / `beforeNavigate`.
+ *
+ * `back: false` for a page that keeps the edits itself when left (the exam
+ * task page's local copy).
  */
-export function useUnsavedGuard(dirty: boolean): void {
+export function useUnsavedGuard(dirty: boolean, { back = true }: { back?: boolean } = {}): void {
   useEffect(() => {
     if (!dirty) return;
     const handler = (e: BeforeUnloadEvent) => {
@@ -16,27 +18,18 @@ export function useUnsavedGuard(dirty: boolean): void {
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+    const releaseBack = back ? guardBack() : undefined;
+    return () => {
+      window.removeEventListener('beforeunload', handler);
+      releaseBack?.();
+    };
+  }, [dirty, back]);
 }
 
 /**
- * `beforeNavigate` handler for TopBar / UserDrawer / GuardedLink on a page guarded by
- * useUnsavedGuard: the drawer's in-app links aren't covered by
- * `beforeunload`, so ask before leaving unsaved edits behind.
+ * `beforeNavigate` handler for TopBar / UserDrawer / GuardedLink on a page
+ * guarded by useUnsavedGuard: ask before leaving unsaved edits behind.
  */
 export function confirmLeaveIfDirty(dirty: boolean): () => Promise<boolean> {
-  return async () => !dirty || window.confirm(LEAVE_MESSAGE);
-}
-
-/**
- * `onClick` for an in-app <Link> on such a page: asks before leaving unsaved
- * edits, and cancels the navigation on "no". A modified click (new tab)
- * leaves nothing behind, so it isn't asked about.
- */
-export function guardLeaveClick(dirty: boolean) {
-  return (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!dirty || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (!window.confirm(LEAVE_MESSAGE)) event.preventDefault();
-  };
+  return async () => !dirty || confirmDiscard();
 }

@@ -4,6 +4,7 @@ import { useLogout } from '../hooks/useLogout';
 import { Drawer } from './layout/Drawer';
 import { AccountSummary, LogoutButton, NavLinks, ThemeRow } from './layout/drawerParts';
 import { ACCOUNT_NAV, initialOf, MAIN_NAV } from './layout/navigation';
+import { useResetRequestCount } from '../hooks/useResetRequestCount';
 
 /**
  * The app's one menu: the avatar at the top right and the drawer it opens
@@ -27,6 +28,7 @@ export function UserDrawer({
   const { profile } = useAuth();
   const [open, setOpen] = useState(false);
   const { logout, error } = useLogout(beforeNavigate);
+  const resetRequests = useResetRequestCount(open && profile?.role === 'TEACHER');
   if (!profile) return null;
 
   async function handleLogout() {
@@ -61,6 +63,7 @@ export function UserDrawer({
         <p className="drawer__group-label">ページ</p>
         <NavLinks
           items={MAIN_NAV[profile.role]}
+          counts={{ '/teacher/admin': resetRequests }}
           label="ページ"
           beforeNavigate={beforeNavigate}
           onNavigate={() => setOpen(false)}

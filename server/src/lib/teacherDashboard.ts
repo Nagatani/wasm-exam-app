@@ -76,11 +76,17 @@ async function loadExams(): Promise<DashboardExam[]> {
 export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   const [courses, students, exams] = await Promise.all([
     loadCourses(),
-    sql<{ id: string }[]>`SELECT id FROM users WHERE role = 'STUDENT'`,
+    sql<{ id: string; disabled: boolean }[]>`
+      SELECT id, "disabledAt" IS NOT NULL AS disabled FROM users WHERE role = 'STUDENT'`,
     loadExams(),
   ]);
 
   const allStudentIds = new Set(students.map((s) => s.id));
+  const disabledIds = new Set(students.filter((s) => s.disabled).map((s) => s.id));
+  // The students an exam is for (lib/audience.ts): a disabled account counts
+  // only where it has records.
+  const audienceSize = (target: Set<string>, hasRecords: (id: string) => boolean = () => false) =>
+    [...target].filter((id) => !disabledIds.has(id) || hasRecords(id)).length;
   const courseStudentIds = new Map<string, Set<string>>();
   for (const c of courses) {
     // Only count STUDENT accounts in case a teacher was ever enrolled.
@@ -179,7 +185,7 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
     term: string | null,
     targetStudents: Set<string>,
   ): CourseDashboardSummary {
-    const studentCount = targetStudents.size;
+    const studentCount = audienceSize(targetStudents);
 
     const courseExams: CourseExamAnalytics[] = gradedExams
       .filter((e) => e.courseId === id)
@@ -211,8 +217,8 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
           avgScore !== null && totalPoints > 0
             ? Math.round((avgScore / totalPoints) * 1000) / 10
             : null;
-        const submissionRate =
-          studentCount > 0 ? Math.round((submittedCount / studentCount) * 1000) / 10 : 0;
+        const targeted = audienceSize(targetStudents, (id) => Boolean(submittedMap?.has(id) || gradingSet?.has(id)));
+        const submissionRate = targeted > 0 ? Math.round((submittedCount / targeted) * 1000) / 10 : 0;
 
         return {
           id: e.id,
@@ -260,9 +266,10 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
           }
         }
 
+        const targeted = audienceSize(targetStudents, (id) => Boolean(countMap?.has(id)));
         const avgProgressRate =
-          studentCount > 0 && taskCount > 0
-            ? Math.round((totalSolvedPairs / (studentCount * taskCount)) * 1000) / 10
+          targeted > 0 && taskCount > 0
+            ? Math.round((totalSolvedPairs / (targeted * taskCount)) * 1000) / 10
             : 0;
 
         return {
@@ -302,7 +309,7 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   return {
     overview: {
       totalCourses: courses.length,
-      totalStudents: students.length,
+      totalStudents: students.length - disabledIds.size,
       publishedExams: publishedExams.length,
       publishedPractices: publishedPractices.length,
       draftCount,

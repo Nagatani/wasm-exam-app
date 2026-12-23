@@ -39,11 +39,14 @@ const ICONS: Record<NavIconName, ComponentType> = {
 export function NavLinks({
   items,
   label,
+  counts = {},
   onNavigate,
   beforeNavigate,
 }: {
   items: NavItem[];
   label: string;
+  // Things waiting there, by the item's `to`; 0 shows nothing.
+  counts?: Record<string, number>;
   onNavigate: () => void;
   beforeNavigate?: () => Promise<boolean>;
 }) {
@@ -69,6 +72,11 @@ export function NavLinks({
               >
                 <Icon />
                 {item.label}
+                {counts[item.to] ? (
+                  <span className="nav-list__count" aria-label={`未処理の申請 ${counts[item.to]}件`}>
+                    {counts[item.to]}
+                  </span>
+                ) : null}
               </GuardedLink>
             </li>
           );

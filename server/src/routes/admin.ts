@@ -1,7 +1,8 @@
 import { z } from '../lib/schema.ts';
 import { sql } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
-import { findUserByStudentNumber, toPublicUser } from '../lib/users.ts';
+import { findActiveTeacher, findUserByStudentNumber, studentNumberField, toPublicUser } from '../lib/users.ts';
+import { examIdsCreatedBy, transferExams } from '../lib/examTransfer.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getHealth } from '../lib/health.ts';
 import { runSelfTest } from '../lib/selfTest.ts';
@@ -9,9 +10,9 @@ import { getExecutionQueueStats } from '../lib/executionQueue.ts';
 import { getGradingQueueStats, retryGradingNow } from '../lib/grading.ts';
 import { getGradingBacklog, listWaitingAttempts } from '../lib/gradingBacklog.ts';
 import { isJudgeConfigured } from '../lib/judgeClient.ts';
-import { clearIpRateLimit } from '../lib/loginRateLimit.ts';
+import { clearIpRateLimit, clearLoginFailuresFor, currentLoginLocks } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser } from '../lib/session.ts';
-import { createRouter, HttpError } from '../lib/http.ts';
+import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 
 export const adminRouter = createRouter();
 
@@ -69,6 +70,11 @@ adminRouter.post(
       return;
     }
 
+    if (target.disabledAt) {
+      res.status(400).json({ error: 'そのアカウントは無効になっています。先に有効に戻してください。' });
+      return;
+    }
+
     const [updated] = await sql<User[]>`UPDATE users SET role = 'TEACHER' WHERE id = ${target.id} RETURNING *`;
     invalidateSessionCacheForUser(target.id);
 
@@ -82,7 +88,9 @@ adminRouter.post(
 // exam).
 adminRouter.get('/teachers', requireAuth, requireRole('TEACHER'), async (_req, res) => {
   const teachers = await sql`
-    SELECT id, "studentNumber", "displayName", "isAdmin" FROM users WHERE role = 'TEACHER' ORDER BY "studentNumber"`;
+    SELECT u.id, u."studentNumber", u."displayName", u."isAdmin", u."disabledAt",
+      (SELECT count(*)::int FROM exams x WHERE x."createdById" = u.id) AS "examCount"
+    FROM users u WHERE u.role = 'TEACHER' ORDER BY u."studentNumber"`;
   res.json({ teachers });
 });
 
@@ -106,6 +114,10 @@ adminRouter.post('/set-admin', requireAuth, requireRole('TEACHER'), async (req, 
     res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
     return;
   }
+  if (target.disabledAt) {
+    res.status(400).json({ error: 'そのアカウントは無効になっています。先に有効に戻してください。' });
+    return;
+  }
   const updated = await sql.begin(async (tx) => {
     if (!parsed.data.isAdmin && target.isAdmin) {
       const [{ admins }] = await tx<{ admins: number }[]>`
@@ -121,6 +133,40 @@ adminRouter.post('/set-admin', requireAuth, requireRole('TEACHER'), async (req, 
   }
   invalidateSessionCacheForUser(target.id);
   res.json({ user: toPublicUser(updated) });
+});
+
+const transferSchema = z.object({
+  fromStudentNumber: studentNumberField,
+  toStudentNumber: studentNumberField,
+  keepAsEditor: z.boolean(),
+});
+
+// Everything a teacher created, to their successor (one exam at a time:
+// PUT /api/exams/:examId/creator).
+adminRouter.post('/transfer-exams', requireAuth, requireRole('TEACHER'), async (req, res) => {
+  if (!req.user!.isAdmin) throw new HttpError(403, '試験をまとめて引き継げるのは管理者だけです。');
+  const input = parseRequest(transferSchema, req.body);
+  const from = await findUserByStudentNumber(input.fromStudentNumber);
+  if (!from) throw notFound('引き継ぎ元のアカウントが見つかりません。');
+  const to = await findActiveTeacher(input.toStudentNumber);
+  const transferred = await transferExams(sql, {
+    examIds: await examIdsCreatedBy(from.id),
+    toUserId: to.id,
+    keepAsEditor: input.keepAsEditor,
+  });
+  res.json({ transferred });
+});
+
+// Who and which addresses are locked out by failed logins right now.
+adminRouter.get('/login-locks', requireAuth, requireRole('TEACHER'), (_req, res) => {
+  res.json({ locks: currentLoginLocks() });
+});
+
+// Lift one account's lockout, from every address, without touching its
+// password.
+adminRouter.post('/clear-account-lockout', requireAuth, requireRole('TEACHER'), (req, res) => {
+  const { studentNumber } = parseRequest(z.object({ studentNumber: studentNumberField }), req.body);
+  res.json({ cleared: clearLoginFailuresFor(studentNumber) });
 });
 
 const clearIpLockoutSchema = z.object({

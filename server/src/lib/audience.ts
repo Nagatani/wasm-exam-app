@@ -3,14 +3,26 @@ import type { User } from './dbTypes.ts';
 
 // The students an exam or practice set is for, by student number: its
 // course's enrolled STUDENT accounts (a teacher enrolled, or promoted, isn't
-// graded), or every student when it has no course.
-export function audienceStudents(db: Db, courseId: string | null): Promise<User[]> {
-  return courseId
-    ? db<User[]>`
-        SELECT u.* FROM enrollments e JOIN users u ON u.id = e."userId"
-        WHERE e."courseId" = ${courseId} AND u.role = 'STUDENT'
-        ORDER BY u."studentNumber"`
-    : db<User[]>`SELECT * FROM users WHERE role = 'STUDENT' ORDER BY "studentNumber"`;
+// graded), or every student when it has no course. A disabled account counts
+// only where it has records: someone who left doesn't fill the list of a new
+// exam, and disabling them doesn't change the figures of an old one.
+export function audienceStudents(db: Db, exam: { id: string; courseId: string | null }): Promise<User[]> {
+  return db<User[]>`
+    SELECT u.* FROM users u
+    WHERE u.role = 'STUDENT'
+      AND (${exam.courseId}::text IS NULL OR EXISTS (
+        SELECT 1 FROM enrollments e WHERE e."courseId" = ${exam.courseId} AND e."userId" = u.id))
+      AND (u."disabledAt" IS NULL OR ${hasRecords(db, exam.id)})
+    ORDER BY u."studentNumber"`;
+}
+
+// `u` has taken the exam or submitted to the practice set.
+function hasRecords(db: Db, examId: string) {
+  return db`(
+    EXISTS (SELECT 1 FROM exam_attempts a WHERE a."examId" = ${examId} AND a."studentId" = u.id)
+    OR EXISTS (
+      SELECT 1 FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
+      WHERE t."examId" = ${examId} AND p."studentId" = u.id))`;
 }
 
 /** An audience member as the teacher's tables list them. */
@@ -26,18 +38,14 @@ export async function listedStudents(
   db: Db,
   exam: { id: string; courseId: string | null },
 ): Promise<ListedStudent[]> {
-  const audience = (await audienceStudents(db, exam.courseId)).map((u) => ({ ...listed(u), enrolled: true }));
+  const audience = (await audienceStudents(db, exam)).map((u) => ({ ...listed(u), enrolled: true }));
   if (exam.courseId === null) return audience;
   const former = await db<User[]>`
     SELECT u.* FROM users u
     WHERE u.role = 'STUDENT'
       AND NOT EXISTS (
         SELECT 1 FROM enrollments e WHERE e."courseId" = ${exam.courseId} AND e."userId" = u.id)
-      AND (
-        EXISTS (SELECT 1 FROM exam_attempts a WHERE a."examId" = ${exam.id} AND a."studentId" = u.id)
-        OR EXISTS (
-          SELECT 1 FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
-          WHERE t."examId" = ${exam.id} AND p."studentId" = u.id))
+      AND ${hasRecords(db, exam.id)}
     ORDER BY u."studentNumber"`;
   return [...audience, ...former.map((u) => ({ ...listed(u), enrolled: false }))];
 }

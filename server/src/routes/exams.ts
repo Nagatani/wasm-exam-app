@@ -20,7 +20,8 @@ import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import type { Response } from '../lib/web.ts';
-import { findUserByStudentNumber } from '../lib/users.ts';
+import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
+import { transferExams } from '../lib/examTransfer.ts';
 import {
   accessFor,
   assertCanEditExam,
@@ -344,11 +345,7 @@ const addEditorSchema = z.object({ studentNumber: z.string().trim().min(1, '学�
 examsRouter.post('/:examId/editors', async (req, res) => {
   await assertCanManageEditors(req.user!, req.params.examId);
   const input = parseRequest(addEditorSchema, req.body);
-  const target = await findUserByStudentNumber(input.studentNumber);
-  if (!target || target.role !== 'TEACHER') {
-    res.status(404).json({ error: 'その学籍番号の教員が見つかりません。' });
-    return;
-  }
+  const target = await findActiveTeacher(input.studentNumber);
   const [exam] = await sql<{ createdById: string }[]>`SELECT "createdById" FROM exams WHERE id = ${req.params.examId}`;
   if (target.id === exam!.createdById) {
     res.status(400).json({ error: '作成者はすでにこの試験を編集できます。' });
@@ -358,6 +355,19 @@ examsRouter.post('/:examId/editors', async (req, res) => {
     INSERT INTO exam_editors ("examId", "userId") VALUES (${req.params.examId}, ${target.id})
     ON CONFLICT ("examId", "userId") DO NOTHING`;
   res.status(201).json({ editor: { id: target.id, studentNumber: target.studentNumber, displayName: target.displayName } });
+});
+
+// The exam's creator hands it over (or an administrator does): the new one
+// manages its co-editors and finds its tasks among their own. The previous
+// creator stays as a co-editor when asked.
+const transferSchema = z.object({ studentNumber: studentNumberField, keepAsEditor: z.boolean().default(true) });
+
+examsRouter.put('/:examId/creator', async (req, res) => {
+  await assertCanManageEditors(req.user!, req.params.examId);
+  const input = parseRequest(transferSchema, req.body);
+  const target = await findActiveTeacher(input.studentNumber);
+  await transferExams(sql, { examIds: [req.params.examId], toUserId: target.id, keepAsEditor: input.keepAsEditor });
+  res.json({ ok: true });
 });
 
 examsRouter.delete('/:examId/editors/:userId', async (req, res) => {

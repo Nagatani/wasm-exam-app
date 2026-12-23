@@ -5,10 +5,11 @@ interface UserResponse {
   user: UserProfile;
 }
 
-export function signUp(studentNumber: string, password: string) {
+export function signUp(studentNumber: string, password: string, displayName: string) {
   return apiFetch<UserResponse>('/api/auth/signup', {
     method: 'POST',
-    body: JSON.stringify({ studentNumber, password }),
+    // Without a name the server uses the number.
+    body: JSON.stringify({ studentNumber, password, displayName: displayName || undefined }),
   });
 }
 

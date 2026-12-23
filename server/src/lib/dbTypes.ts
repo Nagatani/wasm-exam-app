@@ -31,6 +31,8 @@ export interface User {
   mustChangePassword: boolean;
   initialPassword: string | null;
   isAdmin: boolean;
+  // Can't sign in since then; null = active.
+  disabledAt: Date | null;
 }
 
 // recovery_codes
@@ -223,6 +225,8 @@ export interface Announcement {
   body: string;
   // null = every student.
   courseId: string | null;
+  // Shown from then on; null = since it was written.
+  startsAt: Date | null;
   expiresAt: Date | null;
   createdById: string | null;
   createdAt: Date;
