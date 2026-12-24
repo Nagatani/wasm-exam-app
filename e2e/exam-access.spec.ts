@@ -37,7 +37,7 @@ test('a teacher who only views an exam gets a read-only page until added as a co
   await expect(page.getByRole('status').filter({ hasText: '閲覧のみ' })).toBeVisible();
   await expect(page.getByRole('button', { name: '+ 問題を追加' })).toHaveCount(0);
   await page.goto(`/teacher/exams/${exam.id}/settings`);
-  await expect(page.getByLabel('タイトル')).toBeDisabled();
+  await expect(page.getByRole('textbox', { name: 'タイトル' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '試験を削除' })).toHaveCount(0);
   const editors = page.getByRole('region', { name: '担当教員' });
@@ -61,7 +61,7 @@ test('a teacher who only views an exam gets a read-only page until added as a co
   // Added as a co-editor, the same pages become editable.
   await post(`/api/exams/${exam.id}/editors`, { studentNumber: VIEWER });
   await page.goto(`/teacher/exams/${exam.id}/settings`);
-  await expect(page.getByLabel('タイトル')).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: 'タイトル' })).toBeEnabled();
   await expect(page.getByRole('status').filter({ hasText: '閲覧のみ' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: '担当教員' })).toContainText(VIEWER);
   await page.goto(`/teacher/exams/${exam.id}/tasks/${task.id}`);
