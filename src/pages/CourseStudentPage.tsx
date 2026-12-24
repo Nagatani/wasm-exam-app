@@ -44,7 +44,12 @@ export function CourseStudentPage() {
       <main id="main-content" tabIndex={-1} className="outline-none">
         <PageHeader
           title={student.displayName}
-          badges={!student.enrolled && <span className="badge">履修外</span>}
+          badges={
+            <>
+              {!student.enrolled && <span className="badge">履修外</span>}
+              {student.disabled && <span className="badge">無効</span>}
+            </>
+          }
           description={`${student.studentNumber} ・ ${data.course.name}${data.course.term ? `（${data.course.term}）` : ''} ・ 未提出 ${student.missingCount}件`}
         />
 

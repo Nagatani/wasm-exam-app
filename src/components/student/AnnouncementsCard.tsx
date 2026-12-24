@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from '../../lib/router';
 import { listStudentAnnouncements } from '../../api/announcements';
+import { LoadErrorNotice } from '../LoadErrorNotice';
 import { MarkdownBody } from '../MarkdownBody';
+import { SkeletonRows } from '../Skeleton';
 import { formatDateTime } from '../../lib/datetime';
 import type { StudentAnnouncement } from '../../types/announcement';
 
@@ -13,21 +15,30 @@ const SHOWN = 3;
 export function AnnouncementsCard({ all = false }: { all?: boolean }) {
   const [announcements, setAnnouncements] = useState<StudentAnnouncement[] | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(() => {
     listStudentAnnouncements()
       .then(({ announcements }) => {
-        if (!cancelled) setAnnouncements(announcements);
+        setAnnouncements(announcements);
+        setFailed(false);
       })
-      .catch(() => {
-        /* the dashboard works without them */
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => setFailed(true));
   }, []);
+  useEffect(load, [load]);
 
-  if (announcements === null) return null;
+  if (announcements === null) {
+    if (!failed) return all ? <SkeletonRows rows={3} /> : null;
+    if (all) return <LoadErrorNotice message="お知らせを読み込めませんでした。" onRetry={load} />;
+    return (
+      <p role="status" className="mb-4 text-sm text-muted">
+        お知らせを読み込めませんでした。{' '}
+        <button type="button" onClick={load} className="link">
+          再読み込み
+        </button>
+      </p>
+    );
+  }
   if (announcements.length === 0) {
     return all ? <p className="text-sm text-muted">いまお知らせはありません。</p> : null;
   }

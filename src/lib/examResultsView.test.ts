@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StudentResultRow, StudentTaskCell } from '../types/exam.ts';
-import {
+import { matchesText,
   filterStudents,
   filtersFromParams,
   isFiltering,
@@ -115,5 +115,15 @@ describe('sorting', () => {
     assert.deepEqual(sortFromParam('task:a.asc', isSortKey), { key: 'task:a', dir: 'asc' });
     assert.equal(sortFromParam('nope.asc', isSortKey), null);
     assert.equal(sortFromParam(null, isSortKey), null);
+  });
+});
+
+describe('matchesText', () => {
+  it('ignores spaces, width and case, like the account search', () => {
+    const row = { studentNumber: 'B2026001', displayName: '山田 太郎' };
+    for (const q of ['山田太郎', '山田\u3000太郎', '山田 太郎', '２０２６００１', 'b2026', '']) {
+      assert.equal(matchesText(row, q), true, q);
+    }
+    assert.equal(matchesText(row, '佐藤'), false);
   });
 });

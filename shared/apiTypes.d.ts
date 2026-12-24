@@ -186,6 +186,8 @@ export interface CourseGradeRow<Time = string> {
   displayName: string;
   // false = 履修外, listed for their records.
   enrolled: boolean;
+  // A disabled account: only what it has records of counts.
+  disabled: boolean;
   // Exams not taken and practice sets without a submission.
   missingCount: number;
   // One per item, in the items' order.

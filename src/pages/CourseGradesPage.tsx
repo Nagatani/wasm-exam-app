@@ -154,7 +154,7 @@ export function CourseGradesPage() {
               </span>
               <HelpPopover
                 label="成績一覧の見方"
-                text="試験は、最後に提出して採点が済んだ回の得点率です。演習は、正解した問題の数です。「未提出」は、受験していない試験と、一度も提出していない演習の数です（開始前の試験は数えません）。お試し試験と、クラスを指定していない試験・演習は含みません。履修から外した生徒は、記録があれば「履修外」として最後に並び、平均には入りません。総合点は計算しないので、必要ならCSVを表計算ソフトで集計してください。"
+                text="試験は、最後に提出して採点が済んだ回の得点率です。演習は、正解した問題の数です。「未提出」は、受験していない試験と、一度も提出していない演習の数です（開始前の試験は数えません）。お試し試験と、クラスを指定していない試験・演習は含みません。履修から外した生徒は、記録があれば「履修外」として最後に並び、平均には入りません。無効にしたアカウントは、記録がある試験・演習だけを平均に数えます。総合点は計算しないので、必要ならCSVを表計算ソフトで集計してください。"
               />
             </search>
 
@@ -218,6 +218,7 @@ export function CourseGradesPage() {
                             {s.displayName}
                           </Link>
                           {!s.enrolled && <span className="badge ml-1 text-xs">履修外</span>}
+                          {s.disabled && <span className="badge ml-1 text-xs">無効</span>}
                         </td>
                         <td
                           className={`px-3 py-2 text-right tabular-nums ${s.missingCount > 0 ? 'font-bold text-warning' : 'text-muted'}`}

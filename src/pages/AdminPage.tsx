@@ -638,7 +638,8 @@ function TransferExams() {
 }
 
 function PendingResetRequests({ onCountChange }: { onCountChange: (count: number) => void }) {
-  const [requests, setRequests] = useState<PendingResetRequest[]>([]);
+  // null: never loaded, so nothing may be said about how many there are.
+  const [requests, setRequests] = useState<PendingResetRequest[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -666,8 +667,8 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
 
   // Keeps the side navigation's count in step with approvals / rejections.
   useEffect(() => {
-    if (!loading) onCountChange(requests.length);
-  }, [loading, requests, onCountChange]);
+    if (requests) onCountChange(requests.length);
+  }, [requests, onCountChange]);
 
   async function handleApprove(req: PendingResetRequest) {
     setError(null);
@@ -677,7 +678,7 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
     try {
       const res = await approvePasswordResetRequest(req.id);
       setIssued(res);
-      setRequests((prev) => prev.filter((r) => r.id !== req.id));
+      setRequests((prev) => prev && prev.filter((r) => r.id !== req.id));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '承認に失敗しました。');
     } finally {
@@ -693,7 +694,7 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
     setBusyId(target.id);
     try {
       await rejectPasswordResetRequest(target.id);
-      setRequests((prev) => prev.filter((r) => r.id !== target.id));
+      setRequests((prev) => prev && prev.filter((r) => r.id !== target.id));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '却下に失敗しました。');
     } finally {
@@ -715,7 +716,7 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted">
-          {loading ? '読み込み中...' : `未処理の申請：${requests.length} 件`}
+          {loading ? '読み込み中...' : `未処理の申請：${requests?.length ?? '—'} 件`}
         </span>
         <button
           type="button"
@@ -759,7 +760,9 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
         </div>
       )}
 
-      {!loading && requests.length === 0 ? (
+      {requests === null ? (
+        !loading && <p className="text-xs text-muted">申請を確認できませんでした。「再読み込み」を押してください。</p>
+      ) : requests.length === 0 ? (
         <p className="text-xs text-muted">現在、未処理の再発行申請はありません。</p>
       ) : (
         <ul className="well divide-y">

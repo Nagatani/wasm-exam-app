@@ -19,6 +19,15 @@ describe('findFullwidthIssues', () => {
     ]);
   });
 
+  it('finds the signs typed for a minus, times or divide, but not the ー of a name', () => {
+    assert.deepEqual(pick('PYTHON', 'x = 5 ー 1'), [[1, 7, 'ー', '-']]);
+    assert.deepEqual(
+      pick('PYTHON', 'y=3×2−1÷4〜').map(([, , ch, to]) => [ch, to]),
+      [['×', '*'], ['−', '-'], ['÷', '/'], ['〜', '~']],
+    );
+    assert.deepEqual(pick('PYTHON', 'データ = 1\nユーザー=2'), []);
+  });
+
   it('maps curly quotes and Japanese comma/period to their ASCII counterparts', () => {
     assert.deepEqual(pick('PYTHON', 'print(”a”、1)。'), [
       [1, 7, '”', '"'],

@@ -298,7 +298,7 @@ export async function listStudentExams(
     await sql<(Exam & { courseName: string | null })[]>`
       SELECT e.*, c.name AS "courseName" FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
       WHERE e.status = 'PUBLISHED' AND e.mode = 'EXAM'
-      ORDER BY e."createdAt" DESC`
+      ORDER BY e."createdAt" DESC, e.id`
   ).filter((e) => examVisible(e.courseId, enrolled));
   const examIds = examRows.map((e) => e.id);
   if (examIds.length === 0) return { exams: [], serverNow: new Date() };

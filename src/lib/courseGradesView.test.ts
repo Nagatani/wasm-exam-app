@@ -31,6 +31,7 @@ const row = (over: Partial<CourseGradeRow> = {}): CourseGradeRow => ({
   studentNumber: 's001',
   displayName: '山田',
   enrolled: true,
+  disabled: false,
   missingCount: 0,
   cells: [cell()],
   ...over,

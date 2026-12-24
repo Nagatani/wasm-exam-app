@@ -53,7 +53,7 @@ export interface CourseDetail {
   createdAt: string;
   archivedAt: string | null;
   students: CourseStudent[];
-  exams: { id: string; title: string; status: 'DRAFT' | 'PUBLISHED'; mode: 'EXAM' | 'PRACTICE' }[];
+  exams: { id: string; title: string; status: 'DRAFT' | 'PUBLISHED'; mode: 'EXAM' | 'PRACTICE'; hasRecords: boolean }[];
 }
 
 export interface EnrollResult {

@@ -128,7 +128,9 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
         studentNumber: s.studentNumber,
         displayName: s.displayName,
         enrolled: s.enrolled,
-        missingCount: cells.filter((c, i) => c.state === 'NOT_STARTED' && !exams[i].notYetOpen).length,
+        disabled: s.disabled,
+        // What came after someone left isn't missing.
+        missingCount: s.disabled ? 0 : cells.filter((c, i) => c.state === 'NOT_STARTED' && !exams[i].notYetOpen).length,
         cells,
       };
     });
@@ -136,7 +138,9 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
   return {
     course: { id: course.id, name: course.name, term: course.term, archived: course.archivedAt !== null },
     items: exams.map(({ status, ...exam }, i) => {
-      const cells = rows.filter((r) => r.enrolled).map((r) => r.cells[i]);
+      const cells = rows
+        .filter((r) => r.enrolled && !(r.disabled && r.cells[i].state === 'NOT_STARTED'))
+        .map((r) => r.cells[i]);
       const rates =
         exam.mode === 'EXAM'
           ? cells.flatMap((c) => (c.score !== null && exam.totalPoints > 0 ? [c.score / exam.totalPoints] : []))

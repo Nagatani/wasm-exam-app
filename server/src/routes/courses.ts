@@ -37,6 +37,11 @@ coursesRouter.post('/', async (req, res) => {
   res.status(201).json({ course });
 });
 
+// `e` was taken by someone, or has a practice submission.
+const hasRecords = sql`(
+  EXISTS (SELECT 1 FROM exam_attempts a WHERE a."examId" = e.id)
+  OR EXISTS (SELECT 1 FROM practice_submissions p JOIN tasks t ON t.id = p."taskId" WHERE t."examId" = e.id))`;
+
 coursesRouter.get('/:courseId', async (req, res) => {
   const [course] = await sql<Course[]>`SELECT * FROM courses WHERE id = ${req.params.courseId}`;
   if (!course) {
@@ -51,7 +56,8 @@ coursesRouter.get('/:courseId', async (req, res) => {
     WHERE e."courseId" = ${course.id}
     ORDER BY u."studentNumber"`;
   const exams = await sql`
-    SELECT id, title, status, mode FROM exams WHERE "courseId" = ${course.id} ORDER BY "createdAt" DESC`;
+    SELECT e.id, e.title, e.status, e.mode, ${hasRecords} AS "hasRecords"
+    FROM exams e WHERE e."courseId" = ${course.id} ORDER BY e."createdAt" DESC, e.id`;
   res.json({
     course: {
       id: course.id,
@@ -132,12 +138,21 @@ coursesRouter.delete('/:courseId', async (req, res) => {
     const [course] = await tx<Course[]>`SELECT * FROM courses WHERE id = ${req.params.courseId} FOR UPDATE`;
     if (!course) throw notFound('クラスが見つかりません。');
     // Locked, so none is published between this check and the deletion.
-    const exams = await tx<{ status: string }[]>`SELECT status FROM exams WHERE "courseId" = ${course.id} FOR UPDATE`;
+    const exams = await tx<{ status: string; hasRecords: boolean }[]>`
+      SELECT e.status, ${hasRecords} AS "hasRecords" FROM exams e WHERE e."courseId" = ${course.id} FOR UPDATE`;
     const published = exams.filter((e) => e.status === 'PUBLISHED').length;
     if (published > 0) {
       throw new HttpError(
         409,
         `公開中の試験・演習が ${published} 件あるため、クラスを削除できません（削除すると全生徒に公開されてしまいます）。先に非公開にするか、終わったクラスならアーカイブしてください。`,
+      );
+    }
+    // Without the course its results would list every student, and the 成績一覧 would be gone.
+    const used = exams.filter((e) => e.hasRecords).length;
+    if (used > 0) {
+      throw new HttpError(
+        409,
+        `受験や提出の記録がある試験・演習が ${used} 件あるため、クラスを削除できません（成績の対象の生徒が分からなくなります）。終わったクラスはアーカイブしてください。`,
       );
     }
     await tx`DELETE FROM courses WHERE id = ${course.id}`;

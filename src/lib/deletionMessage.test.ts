@@ -17,12 +17,18 @@ describe('deletionMessage', () => {
 });
 
 describe('courseDeletionMessage', () => {
-  const exam = (status: 'DRAFT' | 'PUBLISHED') => ({ id: status, title: status, status, mode: 'EXAM' as const });
+  const exam = (status: 'DRAFT' | 'PUBLISHED', hasRecords = false) => ({ id: status, title: status, status, mode: 'EXAM' as const, hasRecords });
 
   it('refuses while an exam is published, and says what to do instead', () => {
     const course = { name: '1組', exams: [exam('PUBLISHED'), exam('DRAFT')] };
     assert.equal(courseDeletable(course), false);
     assert.match(courseDeletionMessage(course), /公開中の試験・演習が 1 件あるため、削除できません/);
+  });
+
+  it('refuses while students have records on one, published or not', () => {
+    const course = { name: '1組', exams: [exam('DRAFT', true), exam('DRAFT')] };
+    assert.equal(courseDeletable(course), false);
+    assert.match(courseDeletionMessage(course), /記録がある試験・演習が 1 件あるため、削除できません/);
   });
 
   it('says the exams stay when none is published', () => {

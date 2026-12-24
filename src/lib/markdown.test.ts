@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseInline, parseMarkdown, sanitizeUrl } from './markdown.ts';
+import { parseInline, parseMarkdown, sanitizeUrl, type BlockNode } from './markdown.ts';
 
 describe('sanitizeUrl', () => {
   it('allows http, https, and single-slash relative paths', () => {
@@ -81,6 +81,27 @@ describe('parseMarkdown — headings & paragraphs', () => {
 });
 
 describe('parseMarkdown — code blocks, hr, blockquotes', () => {
+  it('keeps a code fence inside a list item whole, whatever its lines look like', () => {
+    const list = parseMarkdown('1. 出力例\n   ```\n   *\n   ***\n   ---\n   ****\n   ```\n2. 次');
+    assert.equal(list.length, 1);
+    const [first] = list as Extract<BlockNode, { type: 'list' }>[];
+    assert.equal(first.items.length, 2);
+    assert.deepEqual(first.items[0].children[1], { type: 'code', value: '*\n***\n---\n****' });
+  });
+
+  it('takes the first word after a fence as its language', () => {
+    assert.deepEqual(parseMarkdown('```c main.c\nint x;\n```\n後'), [
+      { type: 'code', lang: 'c', value: 'int x;' },
+      { type: 'paragraph', children: [{ type: 'text', value: '後' }] },
+    ]);
+  });
+
+  it('nests a tab-indented list and leaves the tabs of code alone', () => {
+    const [list] = parseMarkdown('- a\n\t- b') as Extract<BlockNode, { type: 'list' }>[];
+    assert.equal(list.items[0].children[1].type, 'list');
+    assert.deepEqual(parseMarkdown('```\n\tx\n```'), [{ type: 'code', value: '\tx' }]);
+  });
+
   it('parses fenced code blocks with optional language and preserves verbatim content', () => {
     const md = [
       '```c',

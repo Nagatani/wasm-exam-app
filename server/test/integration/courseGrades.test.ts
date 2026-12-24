@@ -44,6 +44,9 @@ async function setup() {
   return { teacher, a, b, left, gone, courseId, other, exam, practice };
 }
 
+const setupPractice = (teacher: Client, courseId: string) =>
+  createExam(teacher, { title: '練習2', mode: 'PRACTICE', courseId, tasks: [{}] });
+
 const practise = (student: Client, task: { id: string; testCaseIds: string[] }, stdout: string[]) =>
   student.post(`/api/student/practice/tasks/${task.id}/submit`, {
     code: 'x',
@@ -83,6 +86,21 @@ describe('成績一覧 of a course', () => {
     expect(first.cells[0]).toMatchObject({ state: 'SUBMITTED', score: 0, submissionCount: 2 });
     expect(first.cells[1]).toMatchObject({ state: 'SUBMITTED', solved: 1, submissionCount: 2 });
     expect(second.cells[1]).toMatchObject({ state: 'NOT_STARTED', solved: 0 });
+  });
+
+  it('counts a disabled account only where it has records', async () => {
+    const { teacher, a, gone, courseId, exam } = await setup();
+    await take(a.client, exam, RIGHT);
+    await take(gone.client, exam, WRONG);
+    await update('users', { id: gone.userId }, { disabledAt: new Date() });
+    const { body } = await teacher.get(`/api/courses/${courseId}/grades`);
+    const row = body.students.find((s: any) => s.studentNumber === 's004');
+    expect(row).toMatchObject({ enrolled: true, disabled: true, missingCount: 0 });
+    expect(body.items[0].averageRate).toBe(25); // 10/20 and their 0/20
+    // Of s001–s003 only: the practice set was never theirs to do.
+    await practise(a.client, (await setupPractice(teacher, courseId)).tasks[0], ['3', '30']);
+    const after = (await teacher.get(`/api/courses/${courseId}/grades`)).body;
+    expect(after.items.at(-1).averageRate).toBe(33.3);
   });
 
   it('keeps an exam made private after it was taken, and does not count one that has not opened', async () => {

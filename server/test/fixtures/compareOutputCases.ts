@@ -46,7 +46,10 @@ export const COMPARE_CASES: CompareCase[] = [
   // FLOAT — whitespace-tokenised, numeric tokens within tolerance.
   { name: 'FLOAT within absolute tolerance', mode: 'FLOAT', expected: '3.1415926', actual: '3.1415929', match: true },
   { name: 'FLOAT outside tolerance', mode: 'FLOAT', expected: '3.14', actual: '3.15', match: false },
-  { name: 'FLOAT uses relative tolerance for large values', mode: 'FLOAT', expected: '1000000000', actual: '1000000500', match: true },
+  { name: 'FLOAT uses relative tolerance for large values', mode: 'FLOAT', expected: '1000000000.0', actual: '1000000500.0', match: true },
+  { name: 'FLOAT compares two integers exactly', mode: 'FLOAT', expected: '100 1.00', actual: '101 1.00', floatTolerance: 0.05, match: false },
+  { name: 'FLOAT integers of any length and spelling', mode: 'FLOAT', expected: '+10000000000000001 -0', actual: '10000000000000001 0', match: true },
+  { name: 'FLOAT long integers one apart', mode: 'FLOAT', expected: '10000000000000001', actual: '10000000000000000', match: false },
   { name: 'FLOAT custom tolerance', mode: 'FLOAT', expected: '1.0', actual: '1.05', floatTolerance: 0.1, match: true },
   { name: 'FLOAT tokenises any whitespace', mode: 'FLOAT', expected: '1 2\n3', actual: '1\n2 3\n', match: true },
   { name: 'FLOAT token count must match', mode: 'FLOAT', expected: '1 2', actual: '1 2 3', match: false },

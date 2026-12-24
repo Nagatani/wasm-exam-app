@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LoadErrorNotice } from '../components/LoadErrorNotice';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SkeletonRows } from '../components/Skeleton';
@@ -43,14 +44,22 @@ export function AnnouncementsPage() {
   useUnsavedGuard(dirty);
   const now = useNow(60_000);
 
-  useEffect(() => {
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadList = useCallback(() => {
     listAnnouncements()
-      .then(({ announcements }) => setAnnouncements(announcements))
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'お知らせの取得に失敗しました。'));
+      .then(({ announcements }) => {
+        setAnnouncements(announcements);
+        setLoadError(null);
+      })
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'お知らせの取得に失敗しました。'));
+  }, []);
+
+  useEffect(() => {
+    loadList();
     listCourses()
       .then(({ courses }) => setCourses(courses.filter((c) => !c.archivedAt)))
       .catch(() => setCourses(null));
-  }, []);
+  }, [loadList]);
 
   async function startEdit(a: Announcement) {
     if (dirty && !(await confirmDiscard(DISCARD))) return;
@@ -243,7 +252,9 @@ export function AnnouncementsPage() {
           <h2 id="announcement-list-heading" className="section-header__title mb-2">
             お知らせの一覧
           </h2>
-          {announcements === null ? (
+          {announcements === null && loadError ? (
+            <LoadErrorNotice message={loadError} onRetry={loadList} />
+          ) : announcements === null ? (
             <SkeletonRows rows={3} />
           ) : announcements.length === 0 ? (
             <p className="text-sm text-muted">まだお知らせはありません。</p>

@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
 import { sql, startServer, stopServer } from './helpers.ts';
-import { listMigrations } from '../../src/lib/migrate.ts';
+import { listMigrations, migrate, migrationStatus } from '../../src/lib/migrate.ts';
 import {
   ATTEMPT_STATUSES,
   CLAIM_STATUSES,
@@ -39,6 +39,20 @@ describe('database schema', () => {
   it('every migration is applied', async () => {
     const applied = await sql<{ name: string }[]>`SELECT name FROM schema_migrations ORDER BY name`;
     expect(applied.map((r) => r.name)).toEqual(listMigrations().map((m) => m.name));
+  });
+
+  it('stops when the database is ahead of the code', async () => {
+    const name = '99990101000000_from_a_newer_version';
+    await sql`INSERT INTO schema_migrations (name, checksum) VALUES (${name}, 'x')`;
+    try {
+      expect((await migrationStatus(sql)).unknown).toEqual([name]);
+      const refused = await migrate(sql, { log: () => {} }).then(() => '', (err: Error) => err.message);
+      expect(refused).toContain(name);
+      expect(await migrate(sql, { log: () => {}, allowNewer: true })).toEqual([]);
+    } finally {
+      await sql`DELETE FROM schema_migrations WHERE name = ${name}`;
+    }
+    expect((await migrationStatus(sql)).unknown).toEqual([]);
   });
 
   it('every enum type has exactly the values the application uses', async () => {

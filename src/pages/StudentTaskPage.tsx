@@ -4,7 +4,7 @@ import { useNavigate, useParams } from '../lib/routerContext';
 import { useActivityLog } from '../hooks/useActivityLog';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
-import { DraftBases } from '../lib/draftBase';
+import { DraftBases, leavingSave, leavingSaveDone } from '../lib/draftBase';
 import { DraftConflictDialog } from '../components/DraftConflictDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { UserDrawer } from '../components/UserDrawer';
@@ -168,7 +168,8 @@ export function StudentTaskPage() {
   useEffect(() => {
     if (!taskId || !examId) return;
     let cancelled = false;
-    Promise.all([getStudentTask(taskId), getStudentExam(examId)])
+    leavingSaveDone(taskId)
+      .then(() => Promise.all([getStudentTask(taskId), getStudentExam(examId)]))
       .then(([{ task, draft, taskVersion, statementVersion }, state]) => {
         // A quicker switch to another task already replaced this load.
         if (cancelled) return;
@@ -227,7 +228,7 @@ export function StudentTaskPage() {
       // Leaving this task some other way than our own buttons (Back/Forward,
       // unmount): save what's unsaved, best effort. The snapshot is taken
       // now, so it is still this task's code and metrics.
-      void autosaveRef.current();
+      leavingSave(taskId, autosaveRef.current());
     };
   }, [taskId, examId, loadCount, loadFailed, cancelRetry]);
 

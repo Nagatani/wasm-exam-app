@@ -65,11 +65,32 @@ export function sanitizeUrl(raw: string): string | null {
 
 export function parseMarkdown(input: string): BlockNode[] {
   const normalized = input.replace(/\r\n?/g, '\n');
-  const lines = normalized.split('\n');
-  return parseBlocks(lines);
+  return parseBlocks(expandTabs(normalized.split('\n')));
 }
 
-const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)[ \t]*$/;
+/**
+ * Leading tabs as four spaces each, so tab-indented lists nest like
+ * space-indented ones. Inside a code fence only the fence's own indentation is
+ * expanded: the code keeps its tabs.
+ */
+function expandTabs(lines: string[]): string[] {
+  let fence: { char: string; length: number; tabs: number } | null = null;
+  return lines.map((line) => {
+    const tabs = /^\t*/.exec(line)![0].length;
+    const expanded = (n: number) => '    '.repeat(n) + line.slice(n);
+    if (fence) {
+      const out = expanded(Math.min(tabs, fence.tabs));
+      if (isFenceClose(line.trim(), fence.char, fence.length)) fence = null;
+      return out;
+    }
+    const open = FENCE_OPEN_RE.exec(line.trimStart().replace(/^(?:[-*+]|\d{1,9}[.)])[ \t]+/, ''));
+    if (open) fence = { char: open[1][0], length: open[1].length, tabs };
+    return expanded(tabs);
+  });
+}
+
+/** The language is the first word after the fence; the rest (a file name) is ignored. */
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)(?:[ \t][^`]*)?$/;
 const HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
 /** A line that is only `$$`: opens or closes a display-math block. */
 const MATH_FENCE_RE = /^ {0,3}\$\$[ \t]*$/;
@@ -322,6 +343,8 @@ function parseBlocks(lines: string[]): BlockNode[] {
         const itemLines: string[] = [m[3]];
         const contentIndent = m[0].length - m[3].length;
         i++;
+        // Inside a code fence of the item, `***` or `---` is code, not a rule.
+        let fence = FENCE_OPEN_RE.exec(m[3]);
 
         while (i < lines.length) {
           const next = lines[i];
@@ -339,11 +362,14 @@ function parseBlocks(lines: string[]): BlockNode[] {
             }
             break;
           }
-          if (HR_RE.test(next)) break;
+          if (!fence && HR_RE.test(next)) break;
           const leadingSpaces = /^ */.exec(next)![0].length;
           if (leadingSpaces > baseIndent) {
             const strip = Math.min(leadingSpaces, contentIndent);
-            itemLines.push(next.slice(strip));
+            const text = next.slice(strip);
+            itemLines.push(text);
+            if (!fence) fence = FENCE_OPEN_RE.exec(text);
+            else if (isFenceClose(text, fence[1][0], fence[1].length)) fence = null;
             i++;
             continue;
           }

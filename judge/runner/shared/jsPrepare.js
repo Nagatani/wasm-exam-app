@@ -13,6 +13,13 @@ export function prepareJsSource(source, language, transform) {
       // Type-stripping only: a type error never fails the judge, a syntax
       // error does.
       const { code } = transform(source, { transforms: ['typescript'], disableESTransforms: true });
+      // What sucrase lets through but no engine runs: `let` twice, a `const`
+      // without a value, a top-level await, an import that is used.
+      try {
+        new Function(code);
+      } catch (err) {
+        return { ok: false, js: '', error: errorMessage(err) };
+      }
       return { ok: true, js: code, error: '' };
     } catch (err) {
       // sucrase parses the original source, so its position is the student's.

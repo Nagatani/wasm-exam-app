@@ -1,3 +1,4 @@
+import { readLastTask } from '../../lib/examLastTask';
 import { useState } from 'react';
 import { useNow } from '../../hooks/useNow';
 import { useNavigate } from '../../lib/routerContext';
@@ -39,7 +40,12 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
       return;
     }
     const drafted = state.attempt?.draftedTaskIds ?? [];
-    const next = state.exam.tasks.find((t) => !drafted.includes(t.id)) ?? state.exam.tasks[0];
+    // Back to the task they had open; on another computer, the first without a draft.
+    const last = state.attempt && readLastTask(state.attempt.id);
+    const next =
+      state.exam.tasks.find((t) => t.id === last) ??
+      state.exam.tasks.find((t) => !drafted.includes(t.id)) ??
+      state.exam.tasks[0];
     navigate(`/student/exams/${examId}/tasks/${next.id}`);
   }
 

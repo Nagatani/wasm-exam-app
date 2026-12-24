@@ -2,6 +2,23 @@
 // every save, so that a draft written by another tab or computer meanwhile is
 // never silently replaced. Pure, so it is unit-tested without the page.
 
+// A save started while leaving a task, across pages: opening the task again
+// waits for it, or it would show (and then save again) the draft from before.
+const leaving = new Map<string, Promise<unknown>>();
+
+export function leavingSave(taskId: string, save: Promise<unknown>): void {
+  leaving.set(taskId, save);
+  const done = () => {
+    if (leaving.get(taskId) === save) leaving.delete(taskId);
+  };
+  save.then(done, done);
+}
+
+/** Resolves once no save of `taskId` is on its way, however it ended. */
+export async function leavingSaveDone(taskId: string): Promise<void> {
+  await leaving.get(taskId)?.catch(() => {});
+}
+
 export class DraftBases {
   private bases = new Map<string, string | null>();
   // Sent, but no answer seen: the server may or may not have it.

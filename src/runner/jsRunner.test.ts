@@ -42,6 +42,15 @@ describe('prepareJs', () => {
     assert.doesNotMatch(res.error, /\(\d+:\d+\)/);
   });
 
+  it('TS: what sucrase lets through but no engine runs is a syntax error, not a runtime one', () => {
+    for (const source of ['let a: number = 1;\nlet a: number = 2;', 'const x: number;', 'await 1;']) {
+      const r = prepareJs(source, 'TS');
+      assert.equal(r.ok, false, source);
+      assert.match(r.error, /^SyntaxError: /);
+    }
+    assert.equal(prepareJs('import type { X } from "x";\nlet a = 1 as number;', 'TS').ok, true);
+  });
+
   it('TS: type-strips, and a syntax error already has its position', () => {
     assert.ok(prepareJs('const n: number = 1;\n', 'TS').js.includes('const n = 1'));
     const bad = prepareJs('const n: number = ;\n', 'TS');

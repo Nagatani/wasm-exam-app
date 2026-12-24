@@ -1168,9 +1168,15 @@ function TaskEditor() {
           </div>
           {task.comparisonMode === 'FLOAT' && (
             <div>
-              <label className="field-label" htmlFor="task-float-tol">
-                許容誤差
-              </label>
+              <div className="flex items-center gap-1">
+                <label className="field-label" htmlFor="task-float-tol">
+                  許容誤差
+                </label>
+                <HelpPopover
+                  label="許容誤差の説明"
+                  text="小数の丸めの違いを許すための値です。差がこの値以内か、大きい方の数にこの値を掛けた幅以内なら一致とします。たとえば 0.01 なら、期待値 1000.0 に対して ±10 まで正解になります。0.000001 のような小さい値をおすすめします。整数どうし（個数や番号など）は、この値に関係なく完全一致で比べます。"
+                />
+              </div>
               <NumberInput
                 id="task-float-tol"
                 min={0}
