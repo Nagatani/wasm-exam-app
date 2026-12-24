@@ -81,6 +81,7 @@ import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
+import { askEditConflict } from '../lib/editConflict';
 import { useOnChange } from '../hooks/useOnChange';
 import { ErrorText } from '../components/ErrorText';
 import { CrashPanel } from '../components/CrashNotice';
@@ -294,16 +295,15 @@ function TaskEditor() {
       .finally(() => setLoading(false));
   }, [taskId]);
 
-  async function saveBasicInfo() {
-    if (!task) return;
-    const sent = task;
+  async function saveBasicInfo(sent = task, baseline = savedSnapshot): Promise<void> {
+    if (!sent) return;
     const sentKey = taskFormKey(sent);
     setSaving(true);
     setError(null);
     try {
       const { task: updated } = await updateTask(
-        task.id,
-        changedFields<TaskFormFields>(JSON.parse(savedSnapshot), JSON.parse(sentKey)),
+        sent.id,
+        changedFields<TaskFormFields>(JSON.parse(baseline), JSON.parse(sentKey)),
       );
       // What the server now holds is what was sent (as it answered it).
       setSavedSnapshot(taskFormKey({ ...sent, ...updated }));
@@ -318,6 +318,15 @@ function TaskEditor() {
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
     } catch (err) {
+      const answer = await askEditConflict(err, JSON.parse(sentKey));
+      if (answer) {
+        const theirs = answer.current as Partial<TaskDetail>;
+        const nextBaseline = taskFormKey({ ...JSON.parse(baseline), ...theirs });
+        setSavedSnapshot(nextBaseline);
+        if (answer.choice === 'mine') return await saveBasicInfo(sent, nextBaseline);
+        setTask((prev) => (prev ? { ...prev, ...theirs } : prev));
+        return await saveBasicInfo({ ...sent, ...theirs }, nextBaseline);
+      }
       setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
       throw err;
     } finally {
@@ -330,8 +339,9 @@ function TaskEditor() {
     void saveBasicInfo().catch(() => {});
   }
 
-  async function handleSaveAll() {
-    if (!task || savingAll) return;
+  /** True when nothing is left unsaved. */
+  async function handleSaveAll(): Promise<boolean> {
+    if (!task || savingAll) return false;
     const jobs: { label: string; run: () => Promise<unknown> }[] = [];
     if (basicInfoDirty) {
       jobs.push({ label: '基本情報', run: () => saveBasicInfo() });
@@ -351,21 +361,24 @@ function TaskEditor() {
       const handle = wrongAnswersRef.current;
       jobs.push({ label: '誤答例', run: () => handle.save() });
     }
-    if (jobs.length === 0) return;
+    if (jobs.length === 0) return true;
 
     setSavingAll(true);
     setSaveAllError(null);
     try {
       const results = await Promise.allSettled(jobs.map((j) => j.run()));
-      const failed = jobs
-        .filter((_, idx) => results[idx].status === 'rejected')
-        .map((j) => j.label);
+      const failed = jobs.flatMap((j, idx) => {
+        const result = results[idx];
+        if (result.status === 'fulfilled') return [];
+        return [result.reason instanceof ApiError ? `${j.label}（${result.reason.message.replace(/。$/, '')}）` : j.label];
+      });
       if (failed.length > 0) {
         setSaveAllError(`一部の保存に失敗しました：${failed.join('、')}`);
       } else {
         setSaveAllFlash(true);
         setTimeout(() => setSaveAllFlash(false), 2000);
       }
+      return failed.length === 0;
     } finally {
       setSavingAll(false);
     }
@@ -602,6 +615,7 @@ function TaskEditor() {
     );
   }
 
+  const [previewAsk, setPreviewAsk] = useState(false);
   const [addTaskError, setAddTaskError] = useState<string | null>(null);
   const addingTaskRef = useRef(false);
   async function handleAddNextTask() {
@@ -785,6 +799,8 @@ function TaskEditor() {
     );
   }
 
+  const openPreview = () => navigate(`/teacher/tasks/${task.id}/preview`);
+
   const caseRows = [
     ...task.testCases.map((tc) => ({ tc, isNew: false, initialInput: undefined })),
     ...newCases.map((c) => ({ tc: c.blank, isNew: true, initialInput: c.initialInput })),
@@ -809,11 +825,7 @@ function TaskEditor() {
           actions={
             <button
               type="button"
-              onClick={async () => {
-                if (await confirmLeaveIfDirty(anyDirty)()) {
-                  navigate(`/teacher/tasks/${task.id}/preview`);
-                }
-              }}
+              onClick={() => (anyDirty ? setPreviewAsk(true) : openPreview())}
               className="btn btn--accent"
             >
               生徒画面でプレビュー
@@ -829,6 +841,32 @@ function TaskEditor() {
           />
         </PageHeader>
         <ErrorText className="mb-3 text-sm">{addTaskError}</ErrorText>
+        <ConfirmDialog
+          open={previewAsk}
+          title="保存していない変更があります"
+          message={`プレビューには、保存した内容が表示されます。${
+            task.examPublished ? '公開中なので、保存するとすぐ生徒の画面に反映されます。' : ''
+          }`}
+          confirmLabel="保存してプレビュー"
+          cancelLabel="編集を続ける"
+          tone="primary"
+          onConfirm={() => {
+            setPreviewAsk(false);
+            void handleSaveAll().then((saved) => saved && openPreview());
+          }}
+          onCancel={() => setPreviewAsk(false)}
+        >
+          <button
+            type="button"
+            className="btn btn--sm mb-3"
+            onClick={() => {
+              setPreviewAsk(false);
+              openPreview();
+            }}
+          >
+            変更を破棄してプレビュー
+          </button>
+        </ConfirmDialog>
 
       {/* This page has 3 independently-saved sections (below); this banner is
           the one place that shows every unsaved one at once, so a save click
@@ -1516,17 +1554,16 @@ function TaskEditor() {
           {caseRows.map(({ tc, isNew, initialInput }, i) => (
             <div
               key={rowKeys.get(tc.id) ?? tc.id}
-              draggable={!isNew}
-              onDragStart={() => setTcDragIndex(i)}
+              data-case-row
               onDragOver={(e) => {
-                if (!isNew) e.preventDefault();
+                if (!isNew && tcDragIndex !== null) e.preventDefault();
               }}
               onDrop={(e) => {
+                if (tcDragIndex === null) return;
                 e.preventDefault();
-                if (tcDragIndex !== null) reorderTestCases(tcDragIndex, i);
+                void reorderTestCases(tcDragIndex, i);
                 setTcDragIndex(null);
               }}
-              onDragEnd={() => setTcDragIndex(null)}
               className={tcDragIndex === i ? 'opacity-50' : ''}
             >
               <TestCaseRow
@@ -1582,6 +1619,15 @@ function TaskEditor() {
                   />
                   <span
                     aria-hidden="true"
+                    // Only the handle: dragging text selected in a field
+                    // must not move the row.
+                    draggable={!readOnly}
+                    onDragStart={(e) => {
+                      const row = e.currentTarget.closest('[data-case-row]');
+                      if (row) e.dataTransfer.setDragImage(row, 0, 0);
+                      setTcDragIndex(i);
+                    }}
+                    onDragEnd={() => setTcDragIndex(null)}
                     className="cursor-grab select-none text-xs text-muted active:cursor-grabbing"
                     title="ドラッグして並び替え"
                   >

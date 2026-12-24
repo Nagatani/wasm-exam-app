@@ -20,6 +20,7 @@ import { runAndJudge } from '../lib/execution.ts';
 import { createClaim } from '../lib/codeClaims.ts';
 import { codeField } from '../lib/judgeLimits.ts';
 import { getStudentResultTask } from '../lib/studentResultDetail.ts';
+import { studentCodeExport } from '../lib/studentCodeExport.ts';
 import { studentAnnouncements } from '../lib/announcements.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
@@ -37,6 +38,12 @@ studentRouter.get('/exams', async (req, res) => {
 });
 
 // お知らせ for the dashboard (lib/announcements.ts).
+// 自分のコードを保存; no courseId = the exams for every student.
+studentRouter.get('/my-code', async (req, res) => {
+  const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : '';
+  res.json(await studentCodeExport(courseId || null, req.user!.id));
+});
+
 studentRouter.get('/announcements', async (req, res) => {
   res.json({ announcements: await studentAnnouncements(req.user!.id) });
 });

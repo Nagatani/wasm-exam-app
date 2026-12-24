@@ -125,3 +125,18 @@ describe('practice notes', () => {
     expect((await student.put(`/api/student/practice/tasks/${exam.tasks[0].id}/note`, { note: 'x' })).status).toBe(404);
   });
 });
+
+describe('a submission judged with settings changed meanwhile', () => {
+  it('needs regrading although it was stored after the change', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const { examId, tasks } = await createExam(teacher, { mode: 'PRACTICE' });
+    await submit(student, tasks[0]!, ['3', '30']);
+    const stale = async () => (await teacher.get(`/api/exams/${examId}/practice-stats`)).body.tasks[0].staleCount;
+    expect(await stale()).toBe(0);
+    // Read before the change below, stored after it.
+    await sql`UPDATE practice_submissions SET "gradedAt" = now() - interval '1 minute', "submittedAt" = now() + interval '1 minute'`;
+    await teacher.patch(`/api/tasks/${tasks[0]!.id}`, { comparisonMode: 'IGNORE_CASE' });
+    expect(await stale()).toBe(1);
+  });
+});

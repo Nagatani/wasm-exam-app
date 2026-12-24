@@ -7,10 +7,12 @@ import { PasswordField } from '../components/PasswordField';
 type ResetMode = 'recovery' | 'request';
 
 export function ForgotPasswordPage() {
-  const [mode, setMode] = useState<ResetMode>('recovery');
+  const [mode, setMode] = useState<ResetMode | null>(null);
+
+  // One number for both forms: going back to the other keeps it.
+  const [studentNumber, setStudentNumber] = useState('');
 
   // Recovery-code form state
-  const [studentNumber, setStudentNumber] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -19,7 +21,6 @@ export function ForgotPasswordPage() {
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
 
   // Teacher-approval request form state
-  const [reqStudentNumber, setReqStudentNumber] = useState('');
   const [reqError, setReqError] = useState<string | null>(null);
   const [reqDone, setReqDone] = useState(false);
   const [reqSubmitting, setReqSubmitting] = useState(false);
@@ -51,7 +52,7 @@ export function ForgotPasswordPage() {
     setReqError(null);
     setReqSubmitting(true);
     try {
-      await requestPasswordReset(reqStudentNumber.trim());
+      await requestPasswordReset(studentNumber.trim());
       setReqDone(true);
     } catch (err) {
       setReqError(err instanceof ApiError ? err.message : '申請の送信に失敗しました。');
@@ -70,38 +71,22 @@ export function ForgotPasswordPage() {
           </p>
         </div>
 
-        <div
-          role="group"
-          aria-label="再設定の方法"
-          className="mb-5 grid grid-cols-2 gap-1 rounded-lg border border-default bg-base p-1"
-        >
-          <button
-            type="button"
-            aria-pressed={mode === 'recovery'}
-            onClick={() => setMode('recovery')}
-            className={`rounded-md px-2 py-1.5 text-xs font-bold transition ${
-              mode === 'recovery'
-                ? 'bg-accent text-on-accent'
-                : 'text-muted hover:text-default'
-            }`}
-          >
-            リカバリーコードで再設定
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === 'request'}
-            onClick={() => setMode('request')}
-            className={`rounded-md px-2 py-1.5 text-xs font-bold transition ${
-              mode === 'request'
-                ? 'bg-accent text-on-accent'
-                : 'text-muted hover:text-default'
-            }`}
-          >
-            先生に再発行を申請
-          </button>
-        </div>
-
-        {mode === 'recovery' ? (
+        {mode === null ? (
+          <div role="group" aria-labelledby="recovery-question" className="space-y-3">
+            <h2 id="recovery-question" className="text-center text-sm font-bold">
+              リカバリーコードを控えていますか？
+            </h2>
+            <p className="text-xs text-muted">
+              設定画面で発行した「XXXX-XXXX-XXXX」の形のコードです。発行した覚えがなければ、持っていません。
+            </p>
+            <button type="button" className="btn btn--outline btn--xl btn--block" onClick={() => setMode('recovery')}>
+              はい、コードで再設定する
+            </button>
+            <button type="button" className="btn btn--outline btn--xl btn--block" onClick={() => setMode('request')}>
+              いいえ、先生に再発行を申請する
+            </button>
+          </div>
+        ) : mode === 'recovery' ? (
           recoveryDone ? (
             <div role="status" aria-live="polite" className="space-y-4 text-sm">
               <p className="callout callout--success p-3 text-default">
@@ -206,8 +191,8 @@ export function ForgotPasswordPage() {
             <input
               id="req-student-id"
               className="input input--lg mb-4 w-full"
-              value={reqStudentNumber}
-              onChange={(e) => setReqStudentNumber(e.target.value)}
+              value={studentNumber}
+              onChange={(e) => setStudentNumber(e.target.value)}
               autoComplete="username"
               aria-invalid={Boolean(reqError)}
               aria-describedby={reqError ? 'req-error' : undefined}
@@ -228,6 +213,14 @@ export function ForgotPasswordPage() {
               {reqSubmitting ? '送信中...' : '再発行を申請する'}
             </button>
           </form>
+        )}
+
+        {mode !== null && !recoveryDone && !reqDone && (
+          <p className="mt-4 text-center text-sm">
+            <button type="button" className="link" onClick={() => setMode(mode === 'recovery' ? 'request' : 'recovery')}>
+              {mode === 'recovery' ? 'コードがないので、先生に申請する' : 'リカバリーコードがあるので、自分で再設定する'}
+            </button>
+          </p>
         )}
 
         <p className="mt-5 text-center text-sm text-muted">

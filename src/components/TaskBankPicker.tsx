@@ -47,7 +47,7 @@ const SORT_LABEL: Record<TaskBankSort, string> = {
 // model — every task ever authored is itself a bank entry.
 
 // Past use of a bank task: exam correct rate and practice solve count.
-function TaskUsage({ stats }: { stats: TaskBankEntry['stats'] }) {
+function TaskUsage({ stats, label }: { stats: TaskBankEntry['stats']; label?: string }) {
   const parts: string[] = [];
   if (stats.examSubmissions > 0) {
     const rate = Math.round((stats.examAccepted / stats.examSubmissions) * 100);
@@ -57,11 +57,24 @@ function TaskUsage({ stats }: { stats: TaskBankEntry['stats'] }) {
     parts.push(`演習: ${stats.practiceStudents} 人中 ${stats.practiceSolvedStudents} 人が正解`);
   }
   return (
-    <p className="mt-0.5 text-xs text-muted" title="この問題そのものの、これまでの利用状況（集計のみ）">
+    <p className="mt-0.5 text-xs text-muted" title="これまでの利用状況（集計のみ）">
+      {label}
       {parts.length > 0 ? parts.join(' ・ ') : '利用実績なし'}
     </p>
   );
 }
+
+// The versions together. A student who practiced two of them counts twice.
+function totalStats(all: TaskBankEntry['stats'][]): TaskBankEntry['stats'] {
+  const sum = (key: keyof TaskBankEntry['stats']) => all.reduce((n, s) => n + s[key], 0);
+  return {
+    examSubmissions: sum('examSubmissions'),
+    examAccepted: sum('examAccepted'),
+    practiceStudents: sum('practiceStudents'),
+    practiceSolvedStudents: sum('practiceSolvedStudents'),
+  };
+}
+
 export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps) {
   const [q, setQ] = useState('');
   const [language, setLanguage] = useState<Language | ''>('');
@@ -177,7 +190,7 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
     }
   }
 
-  async function handleAdd(task: TaskBankEntry) {
+  async function handleAdd(task: Pick<TaskBankEntry, 'id' | 'title'>) {
     setAddingId(task.id);
     setError(null);
     setAddedFlash(null);
@@ -468,7 +481,38 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                               <span className="ml-1 rounded bg-accent-soft px-1 text-accent">公開</span>
                             )}
                           </p>
-                          <TaskUsage stats={t.stats} />
+                          <TaskUsage
+                            stats={totalStats([t.stats, ...t.pastVersions.map((v) => v.stats)])}
+                            label={t.pastVersions.length > 0 ? `全${t.pastVersions.length + 1}版の合計 ` : undefined}
+                          />
+                          {t.pastVersions.length > 0 && (
+                            <details className="mt-1 text-xs">
+                              <summary className="cursor-pointer text-muted">過去の版 {t.pastVersions.length} 件</summary>
+                              <ul className="mt-1 space-y-1">
+                                {[t, ...t.pastVersions].map((v, i) => (
+                                  <li key={v.id} className="well p-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span>
+                                        {new Date(v.createdAt).getFullYear()}年{i === 0 && '（最新）'} ・ {v.examTitle}
+                                        {v.title !== t.title && `「${v.title}」`} ・ {v.ownerName}
+                                      </span>
+                                      {i > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleAdd(v)}
+                                          disabled={addingId === v.id || bulkAdding}
+                                          className="btn btn--sm"
+                                        >
+                                          この版を追加
+                                        </button>
+                                      )}
+                                    </div>
+                                    <TaskUsage stats={v.stats} />
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
                           {!isExpanded && t.statementPreview && (
                             <p className="mt-1 truncate text-xs text-muted">
                               {t.statementPreview}

@@ -4,7 +4,7 @@ import { getTaskFailures } from '../lib/taskFailures.ts';
 import { practiceTaskActivity } from '../lib/activityLog.ts';
 import { z } from '../lib/schema.ts';
 import { recordAudit } from '../lib/auditLog.ts';
-import { conflictingColumns, defined, sql, updateById } from '../lib/db.ts';
+import { defined, sql, updateById } from '../lib/db.ts';
 import type { Exam, PracticeSubmission, Task, User } from '../lib/dbTypes.ts';
 import { examTasks, insertTask, nextTaskOrder, withChildren } from '../lib/taskQueries.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
@@ -22,7 +22,8 @@ import {
 import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, maxAttemptsField, orderField, pointsField, timeLimitField } from '../lib/fields.ts';
-import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
+import { assertNoConflict } from '../lib/editConflict.ts';
+import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { jsonBody } from '../lib/web.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { acceptClaim, listClaims, pendingClaims, rejectClaim } from '../lib/codeClaims.ts';
@@ -483,11 +484,12 @@ examsRouter.patch('/:examId', async (req, res) => {
   const exam = await sql.begin(async (tx) => {
     const [current] = await tx<Exam[]>`SELECT * FROM exams WHERE id = ${existing.id} FOR UPDATE`;
     if (!current) throw notFound('試験が見つかりません。');
-    assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), EXAM_FIELD_LABELS);
+    await assertNoConflict(tx, current, input, req.body.expected, EXAM_FIELD_LABELS);
     const returned =
       (current.scoresHeld && input.scoresHeld === false) || (!current.resultsReleased && input.resultsReleased === true);
     const updated = (await updateById<Exam>(tx, 'exams', current.id, {
       ...input,
+      updatedById: req.user!.id,
       ...(returned && { returnedAt: new Date() }),
     }))!;
     await auditExamChange(tx, req.user!, current, updated);

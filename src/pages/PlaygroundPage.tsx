@@ -1,3 +1,4 @@
+import { saveTextFile } from '../lib/saveTextFile';
 import { useEffect, useRef, useState } from 'react';
 import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
@@ -121,16 +122,6 @@ export function PlaygroundPage() {
     else setReplacement({ code: next, from });
   }
 
-  function download() {
-    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = LANGUAGE_FILENAME[language];
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   return (
     <div className="page">
       <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/' }, { label: '自由に試す' }]} />
@@ -156,7 +147,7 @@ export function PlaygroundPage() {
               maxBytes={200_000}
               onLoaded={(text) => replaceCode(text, 'file')}
             />
-            <button type="button" className="btn btn--sm" onClick={download}>
+            <button type="button" className="btn btn--sm" onClick={() => saveTextFile(LANGUAGE_FILENAME[language], code)}>
               ファイルに保存
             </button>
             <button

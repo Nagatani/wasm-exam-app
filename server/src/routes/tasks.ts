@@ -1,6 +1,6 @@
 import { z } from '../lib/schema.ts';
-import { conflictingColumns, sql, updateById, type Db } from '../lib/db.ts';
-import type { ExamMode, Solution, Task, TestCase } from '../lib/dbTypes.ts';
+import { sql, updateById, type Db } from '../lib/db.ts';
+import type { ExamMode, ExamStatus, Solution, Task, TestCase } from '../lib/dbTypes.ts';
 import {
   closeTestCaseOrderGaps,
   insertTask,
@@ -26,7 +26,8 @@ import { embeddedImages } from '../lib/portableImages.ts';
 import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
 import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
-import { assertNoConflict, createRouter, parseRequest } from '../lib/http.ts';
+import { createRouter, parseRequest } from '../lib/http.ts';
+import { assertNoConflict } from '../lib/editConflict.ts';
 import { auditTaskChange, auditTestCaseCount, describeTaskChange } from '../lib/changeAudit.ts';
 import { replaceWrongAnswers, wrongAnswersSchema } from '../lib/wrongAnswers.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
@@ -125,8 +126,8 @@ tasksRouter.get('/:taskId', async (req, res) => {
   // the exam's 入力補完; objectives: the exam's 学習のねらい, to choose
   // this task's from; siblings: the exam's tasks, to go to the next one.
   const [[exam], objectives, siblings] = await Promise.all([
-    sql<{ title: string; mode: ExamMode; editorCompletion: boolean }[]>`
-      SELECT title, mode, "editorCompletion" FROM exams WHERE id = ${task.examId}`,
+    sql<{ title: string; mode: ExamMode; status: ExamStatus; editorCompletion: boolean }[]>`
+      SELECT title, mode, status, "editorCompletion" FROM exams WHERE id = ${task.examId}`,
     examObjectives(sql, task.examId),
     sql<{ id: string; title: string }[]>`
       SELECT id, title FROM tasks WHERE "examId" = ${task.examId} ORDER BY "order", id`,
@@ -137,6 +138,7 @@ tasksRouter.get('/:taskId', async (req, res) => {
       canEdit: access?.canEdit ?? false,
       examTitle: exam?.title ?? '',
       examMode: exam?.mode ?? 'EXAM',
+      examPublished: exam?.status === 'PUBLISHED',
       examEditorCompletion: exam?.editorCompletion ?? true,
       objectives: objectives.map(({ id, unit, description }) => ({ id, unit, description })),
       siblings,
@@ -226,9 +228,9 @@ tasksRouter.patch('/:taskId', async (req, res) => {
   const task = await sql.begin(async (tx) => {
     const [current] = await tx<Task[]>`SELECT * FROM tasks WHERE id = ${existing.id} FOR UPDATE`;
     if (current) {
-      assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), TASK_FIELD_LABELS);
+      await assertNoConflict(tx, current, input, req.body.expected, TASK_FIELD_LABELS);
     }
-    const updated = await updateById<Task>(tx, 'tasks', existing.id, input);
+    const updated = await updateById<Task>(tx, 'tasks', existing.id, { ...input, updatedById: req.user!.id });
     if (current && updated) await auditTaskChange(tx, req.user!, updated.id, describeTaskChange(current, updated));
     return updated;
   });
@@ -494,6 +496,8 @@ tasksRouter.post('/:taskId/duplicate', async (req, res) => {
       order: await nextTaskOrder(tx, targetExamId),
       // Told apart from the original only where both are in one list.
       title: targetExamId === src.examId ? `${src.title}（コピー）` : src.title,
+      // Within one exam a copy is meant to become another task.
+      originId: targetExamId === src.examId ? null : (src.originId ?? src.id),
       // A copy starts private, like every new task.
       isPublic: false,
       // 学習のねらい belong to one exam: only a copy within it keeps one.
@@ -518,13 +522,12 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
   const solution = await sql.begin(async (tx) => {
     const [current] = await tx<Solution[]>`
       SELECT * FROM solutions WHERE "taskId" = ${taskId} AND language = ${language} FOR UPDATE`;
-    assertNoConflict(
-      conflictingColumns({ code: current?.code ?? '' }, { code: input.code }, { code: input.expectedCode ?? current?.code }),
-      { code: '解答例' },
-    );
+    const saving = { code: current?.code ?? '', updatedById: current?.updatedById ?? null };
+    await assertNoConflict(tx, saving, { code: input.code }, { code: input.expectedCode ?? saving.code }, { code: '解答例' });
     const [saved] = await tx<Solution[]>`
-      INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${input.code})
-      ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code
+      INSERT INTO solutions ("taskId", language, code, "updatedById")
+      VALUES (${taskId}, ${language}, ${input.code}, ${req.user!.id})
+      ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code, "updatedById" = EXCLUDED."updatedById"
       RETURNING *`;
     if ((current?.code ?? '') !== input.code) await auditTaskChange(tx, req.user!, taskId, ['解答例']);
     return saved;

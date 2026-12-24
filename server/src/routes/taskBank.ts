@@ -3,6 +3,7 @@ import type { Task } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { parseLanguageParam } from '../lib/language.ts';
 import { createRouter } from '../lib/http.ts';
+import { groupBy } from '../lib/taskQueries.ts';
 
 // A searchable view across every task the caller is allowed to discover:
 // those of the exams they created or co-edit, plus anything another
@@ -112,21 +113,35 @@ taskBankRouter.get('/', async (req, res) => {
         ? sql`t.points DESC, t."createdAt" DESC`
         : sql`t."createdAt" DESC`;
 
-  const found = await sql<
-    (Task & { examTitle: string; examCreatedById: string; ownerName: string; testCaseCount: number })[]
-  >`
+  // Copies of one task over the years are one entry: the newest that matches,
+  // with the older ones as its past versions.
+  const matching = sql`
     SELECT t.*, e.title AS "examTitle", e."createdById" AS "examCreatedById", u."displayName" AS "ownerName",
-      (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id) AS "testCaseCount"
+      COALESCE(t."originId", t.id) AS origin,
+      row_number() OVER (PARTITION BY COALESCE(t."originId", t.id) ORDER BY t."createdAt" DESC, t.id) AS version
     FROM tasks t JOIN exams e ON e.id = t."examId" JOIN users u ON u.id = e."createdById"
     WHERE ${visibility}
       ${q ? sql`AND (t.title ILIKE ${pattern} OR t."statementMarkdown" ILIKE ${pattern})` : sql``}
       ${language ? sql`AND t.language = ${language}` : sql``}
-      ${tags.length > 0 ? (req.query.tagMatch === 'all' ? sql`AND t.tags @> ${tags}::text[]` : sql`AND t.tags && ${tags}::text[]`) : sql``}
+      ${tags.length > 0 ? (req.query.tagMatch === 'all' ? sql`AND t.tags @> ${tags}::text[]` : sql`AND t.tags && ${tags}::text[]`) : sql``}`;
+  type Found = Task & { examTitle: string; examCreatedById: string; ownerName: string; testCaseCount: number; origin: string };
+  const found = await sql<Found[]>`
+    SELECT t.*, (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id) AS "testCaseCount"
+    FROM (${matching}) t WHERE t.version = 1
     ORDER BY ${orderBy}
     LIMIT ${MAX_RESULTS + 1}`;
   const tasks = found.slice(0, MAX_RESULTS);
 
-  const stats = await usageStats(tasks.map((t) => t.id));
+  const older =
+    tasks.length === 0
+      ? []
+      : await sql<Pick<Found, 'id' | 'title' | 'examTitle' | 'ownerName' | 'createdAt' | 'origin'>[]>`
+          SELECT t.id, t.title, t."examTitle", t."ownerName", t."createdAt", t.origin
+          FROM (${matching}) t WHERE t.version > 1 AND t.origin IN ${sql(tasks.map((t) => t.origin))}
+          ORDER BY t."createdAt" DESC, t.id`;
+  const olderOf = groupBy(older, (t) => t.origin);
+
+  const stats = await usageStats([...tasks, ...older].map((t) => t.id));
 
   res.json({
     // More matched than are listed.
@@ -146,6 +161,10 @@ taskBankRouter.get('/', async (req, res) => {
       mine: t.examCreatedById === userId,
       createdAt: t.createdAt,
       stats: stats.get(t.id) ?? EMPTY_STATS,
+      pastVersions: (olderOf.get(t.origin) ?? []).map(({ origin: _origin, ...v }) => ({
+        ...v,
+        stats: stats.get(v.id) ?? EMPTY_STATS,
+      })),
     })),
   });
 });

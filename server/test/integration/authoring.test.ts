@@ -100,6 +100,30 @@ describe('task bank', () => {
     });
   });
 
+  it('copies in other exams are one entry, the newest, with the past versions', async () => {
+    const { t1, t2, e1 } = await setup();
+    const source = e1.tasks[0].id; // 配列の合計
+    const next = await createExam(t1, { publish: false, title: '翌年度', tasks: [] });
+    const copy = (await t1.post(`/api/tasks/${source}/duplicate`, { examId: next.examId })).body.task;
+    const again = (await t1.post(`/api/exams/${next.examId}/duplicate`)).body.exam;
+
+    const { tasks } = (await t1.get('/api/task-bank')).body as {
+      tasks: { title: string; examTitle: string; pastVersions: { id: string }[] }[];
+    };
+    const entry = tasks.filter((t) => t.title === '配列の合計');
+    expect(entry).toHaveLength(1);
+    expect(entry[0]!.examTitle).toBe(again.title);
+    expect(entry[0]!.pastVersions.map((v) => v.id)).toEqual([copy.id, source]);
+    // Someone who only sees the public one sees no private version.
+    const seen = (await t2.get('/api/task-bank?scope=public')).body.tasks;
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ id: source, pastVersions: [] });
+
+    // Within one exam a copy is the start of another task.
+    await t1.post(`/api/tasks/${source}/duplicate`, {});
+    expect(titles(await t1.get('/api/task-bank'))).toContain('配列の合計（コピー）');
+  });
+
   it('scope=mine / scope=public', async () => {
     const { t2 } = await setup();
     expect(titles(await t2.get('/api/task-bank?scope=mine'))).toEqual(['素数判定']);

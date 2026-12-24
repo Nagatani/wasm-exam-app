@@ -49,6 +49,7 @@ import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
 import { objectiveLabel } from '../lib/learningUnits';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
+import { askEditConflict } from '../lib/editConflict';
 import { useOnChange } from '../hooks/useOnChange';
 import { ErrorText } from '../components/ErrorText';
 import { GuardedLink } from '../components/layout/GuardedLink';
@@ -199,32 +200,31 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     else setWithdrawAnswering(answering);
   }
 
-  async function handleSave() {
-    if (!exam) return;
-    const sent = exam;
+  async function handleSave(sent = exam, baseline = savedSnapshot) {
+    if (!sent) return;
     const sentKey = examFormKey(sent);
     setSaving(true);
     setError(null);
     try {
-      const { exam: updated } = await updateExam(exam.id, changedFields(JSON.parse(savedSnapshot) as Partial<ExamDetail>, {
-        title: exam.title,
-        description: exam.description,
-        mode: exam.mode,
-        timeLimitMinutes: exam.mode === 'PRACTICE' ? null : exam.timeLimitMinutes,
-        maxAttempts: exam.mode === 'PRACTICE' ? null : exam.maxAttempts,
-        opensAt: exam.opensAt,
-        closesAt: exam.mode === 'PRACTICE' ? null : exam.closesAt,
-        courseId: exam.courseId,
-        defaultLanguage: exam.defaultLanguage,
-        status: exam.status,
-        resultsReleased: exam.mode === 'EXAM' && exam.resultsReleased,
-        solutionsReleased: exam.mode === 'EXAM' && exam.solutionsReleased,
-        isTrial: exam.mode === 'EXAM' && exam.isTrial,
-        editorCompletion: exam.editorCompletion,
-        practiceDuringExam: exam.mode === 'EXAM' && exam.practiceDuringExam,
-        dueAt: exam.mode === 'PRACTICE' ? exam.dueAt : null,
-        scoresHeld: exam.mode === 'EXAM' && exam.scoresHeld,
-        startCode: (exam.mode === 'EXAM' && exam.startCode?.trim()) || null,
+      const { exam: updated } = await updateExam(sent.id, changedFields(JSON.parse(baseline) as Partial<ExamDetail>, {
+        title: sent.title,
+        description: sent.description,
+        mode: sent.mode,
+        timeLimitMinutes: sent.mode === 'PRACTICE' ? null : sent.timeLimitMinutes,
+        maxAttempts: sent.mode === 'PRACTICE' ? null : sent.maxAttempts,
+        opensAt: sent.opensAt,
+        closesAt: sent.mode === 'PRACTICE' ? null : sent.closesAt,
+        courseId: sent.courseId,
+        defaultLanguage: sent.defaultLanguage,
+        status: sent.status,
+        resultsReleased: sent.mode === 'EXAM' && sent.resultsReleased,
+        solutionsReleased: sent.mode === 'EXAM' && sent.solutionsReleased,
+        isTrial: sent.mode === 'EXAM' && sent.isTrial,
+        editorCompletion: sent.editorCompletion,
+        practiceDuringExam: sent.mode === 'EXAM' && sent.practiceDuringExam,
+        dueAt: sent.mode === 'PRACTICE' ? sent.dueAt : null,
+        scoresHeld: sent.mode === 'EXAM' && sent.scoresHeld,
+        startCode: (sent.mode === 'EXAM' && sent.startCode?.trim()) || null,
       }));
       setSavedSnapshot(examFormKey({ ...sent, ...updated }));
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -234,8 +234,17 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
       }
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
-      refreshPublishCheck(exam.id);
+      refreshPublishCheck(sent.id);
     } catch (err) {
+      const answer = await askEditConflict(err, JSON.parse(sentKey));
+      if (answer) {
+        const theirs = answer.current as Partial<ExamDetail>;
+        const nextBaseline = examFormKey({ ...JSON.parse(baseline), ...theirs });
+        setSavedSnapshot(nextBaseline);
+        if (answer.choice === 'mine') return await handleSave(sent, nextBaseline);
+        setExam((prev) => (prev ? { ...prev, ...theirs } : prev));
+        return await handleSave({ ...sent, ...theirs }, nextBaseline);
+      }
       setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
     } finally {
       setSaving(false);

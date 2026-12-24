@@ -99,7 +99,8 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
   );
 }
 
-export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
+export function CreateExamForm({ onCancel }: { onCancel: () => void }) {
+  const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [mode, setMode] = useState<ExamMode>('EXAM');
@@ -126,7 +127,7 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
     setError(null);
     setSubmitting(true);
     try {
-      await createExam({
+      const { exam } = await createExam({
         title,
         description: description || null,
         mode,
@@ -138,7 +139,7 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
         courseId: courseId || null,
         defaultLanguage,
       });
-      onCreated();
+      navigate(`/teacher/exams/${exam.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '作成に失敗しました。');
     } finally {

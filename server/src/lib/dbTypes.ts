@@ -63,6 +63,8 @@ export interface Course {
   term: string | null;
   createdById: string;
   createdAt: Date;
+  // 自分のコードを保存 has the statements, too.
+  statementsInExport: boolean;
   // Finished: it and its exams are out of the lists, figures and students' pages.
   archivedAt: Date | null;
 }
@@ -132,6 +134,8 @@ export interface Session {
 // exams
 export interface Exam {
   id: string;
+  // Who saved it last (PATCH / PUT); null since before that was kept.
+  updatedById: string | null;
   title: string;
   description: string | null;
   timeLimitMinutes: number | null;
@@ -212,7 +216,11 @@ export interface TaskDraft {
 
 // tasks
 export interface Task {
+  // The task it was first copied from (task bank: versions of one task).
+  originId: string | null;
   id: string;
+  // Who saved it last (PATCH / PUT); null since before that was kept.
+  updatedById: string | null;
   examId: string;
   order: number;
   title: string;
@@ -313,6 +321,8 @@ export interface Announcement {
 // test_cases
 export interface TestCase {
   id: string;
+  // Who saved it last (PATCH / PUT); null since before that was kept.
+  updatedById: string | null;
   taskId: string;
   input: string;
   expectedOutput: string;
@@ -325,6 +335,8 @@ export interface TestCase {
 // solutions
 export interface Solution {
   id: string;
+  // Who saved it last (PATCH / PUT); null since before that was kept.
+  updatedById: string | null;
   taskId: string;
   language: Language;
   code: string;

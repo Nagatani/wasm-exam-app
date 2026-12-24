@@ -2,8 +2,11 @@
 // lib/ or a route: errorHandler answers `{ error: message }` with `status`.
 export class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** More for the response than its `error`. */
+  body: object | undefined;
+  constructor(status: number, message: string, body?: object) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }

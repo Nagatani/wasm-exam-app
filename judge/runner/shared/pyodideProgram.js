@@ -56,8 +56,8 @@ class __Buffer__(io.BytesIO):
     # A program may close its stdout; what it printed still counts.
     def close(self):
         pass
-def __text__(data=b""):
-    return io.TextIOWrapper(__Buffer__(data), encoding="utf-8", errors="surrogatepass", newline="\\n")
+def __text__(buffer):
+    return io.TextIOWrapper(buffer, encoding="utf-8", errors="surrogatepass", newline="\\n")
 def __printed__(stream):
     try:
         stream.flush()
@@ -88,9 +88,9 @@ def __clean__():
 __clean__()
 atexit._clear()
 __ns__ = {"__name__": "__main__"}
-__out__, __err__ = __text__(), __text__()
+__out__, __err__ = __text__(__Buffer__()), __text__(__Buffer__())
 __saved__ = (sys.stdin, sys.stdout, sys.stderr)
-sys.stdin, sys.stdout, sys.stderr = __text__(__stdin__.encode("utf-8", "surrogatepass")), __out__, __err__
+sys.stdin, sys.stdout, sys.stderr = __text__(io.BufferedReader(io.BytesIO(__stdin__.encode("utf-8", "surrogatepass")))), __out__, __err__
 linecache.cache["main.py"] = (len(__src__), None, __src__.splitlines(True), "main.py")
 __ok__ = True
 __oom__ = False

@@ -513,6 +513,28 @@ void main() throws Exception {
   });
 });
 
+describe('Python streams and exit', () => {
+  it('bytes, file descriptor 0 and what runs at exit belong to the right test case', async () => {
+    const code = [
+      'import atexit, sys',
+      'class A:',
+      '    def __del__(self):',
+      '        print("del", self.text)',
+      'a = A()',
+      'a.text = open(0).read().strip() if sys.stdin.buffer.peek(1)[:1] == b"f" else sys.stdin.buffer.readline().decode().strip()',
+      'atexit.register(lambda: print("bye", a.text))',
+      'sys.stdout.buffer.write("始め\\n".encode())',
+      'print("end")',
+    ].join('\n');
+    const limits = { timeLimitMs: 2000, memoryLimitMb: 128 };
+    const tests = ['line 1\n', 'fd 2\n', 'line 3\n'].map((stdin, i) => ({ id: String(i), stdin, ...limits }));
+    const { results } = await runOnJudge({ language: 'PYTHON', code, tests });
+    expect(results.map((r) => r.stdout)).toEqual(
+      ['line 1', 'fd 2', 'line 3'].map((text) => `始め\nend\nbye ${text}\ndel ${text}\n`),
+    );
+  });
+});
+
 describe('what a Python program changes of the interpreter', () => {
   it('is back to normal for the next test case', async () => {
     const { results } = await runOnJudge({

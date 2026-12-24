@@ -40,8 +40,9 @@ const CASES = [
     code:
       'import datetime, os\nprint(1 / 3, 10 ** 20, round(2.5), round(3.5), 7 // -2)\n' +
       'print({"apple", "banana", "cherry"}, datetime.datetime.fromtimestamp(0).hour, os.listdir("."))\nopen("left.txt", "w").close()\n' +
-      'a = []\ntry:\n    while True:\n        a.append(bytearray(10_000_000))\nexcept MemoryError:\n    n = len(a)\n    a = None\n    print(15 < n < 26)\n',
-    expected: "0.3333333333333333 100000000000000000000 2 4 -4\n{'apple', 'cherry', 'banana'} 9 []\nTrue",
+      'a = []\ntry:\n    while True:\n        a.append(bytearray(10_000_000))\nexcept MemoryError:\n    n = len(a)\n    a = None\n    print(15 < n < 26)\n' +
+      'import sys\nclass A:\n    def __del__(self):\n        print("del")\nkept = A()\nsys.stdout.buffer.write(b"raw\\n")\n',
+    expected: "0.3333333333333333 100000000000000000000 2 4 -4\n{'apple', 'cherry', 'banana'} 9 []\nTrue\nraw\ndel",
   },
   {
     language: 'JAVA',
