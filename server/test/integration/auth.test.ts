@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { expect, spyOn } from '../expect.ts';
 import { Client, getBaseUrl, PASSWORD, resetDb, signup, signupTeacher, startServer, stopServer, count, one, all, update, insert } from './helpers.ts';
-import { purgeStaleSessions } from '../../src/lib/session.ts';
+import { clearSessionCache, purgeStaleSessions } from '../../src/lib/session.ts';
 
 before(startServer);
 after(stopServer);
@@ -83,6 +83,23 @@ describe('signup / login / logout', () => {
     const user = await one('users', { id: userId });
     expect(user.mustChangePassword).toBe(false);
     expect(user.initialPassword).toBeNull();
+    expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'newpassword1' })).status).toBe(200);
+  });
+
+  it('the forced first change skips the current password only right after logging in', async () => {
+    const { client, userId } = await signupTeacher();
+    const change = (body: object) => client.post('/api/auth/change-password', body);
+    // An ordinary change always needs it.
+    expect((await change({ newPassword: 'newpassword1' })).status).toBe(400);
+    await update('users', { id: userId }, { mustChangePassword: true });
+    clearSessionCache();
+    // The initial password itself is still refused as the new one.
+    expect((await change({ newPassword: PASSWORD })).status).toBe(400);
+    const { expiresAt } = await one('sessions', { userId });
+    await update('sessions', { userId }, { expiresAt: new Date(expiresAt.getTime() - 6 * 60_000) });
+    expect((await change({ newPassword: 'newpassword1' })).status).toBe(401);
+    await update('sessions', { userId }, { expiresAt });
+    expect((await change({ newPassword: 'newpassword1' })).status).toBe(200);
     expect((await new Client().post('/api/auth/login', { studentNumber: 'teacher01', password: 'newpassword1' })).status).toBe(200);
   });
 

@@ -52,8 +52,8 @@ const promoteSchema = z.object({
   targetStudentNumber: z.string().min(1),
 });
 
-// Only an existing teacher can promote another account to teacher — this is
-// the sole path by which a user's role can change after signup.
+// Only an existing teacher can promote another account to teacher — this and
+// /demote-teacher are the only paths by which a role changes after signup.
 adminRouter.post(
   '/promote-to-teacher',
   requireAuth,
@@ -88,6 +88,37 @@ adminRouter.post(
     res.json({ user: toPublicUser(updated) });
   },
 );
+
+// Back to a student, for a promotion given to the wrong account. By an
+// administrator only, never themselves (nobody changes their own role) or
+// another administrator, and only without exams of their own: those would
+// have a creator who can't open them. Someone who left is disabled instead.
+adminRouter.post('/demote-teacher', requireAuth, requireRole('TEACHER'), async (req, res) => {
+  if (!req.user!.isAdmin) throw new HttpError(403, '教員から外せるのは管理者だけです。');
+  const { targetStudentNumber } = parseRequest(z.object({ targetStudentNumber: studentNumberField }), req.body);
+  const target = await findUserByStudentNumber(targetStudentNumber);
+  if (!target) throw notFound('その学籍番号の教員が見つかりません。');
+  if (target.id === req.user!.id) throw new HttpError(400, '自分自身を教員から外すことはできません。');
+  const updated = await sql.begin(async (tx) => {
+    // Locked: an exam they create meanwhile waits for this row.
+    const [user] = await tx<User[]>`SELECT * FROM users WHERE id = ${target.id} FOR UPDATE`;
+    if (user?.role !== 'TEACHER') throw notFound('その学籍番号の教員が見つかりません。');
+    if (user.isAdmin) throw new HttpError(409, '管理者です。先に管理者から外してください。');
+    const created = (await examIdsCreatedBy(user.id, tx)).length;
+    if (created > 0) {
+      throw new HttpError(
+        409,
+        `作成した試験・演習が ${created} 件あるため、教員から外せません。先に「試験の引き継ぎ」で別の教員に移してください。`,
+      );
+    }
+    await tx`DELETE FROM exam_editors WHERE "userId" = ${user.id}`;
+    const [row] = await tx<User[]>`UPDATE users SET role = 'STUDENT' WHERE id = ${user.id} RETURNING *`;
+    await recordAudit(tx, req.user!, { action: 'TEACHER_DEMOTED', userId: user.id });
+    return row!;
+  });
+  invalidateSessionCacheForUser(target.id);
+  res.json({ user: toPublicUser(updated) });
+});
 
 // Administrators (users.isAdmin) may edit every exam (lib/examAccess.ts).
 // Every teacher sees who they are; only an administrator changes the flag,

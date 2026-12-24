@@ -3,7 +3,7 @@
 // may quote fields ("s001","山田 太郎"), start with a BOM, and carry a header
 // row in Japanese or English.
 
-import { normalizeStudentNumber, STUDENT_NUMBER_PATTERN } from '../../shared/studentNumber.js';
+import { normalizeStudentNumber, STUDENT_NUMBER_PATTERN, studentNumberKey } from '../../shared/studentNumber.js';
 
 const HEADER_FIELD = /^(学籍番号|学生番号|番号|id|student[ _-]?(id|number|no\.?)|studentnumber)$/i;
 
@@ -92,7 +92,7 @@ export function readRoster(text: string, { names }: { names: boolean }): Roster 
             ? '氏名がありません'
             : displayName.length > 100
               ? '氏名が100文字を超えています'
-              : seen.has(studentNumber)
+              : seen.has(studentNumberKey(studentNumber))
                 ? '同じ学籍番号が前の行にあります'
                 : null;
     if (reason) {
@@ -100,7 +100,7 @@ export function readRoster(text: string, { names }: { names: boolean }): Roster 
       return;
     }
     if (names && fields.slice(2).some((f) => f !== '')) extraColumns = true;
-    seen.add(studentNumber);
+    seen.add(studentNumberKey(studentNumber));
     rows.push({ studentNumber, displayName });
   });
   return { rows, problems, extraColumns };

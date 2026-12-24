@@ -29,7 +29,9 @@ export function logOut() {
   return apiFetch<void>('/api/auth/logout', { method: 'POST' });
 }
 
-export function changePassword(currentPassword: string, newPassword: string) {
+// Without the current password: only the forced first change, within minutes
+// of logging in (401 afterwards).
+export function changePassword(currentPassword: string | undefined, newPassword: string) {
   return apiFetch<{ ok: true }>('/api/auth/change-password', {
     method: 'POST',
     body: JSON.stringify({ currentPassword, newPassword }),

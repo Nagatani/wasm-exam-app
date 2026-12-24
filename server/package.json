@@ -24,6 +24,7 @@
     "backup": "bash scripts/backup-db.sh",
     "restore": "bash scripts/restore-db.sh",
     "reset-password": "node src/cli/resetPassword.ts",
+    "anonymize-users": "node src/cli/anonymizeUsers.ts",
     "prune-data": "node src/cli/pruneData.ts",
     "unused-uploads": "node src/cli/unusedUploads.ts"
   },

@@ -55,6 +55,7 @@
 | `npm run db:status` | 未適用・適用後に変更されたマイグレーションを表示するだけ（あれば終了コード 1） |
 | `npm run db:new -- <名前>` | 新しいマイグレーション `db/migrations/<日時>_<名前>/migration.sql` を作る（中身の SQL は自分で書く） |
 | `npm run backup` / `npm run restore` | DB のバックアップ / リストア（[operations.md](./operations.md#バックアップリストア)） |
+| `npm run anonymize-users -- <学籍番号>...` | 無効にしたアカウントの学籍番号と氏名の消去。既定は表示だけ（[operations.md](./operations.md#個人情報の消去)） |
 | `npm run prune-data` / `npm run unused-uploads` | 古いデータの整理 / 使われていない画像の一覧と削除。どちらも既定は表示だけ（[operations.md](./operations.md#年度の切り替えと古いデータの整理)） |
 | `npm run reset-password -- <学籍番号> [新パスワード]` | パスワードの再設定（教員にも使える。[operations.md](./operations.md#生徒アカウントの一括作成と初期パスワード)） |
 
