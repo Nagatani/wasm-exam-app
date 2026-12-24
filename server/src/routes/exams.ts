@@ -20,7 +20,8 @@ import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
 import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
 import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
-import { jsonBody, type Response } from '../lib/web.ts';
+import { jsonBody } from '../lib/web.ts';
+import { sendCsv } from '../lib/csv.ts';
 import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from '../lib/portableImages.ts';
 import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
 import { transferExams } from '../lib/examTransfer.ts';
@@ -508,15 +509,6 @@ examsRouter.get('/:examId/results/csv', async (req, res) => {
 
   sendCsv(res, examResultsCsv(results));
 });
-
-function sendCsv(res: Response, file: { csv: string; asciiFilename: string; utf8Filename: string }) {
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader(
-    'Content-Disposition',
-    `attachment; filename="${file.asciiFilename}"; filename*=UTF-8''${encodeURIComponent(file.utf8Filename)}`,
-  );
-  res.send(file.csv);
-}
 
 async function practiceStatsOf(examId: string): Promise<PracticeStats> {
   const result = await getPracticeStats(examId);

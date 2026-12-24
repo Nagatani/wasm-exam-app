@@ -1,3 +1,12 @@
+export type {
+  CourseGradeCell,
+  CourseGradeItem,
+  CourseGradeRow,
+  CourseGrades,
+  CourseStudentItem,
+  CourseStudentRecord,
+} from '../../shared/apiTypes';
+
 export interface CourseSummary {
   id: string;
   name: string;

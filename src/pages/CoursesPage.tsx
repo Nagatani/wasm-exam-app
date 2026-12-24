@@ -466,6 +466,9 @@ function CourseRosterPanel({
               </span>
             </div>
             <div className="section-header__actions">
+              <Link to={`/teacher/courses/${courseId}/grades`} className="btn">
+                成績一覧
+              </Link>
               <button
                 type="button"
                 onClick={() => setAddMode((m) => (m === 'closed' ? 'create' : 'closed'))}
@@ -507,7 +510,7 @@ function CourseRosterPanel({
 
           {detail.archivedAt && (
             <p className="well mb-4 p-3 text-sm">
-              アーカイブしたクラスです。試験・演習は生徒に表示されず、一覧と集計にも入りません。成績は下の「このクラスの試験・演習」から見られます。
+              アーカイブしたクラスです。試験・演習は生徒に表示されず、一覧と集計にも入りません。成績は「成績一覧」か、下の「このクラスの試験・演習」から見られます。
             </p>
           )}
 

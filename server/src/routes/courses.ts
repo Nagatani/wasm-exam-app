@@ -6,6 +6,8 @@ import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { assertCourseExists } from '../lib/fields.ts';
 import { copyExamsToCourse } from '../lib/examCopy.ts';
+import { courseGradesCsv, getCourseGrades, getCourseStudentRecord } from '../lib/courseGrades.ts';
+import { sendCsv } from '../lib/csv.ts';
 import { recordAudit } from '../lib/auditLog.ts';
 
 export const coursesRouter = createRouter();
@@ -61,6 +63,19 @@ coursesRouter.get('/:courseId', async (req, res) => {
       exams,
     },
   });
+});
+
+// 成績一覧: the students × the exams and practice sets (lib/courseGrades.ts).
+coursesRouter.get('/:courseId/grades', async (req, res) => {
+  res.json(await getCourseGrades(req.params.courseId));
+});
+
+coursesRouter.get('/:courseId/grades/csv', async (req, res) => {
+  sendCsv(res, courseGradesCsv(await getCourseGrades(req.params.courseId)));
+});
+
+coursesRouter.get('/:courseId/students/:studentId/record', async (req, res) => {
+  res.json(await getCourseStudentRecord(req.params.courseId, req.params.studentId));
 });
 
 coursesRouter.patch('/:courseId', async (req, res) => {

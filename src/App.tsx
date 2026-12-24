@@ -49,6 +49,8 @@ const StudentAnnouncementsPage = lazy(() =>
 );
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage })));
 const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })));
+const CourseGradesPage = lazy(() => import('./pages/CourseGradesPage').then((m) => ({ default: m.CourseGradesPage })));
+const CourseStudentPage = lazy(() => import('./pages/CourseStudentPage').then((m) => ({ default: m.CourseStudentPage })));
 const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const PracticeStatsPage = lazy(() => import('./pages/PracticeStatsPage').then((m) => ({ default: m.PracticeStatsPage })));
@@ -376,6 +378,24 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <CoursesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/courses/:courseId/grades"
+            title="成績一覧"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <CourseGradesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/courses/:courseId/students/:studentId"
+            title="生徒の記録"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <CourseStudentPage />
               </ProtectedRoute>
             }
           />

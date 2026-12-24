@@ -91,6 +91,14 @@ export function ClassOverview({ dashboard, wide = false }: { dashboard: TeacherD
         </p>
       )}
 
+      {selectedCourse.id !== null && (
+        <p className="text-sm">
+          <Link to={`/teacher/courses/${selectedCourse.id}/grades`} className="link">
+            生徒ごとの成績一覧を見る
+          </Link>
+        </p>
+      )}
+
       <div className={wide ? 'main-aside__cards main-aside__cards--wide' : 'main-aside__cards'}>
         <div className="card">
           <div className="card__header">
