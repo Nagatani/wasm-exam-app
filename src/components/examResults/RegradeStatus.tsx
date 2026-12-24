@@ -29,8 +29,8 @@ export function RegradeStatus({ job, error }: { job: RegradeJob | null; error: s
         <details>
           <summary className="cursor-pointer">変わった提出（{job.changes.length}件）</summary>
           <ul className="mt-1 max-h-64 space-y-1 overflow-auto text-xs">
-            {job.changes.map((c) => (
-              <li key={`${c.studentId}-${c.attemptNumber}-${c.taskId}`}>
+            {job.changes.map((c, i) => (
+              <li key={i}>
                 {who(c)}：{c.from.status}（{c.from.score}点）→{' '}
                 <span className="font-bold">
                   {c.to.status}（{c.to.score}点）
@@ -44,8 +44,8 @@ export function RegradeStatus({ job, error }: { job: RegradeJob | null; error: s
         <details>
           <summary className="cursor-pointer text-danger">採点できなかった提出（{job.failures.length}件）</summary>
           <ul className="mt-1 max-h-64 space-y-1 overflow-auto text-xs">
-            {job.failures.map((f) => (
-              <li key={`${f.studentId}-${f.attemptNumber}-${f.taskId}`}>{who(f)}</li>
+            {job.failures.map((f, i) => (
+              <li key={i}>{who(f)}</li>
             ))}
           </ul>
         </details>

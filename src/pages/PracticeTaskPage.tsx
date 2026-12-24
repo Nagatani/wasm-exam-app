@@ -484,6 +484,11 @@ export function PracticeTaskPage() {
                     </span>
                     <span className={`font-bold ${statusTextColor(s.overallStatus)}`}>
                       {statusLabel(s.overallStatus)} {s.score}点
+                      {s.beforeRegrade && (
+                        <span className="block text-right font-normal text-muted">
+                          先生が再採点（提出時は {s.beforeRegrade.status} {s.beforeRegrade.score}点）
+                        </span>
+                      )}
                     </span>
                   </button>
                   {i < submissions.length - 1 && (

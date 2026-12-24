@@ -1,6 +1,7 @@
 import { sql } from './db.ts';
 import type { Exam, SubmissionStatus } from './dbTypes.ts';
 import { listedStudents } from './audience.ts';
+import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { practiceActivityTotals } from './activityLog.ts';
 import type * as Api from '../../../shared/apiTypes.js';
 import { ACTIVITY_CSV_HEADER, activityCsvCells } from './examResults.ts';
@@ -24,8 +25,11 @@ export type PracticeStatsResult =
 export async function getPracticeStats(examId: string): Promise<PracticeStatsResult> {
   const [examRow] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
   if (!examRow) return { ok: false, reason: 'not_found' };
-  const examTasks = await sql<{ id: string; title: string; order: number; points: number }[]>`
-    SELECT id, title, "order", points FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
+  const examTasks = await sql<{ id: string; title: string; order: number; points: number; staleCount: number }[]>`
+    SELECT t.id, t.title, t."order", t.points,
+      (SELECT count(*)::int FROM practice_submissions p
+       WHERE p."taskId" = t.id AND ${isStale(sql)} AND ${isRegradeTarget(sql)}) AS "staleCount"
+    FROM tasks t WHERE t."examId" = ${examId} ORDER BY t."order", t.id`;
   const exam = { ...examRow, tasks: examTasks };
   if (exam.mode !== 'PRACTICE') return { ok: false, reason: 'not_practice' };
 
@@ -36,7 +40,8 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
   const taskIds = exam.tasks.map((t) => t.id);
   const submissions = taskIds.length
     ? await sql<{ taskId: string; studentId: string; overallStatus: SubmissionStatus; score: number; submittedAt: Date }[]>`
-        SELECT "taskId", "studentId", "overallStatus", score, "submittedAt" FROM practice_submissions
+        SELECT "taskId", "studentId", "currentStatus" AS "overallStatus", "currentScore" AS score, "submittedAt"
+        FROM practice_submissions
         WHERE "taskId" IN ${sql(taskIds)} ORDER BY "submittedAt"`
     : [];
 

@@ -31,6 +31,9 @@ import { activityAttention } from '../lib/activityTracker';
 import { useOnChange } from '../hooks/useOnChange';
 import { usePolledData } from '../hooks/usePolledData';
 import { useUrlParams } from '../hooks/useUrlParams';
+import { useRegradeJob } from '../hooks/useRegradeJob';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { RegradeStatus } from '../components/examResults/RegradeStatus';
 import { RefreshButton } from '../components/RefreshButton';
 import { SubmissionDiffDialog } from '../components/SubmissionDiffDialog';
 import { SortHeader } from '../components/examResults/ResultsTableParts';
@@ -206,6 +209,11 @@ function HistoryPanel({
                 <span className="text-muted">
                   {s.score} / {history.task.points} 点
                 </span>
+                {s.beforeRegrade && (
+                  <span className="text-muted">
+                    再採点済み（提出時は {s.beforeRegrade.status} {s.beforeRegrade.score}点）
+                  </span>
+                )}
                 <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
                 <span className="ml-auto text-muted">{openId === s.id ? '▼' : '▶'} コード</span>
               </button>
@@ -265,6 +273,8 @@ export function PracticeStatsPage() {
   const filter = ROW_FILTERS.find((f) => f === params.get('filter')) ?? 'all';
   const sort = useMemo(() => sortFromParam(params.get('sort'), isPracticeSortKey), [params]);
   const [selected, setSelected] = useState<{ studentId: string; taskId: string } | null>(null);
+  const regrade = useRegradeJob(examId, stats?.exam.canEdit ?? false, () => void reload());
+  const [confirmRegrade, setConfirmRegrade] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
@@ -317,6 +327,8 @@ export function PracticeStatsPage() {
   const strugglingCount = enrolled.filter((s) => strugglingTaskIds(s.tasks).length > 0).length;
   const totalSubmissions = enrolled.reduce((n, s) => n + s.submissionCount, 0);
 
+  const staleTasks = stats.tasks.filter((t) => t.staleCount > 0);
+
   return (
     <div className="page">
       <TopBar
@@ -346,6 +358,33 @@ export function PracticeStatsPage() {
             {error ?? downloadError}
           </p>
         )}
+      <RegradeStatus job={regrade.job} error={regrade.error} />
+      {staleTasks.length > 0 && !regrade.busy && (
+        <div role="status" className="callout callout--warning mb-4 flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className="font-bold">提出の後に変更された問題があります。</span>
+            {staleTasks.map((t) => `${t.order + 1}. ${t.title}（${t.staleCount}件）`).join('、')}
+            の判定は、変更前のテストケース・比較設定・配点によるものです。
+          </span>
+          {stats.exam.canEdit && (
+            <button type="button" className="btn" onClick={() => setConfirmRegrade(true)}>
+              再採点する
+            </button>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirmRegrade}
+        title="提出の再採点"
+        message="変更された問題について、生徒ごとの最新の提出と正解した提出を、現在のテストケース・比較設定・配点で採点し直します。生徒の「正解済み」とこの画面は新しい判定になり、提出したときの判定も履歴に残ります。よろしいですか？"
+        confirmLabel="再採点する"
+        tone="primary"
+        onConfirm={() => {
+          setConfirmRegrade(false);
+          void regrade.start({ scope: 'stale' });
+        }}
+        onCancel={() => setConfirmRegrade(false)}
+      />
       <Section title="概要">
       <StatStrip
         label="演習の概要"

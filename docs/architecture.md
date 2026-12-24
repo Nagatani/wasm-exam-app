@@ -101,6 +101,7 @@ sequenceDiagram
 - 同じ見回りが、ブラウザを閉じたまま時間切れになった受験も締切時刻で提出します。
 - judge を同時に使う数には上限があり（`JUDGE_CONCURRENCY`）、待っている人のいる処理（Java の演習の提出、教員の検証）を裏の採点より先に通します（`server/src/lib/executionQueue.ts`）。
 - 一度記録した `submissions` を変えるのは、教員による「再採点」と「差し戻し」だけです。
+- 演習の再採点は `practice_submissions` の元の判定を変えず、`regraded…` の列に書きます。進み具合や統計は、DB が計算する `currentStatus`・`currentScore`（再採点があればその値、なければ元の値）を読みます。
 - 採点に使う設定（配点・比較設定・テストケース）が変わると、DB のトリガーが `tasks.gradingChangedAt` を更新します。`submissions.gradedAt` がそれより古い提出が「再採点が必要」です。再採点は提出1件ずつ、合計点と同じトランザクションで書きます。
 
 ## 演習の流れ
