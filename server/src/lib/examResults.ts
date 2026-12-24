@@ -11,6 +11,8 @@ import {
   settlingHeldUntil,
   studentClosesAt,
 } from './attempts.ts';
+import { examDevices } from './attemptDevices.ts';
+import { orderForStudent } from './taskOrder.ts';
 import { NO_MARKS } from './signalReviews.ts';
 import { examNotices } from './examNotices.ts';
 import { resultObjectives } from './examObjectives.ts';
@@ -82,6 +84,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     : [];
   const commentedIds = new Set(commented.map((f) => f.submissionId));
   const activityByAttempt = await attemptActivityTotals(attemptIds);
+  const devicesByStudent = await examDevices(examId);
   const marksOf = await latestAttemptMarks([examId]);
   const submissionByStudentTask = new Map<string, (typeof submissions)[number]>();
   for (const s of submissions) {
@@ -165,7 +168,12 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       extraAttempts,
       lateClosesAt,
       activity: attempt ? (activityByAttempt.get(attempt.id) ?? EMPTY_SUMMARY) : null,
+      devices: devicesByStudent.get(student.id) ?? [],
+      taskNumbers: exam.shuffleTasks
+        ? orderForStudent(exam, student.id, exam.tasks).map((t) => exam.tasks.find((own) => own.id === t.id)!.order + 1)
+        : null,
       gradedAttemptId: attempt?.id ?? null,
+      gradedAttemptNumber: attempt?.attemptNumber ?? null,
       ...(attempt ? marksOf(attempt.id) : NO_MARKS),
     };
   });
@@ -179,6 +187,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       resultsReleased: exam.resultsReleased,
       solutionsReleased: exam.solutionsReleased,
       scoresHeld: exam.scoresHeld,
+      shuffleTasks: exam.shuffleTasks,
     },
     notices: await examNotices(exam.id),
     settlingHeldUntil: settlingHeldUntil(),
@@ -231,6 +240,8 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     '個別の受付終了',
     '履修',
     ...ACTIVITY_CSV_HEADER,
+    '端末の数',
+    '接続元の IP アドレス',
     ...SIGNAL_CSV_HEADER,
   ];
 
@@ -263,6 +274,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     student.lateClosesAt ? formatLocalDateTime(student.lateClosesAt) : '',
     student.enrolled ? '履修中' : '履修外',
     ...activityCsvCells(student.activity),
+    ...deviceCsvCells(student),
     ...signalCsvCells(student),
   ]);
 
@@ -271,6 +283,13 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     asciiFilename: `exam-results-${results.exam.id}.csv`,
     utf8Filename: `${results.exam.title}-成績.csv`,
   };
+}
+
+// Of the graded attempt, like the columns around them.
+function deviceCsvCells({ devices, gradedAttemptNumber }: StudentResultRow): string[] {
+  const own = devices.filter((d) => d.attemptNumber === gradedAttemptNumber);
+  if (own.length === 0) return ['', ''];
+  return [String(new Set(own.map((d) => d.device)).size), [...new Set(own.map((d) => d.ip))].join(' ')];
 }
 
 const ATTEMPT_STATE_LABEL: Record<Api.AttemptState, string> = {

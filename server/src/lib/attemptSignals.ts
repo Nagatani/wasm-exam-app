@@ -1,5 +1,6 @@
 import { SIGNAL_GROUP_LABEL, SIGNAL_LIMITS as L, SIGNALS } from '../../../shared/attemptSignals.js';
 import type { AttemptSignal, SignalGroup, SignalKind } from '../../../shared/attemptSignals.js';
+import { deviceSignals, type DeviceRow } from './attemptDevices.ts';
 import { sql } from './db.ts';
 import type { SubmissionStatus } from './dbTypes.ts';
 import { applyReview, NO_MARKS, signalReviews, type Marks } from './signalReviews.ts';
@@ -220,9 +221,25 @@ export async function latestAttemptMarks(examIds: string[]): Promise<(attemptId:
       median(of.map((r) => r.timeSpentSeconds)),
     ]),
   );
+  const deviceRows = await sql<(DeviceRow & { examId: string })[]>`
+    SELECT d."attemptId", d."deviceId", d.ip, d."firstSeenAt", d."lastSeenAt", a."examId", u."studentNumber"
+    FROM (
+      SELECT DISTINCT ON ("examId", "studentId") id, "examId", "studentId" FROM exam_attempts
+      WHERE "examId" IN ${sql(examIds)} AND status = 'SUBMITTED'
+      ORDER BY "examId", "studentId", "attemptNumber" DESC
+    ) a
+    JOIN attempt_devices d ON d."attemptId" = a.id
+    JOIN users u ON u.id = a."studentId"
+    ORDER BY d."firstSeenAt", d."deviceId", d.ip`;
+  const byDevice = new Map([...groupBy(deviceRows, (r) => r.examId).values()].flatMap((own) => [...deviceSignals(own)]));
   return withReviews(
     examIds,
-    new Map([...groupBy(rows, (r) => r.attemptId)].map(([id, tasks]) => [id, attemptSignals(tasks, medians)])),
+    new Map(
+      [...groupBy(rows, (r) => r.attemptId)].map(([id, tasks]) => [
+        id,
+        [...attemptSignals(tasks, medians), ...(byDevice.get(id) ?? [])],
+      ]),
+    ),
   );
 }
 

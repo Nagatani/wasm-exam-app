@@ -1750,6 +1750,7 @@ export function buildSampleExam(mode: SampleMode, language: Language): PortableE
       defaultLanguage: language,
       editorCompletion: true,
       practiceDuringExam: false,
+      shuffleTasks: false,
       isTrial: false,
     },
     objectives: set.entries.map((e) => e.problem.objective),

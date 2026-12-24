@@ -116,6 +116,7 @@ export function ExamSettingsTab({
         isTrial: sent.mode === 'EXAM' && sent.isTrial,
         editorCompletion: sent.editorCompletion,
         practiceDuringExam: sent.mode === 'EXAM' && sent.practiceDuringExam,
+        shuffleTasks: sent.mode === 'EXAM' && sent.shuffleTasks,
         dueAt: sent.mode === 'PRACTICE' ? sent.dueAt : null,
         scoresHeld: sent.mode === 'EXAM' && sent.scoresHeld,
         startCode: (sent.mode === 'EXAM' && sent.startCode?.trim()) || null,
@@ -326,6 +327,22 @@ export function ExamSettingsTab({
                   お試し試験にする
                   <span className="block text-xs text-muted">
                     タイマー・自動保存・最終提出の流れに慣れるための試験です。採点はされますが、ダッシュボードの成績の平均や提出率には含めません。生徒の一覧には「お試し」と表示されます。
+                  </span>
+                </span>
+              </label>
+            )}
+            {exam.mode === 'EXAM' && (
+              <label className="mt-3 flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={exam.shuffleTasks}
+                  onChange={(e) => setExam({ ...exam, shuffleTasks: e.target.checked })}
+                />
+                <span>
+                  問題の順番を生徒ごとに変える
+                  <span className="block text-xs text-muted">
+                    生徒の画面の「問題 1」「問題 2」…が人によって別の問題になります。口頭や連絡で問題を指すときは、番号ではなくタイトルを使ってください。前の問題の続きになっている試験には向きません。受験中の生徒がいる間は変えられません。
                   </span>
                 </span>
               </label>

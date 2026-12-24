@@ -274,6 +274,7 @@ export function ExamResultsPage() {
               taking={results.students.filter((s) => s.state === 'IN_PROGRESS')}
               shown={isFiltering(filters) ? visibleStudents.filter((s) => s.state === 'IN_PROGRESS') : null}
               notices={results.notices}
+              shuffled={results.exam.shuffleTasks}
               heldUntil={results.settlingHeldUntil}
               onChanged={reload}
             />

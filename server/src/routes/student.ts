@@ -17,6 +17,7 @@ import {
   submitAttempt,
   assertNotTakingExam,
 } from '../lib/studentExams.ts';
+import { recordDevice } from '../lib/attemptDevices.ts';
 import { runAndJudge } from '../lib/execution.ts';
 import { createClaim } from '../lib/codeClaims.ts';
 import { codeField } from '../lib/judgeLimits.ts';
@@ -63,6 +64,7 @@ const startSchema = z.object({ startCode: z.string().max(200).optional() });
 studentRouter.post('/exams/:examId/attempts', async (req, res) => {
   const { startCode } = parseRequest(startSchema, req.body);
   const { created, attempt } = await startAttempt(req.params.examId, req.user!.id, startCode);
+  await recordDevice(req, req.params.examId);
   res.status(created ? 201 : 200).json({ attempt });
 });
 
@@ -74,6 +76,7 @@ studentRouter.get('/exams/:examId', async (req, res) => {
 
 // Polled by the answering pages: messages, deadline, corrected statements.
 studentRouter.get('/exams/:examId/live', async (req, res) => {
+  await recordDevice(req, req.params.examId);
   res.json(await getExamLive(req.params.examId, req.user!.id));
 });
 
@@ -84,6 +87,7 @@ studentRouter.get('/exams/:examId/live', async (req, res) => {
 studentRouter.get('/tasks/:taskId', async (req, res) => {
   const userId = req.user!.id;
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId);
+  await recordDevice(req, task.examId);
   const [draft] = await sql<TaskDraft[]>`
     SELECT * FROM task_drafts WHERE "attemptId" = ${attempt.id} AND "taskId" = ${task.id}`;
 
@@ -117,6 +121,7 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   // The save the client sends at time-up may arrive just after the deadline
   // (lib/attempts.ts DRAFT_GRACE_MS).
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId);
+  await recordDevice(req, task.examId);
   const { draft, conflict } = await saveDraft(attempt.id, task.id, input, expectedCode);
   if (conflict) {
     const { code, updatedAt, keystrokeCount, pasteCount, pastedCharCount, timeSpentSeconds } = draft;
@@ -153,6 +158,7 @@ studentRouter.post('/tasks/:taskId/activity', async (req, res) => {
 // runAndJudge, shared with practice mode's run and submit).
 studentRouter.post('/tasks/:taskId/run', async (req, res) => {
   const { task } = await findStudentExamTask(req.params.taskId, req.user!.id);
+  await recordDevice(req, task.examId);
   res.json(await runAndJudge(req, res, task, req.user!.id, { previewOnly: true }));
 });
 
@@ -164,6 +170,7 @@ studentRouter.post('/tasks/:taskId/run', async (req, res) => {
 // draft (and its code, to spot unsaved local edits). 404 if there is no in-progress attempt; 409 if the deadline passed and it
 // was auto-finalized as a result of this call.
 studentRouter.get('/exams/:examId/attempt', async (req, res) => {
+  await recordDevice(req, req.params.examId);
   res.json(await getAttemptReview(req.params.examId, req.user!.id));
 });
 
@@ -171,6 +178,7 @@ studentRouter.get('/exams/:examId/attempt', async (req, res) => {
 // every drafted task on the judge in the background (lib/grading.ts). The
 // body is ignored — the saved drafts are what gets graded.
 studentRouter.post('/exams/:examId/submit', async (req, res) => {
+  await recordDevice(req, req.params.examId);
   res.status(202).json(await submitAttempt(req.params.examId, req.user!.id));
 });
 

@@ -160,6 +160,8 @@ export interface Exam {
   // 入力補完 on the task pages (src/runner/monacoCompletions.ts).
   editorCompletion: boolean;
   practiceDuringExam: boolean;
+  // EXAM only: each student gets the tasks in an order of their own (lib/taskOrder.ts).
+  shuffleTasks: boolean;
   // 目安の期限 (PRACTICE only): submits stay open after it.
   dueAt: Date | null;
   // EXAM only: scores and verdicts wait for the teacher's 返却.
@@ -265,6 +267,16 @@ export interface SubmissionFeedback {
   authorId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+// attempt_devices — 受験した端末 (lib/attemptDevices.ts)
+export interface AttemptDevice {
+  attemptId: string;
+  deviceId: string;
+  ip: string;
+  userAgent: string;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
 }
 
 // signal_reviews — 気になる点 looked into (lib/signalReviews.ts)

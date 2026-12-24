@@ -18,6 +18,7 @@ export function examFormKey(e: ExamDetail): string {
     isTrial: e.isTrial,
     editorCompletion: e.editorCompletion,
     practiceDuringExam: e.practiceDuringExam,
+    shuffleTasks: e.shuffleTasks,
     dueAt: e.dueAt,
     scoresHeld: e.scoresHeld,
     startCode: e.startCode,

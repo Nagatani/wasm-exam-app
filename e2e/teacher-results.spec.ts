@@ -38,6 +38,10 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   };
 
   const exam = await createSet({ title: 'E2E 成績の確認', mode: 'EXAM', timeLimitMinutes: 30 }, ['足し算', '引き算']);
+  await page.goto(`/teacher/exams/${exam.id}/settings`);
+  await page.getByRole('checkbox', { name: /^問題の順番を生徒ごとに変える/ }).check();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText('保存しました')).toBeVisible();
   const answer = async (studentNumber: string, codes: string[], submit: boolean) => {
     const student = await playwright.request.newContext({ baseURL });
     await apiLogin(student, studentNumber);
@@ -102,6 +106,10 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   await expect(row('results03')).toHaveCount(0);
   await row('results02').getByRole('button', { name: /の詳細を開く$/ }).click();
   await expect(page.getByRole('list', { name: /の気になる点$/ })).toContainText('コンパイルエラーのまま提出：問2');
+  const devices = page.getByRole('region', { name: /の受験した端末$/ });
+  await expect(devices).toContainText('端末1');
+  await expect(devices).toContainText(/::1|127\.0\.0\.1/);
+  await expect(page.getByText('この生徒の画面での問題の順番')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('signals.png'), fullPage: true });
   await marks.getByRole('button', { name: 'コンパイルエラーのまま提出 1人' }).click();
   await expect(row('results03')).toBeVisible();

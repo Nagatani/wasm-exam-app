@@ -75,7 +75,26 @@ export interface ApiResponse<T = any> {
 }
 
 export class Client {
-  private cookie = '';
+  private jar = new Map<string, string>();
+
+  private get cookie(): string {
+    return [...this.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  }
+
+  private keep(res: Response): void {
+    for (const c of res.headers.getSetCookie()) {
+      const [pair = ''] = c.split(';');
+      const at = pair.indexOf('=');
+      // A cleared cookie (logout) comes back with an empty value.
+      if (at === pair.length - 1) this.jar.delete(pair.slice(0, at));
+      else this.jar.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+  }
+
+  // Uses another client's browser: its device cookie.
+  sameBrowserAs(other: Client): void {
+    this.jar.set('device_id', other.jar.get('device_id')!);
+  }
 
   async request<T = any>(method: string, path: string, body?: unknown): Promise<ApiResponse<T>> {
     const isForm = body instanceof FormData;
@@ -88,11 +107,7 @@ export class Client {
       },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
-    for (const c of res.headers.getSetCookie()) {
-      const [pair] = c.split(';');
-      // A cleared cookie (logout) comes back with an empty value.
-      this.cookie = pair.endsWith('=') ? '' : pair;
-    }
+    this.keep(res);
     // Decode by hand: res.text() silently strips a leading UTF-8 BOM, which
     // the CSV export deliberately sends (see server/src/lib/csv.ts).
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer());
@@ -107,8 +122,8 @@ export class Client {
 
   // A cookie's value as the server set it (e.g. the session token).
   cookieValue(name: string): string | null {
-    const [key, ...rest] = this.cookie.split('=');
-    return key === name ? decodeURIComponent(rest.join('=')) : null;
+    const value = this.jar.get(name);
+    return value === undefined ? null : decodeURIComponent(value);
   }
 
   // The session cookie, for a hand-made fetch (e.g. a raw, non-JSON body).
@@ -140,10 +155,7 @@ export class Client {
       },
       body: bytes ? Buffer.from(bytes) : undefined,
     });
-    for (const c of res.headers.getSetCookie()) {
-      const [pair] = c.split(';');
-      this.cookie = pair.endsWith('=') ? '' : pair;
-    }
+    this.keep(res);
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer());
     let parsed: unknown = null;
     try {

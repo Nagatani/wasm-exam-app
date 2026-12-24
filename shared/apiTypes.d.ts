@@ -121,11 +121,27 @@ export interface StudentResultRow<Time = string> {
   grading: boolean;
   // 操作の記録 of the graded attempt, summed over its tasks; null without one.
   activity: ActivitySummary | null;
+  // 受験した端末 of every attempt, the unfinished one included.
+  devices: AttemptDeviceView<Time>[];
+  // With shuffleTasks: the exam's own numbers of the tasks in the order this student sees them.
+  taskNumbers: number[] | null;
   // The attempt the scores and 気になる点 are of.
   gradedAttemptId: string | null;
+  gradedAttemptNumber: number | null;
   // 気になる点 of the graded attempt (shared/attemptSignals.js); empty without one.
   signals: AttemptSignal[];
   signalReview: SignalReview<Time> | null;
+}
+
+// One browser at one address an attempt was answered from (server/src/lib/attemptDevices.ts).
+export interface AttemptDeviceView<Time = string> {
+  attemptNumber: number;
+  // The student's browsers counted from 1, in the order they were first seen.
+  device: number;
+  ip: string;
+  userAgent: string;
+  firstSeenAt: Time;
+  lastSeenAt: Time;
 }
 
 // 受験中の連絡: a teacher's message to everyone taking the exam.
@@ -145,6 +161,7 @@ export interface ExamResults<Time = string> {
     solutionsReleased: boolean;
     // The students don't see scores and verdicts yet.
     scoresHeld: boolean;
+    shuffleTasks: boolean;
   };
   notices: ExamNotice<Time>[];
   // The server was started a moment ago: attempts past their deadline are
