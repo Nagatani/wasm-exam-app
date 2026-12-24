@@ -30,6 +30,10 @@ const server = createApp().listen(PORT, () => {
   console.log(`server listening on :${PORT}`);
 });
 
+// Longer than a reverse proxy keeps an idle connection (nginx: 60s): closed
+// first on this side, a request just sent on it would become a 502.
+server.keepAliveTimeout = 75_000;
+
 startSessionCleanup();
 startGradingSweeper();
 

@@ -1,6 +1,9 @@
 # Sourced by backup-db.sh / restore-db.sh (not run directly).
 #
-# Sets DATABASE_URL from the environment, or else from server/.env — read as
+# takes_prod "$@" reads a leading --prod (topology B, docker-compose.prod.yml):
+# BACKUP_PROD=1, and ENV_FILE is the file DATABASE_URL is read from.
+#
+# Sets DATABASE_URL from the environment, or else from ENV_FILE — read as
 # data, not `source`d: a password with & ; $ or spaces, or any other line of
 # the file, must not be run as shell. Then derives:
 #   PG_URL          the URL to hand to pg_dump / pg_restore (= DATABASE_URL).
@@ -22,13 +25,20 @@ env_file_value() {
   printf '%s' "$line"
 }
 
+takes_prod() {
+  if [ "${1:-}" = "--prod" ]; then BACKUP_PROD=1; fi
+  export BACKUP_PROD="${BACKUP_PROD:-}"
+  ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env"
+  if [ "$BACKUP_PROD" = "1" ]; then ENV_FILE="$ENV_FILE.prod.docker"; fi
+}
+
 load_database_url() {
   local env_file="$1"
   if [ -z "${DATABASE_URL:-}" ]; then
     DATABASE_URL="$(env_file_value "$env_file" DATABASE_URL)"
   fi
   if [ -z "${DATABASE_URL:-}" ]; then
-    echo "DATABASE_URL is not set (checked the environment and server/.env)." >&2
+    echo "DATABASE_URL is not set (checked the environment and $env_file)." >&2
     return 1
   fi
 

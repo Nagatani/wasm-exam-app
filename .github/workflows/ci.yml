@@ -265,6 +265,18 @@ jobs:
           docker compose -f docker-compose.prod.yml exec -T server test -f /app/server/uploads/ci-probe
           curl -fsS -H 'content-type: application/json' -d '{"studentNumber":"ci-teacher","password":"ci-password-1"}' \
             http://localhost:4000/api/auth/login > /dev/null
+      # The newest client on the runner; the database is outside the topology.
+      - name: Backup and restore with --prod
+        run: |
+          server/scripts/backup-db.sh --prod /tmp/backups
+          docker compose -f docker-compose.prod.yml exec -T server rm /app/server/uploads/ci-probe
+          docker compose -f docker-compose.prod.yml stop server
+          echo yes | BACKUP_DIR=/tmp/backups server/scripts/restore-db.sh --prod /tmp/backups/wasm-exam-*[0-9].dump
+          docker compose -f docker-compose.prod.yml start server
+          bash scripts/ci/wait-healthy.sh http://localhost:4000
+          docker compose -f docker-compose.prod.yml exec -T server test -f /app/server/uploads/ci-probe
+          curl -fsS -H 'content-type: application/json' -d '{"studentNumber":"ci-teacher","password":"ci-password-1"}' \
+            http://localhost:4000/api/auth/login > /dev/null
       - name: Logs on failure
         if: failure()
         run: docker compose -f docker-compose.prod.yml logs

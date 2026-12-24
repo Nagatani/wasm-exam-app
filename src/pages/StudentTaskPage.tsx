@@ -601,18 +601,18 @@ export function StudentTaskPage() {
 
   return (
     <div className="task-page">
-      <header className="flex flex-col gap-2 border-b border-default bg-surface px-4 py-2">
+      <header className="task-header">
         <a
           href="#main-content"
           className="skip-link"
         >
           本文へスキップ
         </a>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <h1 className="text-sm font-bold text-accent">
+        <div className="task-header__row">
+          <h1 className="task-header__title text-sm font-bold text-accent">
             問題 {task.order + 1}: {task.title}（{task.points}点）
           </h1>
-          <div className="flex items-center gap-3">
+          <div className="task-header__controls">
             {remainingMs !== null && <RemainingTime remainingMs={timeUp ? 0 : remainingMs} />}
             <div className="border-l border-default pl-3">
               <button
@@ -630,7 +630,7 @@ export function StudentTaskPage() {
         </div>
 
         {examTasks.length > 1 && (
-          <nav className="flex flex-wrap items-center gap-1.5" aria-label="問題一覧">
+          <nav className="task-header__tasks flex flex-wrap items-center gap-1.5" aria-label="問題一覧">
             {examTasks.map((t) => {
               const isCurrent = t.id === task.id;
               const isDrafted = draftedTaskIds.includes(t.id);
@@ -695,6 +695,11 @@ export function StudentTaskPage() {
       <div role="alert" className="sr-only">
         {timerAlert}
       </div>
+      {timerAlert && !timeUp && (
+        <p key={timerAlert} aria-hidden="true" className="timer-toast">
+          ⚠ {timerAlert}
+        </p>
+      )}
 
       {attemptId && <ExamNotices key={attemptId} attemptId={attemptId} notices={notices} />}
 

@@ -426,6 +426,86 @@
   .task-editor-slot {
     height: 28rem;
   }
+
+  /* The exam task page's header. While the page scrolls (below md), only its
+     controls — remaining time, 提出, menu — stay at the top: the boxes around
+     them give way (display: contents), or they would scroll off with these. */
+  .task-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--color-surface);
+  }
+  .task-header__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+  }
+  .task-header__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  @media (width < 48rem) {
+    .task-header,
+    .task-header__row {
+      display: contents;
+    }
+    .task-header__title,
+    .task-header__controls,
+    .task-header__tasks {
+      padding: var(--space-2) var(--space-4);
+      background-color: var(--color-surface);
+    }
+    .task-header__controls {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      justify-content: space-between;
+      gap: var(--space-2);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .task-header__controls .btn {
+      padding-inline: var(--space-2);
+      white-space: nowrap;
+    }
+    .task-header__tasks {
+      border-bottom: 1px solid var(--color-border);
+    }
+  }
+
+  /* 残り5分・1分: seen wherever the page is scrolled to, gone after 10s. Only
+     the delay counts, so it also holds with reduced motion. */
+  .timer-toast {
+    position: fixed;
+    bottom: var(--space-4);
+    left: 50%;
+    z-index: 40;
+    transform: translateX(-50%);
+    border-radius: var(--radius);
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--color-danger);
+    color: var(--color-on-accent);
+    font-weight: var(--weight-bold);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: timer-toast 0.3s 10s forwards;
+  }
+  @keyframes timer-toast {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
+  /* Where a finished run scrolls to (RunStatus), clear of the controls. */
+  .run-status {
+    scroll-margin-top: 4.5rem;
+  }
   @media (width >= 48rem) {
     .task-page {
       height: 100dvh;
