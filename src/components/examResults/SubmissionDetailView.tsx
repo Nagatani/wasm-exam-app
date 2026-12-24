@@ -1,5 +1,7 @@
 import type { SubmissionDetail } from '../../types/exam';
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
+import { setAttemptFeedback } from '../../api/exams';
+import { FeedbackEditor } from './FeedbackEditor';
 import { formatDateTime } from './format';
 import { SubmissionTaskCard } from './SubmissionTaskCard';
 
@@ -12,6 +14,7 @@ export function SubmissionDetailView({
   feedback,
   onSelectAttempt,
   onFeedbackSaved,
+  onAttemptFeedbackSaved,
 }: {
   examId: string;
   detail: SubmissionDetail;
@@ -20,8 +23,10 @@ export function SubmissionDetailView({
   feedback: FeedbackDrafts;
   onSelectAttempt: (attemptNumber: number) => void;
   onFeedbackSaved: (submissionId: string, comment: string | null) => void;
+  onAttemptFeedbackSaved: (attemptId: string, comment: string | null) => void;
 }) {
   const isLatest = detail.attemptNumber === detail.latestAttemptNumber;
+  const attempt = detail.attempts.find((a) => a.attemptNumber === detail.attemptNumber);
   return (
     <div className="mt-2 space-y-4">
       {detail.attempts.length > 1 && (
@@ -61,6 +66,21 @@ export function SubmissionDetailView({
             return a ? ` ・ 提出 ${formatDateTime(a.submittedAt)}` : '';
           })()}
         </p>
+      )}
+      {attempt && (
+        <FeedbackEditor
+          key={attempt.id}
+          targetId={attempt.id}
+          taskId=""
+          save={(comment) => setAttemptFeedback(examId, attempt.id, comment)}
+          heading="試験全体への講評"
+          placeholder="例: 全体によく書けています。次は変数名も工夫してみましょう。"
+          saved={attempt.feedback}
+          feedback={feedback}
+          readOnly={readOnly}
+          label="試験全体への講評"
+          onSaved={(comment) => onAttemptFeedbackSaved(attempt.id, comment)}
+        />
       )}
       {detail.tasks.map((t) => (
         <SubmissionTaskCard

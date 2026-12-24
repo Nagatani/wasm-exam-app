@@ -177,7 +177,14 @@ export interface CourseGrades<Time = string> {
 // GET /api/courses/:courseId/students/:studentId/record
 export interface CourseStudentItem<Time = string> extends CourseGradeItem {
   cell: CourseGradeCell<Time>;
-  attempts: { attemptNumber: number; status: AttemptState; score: number | null; submittedAt: Time | null }[];
+  attempts: {
+    attemptNumber: number;
+    status: AttemptState;
+    score: number | null;
+    submittedAt: Time | null;
+    // 講評, the comment on the whole attempt.
+    feedback: string | null;
+  }[];
   comments: { attemptNumber: number; taskOrder: number; taskTitle: string; comment: string }[];
   // A practice set's tasks (none for an exam).
   tasks: { order: number; title: string; submissionCount: number; solved: boolean }[];

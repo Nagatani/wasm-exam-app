@@ -172,7 +172,7 @@ erDiagram
 | 操作履歴 | `audit_logs` |
 | クラス・連絡 | `courses`、`enrollments`、`announcements` |
 | 作問 | `exams`、`exam_editors`（共同担当者）、`exam_objectives`（学習のねらい）、`tasks`、`test_cases`、`solutions` |
-| 試験 | `exam_attempts`、`task_drafts`、`submissions`、`submission_feedback`（コメント）、`exam_time_extensions`（時間延長）、`exam_attempt_grants`（追加受験） |
+| 試験 | `exam_attempts`、`task_drafts`、`submissions`、`submission_feedback`（コメント）、`code_claims`（未保存コードの申告）、`exam_time_extensions`（時間延長）、`exam_attempt_grants`（追加受験） |
 | 演習 | `practice_submissions`、`practice_notes`（自分用メモ） |
 | 操作の記録 | `activity_logs` |
 

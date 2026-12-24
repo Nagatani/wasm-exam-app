@@ -1,6 +1,7 @@
 import type { DeletionImpact } from '../types/exam';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
+  CodeClaim,
   ComparisonMode,
   ExamDetail,
   ExamMode,
@@ -183,6 +184,31 @@ export function setSubmissionFeedback(examId: string, submissionId: string, comm
   return apiFetch<{ feedback: string | null }>(`/api/exams/${examId}/submissions/${submissionId}/feedback`, {
     method: 'PUT',
     body: JSON.stringify({ comment }),
+  });
+}
+
+// 講評: the comment on a whole attempt (empty removes it).
+export function setAttemptFeedback(examId: string, attemptId: string, comment: string) {
+  return apiFetch<{ feedback: string | null }>(`/api/exams/${examId}/attempts/${attemptId}/feedback`, {
+    method: 'PUT',
+    body: JSON.stringify({ comment }),
+  });
+}
+
+// 未保存コードの申告. Accepting one grades it on the judge first.
+export function getCodeClaims(examId: string) {
+  return apiFetch<{ claims: CodeClaim[] }>(`/api/exams/${examId}/code-claims`);
+}
+
+export function getPendingClaims() {
+  return apiFetch<{ exams: { id: string; title: string; count: number }[] }>('/api/exams/code-claims/pending/all');
+}
+
+export function decideCodeClaim(examId: string, claimId: string, accept: boolean, reply: string) {
+  return apiFetch<void>(`/api/exams/${examId}/code-claims/${claimId}/decision`, {
+    method: 'PUT',
+    timeoutMs: LONG_TIMEOUT_MS,
+    body: JSON.stringify({ accept, reply }),
   });
 }
 

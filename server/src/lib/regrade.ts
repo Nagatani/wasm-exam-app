@@ -233,7 +233,7 @@ async function regradeSubmission(actor: Actor, submissionId: string): Promise<Ch
       UPDATE submissions
       SET "overallStatus" = ${verdict.overallStatus}, score = ${verdict.score},
           results = ${verdict.results as never}, "gradedAt" = ${now}
-      WHERE id = ${sub.id}`;
+      WHERE id = ${sub.id} AND code = ${sub.code}`; // not if a claim replaced it meanwhile (lib/codeClaims.ts)
     if (count === 0) return false;
     if (sub.attemptId) {
       await tx`

@@ -19,6 +19,8 @@ export const ATTEMPT_STATUSES = ['IN_PROGRESS', 'SUBMITTED', 'GRADING'] as const
 export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
 export const RESET_REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
 export type ResetRequestStatus = (typeof RESET_REQUEST_STATUSES)[number];
+export const CLAIM_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
+export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 // users
 export interface User {
@@ -149,6 +151,24 @@ export interface ExamAttempt {
   status: AttemptStatus;
   submittedAt: Date | null;
   score: number | null;
+  // 講評: a teacher's comment on the whole attempt, shown to the student.
+  feedback: string | null;
+}
+
+// code_claims (lib/codeClaims.ts)
+export interface CodeClaim {
+  id: string;
+  attemptId: string;
+  taskId: string;
+  code: string;
+  note: string;
+  savedAt: Date;
+  createdAt: Date;
+  status: ClaimStatus;
+  reply: string;
+  decidedAt: Date | null;
+  // The submission an accepted claim replaced (null: there was none).
+  original: { code: string; overallStatus: SubmissionStatus; score: number } | null;
 }
 
 // task_drafts

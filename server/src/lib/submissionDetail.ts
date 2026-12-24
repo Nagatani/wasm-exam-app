@@ -25,6 +25,8 @@ export async function getSubmissionDetail(
     WHERE "examId" = ${examId} AND "studentId" = ${studentId} AND status = 'SUBMITTED'
     ORDER BY "attemptNumber"`;
   const attempts = submittedAttempts.map((a) => ({
+    id: a.id,
+    feedback: a.feedback,
     attemptNumber: a.attemptNumber,
     score: a.score ?? 0,
     startedAt: a.startedAt,
@@ -89,6 +91,17 @@ export async function getSubmissionDetail(
       };
     }),
   };
+}
+
+// PUT /api/exams/:examId/attempts/:attemptId/feedback: 講評, the comment on
+// the whole attempt (trimmed; empty deletes it).
+export async function setAttemptFeedback(examId: string, attemptId: string, comment: string): Promise<string | null> {
+  const feedback = comment.trim() || null;
+  const { count } = await sql`
+    UPDATE exam_attempts SET feedback = ${feedback}
+    WHERE id = ${attemptId} AND "examId" = ${examId} AND status = 'SUBMITTED'`;
+  if (count === 0) throw notFound('提出済みの受験が見つかりません。');
+  return feedback;
 }
 
 // PUT /api/exams/:examId/submissions/:submissionId/feedback: the comment the

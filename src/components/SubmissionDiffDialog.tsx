@@ -2,10 +2,12 @@ import { useMemo, useRef } from 'react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { diffLines, diffStats } from '../lib/lineDiff';
 
-// What changed between two of the student's practice submissions, line by
+// What changed between two versions of a student's code (two practice
+// submissions, or a claimed and a submitted one), line by
 // line: removed lines marked − on red, added lines + on green.
 export function SubmissionDiffDialog({
   open,
+  title = '前の提出との差分',
   oldLabel,
   newLabel,
   oldCode,
@@ -13,6 +15,7 @@ export function SubmissionDiffDialog({
   onClose,
 }: {
   open: boolean;
+  title?: string;
   oldLabel: string;
   newLabel: string;
   oldCode: string;
@@ -43,7 +46,7 @@ export function SubmissionDiffDialog({
         className="card relative flex max-h-[85vh] w-full max-w-3xl flex-col shadow-xl"
       >
         <h2 id="diff-dialog-title" className="mb-1 text-sm font-bold">
-          前の提出との差分
+          {title}
         </h2>
         <p className="mb-3 text-xs text-muted">
           {oldLabel} → {newLabel}（
@@ -56,7 +59,7 @@ export function SubmissionDiffDialog({
           ) : (
             <table className="w-full border-collapse font-mono text-xs">
               <caption className="sr-only">
-                行ごとの差分。− は前の提出から削除された行、+ は追加された行
+                行ごとの差分。− は削除された行、+ は追加された行
               </caption>
               <tbody>
                 {lines.map((l, i) => (

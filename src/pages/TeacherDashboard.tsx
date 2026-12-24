@@ -6,6 +6,7 @@ import { ClassOverview, TeacherOverviewStats } from '../components/teacher/Class
 import { TeacherExamList } from '../components/teacher/TeacherExamList';
 import { useTeacherOverview } from '../hooks/useTeacherOverview';
 import { GradingBacklogNotice } from '../components/teacher/GradingBacklogNotice';
+import { CodeClaimsNotice } from '../components/teacher/CodeClaimsNotice';
 import { ResetRequestsNotice } from '../components/teacher/ResetRequestsNotice';
 
 /**
@@ -27,6 +28,7 @@ export function TeacherDashboard() {
 
         <GradingBacklogNotice />
         <ResetRequestsNotice />
+        <CodeClaimsNotice />
         {dashboard && <TeacherOverviewStats dashboard={dashboard} />}
 
         <div className="page-section main-aside">

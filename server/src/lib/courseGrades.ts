@@ -151,8 +151,8 @@ export async function getCourseStudentRecord(
   const ids = grades.items.map((e) => e.id);
   const [attempts, comments, tasks] = ids.length
     ? await Promise.all([
-        sql<(Omit<AttemptRow, 'studentId' | 'score'> & { score: number | null })[]>`
-          SELECT "examId", "attemptNumber", status, score, "submittedAt" FROM exam_attempts
+        sql<(Omit<AttemptRow, 'studentId' | 'score'> & { score: number | null; feedback: string | null })[]>`
+          SELECT "examId", "attemptNumber", status, score, "submittedAt", feedback FROM exam_attempts
           WHERE "studentId" = ${studentId} AND "examId" IN ${sql(ids)} ORDER BY "attemptNumber"`,
         sql<{ examId: string; attemptNumber: number; taskOrder: number; taskTitle: string; comment: string }[]>`
           SELECT s."examId", a."attemptNumber", t."order" AS "taskOrder", t.title AS "taskTitle", f.comment

@@ -63,6 +63,17 @@ export function CourseStudentPage() {
                         .join(' ・ ')}
                     </p>
                   )}
+                  {exam.attempts.map(
+                    (a) =>
+                      a.feedback && (
+                        <p key={a.attemptNumber} className="mt-2 whitespace-pre-wrap text-sm">
+                          <span className="text-xs text-muted">
+                            {exam.attempts.length > 1 && `${a.attemptNumber}回目 ・ `}講評：
+                          </span>{' '}
+                          {a.feedback}
+                        </p>
+                      ),
+                  )}
                   {exam.comments.length > 0 && (
                     <ul aria-label={`${exam.title}へのコメント`} className="mt-2 space-y-1 text-sm">
                       {exam.comments.map((c) => (

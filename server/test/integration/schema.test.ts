@@ -4,6 +4,7 @@ import { sql, startServer, stopServer } from './helpers.ts';
 import { listMigrations } from '../../src/lib/migrate.ts';
 import {
   ATTEMPT_STATUSES,
+  CLAIM_STATUSES,
   EXAM_MODES,
   EXAM_STATUSES,
   RESET_REQUEST_STATUSES,
@@ -50,6 +51,7 @@ describe('database schema', () => {
     const sorted = (values: readonly string[]) => [...values].sort();
     expect(Object.fromEntries(Object.entries(enums).map(([k, v]) => [k, sorted(v)]))).toEqual({
       AttemptStatus: sorted(ATTEMPT_STATUSES),
+      ClaimStatus: sorted(CLAIM_STATUSES),
       ComparisonMode: sorted(COMPARISON_MODES),
       ExamMode: sorted(EXAM_MODES),
       ExamStatus: sorted(EXAM_STATUSES),

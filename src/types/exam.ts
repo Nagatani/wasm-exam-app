@@ -261,7 +261,39 @@ export interface SubmissionDetailTask {
   testCases: SubmissionDetailTestCase[];
 }
 
+// 未保存コードの申告 (server/src/lib/codeClaims.ts), as the results page lists it.
+export interface CodeClaim {
+  id: string;
+  studentId: string;
+  studentNumber: string;
+  displayName: string;
+  taskId: string;
+  taskTitle: string;
+  taskOrder: number;
+  points: number;
+  attemptNumber: number;
+  // The attempt that counts as the grade now.
+  gradedAttempt: number | null;
+  code: string;
+  note: string;
+  // By the student's device clock.
+  savedAt: string;
+  createdAt: string;
+  endedAt: string;
+  // The last draft that reached the server.
+  lastSavedAt: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  reply: string;
+  // What was submitted (for an accepted one: before it was replaced).
+  submittedCode: string | null;
+  submittedScore: number | null;
+  acceptedScore: number | null;
+}
+
 export interface SubmissionDetailAttempt {
+  id: string;
+  // 講評: the comment on the whole attempt.
+  feedback: string | null;
   attemptNumber: number;
   score: number;
   startedAt: string;

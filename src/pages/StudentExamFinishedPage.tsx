@@ -465,7 +465,15 @@ export function StudentExamFinishedPage() {
           )}
 
           {profile && attempt && (
-            <UnsentCodeNotice userId={profile.id} attemptId={attempt.id} tasks={exam.tasks} />
+            <UnsentCodeNotice
+              examId={exam.id}
+              userId={profile.id}
+              attemptId={attempt.id}
+              tasks={exam.tasks}
+              claims={result.claims}
+              canClaim={result.canClaim}
+              onClaimed={() => void loadResult().catch(() => {})}
+            />
           )}
 
           <div role="status" aria-live="polite">
@@ -543,6 +551,12 @@ export function StudentExamFinishedPage() {
                 <p className="mb-6 text-right text-lg font-bold">
                   合計: {attempt.score ?? 0} / {exam.totalPoints} 点
                 </p>
+                {attempt.feedback && (
+                  <p className="well mb-6 whitespace-pre-wrap p-3 text-sm">
+                    <span className="mb-1 block text-xs font-bold text-muted">先生からの講評</span>
+                    {attempt.feedback}
+                  </p>
+                )}
                 {!result.resultsReleased && (
                   <p className="mb-6 text-xs text-muted">
                     先生が結果を公開すると、問題ごとに自分のコードやテストケースの判定を見られるようになります。

@@ -1,5 +1,6 @@
 import type { StudentExamSummary } from '../../../shared/apiTypes.js';
 import { createHash } from 'node:crypto';
+import { claimsOpen, studentClaims } from './codeClaims.ts';
 import { sql, isUniqueViolation } from './db.ts';
 import type { Exam, ExamAttempt, ExamAttemptGrant, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
 import { groupBy, withTestCases } from './taskQueries.ts';
@@ -595,7 +596,10 @@ export async function getStudentResult(examId: string, userId: string) {
         score: null,
         submittedAt: gradingAttempt.submittedAt,
         startedAt: gradingAttempt.startedAt,
+        feedback: null,
       },
+      claims: await studentClaims(gradingAttempt.id),
+      canClaim: claimsOpen(exam, gradingAttempt),
       perTask: [],
     };
   }
@@ -617,7 +621,7 @@ export async function getStudentResult(examId: string, userId: string) {
   };
 
   if (!latestSubmitted) {
-    return { ...base, attempt: null, perTask: [] };
+    return { ...base, attempt: null, claims: [], canClaim: false, perTask: [] };
   }
 
   const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${latestSubmitted.id}`;
@@ -634,7 +638,11 @@ export async function getStudentResult(examId: string, userId: string) {
       score: latestSubmitted.score ?? 0,
       submittedAt: latestSubmitted.submittedAt,
       startedAt: latestSubmitted.startedAt,
+      // 講評, like the comments below.
+      feedback: latestSubmitted.feedback,
     },
+    claims: await studentClaims(latestSubmitted.id),
+    canClaim: claimsOpen(exam, latestSubmitted),
     perTask: exam.tasks.map((t) => {
       const s = subs.find((x) => x.taskId === t.id);
       return {

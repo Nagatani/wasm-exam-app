@@ -100,6 +100,17 @@ export function getStudentExamResult(examId: string) {
   return apiFetch<StudentExamResult>(`/api/student/exams/${examId}/result`);
 }
 
+// 未保存コードの申告: `savedAt` is this device's clock (epoch ms).
+export function sendCodeClaim(
+  examId: string,
+  claim: { attemptId: string; taskId: string; code: string; note: string; savedAt: number },
+) {
+  return apiFetch<{ ok: true }>(`/api/student/exams/${examId}/code-claims`, {
+    method: 'POST',
+    body: JSON.stringify({ ...claim, savedAt: new Date(claim.savedAt).toISOString() }),
+  });
+}
+
 export function getStudentResultTask(examId: string, taskId: string) {
   return apiFetch<StudentResultTask>(`/api/student/exams/${examId}/result/tasks/${taskId}`);
 }

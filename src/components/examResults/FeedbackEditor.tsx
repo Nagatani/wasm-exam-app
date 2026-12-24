@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { setSubmissionFeedback } from '../../api/exams';
 import { ApiError } from '../../api/client';
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ErrorText } from '../ErrorText';
 
 // The teacher's comment on one submission — the student sees it under that
-// task on their result page. Read-only viewers see it without the form. The
+// task on their result page — or on a whole attempt (講評, taskId ''). Read-only viewers see it without the form. The
 // text being written lives in the page (useFeedbackDrafts).
 export function FeedbackEditor({
-  examId,
-  submissionId,
+  targetId,
+  save,
+  heading = '生徒へのコメント',
+  placeholder,
   taskId,
   saved: savedComment,
   feedback,
@@ -17,8 +18,11 @@ export function FeedbackEditor({
   label,
   onSaved,
 }: {
-  examId: string;
-  submissionId: string;
+  // The submission's or attempt's id; keys the unsaved text.
+  targetId: string;
+  save: (comment: string) => Promise<{ feedback: string | null }>;
+  heading?: string;
+  placeholder: string;
   taskId: string;
   saved: string | null;
   feedback: FeedbackDrafts;
@@ -27,7 +31,7 @@ export function FeedbackEditor({
   onSaved: (comment: string | null) => void;
 }) {
   const saved = savedComment ?? '';
-  const text = feedback.drafts[submissionId] ?? saved;
+  const text = feedback.drafts[targetId] ?? saved;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
@@ -35,13 +39,13 @@ export function FeedbackEditor({
   const used = feedback.usedFor(taskId).filter((c) => c !== saved);
 
   function setText(next: string) {
-    feedback.setDraft(submissionId, next === saved ? null : next);
+    feedback.setDraft(targetId, next === saved ? null : next);
   }
 
   if (readOnly) {
     return saved ? (
       <p className="mb-2 whitespace-pre-wrap text-xs">
-        <span className="font-bold text-muted">生徒へのコメント: </span>
+        <span className="font-bold text-muted">{heading}: </span>
         {saved}
       </p>
     ) : null;
@@ -51,8 +55,8 @@ export function FeedbackEditor({
     setSaving(true);
     setError(null);
     try {
-      const { feedback: comment } = await setSubmissionFeedback(examId, submissionId, text);
-      feedback.setDraft(submissionId, null);
+      const { feedback: comment } = await save(text);
+      feedback.setDraft(targetId, null);
       if (comment) feedback.noteUsed(taskId, comment);
       onSaved(comment);
       setFlash(true);
@@ -64,11 +68,11 @@ export function FeedbackEditor({
     }
   }
 
-  const id = `feedback-${submissionId}`;
+  const id = `feedback-${targetId}`;
   return (
     <div className="mb-2">
       <label htmlFor={id} className="mb-1 block text-xs font-bold text-muted">
-        生徒へのコメント（結果画面に表示）
+        {heading}（結果画面に表示）
       </label>
       <textarea
         id={id}
@@ -79,7 +83,7 @@ export function FeedbackEditor({
         className="input w-full text-sm"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="例: 境界値（0 のとき）の扱いを見直しましょう。"
+        placeholder={placeholder}
       />
       <div className="mt-1 flex items-center gap-2">
         <button

@@ -22,6 +22,7 @@ import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
 import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { jsonBody } from '../lib/web.ts';
 import { sendCsv } from '../lib/csv.ts';
+import { acceptClaim, listClaims, pendingClaims, rejectClaim } from '../lib/codeClaims.ts';
 import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from '../lib/portableImages.ts';
 import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
 import { transferExams } from '../lib/examTransfer.ts';
@@ -35,7 +36,7 @@ import {
 import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
 import { deleteExam, examDeletionImpact } from '../lib/deletion.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
-import { getSubmissionDetail, setSubmissionFeedback } from '../lib/submissionDetail.ts';
+import { getSubmissionDetail, setAttemptFeedback, setSubmissionFeedback } from '../lib/submissionDetail.ts';
 import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
 import { getRegradeJob, startRegrade } from '../lib/regrade.ts';
 import { isJudgeConfigured } from '../lib/judgeClient.ts';
@@ -496,6 +497,11 @@ examsRouter.get('/:examId/deletion-impact', async (req, res) => {
   res.json(await examDeletionImpact(req.params.examId));
 });
 
+// The caller's exams with claims waiting (three segments: never an :examId route).
+examsRouter.get('/code-claims/pending/all', async (req, res) => {
+  res.json({ exams: await pendingClaims(req.user!) });
+});
+
 examsRouter.get('/:examId/results', async (req, res) => {
   const results = await getExamResults(req.params.examId);
   if (!results) throw notFound('試験が見つかりません。');
@@ -615,11 +621,14 @@ examsRouter.get('/:examId/regrade', async (req, res) => {
 // the same advice often fits many students.
 examsRouter.get('/:examId/feedback-comments', async (req, res) => {
   await assertCanEditExam(req.user!, req.params.examId);
+  // taskId '' = 講評, on whole attempts.
   const comments = await sql<{ taskId: string; comment: string; count: number }[]>`
-    SELECT s."taskId", f.comment, count(*)::int AS count
-    FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
-    WHERE s."examId" = ${req.params.examId}
-    GROUP BY s."taskId", f.comment ORDER BY count DESC, f.comment LIMIT 200`;
+    SELECT "taskId", comment, count(*)::int AS count FROM (
+      SELECT s."taskId", f.comment FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
+      WHERE s."examId" = ${req.params.examId}
+      UNION ALL
+      SELECT '', feedback FROM exam_attempts WHERE "examId" = ${req.params.examId} AND feedback IS NOT NULL
+    ) c GROUP BY "taskId", comment ORDER BY count DESC, comment LIMIT 200`;
   res.json({ comments });
 });
 
@@ -634,6 +643,30 @@ examsRouter.put('/:examId/submissions/:submissionId/feedback', async (req, res) 
   const { comment } = parseRequest(feedbackSchema, req.body);
   const feedback = await setSubmissionFeedback(req.params.examId, req.params.submissionId, comment, req.user!.id);
   res.json({ feedback });
+});
+
+// 講評: the same for a whole attempt.
+examsRouter.put('/:examId/attempts/:attemptId/feedback', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { comment } = parseRequest(feedbackSchema, req.body);
+  res.json({ feedback: await setAttemptFeedback(req.params.examId, req.params.attemptId, comment) });
+});
+
+// 未保存コードの申告 (lib/codeClaims.ts).
+examsRouter.get('/:examId/code-claims', async (req, res) => {
+  res.json({ claims: await listClaims(req.params.examId) });
+});
+
+const claimDecisionSchema = z.object({
+  accept: z.boolean(),
+  reply: z.string().trim().max(500, '返事は500文字以内で入力してください。').default(''),
+});
+
+examsRouter.put('/:examId/code-claims/:claimId/decision', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { accept, reply } = parseRequest(claimDecisionSchema, req.body);
+  await (accept ? acceptClaim : rejectClaim)(req.user!, req.params.examId, req.params.claimId, reply);
+  res.status(204).end();
 });
 
 // "差し戻し" (lib/studentAccommodations.ts resetStudentResults): irreversible.
