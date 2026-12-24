@@ -335,6 +335,8 @@ jobs:
         run: |
           docker build -q -t wasm-exam-lan-cli:1 scripts/lan-cli
           lan() { docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD -e LAN_BIND_ADDRESS wasm-exam-lan-cli:1 "$@"; }
+          # The container is root here (not on Windows, where files have no owner).
+          mkdir -p server/backups
           lan status
           lan backup
           dump=$(ls server/backups/wasm-exam-*[0-9].dump)
