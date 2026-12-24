@@ -19,6 +19,12 @@ test('each theme applies to the page and the editor, and survives a reload', asy
   const menuButton = page.getByRole('button', { name: 'メニューを開く', exact: true });
   const menu = page.getByRole('dialog', { name: 'メニュー', exact: true });
 
+  // Until one is picked: white, whatever the OS prefers, and nothing stored.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'white');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  expect(await page.evaluate(() => localStorage.getItem('wasm-exam-chosen-theme'))).toBeNull();
+
   for (const { id, scheme, label, background } of THEMES) {
     await menuButton.click();
     await menu.getByText(label, { exact: true }).click();

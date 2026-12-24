@@ -4,7 +4,7 @@
  * here: change a token and every component and utility follows.
  *
  * 1. Palette (--pal-*), one per theme (src/lib/theme.ts): white = neutral on
- *    pure white, light = Solarized Light, dark = Monokai Pro (the default),
+ *    pure white (the default), light = Solarized Light, dark = Monokai Pro,
  *    black = neutral on pure black. The
  *    Monaco editor themes (src/runner/monacoThemes.ts) use the same sources,
  *    so the page and the editor read as one surface.
@@ -19,7 +19,32 @@
  */
 
 @layer tokens {
+  /* The default comes first: `:root` is as specific as [data-theme], so it
+     must not follow the other palettes. */
   :root,
+  [data-theme='white'] {
+    /* Neutral grays on pure white; accents and editor colors after GitHub
+       Light, deepened where needed. */
+    color-scheme: light;
+    --pal-bg: #ffffff;
+    --pal-surface: #f3f4f6;
+    --pal-surface-hover: #e8eaed;
+    --pal-border: #d8dbe0;
+    --pal-border-strong: #7d848d;
+    --pal-muted: #545b64;
+    --pal-fg: #1f2328;
+    --pal-control: #ffffff;
+    --pal-control-hover: #eff1f3;
+    --pal-control-shadow: 0 1px 0 rgb(31 35 40 / 0.08);
+    --pal-on-accent: #ffffff;
+    --pal-red: #c2182b;
+    --pal-orange: #a84300;
+    --pal-yellow: #7d5600;
+    --pal-green: #116b2e;
+    --pal-purple: #6f42c1;
+    --pal-accent: #0b5cc4;
+  }
+
   [data-theme='dark'] {
     /* Monokai Pro (the official VS Code "Monokai Pro" filter). Native
        scrollbars and controls go dark with it. */
@@ -76,29 +101,6 @@
     --pal-purple: #5659aa;
     /* The main accent: Solarized's blue. */
     --pal-accent: #0063a7;
-  }
-
-  [data-theme='white'] {
-    /* Neutral grays on pure white; accents and editor colors after GitHub
-       Light, deepened where needed. */
-    color-scheme: light;
-    --pal-bg: #ffffff;
-    --pal-surface: #f3f4f6;
-    --pal-surface-hover: #e8eaed;
-    --pal-border: #d8dbe0;
-    --pal-border-strong: #7d848d;
-    --pal-muted: #545b64;
-    --pal-fg: #1f2328;
-    --pal-control: #ffffff;
-    --pal-control-hover: #eff1f3;
-    --pal-control-shadow: 0 1px 0 rgb(31 35 40 / 0.08);
-    --pal-on-accent: #ffffff;
-    --pal-red: #c2182b;
-    --pal-orange: #a84300;
-    --pal-yellow: #7d5600;
-    --pal-green: #116b2e;
-    --pal-purple: #6f42c1;
-    --pal-accent: #0b5cc4;
   }
 
   [data-theme='black'] {
