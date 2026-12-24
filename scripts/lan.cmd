@@ -1,6 +1,6 @@
 @echo off
 rem scripts\lan.sh for Windows: the same commands, run in a small container, so
-rem only Docker Desktop is needed. See docs/network-setup.md. (ASCII only: cmd
+rem only Docker Desktop is needed. See docs/setup-docker.md. (ASCII only: cmd
 rem misreads other characters in some code pages.)
 rem
 rem   scripts\lan.cmd up 192.168.1.10

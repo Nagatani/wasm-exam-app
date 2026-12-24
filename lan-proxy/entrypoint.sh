@@ -5,7 +5,7 @@ set -eu
 CA=/data/lan-ca
 
 if [ -f "$CA/host" ] && [ "$(cat "$CA/host")" != "$LAN_HOST" ]; then
-  echo "この CA は $(cat "$CA/host") 用です。$LAN_HOST では使えません（docs/network-setup.md の「URL を変える」）。" >&2
+  echo "この CA は $(cat "$CA/host") 用です。$LAN_HOST では使えません（docs/setup-docker.md の「IP アドレスやホスト名を変える」）。" >&2
   exit 1
 fi
 

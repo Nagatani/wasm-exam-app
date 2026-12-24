@@ -1,6 +1,6 @@
 # アーキテクチャ
 
-システム全体の仕組みを、初めてコードを読む人・運用する人向けにまとめたものです。なぜそうしているかは [`design-principles.md`](./design-principles.md)、実装上の約束の詳細は [`CLAUDE.md`](../CLAUDE.md)（英語）、構築の手順は [`operations.md`](./operations.md) にあります。
+システム全体の仕組みを、初めてコードを読む人・運用する人向けにまとめたものです。なぜそうしているかは [`design-principles.md`](./design-principles.md)、実装上の約束の詳細は [`CLAUDE.md`](../CLAUDE.md)（英語）、構築の手順は [`setup.md`](./setup.md) にあります。
 
 ## 全体像
 

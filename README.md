@@ -30,40 +30,30 @@
 
 詳しくは [`docs/architecture.md`](./docs/architecture.md) を参照してください。
 
-## 開発環境
+## セットアップ
 
-必要なもの：Node.js **26 以降**（LTS）、Docker。
+使い方に合う手順書を1つ選んでください。違いと選び方は[セットアップの選び方](./docs/setup.md)にあります。
 
-```bash
-npm ci
-npm --prefix server ci
-cp .env.example .env
-cp server/.env.example server/.env     # 開発用の既定値のままで動きます
-docker compose up -d db judge          # PostgreSQL（ホストの 5433番）と judge（127.0.0.1:4001）
-npm --prefix server run db:migrate     # DB のテーブルを作成（以後はマイグレーションが増えたときに実行）
-npm run dev:all                        # バックエンド（:4000）とフロントエンド（:5173）を起動
-```
+| 手順書 | 使う場面 |
+|---|---|
+| [1. 開発環境](./docs/setup-development.md) | アプリの開発、自分の PC での試用 |
+| [2. Docker での簡単セットアップ](./docs/setup-docker.md) | 学内 LAN で早く動かす。DB・HTTPS・証明書の配布ページまで一式を構築（Linux・Windows・macOS） |
+| [3. 組織の DNS と証明書を使う](./docs/setup-lan.md) | 学内 LAN で、DNS の登録と証明書の発行を組織に頼める |
+| [4. Linux への詳細セットアップ](./docs/setup-linux.md) | 学内 LAN で、DNS と証明書も自分で用意する |
 
-`http://localhost:5173` を開きます。**最初にサインアップしたアカウントが教員（管理者）になります**（2人目以降は生徒）。
+インターネットへの公開などは、[そのほかの公開方法](./docs/setup-other.md)を参照してください。
 
-コマンドやテストの一覧は [`docs/development.md`](./docs/development.md) にあります。
+### 学内 LAN で早く動かす場合（手順書2）
 
-## 本番環境
-
-フロントエンドのビルドを `server` が配信し、API と画面を1つのポート（4000番）で提供します。通常は `server` と judge をまとめてコンテナで動かす構成B を使います。
+Docker を入れたサーバーで、そのサーバーの IP アドレスを指定します（`192.168.1.10` は例。指定するのは初回だけです）。
 
 ```bash
-cp server/.env.prod.docker.example server/.env.prod.docker   # DATABASE_URL・CORS_ORIGIN を設定
-npm run docker:prod
+git clone https://github.com/Nagatani/wasm-exam-app.git
+cd wasm-exam-app
+scripts/lan.sh up 192.168.1.10      # Windows では scripts\lan.cmd up 192.168.1.10
 ```
 
-学内 LAN だけで使うなら、DB・HTTPS・証明書の配布ページまで含めた一式を、Docker だけで構築できます（[手順](./docs/network-setup.md#まとめて構築する)）。
-
-```bash
-scripts/lan.sh up 192.168.1.10   # このサーバーの IP アドレスかホスト名（Windows では scripts\lan.cmd）
-```
-
-構成の選び方、環境変数、必須の HTTP ヘッダー、バックアップなどは [`docs/operations.md`](./docs/operations.md) を参照してください。
+この後、使う PC に証明書を入れます。必要な準備と続きは[手順書2](./docs/setup-docker.md)にあります。
 
 ## ドキュメント
 
@@ -72,8 +62,9 @@ scripts/lan.sh up 192.168.1.10   # このサーバーの IP アドレスかホ�
 | [`docs/lecture-preparation.md`](./docs/lecture-preparation.md) | 教員向け（時系列）：学期初めの準備から試験の後までの手順とチェックリスト |
 | [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 教員向け（機能リファレンス）：試験・問題・テストケースの作り方、成績の確認、演習モード、AI機能 |
 | [`docs/languages.md`](./docs/languages.md) | 言語ごとの実行環境・入出力の書き方・制限、採点のルール |
-| [`docs/operations.md`](./docs/operations.md) | 本番の構築・設定・運用（judge、セキュリティ、アカウント、バックアップ、トラブル対応） |
-| [`docs/network-setup.md`](./docs/network-setup.md) | 公開方法ごとの設定（インターネット、学内 LAN、VPN など）：URL、DB の接続先、証明書、ファイアウォール |
+| [`docs/setup.md`](./docs/setup.md) | セットアップの選び方と、手順書1〜4 への入口 |
+| [`docs/setup-reference.md`](./docs/setup-reference.md) | セットアップの共通資料：URL と DB の設定、証明書の入れ方、公開後の確認、困ったとき |
+| [`docs/operations.md`](./docs/operations.md) | 構築後の運用と設定の詳細（judge、セキュリティ、アカウント、バックアップ、トラブル対応） |
 | [`docs/architecture.md`](./docs/architecture.md) | 全体の仕組み：構成要素、採点の流れ、信頼の境界、権限、データ |
 | [`docs/development.md`](./docs/development.md) | 開発者向け：ディレクトリ構成、コマンド、自動テスト、CI、依存の更新 |
 | [`docs/frontend-css.md`](./docs/frontend-css.md) | 開発者向け：フロントエンドの CSS 設計（デザイントークン、レイヤー、コンポーネント、補助クラス） |

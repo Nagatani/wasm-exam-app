@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The whole system for a LAN on this host (docker-compose.lan.yml): needs only
-# Docker (Compose 2.24+). See docs/network-setup.md「まとめて構築する」.
+# Docker (Compose 2.24+). See docs/setup-docker.md.
 #
 #   scripts/lan.sh up <IP address or host name>   build and start / upgrade
 #   scripts/lan.sh up                             the same host again
@@ -64,7 +64,7 @@ create_env() {
 }
 
 # Docker Desktop hands every connection over from one address of its own, which
-# would be recorded as each student's (docs/network-setup.md).
+# would be recorded as each student's (docs/setup-docker.md).
 set_record_ip() {
   local record=true
   grep -q '^RECORD_CLIENT_IP=' "$ENV_FILE" && return 0
@@ -126,7 +126,7 @@ up() {
     [ -n "$host" ] || fail "使い方: $SELF up <このサーバーの IP アドレスかホスト名>"
     create_env "$host"
   elif [ -n "$host" ] && [ "$host" != "$(env_value LAN_HOST)" ]; then
-    fail "この環境は $(env_value LAN_HOST) 用です。変える手順は docs/network-setup.md の「URL を変える」にあります。"
+    fail "この環境は $(env_value LAN_HOST) 用です。変える手順は docs/setup-docker.md の「IP アドレスやホスト名を変える」にあります。"
   fi
   set_record_ip
   host="$(env_value LAN_HOST)"

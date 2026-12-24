@@ -1,8 +1,8 @@
 # 運用ガイド
 
-講義で使う本番環境の構築・設定・運用の手順です。開発環境は [README の「開発環境」](../README.md#開発環境) を参照してください。
+本番環境の設定・運用のリファレンスです。**初めて構築するときは、[セットアップの選び方](./setup.md)から手順書を選んでください**。ここには、構築した後の運用と、設定の詳細をまとめています。
 
-インターネットに公開するか、学内 LAN だけで使うかで変わる設定（`DATABASE_URL`・`CORS_ORIGIN`・証明書・ファイアウォール）は、[公開方法ごとの設定](./network-setup.md)に手順があります。学内 LAN だけで使う環境は、DB と証明書も含めて[コマンド1つで構築](./network-setup.md#まとめて構築する)できます。
+コマンドは、手順書3・4 の構成B（`docker-compose.prod.yml`）と、構成A のものです。[手順書2（Docker での簡単セットアップ）](./setup-docker.md)で構築した場合は、起動・停止・バックアップ・更新に `scripts/lan.sh` を使い、ここの `docker compose -f docker-compose.prod.yml …` は `scripts/lan.sh compose …` に、`server/.env.prod.docker` は `.env.lan` に読み替えます（`.env.lan` に書けるのは、[手順書2 の「設定を変える」](./setup-docker.md#設定を変える)と、下の「Docker Compose」の表の judge の設定だけです）。
 
 ## 構成
 
@@ -40,26 +40,9 @@
 
 ## デプロイ手順（構成B・推奨）
 
-`docker-compose.prod.yml` が judge と `server`（フロントエンド同梱、イメージは `server/Dockerfile`）をまとめて起動します。本番は管理された PostgreSQL を前提としているため、このファイルに `db` サービスはありません。
+手順は、証明書と DNS の用意のしかたに応じて、[3. 組織の DNS と証明書を使う](./setup-lan.md)か [4. Linux への詳細セットアップ](./setup-linux.md)にあります。`docker-compose.prod.yml` が judge と `server`（フロントエンド同梱、イメージは `server/Dockerfile`）をまとめて起動します。PostgreSQL は別に用意するので、このファイルに `db` サービスはありません。
 
-```bash
-# 1. 取得
-git clone <リポジトリ> && cd wasm-exam-app
-
-# 2. サーバーの環境変数（server/.env ではなく server/.env.prod.docker）
-cp server/.env.prod.docker.example server/.env.prod.docker
-#   DATABASE_URL=postgresql://USER:PASS@到達できるホスト:5432/DBNAME
-#   CORS_ORIGIN=https://exam.example.ac.jp
-#   ALLOW_SIGNUP=false / TRUST_PROXY=1 は既定で設定済み
-#   JUDGE_URL は compose 側が http://judge:8080 に設定するので不要
-
-# 3. ビルドして起動（ホストに Node がなければ docker compose -f docker-compose.prod.yml up -d --build）
-npm run docker:prod
-
-# 4. 確認
-npm run smoke -- http://127.0.0.1:4000   # 下記「動作確認」
-docker compose -f docker-compose.prod.yml logs -f server
-```
+起動のコマンドは `docker compose -f docker-compose.prod.yml up -d --build` です（ホストに Node.js があれば、`npm run docker:prod` でも同じです）。
 
 - **DB マイグレーションは `server` コンテナの起動時に自動で適用されます**（`node server/dist/cli/migrate.js`。未適用のものがなければ何もしません）。適用に失敗した場合はサーバーを起動せずにコンテナが終了するので、`logs server` で原因を確認してください。手動で適用したい場合は `server/.env.prod.docker` に `MIGRATE_ON_START=false` を設定します。
 - リバースプロキシは `127.0.0.1:4000` に向けます。`server` のポート 4000 は**このホスト自身からの接続だけ**を受け付けます（外から直接 4000 番に接続しても届きません）。生徒・先生は、これまでどおりリバースプロキシの URL（`https://…`）からアクセスします。直接公開すると TLS を通らないうえ、`TRUST_PROXY=1` のもとで `X-Forwarded-For` を偽ってログイン試行の上限をすり抜けられるためです。Docker が公開するポートは ufw / firewalld の設定を通らないので、ファイアウォールでは防げません。
@@ -111,6 +94,8 @@ exam.example.ac.jp {
 
 ## デプロイ手順（構成A）
 
+DB・DNS・証明書・Caddy・ファイアウォールの用意は、[手順書3](./setup-lan.md)か[4](./setup-linux.md)と同じです。構成A の `server` は**すべてのアドレスで 4000 番を待ち受ける**ので、必ずファイアウォールで塞いでください（ufw が効きます）。DB の接続先は `localhost` と書けます。
+
 ```bash
 # 1. 取得
 git clone <リポジトリ> && cd wasm-exam-app
@@ -154,10 +139,12 @@ npm start
 
 ```bash
 git pull
-APP_VERSION=$(git rev-parse --short HEAD) npm run docker:prod   # judge・server を再ビルドして再起動（マイグレーションは起動時に適用）
+touch .env && sed -i '/^APP_VERSION=/d' .env
+echo "APP_VERSION=$(git rev-parse --short HEAD)" >> .env
+docker compose -f docker-compose.prod.yml up -d --build   # judge・server を作り直して再起動（マイグレーションは起動時に適用）
 ```
 
-`APP_VERSION` を付けると、その版の名前でイメージ（`wasm-exam-app-server`・`wasm-exam-app-judge`）が残り、前の版へすぐ戻せます。付けなければ `latest` です。以後の `docker compose` にも同じ値が必要なので、`docker-compose.prod.yml` と同じ場所の `.env` に書いておくと確実です。
+`APP_VERSION` は、イメージ（`wasm-exam-app-server`・`wasm-exam-app-judge`）に付ける版の名前です。版ごとにイメージが残るので、前の版へすぐ戻せます。`docker-compose.prod.yml` と同じ場所の `.env` に書くので、以後の `docker compose` も同じ版を使います（書かなければ `latest`）。
 
 **構成A**
 
@@ -188,7 +175,7 @@ npm run deploy
 | マイグレーションあり | server を止め、更新前のバックアップをリストアしてから、コードを戻します。**更新後に行われた受験・提出は失われます**。提出が始まっている場合は、戻さずに修正版を出すことを先に検討してください |
 
 - **構成A**：`git checkout <前の版>` → `npm run deploy` → server を再起動。
-- **構成B**：`git checkout <前の版>` のうえで、イメージが残っていれば `APP_VERSION=<前の版の短い名前> docker compose -f docker-compose.prod.yml up -d --no-build`、なければ `npm run docker:prod`。
+- **構成B**：`git checkout <前の版>` のうえで、イメージが残っていれば `.env` の `APP_VERSION` を前の版の短い名前に書き換えて `docker compose -f docker-compose.prod.yml up -d --no-build`、なければ `docker compose -f docker-compose.prod.yml up -d --build`。
 - 戻した後も `npm run smoke` で確認します。元の更新に戻るときは `git checkout main` です。
 
 マイグレーションの適用状況は、構成A では `npm --prefix server run db:status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
@@ -203,14 +190,14 @@ npm run deploy
 
 | 変数 | 既定 | 内容 |
 |---|---|---|
-| `DATABASE_URL` | なし（必須） | PostgreSQL の接続先（[書き方](./network-setup.md#database_url)） |
+| `DATABASE_URL` | なし（必須） | PostgreSQL の接続先（[書き方](./setup-reference.md#database_url)） |
 | `DATABASE_POOL_SIZE` | 10 | DB への最大接続数（1〜100） |
 | `DATABASE_TIMEOUT_SECONDS` | 30 | DB の1つの処理にかけてよい秒数。超えたら中止して 503 を返す（0 で無制限。マイグレーションは対象外） |
 | `PORT` | 4000 | 待ち受けるポート（構成B では変えないでください） |
 | `NODE_ENV` | なし（構成B のイメージは `production`） | `production` でセッション Cookie に `Secure` が付く（HTTPS 必須） |
-| `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン。生徒が開く URL のホスト名まで（[書き方](./network-setup.md#cors_origin)） |
+| `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン。生徒が開く URL のホスト名まで（[書き方](./setup-reference.md#cors_origin)） |
 | `TRUST_PROXY` | `false` | 信頼するリバースプロキシの段数（[ログイン・アカウントの保護](#ログインアカウントの保護)） |
-| `RECORD_CLIENT_IP` | `true` | `false` で、「受験した端末」に IP アドレスを記録しない（[Docker Desktop で動かす場合](./network-setup.md#docker-desktop-で動かす場合)） |
+| `RECORD_CLIENT_IP` | `true` | `false` で、「受験した端末」に IP アドレスを記録しない（[Docker Desktop で動かす場合](./setup-docker.md#docker-desktop-では-ip-アドレスを記録しない)） |
 | `ALLOW_SIGNUP` | `true` | `false` で新規登録を閉じる（同上） |
 | `LOGIN_MAX_FAILURES` / `LOGIN_MAX_FAILURES_PER_IP` / `LOGIN_LOCKOUT_MINUTES` | 10 / 300 / 15 | ログイン失敗の上限（学籍番号と IP の組 / IP 全体）とロックの分数（同上） |
 | `DISPLAY_TIME_ZONE` | `Asia/Tokyo` | 成績 CSV の提出日時のタイムゾーン |
@@ -380,7 +367,7 @@ C（clang ツールチェイン、初回 約106MB）と Python（Pyodide、初�
 
 Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自身から配信します。一斉取得が学内ネットワーク内で済み、試験中に外部 CDN が使えなくなっても影響を受けません。同一オリジンなので、追加のヘッダーや CSP の設定は要りません。
 
-- **構成B（コンテナ）**：`SELF_HOST_RUNTIMES=1 npm run docker:prod`（または `docker-compose.prod.yml` と同じ場所の `.env` に `SELF_HOST_RUNTIMES=1`）。イメージのビルド時に実行環境をダウンロードしてイメージに含め、フロントエンドも `/runtimes` を使うようにビルドします（ビルド時にだけ npm レジストリと Wasmer の CDN へのアクセスが必要です）。
+- **構成B（コンテナ）**：`docker-compose.prod.yml` と同じ場所の `.env` に `SELF_HOST_RUNTIMES=1` と書き、`docker compose -f docker-compose.prod.yml up -d --build` を実行します。イメージのビルド時に実行環境をダウンロードしてイメージに含め、フロントエンドも `/runtimes` を使うようにビルドします（ビルド時にだけ npm レジストリと Wasmer の CDN へのアクセスが必要です）。
 - **構成A（ホスト）**：
   ```bash
   node scripts/fetch-runtimes.mjs          # server/runtimes/ にダウンロード（RUNTIMES_DIR と同じ場所）

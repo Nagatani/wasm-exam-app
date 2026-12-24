@@ -1,6 +1,6 @@
 # 開発ガイド
 
-開発環境の作り方は [README の「開発環境」](../README.md#開発環境) を参照してください。ここではディレクトリ構成・コマンド・自動テスト・CI をまとめます。全体の仕組みは [`architecture.md`](./architecture.md)、設計判断の詳細は [`CLAUDE.md`](../CLAUDE.md)（英語）、変更の進め方は [`CONTRIBUTING.md`](../CONTRIBUTING.md) にあります。
+開発環境の作り方は [開発環境のセットアップ](./setup-development.md) を参照してください。ここではディレクトリ構成・コマンド・自動テスト・CI をまとめます。全体の仕組みは [`architecture.md`](./architecture.md)、設計判断の詳細は [`CLAUDE.md`](../CLAUDE.md)（英語）、変更の進め方は [`CONTRIBUTING.md`](../CONTRIBUTING.md) にあります。
 
 ## ディレクトリ構成
 
