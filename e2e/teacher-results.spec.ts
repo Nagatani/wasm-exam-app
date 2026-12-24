@@ -147,4 +147,18 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'CSVダウンロード' }).click();
   expect((await download).suggestedFilename()).toBe('E2E 演習の確認-演習の状況.csv');
+
+  // A corrected test case: the answers are judged again, on the real judge,
+  // and what they got when submitted stays in the history.
+  const [corrected] = practice.tasks[0].testCases;
+  const patched = await page.request.patch(`/api/test-cases/${corrected.id}`, { data: { expectedOutput: '999' } });
+  expect(patched.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByText('提出の後に変更された問題があります。')).toBeVisible();
+  await page.getByRole('button', { name: '再採点する' }).click();
+  await page.getByRole('alertdialog', { name: '提出の再採点' }).getByRole('button', { name: '再採点する' }).click();
+  await expect(page.getByText('再採点が終わりました：2 件を再採点、2 件で判定か得点が変わりました')).toBeVisible({ timeout: 30_000 });
+  await row('results01').getByRole('button', { name: /✗ 3回/ }).click();
+  await expect(panel.getByText(/提出時は AC/).first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('practice-regraded.png'), fullPage: true });
 });
