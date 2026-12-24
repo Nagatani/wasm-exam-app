@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from './client';
+import type { ExamNotice } from '../types/exam';
 import type {
   JudgeOutcome,
   JudgeVerdict,
@@ -36,6 +37,18 @@ export function listStudentExams() {
 
 export function getStudentExam(examId: string) {
   return apiFetch<StudentExamState>(`/api/student/exams/${examId}`);
+}
+
+// What a teacher changed while the exam is being taken (hooks/useExamLive.ts).
+export interface ExamLive {
+  deadline: string;
+  serverNow: string;
+  notices: ExamNotice[];
+  statementVersions: Record<string, string>;
+}
+
+export function getExamLive(examId: string) {
+  return apiFetch<ExamLive>(`/api/student/exams/${examId}/live`);
 }
 
 // Begin a new attempt, or resume the in-progress one. Explicit — visiting the

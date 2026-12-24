@@ -31,6 +31,12 @@ import { readLastTask } from '../lib/examLastTask';
 import { RemainingTime } from '../components/RemainingTime';
 import { UnsentCodeNotice } from '../components/student/UnsentCodeNotice';
 import { useNow } from '../hooks/useNow';
+import { useExamLive } from '../hooks/useExamLive';
+import { ExamNotices } from '../components/student/ExamNotices';
+import { formatTime } from '../lib/datetime';
+import type { ExamNotice } from '../types/exam';
+
+const HELD_POLL_MS = 10_000;
 
 type Mode = 'loading' | 'review' | 'result';
 
@@ -68,6 +74,7 @@ export function StudentExamFinishedPage() {
   const [submitting, setSubmitting] = useState(false);
   const { loadCount, retryNow, loadFailed } = useLoadRetry();
   const [submitStage, setSubmitStage] = useState<'none' | 'undrafted' | 'final'>('none');
+  const [notices, setNotices] = useState<ExamNotice[]>([]);
   const autoSubmittedRef = useRef(false);
   const pollStepRef = useRef(0);
   // The attempt's deadline on this device's clock (lib/serverClock), set
@@ -156,7 +163,7 @@ export function StudentExamFinishedPage() {
         // Submitted by the student, who was told about edits not saved: the
         // attempt's backups are moot. At time-up nobody chose to leave them
         // out, so they stay for the result view (UnsentCodeNotice).
-        if (profile && !deadlineReached) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
+        if (profile && !deadlineReached && !payload.heldUntil) clearBackups(examAttemptBackupPrefix(profile.id, payload.attempt.id));
         await loadResult();
       } catch (err) {
         // 409: the deadline passed first and the server finalized the
@@ -205,7 +212,7 @@ export function StudentExamFinishedPage() {
         }
         const deadline = deviceDeadline(p.attempt.deadline, p.serverNow);
         setLocalDeadline(deadline);
-        setDeadlineReached(Date.now() >= deadline);
+        setDeadlineReached(Date.now() >= deadline && !p.heldUntil);
         setMode('review');
       })
       .catch(async (err) => {
@@ -237,6 +244,20 @@ export function StudentExamFinishedPage() {
     const id = setTimeout(() => retryNow(), 0);
     return () => clearTimeout(id);
   }, [ranOut, retryNow]);
+
+  // Time ran out while the server was down: it waits a little before the
+  // auto-submit, for a teacher to extend the time. Ask until either happened.
+  const held = mode === 'review' && Boolean(payload?.heldUntil);
+  useEffect(() => {
+    if (!held) return;
+    const id = setInterval(retryNow, HELD_POLL_MS);
+    return () => clearInterval(id);
+  }, [held, retryNow]);
+
+  useExamLive(examId && mode === 'review' && !ranOut && !deadlineReached ? examId : null, (live) => {
+    setNotices(live.notices);
+    if (payload && live.deadline !== payload.attempt.deadline) retryNow();
+  });
 
   // Auto-submit an attempt whose deadline had passed when the page loaded.
   useEffect(() => {
@@ -320,7 +341,16 @@ export function StudentExamFinishedPage() {
             </p>
           )}
 
-          {pastDeadline && (
+          <ExamNotices key={payload.attempt.id} attemptId={payload.attempt.id} notices={notices} />
+
+          {payload.heldUntil && (
+            <p role="status" className="callout callout--warning mb-3 px-3 py-2 text-sm">
+              サーバーが止まっていた間に制限時間が終わりました。先生が時間を延長する場合に備えて、
+              {formatTime(payload.heldUntil)}ごろまで自動提出を待っています。延長されると、この画面から受験に戻れます。
+            </p>
+          )}
+
+          {pastDeadline && !payload.heldUntil && (
             <p className="mb-3 rounded bg-danger px-3 py-2 text-center text-sm font-bold text-on-accent">
               制限時間が終了しました。現在の下書きを自動提出します。
             </p>

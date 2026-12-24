@@ -84,6 +84,8 @@ export interface StudentTaskResponse {
   task: StudentTask;
   // Changes with anything of `task` (a correction made during the exam).
   taskVersion: string;
+  // Changes only with what the student reads of the task.
+  statementVersion: string;
   // The current attempt's saved draft for this task, if any.
   draft: StudentTaskDraft | null;
 }
@@ -121,6 +123,9 @@ interface AttemptReviewTask {
 export interface AttemptReview {
   attempt: { id: string; attemptNumber: number; startedAt: string; deadline: string };
   serverNow: string;
+  // Time is up, but the auto-submit waits until then: the server was down
+  // and a teacher may still extend the time.
+  heldUntil: string | null;
   // How many more times the exam can be taken after this submit (null = no limit).
   attemptsLeftAfter: number | null;
   exam: { id: string; title: string; totalPoints: number };

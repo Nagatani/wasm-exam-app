@@ -1,6 +1,6 @@
 import { sql } from './db.ts';
 import { config } from '../config.ts';
-import { settleExpiredAttemptsForExam } from './attempts.ts';
+import { examAccommodations, settleExpiredAttemptsForExam } from './attempts.ts';
 import { resumePendingGrading } from './grading.ts';
 import { checkJudgeHealth, isJudgeConfigured } from './judgeClient.ts';
 
@@ -31,10 +31,7 @@ export async function sweepGrading(now = Date.now()): Promise<SweepResult> {
     SELECT e.id, e."timeLimitMinutes", e."closesAt" FROM exams e
     WHERE e.mode = 'EXAM' AND EXISTS (SELECT 1 FROM exam_attempts a WHERE a."examId" = e.id AND a.status = 'IN_PROGRESS')`;
   for (const exam of exams) {
-    const extensions = await sql<{ studentId: string; extraMinutes: number }[]>`
-      SELECT "studentId", "extraMinutes" FROM exam_time_extensions WHERE "examId" = ${exam.id}`;
-    const extraByStudent = new Map(extensions.map((e) => [e.studentId, e.extraMinutes]));
-    settled += await settleExpiredAttemptsForExam(exam, extraByStudent, undefined, now);
+    settled += await settleExpiredAttemptsForExam(exam, await examAccommodations(exam.id), undefined, now);
   }
 
   // Re-queueing while the judge is still down would only burn retries.

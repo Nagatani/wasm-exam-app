@@ -8,6 +8,7 @@ import {
   findStudentExamTask,
   saveDraft,
   getAttemptReview,
+  getExamLive,
   getStudentExam,
   getStudentResult,
   listStudentExams,
@@ -52,6 +53,11 @@ studentRouter.post('/exams/:examId/attempts', async (req, res) => {
 // a previous attempt's evaluation (decision 2026-09-10).
 studentRouter.get('/exams/:examId', async (req, res) => {
   res.json(await getStudentExam(req.params.examId, req.user!.id));
+});
+
+// Polled by the answering pages: messages, deadline, corrected statements.
+studentRouter.get('/exams/:examId/live', async (req, res) => {
+  res.json(await getExamLive(req.params.examId, req.user!.id));
 });
 
 // ---------------------------------------------------------------------------
@@ -103,8 +109,8 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
     });
     return;
   }
-  // The page learns about a time extension or a corrected statement from its
-  // own autosaves, without polling.
+  // The page learns about a time extension or a corrected task at once from
+  // its own autosaves (and otherwise from /live).
   const { deadline } = await attemptView(attempt.id);
   res.json({
     ok: true,

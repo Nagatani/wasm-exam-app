@@ -12,6 +12,8 @@ import type {
   Exam,
   ExamAttempt,
   ExamAttemptGrant,
+  ExamLateAccess,
+  ExamNoticeRow,
   ExamEditor,
   ExamObjective,
   ExamTimeExtension,
@@ -43,6 +45,8 @@ interface Tables {
   exam_editors: ExamEditor;
   exam_objectives: ExamObjective;
   exam_attempt_grants: ExamAttemptGrant;
+  exam_late_access: ExamLateAccess;
+  exam_notices: ExamNoticeRow;
   sessions: Session;
   exams: Exam;
   exam_attempts: ExamAttempt;

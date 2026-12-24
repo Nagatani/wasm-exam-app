@@ -4,6 +4,7 @@ import { createApp } from './app.ts';
 import { sql } from './lib/db.ts';
 import { startSessionCleanup } from './lib/session.ts';
 import { resumePendingGrading } from './lib/grading.ts';
+import { holdSettling } from './lib/attempts.ts';
 import { startGradingSweeper } from './lib/gradingSweeper.ts';
 
 // A typo in a tuning knob must stop the server, not silently run on the
@@ -19,6 +20,10 @@ if (!config.judgeUrl()) {
     'config: JUDGE_URL is not set — exams cannot be graded (submits stay 採点中) and Java cannot run.',
   );
 }
+
+// Before the first request: a student's page would finalize an attempt whose
+// time ran out while the server was down.
+holdSettling(config.settleHoldSeconds() * 1000);
 
 const PORT = config.port();
 const server = createApp().listen(PORT, () => {

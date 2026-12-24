@@ -12,6 +12,12 @@ export function formatDateTime(iso: string | null | undefined, empty = NO_VALUE)
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// "9:05": a moment of today.
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getHours()}:${pad(d.getMinutes())}`;
+}
+
 // …with the seconds, where the order of two submissions may matter (titles).
 export function formatDateTimeSeconds(iso: string): string {
   return `${formatDateTime(iso)}:${pad(new Date(iso).getSeconds())}`;

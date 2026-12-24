@@ -40,7 +40,8 @@ import { getSubmissionDetail, setAttemptFeedback, setSubmissionFeedback } from '
 import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
 import { getRegradeJob, startRegrade } from '../lib/regrade.ts';
 import { isJudgeConfigured } from '../lib/judgeClient.ts';
-import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
+import { addExamNotice, deleteExamNotice } from '../lib/examNotices.ts';
+import { extendInProgress, resetStudentResults, setExtraAttempts, setLateAccess, setTimeExtension } from '../lib/studentAccommodations.ts';
 import {
   examObjectives,
   objectivesInputSchema,
@@ -578,6 +579,45 @@ examsRouter.put('/:examId/students/:studentId/time-extension', async (req, res) 
   const { extraMinutes } = input;
   await setTimeExtension(req.user!, req.params.examId, req.params.studentId, extraMinutes);
   res.json({ extraMinutes });
+});
+
+// After an outage: more time for everyone (of the listed) taking the exam now.
+const bulkExtensionSchema = z.object({
+  studentIds: z.array(z.string()).max(1000),
+  addMinutes: z.number().int().min(1).max(600),
+});
+
+examsRouter.post('/:examId/time-extensions', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { studentIds, addMinutes } = parseRequest(bulkExtensionSchema, req.body);
+  res.json({ extended: await extendInProgress(req.user!, req.params.examId, studentIds, addMinutes) });
+});
+
+// この生徒の受付終了; null removes it.
+const lateAccessSchema = z.object({ closesAt: z.coerce.date().nullable() });
+
+examsRouter.put('/:examId/students/:studentId/late-access', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { closesAt } = parseRequest(lateAccessSchema, req.body);
+  await setLateAccess(req.user!, req.params.examId, req.params.studentId, closesAt);
+  res.json({ closesAt });
+});
+
+// 受験中の連絡 (lib/examNotices.ts); the results carry the list.
+const noticeSchema = z.object({
+  body: z.string().trim().min(1, '連絡の内容を入力してください。').max(500, '連絡は500文字以内で入力してください。'),
+});
+
+examsRouter.post('/:examId/notices', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  await addExamNotice(req.user!, req.params.examId, parseRequest(noticeSchema, req.body).body);
+  res.status(201).json({ ok: true });
+});
+
+examsRouter.delete('/:examId/notices/:noticeId', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  await deleteExamNotice(req.user!, req.params.examId, req.params.noticeId);
+  res.status(204).end();
 });
 
 // One student's submitted code + per-test outcomes (lib/submissionDetail.ts);

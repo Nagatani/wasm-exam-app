@@ -31,7 +31,11 @@ import { TaskLoadError } from '../components/TaskLoadError';
 import { DraftSaveFailure } from '../components/DraftSaveStatus';
 import { useLoadRetry } from '../hooks/useLoadRetry';
 import { runInBrowser, useCodeRun } from '../hooks/useCodeRun';
+import { useExamLive } from '../hooks/useExamLive';
+import { ExamNotices } from '../components/student/ExamNotices';
 import { writeLastTask } from '../lib/examLastTask';
+import { correctedTasks, readSeenStatements, writeSeenStatement } from '../lib/examSeen';
+import type { ExamNotice } from '../types/exam';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useCodeBackup } from '../hooks/useCodeBackup';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
@@ -109,6 +113,10 @@ export function StudentTaskPage() {
   // those changes.
   const serverDeadlineRef = useRef<string | null>(null);
   const taskVersionRef = useRef<string | null>(null);
+  // Statements as last shown, and as they are now (hooks/useExamLive.ts).
+  const [seenStatements, setSeenStatements] = useState<Record<string, string>>({});
+  const [statementVersions, setStatementVersions] = useState<Record<string, string>>({});
+  const [notices, setNotices] = useState<ExamNotice[]>([]);
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
   const [customInput, setCustomInput] = useState('');
   const [customRunning, setCustomRunning] = useState(false);
@@ -161,7 +169,7 @@ export function StudentTaskPage() {
     if (!taskId || !examId) return;
     let cancelled = false;
     Promise.all([getStudentTask(taskId), getStudentExam(examId)])
-      .then(([{ task, draft, taskVersion }, state]) => {
+      .then(([{ task, draft, taskVersion, statementVersion }, state]) => {
         // A quicker switch to another task already replaced this load.
         if (cancelled) return;
         if (!state.attempt) {
@@ -172,6 +180,11 @@ export function StudentTaskPage() {
         setError(null);
         setTask(task);
         taskVersionRef.current = taskVersion;
+        // Corrected since the student last had it open.
+        const seen = readSeenStatements(state.attempt.id);
+        if (seen[task.id] && seen[task.id] !== statementVersion) setLiveChanges(['task']);
+        writeSeenStatement(state.attempt.id, task.id, statementVersion);
+        setSeenStatements({ ...seen, [task.id]: statementVersion });
         const initial = draft?.code ?? task.starterCode ?? '';
         setCode(initial);
         markSaved(initial);
@@ -281,7 +294,7 @@ export function StudentTaskPage() {
       }
       applyDeadline(reply.deadline, reply.serverNow);
       if (taskRef.current?.id === savedTaskId && reply.taskVersion !== taskVersionRef.current) {
-        void reloadTask(savedTaskId);
+        void reloadTask(savedTaskId, attemptId);
       }
       setDraftedTaskIds((prev) => (prev.includes(savedTaskId) ? prev : [...prev, savedTaskId]));
       // Only while this task is still the open one, and only up to the code
@@ -351,12 +364,16 @@ export function StudentTaskPage() {
 
   // The teacher corrected this task: show the new statement and samples. The
   // student's code stays as it is.
-  async function reloadTask(id: string) {
+  async function reloadTask(id: string, attempt: string | null) {
     try {
-      const { task: next, taskVersion } = await getStudentTask(id);
+      const { task: next, taskVersion, statementVersion } = await getStudentTask(id);
       if (taskRef.current?.id !== id) return;
       taskVersionRef.current = taskVersion;
       setTask(next);
+      // Only a hidden test's input: nothing the student could see.
+      if (!attempt || readSeenStatements(attempt)[id] === statementVersion) return;
+      writeSeenStatement(attempt, id, statementVersion);
+      setSeenStatements((prev) => ({ ...prev, [id]: statementVersion }));
       setLiveChanges((prev) => (prev.includes('task') ? prev : [...prev, 'task']));
     } catch {
       // The next save says so again.
@@ -376,6 +393,23 @@ export function StudentTaskPage() {
   const taskLayout = useTaskLayout();
 
   const timeUp = deadline !== null && now >= deadline;
+
+  useExamLive(
+    examId && attemptId && !loading && !noAttempt && !timeUp ? examId : null,
+    (live) => {
+      applyDeadline(live.deadline, live.serverNow);
+      setNotices(live.notices);
+      setStatementVersions(live.statementVersions);
+      if (task && attemptId && correctedTasks(readSeenStatements(attemptId), live.statementVersions).includes(task.id)) {
+        void reloadTask(task.id, attemptId);
+      }
+    },
+    (err) => {
+      // The attempt is over (submitted elsewhere, 差し戻し).
+      if (err instanceof ApiError && err.status === 409) setNoAttempt(true);
+    },
+  );
+  const corrected = correctedTasks(seenStatements, statementVersions);
 
   // Announce countdown milestones (5 min, 1 min, time-up) once per threshold
   // rather than every second.
@@ -600,7 +634,8 @@ export function StudentTaskPage() {
               const isCurrent = t.id === task.id;
               const isDrafted = draftedTaskIds.includes(t.id);
               const lastRun = lastRuns[t.id];
-              const lastRunLabel = lastRun ? `（最後の実行: ${statusName(lastRun)}）` : '';
+              const isCorrected = !isCurrent && corrected.includes(t.id);
+              const lastRunLabel = `${lastRun ? `（最後の実行: ${statusName(lastRun)}）` : ''}${isCorrected ? '（先生が修正しました）' : ''}`;
               return (
                 <button
                   key={t.id}
@@ -618,6 +653,11 @@ export function StudentTaskPage() {
                   }`}
                 >
                   {isDrafted && <span aria-hidden="true">✎ </span>}問題 {t.order + 1}
+                  {isCorrected && (
+                    <span aria-hidden="true" className="ml-1 text-warning">
+                      修正あり
+                    </span>
+                  )}
                   {lastRun && (
                     <span
                       aria-hidden="true"
@@ -655,6 +695,8 @@ export function StudentTaskPage() {
         {timerAlert}
       </div>
 
+      {attemptId && <ExamNotices key={attemptId} attemptId={attemptId} notices={notices} />}
+
       {liveChanges.length > 0 && !timeUp && (
         <div
           role="alert"
@@ -663,7 +705,7 @@ export function StudentTaskPage() {
           <span className="flex-1 font-bold">
             {liveChanges.includes('deadline') && '先生が試験時間を変更しました。残り時間を更新しました。'}
             {liveChanges.includes('task') &&
-              '先生がこの問題を修正しました。問題文とサンプルを最新の内容に入れ替えました（あなたのコードはそのままです）。'}
+              '先生がこの問題を修正しました。問題文とサンプルは最新の内容です（あなたのコードはそのままです）。'}
           </span>
           <button type="button" onClick={() => setLiveChanges([])} className="btn btn--outline btn--sm">
             閉じる

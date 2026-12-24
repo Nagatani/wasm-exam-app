@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { getSubmissionDetail, setExtraAttempts, setTimeExtension } from '../../api/exams';
+import { getSubmissionDetail, setExtraAttempts, setLateAccess, setTimeExtension } from '../../api/exams';
 import { ApiError } from '../../api/client';
-import type { StudentResultRow, StudentTaskCell, SubmissionDetail, TaskResultColumn } from '../../types/exam';
+import type { ExamResults, StudentResultRow, StudentTaskCell, SubmissionDetail, TaskResultColumn } from '../../types/exam';
 import { formatDateTime, formatDateTimeSeconds, formatDuration } from './format';
 import { statusGlyph, statusTextColor } from '../../lib/status';
 import { SubmissionDetailView } from './SubmissionDetailView';
+import { useNow } from '../../hooks/useNow';
 import { useOnChange } from '../../hooks/useOnChange';
+import { datetimeLocalToIso, formatDayTime, toDatetimeLocalValue } from '../../lib/datetime';
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ActivityCompact } from '../ActivityLogView';
 import { NO_VALUE } from '../../lib/noValue';
@@ -15,10 +17,93 @@ import { NAME_LEFT, NUMBER_WIDTH, pinStyle, TOGGLE_WIDTH } from './pinnedColumns
 // One student's row in ExamResultsPage: the row shows the scores and a
 // summary of any accommodation; the accordion holds the accommodations
 // (time extension, extra attempts, 差し戻し), per-task results and code.
-function accommodationSummary(extraMinutes: number, extraAttempts: number): string {
-  return [extraMinutes > 0 && `延長 ${extraMinutes}分`, extraAttempts > 0 && `追加 ${extraAttempts}回`]
+function accommodationSummary(extraMinutes: number, extraAttempts: number, lateClosesAt: string | null): string {
+  return [
+    extraMinutes > 0 && `延長 ${extraMinutes}分`,
+    extraAttempts > 0 && `追加 ${extraAttempts}回`,
+    lateClosesAt && `受付 ${formatDayTime(lateClosesAt)}まで`,
+  ]
     .filter(Boolean)
     .join('・');
+}
+
+// この生徒の受付終了: a make-up exam after the exam closed for the others.
+function LateAccessCell({
+  exam,
+  student,
+  attemptsLeft,
+  readOnly,
+  onChange,
+}: {
+  exam: ExamResults['exam'];
+  student: StudentResultRow;
+  attemptsLeft: boolean;
+  readOnly: boolean;
+  onChange: () => void;
+}) {
+  const saved = toDatetimeLocalValue(student.lateClosesAt);
+  const [text, setText] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const now = useNow(30_000);
+  useOnChange(saved, setText);
+  if (!exam.closesAt) return null;
+  const examClosed = now >= Date.parse(exam.closesAt);
+  const mayStart = !examClosed || (student.lateClosesAt !== null && now < Date.parse(student.lateClosesAt));
+
+  async function save(value: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      await setLateAccess(exam.id, student.id, datetimeLocalToIso(value));
+      onChange();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <p className="field-label field-label--sm">この生徒の受付終了</p>
+      {readOnly ? (
+        <span className="text-sm">{student.lateClosesAt ? formatDayTime(student.lateClosesAt) : '試験と同じ'}</span>
+      ) : (
+        <span className="flex items-center gap-1">
+          <input
+            type="datetime-local"
+            value={text}
+            disabled={saving}
+            onChange={(e) => setText(e.target.value)}
+            aria-label={`${student.displayName}の受付終了日時`}
+            title="試験の受付が終わった後も、この日時まではこの生徒だけ受験できます（追試など）。"
+            className="input input--xs"
+          />
+          <button type="button" className="btn btn--sm" disabled={saving || !text || text === saved} onClick={() => void save(text)}>
+            保存
+          </button>
+          {student.lateClosesAt && (
+            <button type="button" className="btn btn--sm" disabled={saving} onClick={() => void save('')}>
+              解除
+            </button>
+          )}
+        </span>
+      )}
+      <ErrorText className="mt-1 text-xs">{error}</ErrorText>
+      {!readOnly && student.state !== 'IN_PROGRESS' && examClosed && !mayStart && attemptsLeft && (
+        <p className="mt-1 text-xs text-muted">受付が終了しています。受けさせるには、この生徒の受付終了を入れます。</p>
+      )}
+      {!readOnly && student.lateClosesAt && mayStart && !attemptsLeft && (
+        <p className="mt-1 text-xs text-warning">受験回数が残っていません。「追加受験」も入れてください。</p>
+      )}
+      {!readOnly && student.lateClosesAt && exam.solutionsReleased && (
+        <p className="mt-1 text-xs text-warning">
+          この試験は解答例を公開しています。ほかの生徒はすでに見られるため、追試には別の問題を使うか、公開を止めてください。
+        </p>
+      )}
+    </div>
+  );
 }
 
 function NumberSettingCell({
@@ -124,10 +209,11 @@ function TaskCell({ cell, handedIn }: { cell: StudentTaskCell | undefined; hande
 }
 
 interface StudentResultRowGroupProps {
-  examId: string;
+  exam: ExamResults['exam'];
   student: StudentResultRow;
   tasks: TaskResultColumn[];
-  maxAttempts: number | null;
+  // An accommodation that other parts of the page show was saved.
+  onChanged: () => void;
   expanded: boolean;
   onToggle: () => void;
   onRevert: () => void;
@@ -143,10 +229,10 @@ interface StudentResultRowGroupProps {
 }
 
 export function StudentResultRowGroup({
-  examId,
+  exam,
   student,
   tasks,
-  maxAttempts,
+  onChanged,
   expanded,
   onToggle,
   onRevert,
@@ -156,6 +242,7 @@ export function StudentResultRowGroup({
   feedback,
   regradeCount,
 }: StudentResultRowGroupProps) {
+  const { id: examId, maxAttempts } = exam;
   const [extraAttempts, setExtraAttemptsState] = useState(student.extraAttempts);
   const [extraMinutes, setExtraMinutes] = useState(student.extraMinutes);
   useOnChange(student.extraAttempts, setExtraAttemptsState);
@@ -249,7 +336,7 @@ export function StudentResultRowGroup({
           )}
         </td>
         <td className="whitespace-nowrap px-3 py-2 text-muted">
-          {accommodationSummary(extraMinutes, maxAttempts === null ? 0 : extraAttempts) || NO_VALUE}
+          {accommodationSummary(extraMinutes, maxAttempts === null ? 0 : extraAttempts, student.lateClosesAt) || NO_VALUE}
         </td>
         <td
           className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted"
@@ -315,6 +402,13 @@ export function StudentResultRowGroup({
                   />
                 )}
               </div>
+              <LateAccessCell
+                exam={exam}
+                student={student}
+                attemptsLeft={maxAttempts === null || student.attemptCount < maxAttempts + extraAttempts}
+                readOnly={readOnly}
+                onChange={onChanged}
+              />
               {!readOnly && (
                 <div className="ml-auto">
                   <button

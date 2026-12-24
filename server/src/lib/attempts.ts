@@ -19,18 +19,59 @@ export function attemptDeadline(
   return new Date(Math.min(byLimit, byClose));
 }
 
-// Per-student time accommodation for an exam, in minutes (0 if none).
-export async function extraMinutesFor(examId: string, studentId: string): Promise<number> {
-  const [row] = await sql<{ extraMinutes: number }[]>`
-    SELECT "extraMinutes" FROM exam_time_extensions WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
-  return row?.extraMinutes ?? 0;
+// What a teacher granted one student for one exam (studentAccommodations.ts).
+export interface Accommodation {
+  // 時間延長, in minutes.
+  extraMinutes: number;
+  // もう1回受けさせる.
+  extraAttempts: number;
+  // この生徒の受付終了: a later closing time than the exam's (a make-up exam).
+  lateClosesAt: Date | null;
 }
 
-// Per-student extra attempts for an exam (0 if none) — "もう1回受けさせる".
-export async function extraAttemptsFor(examId: string, studentId: string): Promise<number> {
-  const [row] = await sql<{ extraAttempts: number }[]>`
-    SELECT "extraAttempts" FROM exam_attempt_grants WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
-  return row?.extraAttempts ?? 0;
+export const NO_ACCOMMODATION: Accommodation = { extraMinutes: 0, extraAttempts: 0, lateClosesAt: null };
+
+export async function accommodationFor(examId: string, studentId: string): Promise<Accommodation> {
+  const [row] = await sql<Accommodation[]>`
+    SELECT
+      coalesce((SELECT "extraMinutes" FROM exam_time_extensions
+        WHERE "examId" = ${examId} AND "studentId" = ${studentId}), 0) AS "extraMinutes",
+      coalesce((SELECT "extraAttempts" FROM exam_attempt_grants
+        WHERE "examId" = ${examId} AND "studentId" = ${studentId}), 0) AS "extraAttempts",
+      (SELECT "closesAt" FROM exam_late_access
+        WHERE "examId" = ${examId} AND "studentId" = ${studentId}) AS "lateClosesAt"`;
+  return row ?? NO_ACCOMMODATION;
+}
+
+/** Every student's of one exam, by student id (absent: none). */
+export async function examAccommodations(examId: string): Promise<Map<string, Accommodation>> {
+  const rows = await sql<(Accommodation & { studentId: string })[]>`
+    SELECT "studentId", max("extraMinutes")::int AS "extraMinutes",
+      max("extraAttempts")::int AS "extraAttempts", max("lateClosesAt") AS "lateClosesAt"
+    FROM (
+      SELECT "studentId", "extraMinutes", 0 AS "extraAttempts", NULL::timestamp(3) AS "lateClosesAt"
+        FROM exam_time_extensions WHERE "examId" = ${examId}
+      UNION ALL SELECT "studentId", 0, "extraAttempts", NULL FROM exam_attempt_grants WHERE "examId" = ${examId}
+      UNION ALL SELECT "studentId", 0, 0, "closesAt" FROM exam_late_access WHERE "examId" = ${examId}
+    ) a GROUP BY "studentId"`;
+  return new Map(rows.map(({ studentId, ...own }) => [studentId, own]));
+}
+
+/** When the exam closes for one student. An exam without a closing time has none for anybody. */
+export function studentClosesAt(closesAt: Date | null, lateClosesAt: Date | null): Date | null {
+  return closesAt && lateClosesAt && lateClosesAt > closesAt ? lateClosesAt : closesAt;
+}
+
+/** Whether one student may start the exam now, as far as its opening and closing go. */
+export function studentWindow(
+  exam: { opensAt: Date | null; closesAt: Date | null },
+  own: Pick<Accommodation, 'lateClosesAt'>,
+  now = Date.now(),
+) {
+  const closesAt = studentClosesAt(exam.closesAt, own.lateClosesAt);
+  const notYetOpen = exam.opensAt !== null && now < exam.opensAt.getTime();
+  const closed = closesAt !== null && now >= closesAt.getTime();
+  return { closesAt, notYetOpen, closed, open: !notYetOpen && !closed };
 }
 
 // The attempt cap that actually applies to one student: the exam's
@@ -43,6 +84,20 @@ export function effectiveMaxAttempts(maxAttempts: number | null, extraAttempts: 
 // a moment after the deadline. Nothing else may close the attempt before it: a
 // teacher's results page refreshing, the sweeper and another tab all come by.
 export const DRAFT_GRACE_MS = 10_000;
+
+// After a start of the server, attempts whose time ran out while it was down
+// aren't finalized for a few minutes, so that a teacher can extend them first
+// (config.settleHoldSeconds(); set from index.ts only).
+let holdUntil = 0;
+
+export function holdSettling(ms: number, now = Date.now()): void {
+  holdUntil = ms > 0 ? now + ms : 0;
+}
+
+/** Until when expired attempts are left open, or null. */
+export function settlingHeldUntil(now = Date.now()): Date | null {
+  return now < holdUntil ? new Date(holdUntil) : null;
+}
 
 // Auto-finalize an attempt whose time is up but which the student never
 // submitted (decision 2026-09-10: "自動確定して評価"): it is locked as GRADING
@@ -62,15 +117,16 @@ export async function maybeSettleAttempt(attemptId: string, graceMs = DRAFT_GRAC
     SELECT a.id, a."examId", a."studentId", a.status, a."startedAt", e."timeLimitMinutes", e."closesAt"
     FROM exam_attempts a JOIN exams e ON e.id = a."examId"
     WHERE a.id = ${attemptId}`;
-  if (!attempt || attempt.status !== 'IN_PROGRESS') return false;
+  if (!attempt || attempt.status !== 'IN_PROGRESS' || settlingHeldUntil()) return false;
 
+  const own = await accommodationFor(attempt.examId, attempt.studentId);
   const deadline = attemptDeadline(
     attempt.startedAt,
     // Non-null: an ExamAttempt only ever exists for a mode:EXAM exam, which
     // requires timeLimitMinutes at creation (server/src/routes/exams.ts).
     attempt.timeLimitMinutes!,
-    attempt.closesAt,
-    await extraMinutesFor(attempt.examId, attempt.studentId),
+    studentClosesAt(attempt.closesAt, own.lateClosesAt),
+    own.extraMinutes,
   );
   if (Date.now() < deadline.getTime() + graceMs) return false;
 
@@ -80,26 +136,27 @@ export async function maybeSettleAttempt(attemptId: string, graceMs = DRAFT_GRAC
 const DEFAULT_BATCH_SETTLE_CONCURRENCY = 8;
 
 // Batch-settle expired IN_PROGRESS attempts for one exam using preloaded exam
-// metadata and time extensions (1 query for attempts instead of N+1 eager joins
-// + N extension lookups). Settles only expired attempts with bounded concurrency.
+// metadata and accommodations (1 query for attempts instead of N+1 eager joins
+// + N accommodation lookups). Settles only expired attempts with bounded concurrency.
 export async function settleExpiredAttemptsForExam(
   exam: { id: string; timeLimitMinutes: number | null; closesAt: Date | null },
-  extraByStudent: ReadonlyMap<string, number>,
+  accommodations: ReadonlyMap<string, Accommodation>,
   concurrency = DEFAULT_BATCH_SETTLE_CONCURRENCY,
   now = Date.now(),
 ): Promise<number> {
-  if (exam.timeLimitMinutes === null) return 0;
+  if (exam.timeLimitMinutes === null || settlingHeldUntil(now)) return 0;
 
   const inProgress = await sql<{ id: string; studentId: string; startedAt: Date }[]>`
     SELECT id, "studentId", "startedAt" FROM exam_attempts WHERE "examId" = ${exam.id} AND status = 'IN_PROGRESS'`;
 
   const expired: Array<{ id: string; deadline: Date }> = [];
   for (const a of inProgress) {
+    const own = accommodations.get(a.studentId) ?? NO_ACCOMMODATION;
     const deadline = attemptDeadline(
       a.startedAt,
       exam.timeLimitMinutes,
-      exam.closesAt,
-      extraByStudent.get(a.studentId) ?? 0,
+      studentClosesAt(exam.closesAt, own.lateClosesAt),
+      own.extraMinutes,
     );
     if (now >= deadline.getTime() + DRAFT_GRACE_MS) {
       expired.push({ id: a.id, deadline });

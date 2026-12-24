@@ -2,17 +2,20 @@ import type { StudentExamSummary } from '../../../shared/apiTypes.js';
 import { createHash } from 'node:crypto';
 import { claimsOpen, studentClaims } from './codeClaims.ts';
 import { sql, isUniqueViolation } from './db.ts';
-import type { Exam, ExamAttempt, ExamAttemptGrant, ExamMode, ExamStatus, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
+import type { Exam, ExamAttempt, ExamAttemptGrant, ExamLateAccess, ExamMode, ExamStatus, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
 import { groupBy, withTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { beginGrading, getGradingQueuePosition } from './grading.ts';
 import {
   attemptDeadline,
-  extraMinutesFor,
-  extraAttemptsFor,
+  accommodationFor,
   effectiveMaxAttempts,
   maybeSettleAttempt,
+  settlingHeldUntil,
+  studentClosesAt,
+  studentWindow,
 } from './attempts.ts';
+import { examNotices } from './examNotices.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from './visibility.ts';
 import { isRecentlyPublished } from './newMark.ts';
 
@@ -124,7 +127,45 @@ export function studentTaskView(task: Task & { testCases: TestCase[]; editorComp
   };
   return {
     task: view,
-    taskVersion: createHash('sha256').update(JSON.stringify(view)).digest('base64url').slice(0, 16),
+    taskVersion: versionOf(view),
+    statementVersion: statementVersion({
+      ...view,
+      samples: view.testCases.filter((tc) => tc.isSample).map((tc) => [tc.input, tc.expectedOutput ?? '']),
+    }),
+  };
+}
+
+function versionOf(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 16);
+}
+
+// Changes only with what the student reads of a task, unlike taskVersion,
+// which also covers hidden inputs.
+function statementVersion(t: { title: string; statementMarkdown: string; points: number; samples: string[][] }): string {
+  return versionOf([t.title, t.statementMarkdown, t.points, t.samples]);
+}
+
+// What the answering pages ask for every half minute: the teacher's messages,
+// the current deadline and which statements were corrected. 409 once the
+// attempt is over.
+export async function getExamLive(examId: string, userId: string) {
+  const exam = await publishedExam(examId, userId);
+  if (!exam || !(await examVisibleTo(exam.courseId, userId))) throw notFound('試験が見つかりません。');
+  const attempt = await latestAttempt(exam.id, userId);
+  if (!attempt || attempt.status !== 'IN_PROGRESS' || (await maybeSettleAttempt(attempt.id))) {
+    throw new HttpError(409, '進行中の受験がありません。');
+  }
+  const tasks = await sql<{ id: string; title: string; statementMarkdown: string; points: number; samples: string[][] }[]>`
+    SELECT t.id, t.title, t."statementMarkdown", t.points,
+      coalesce((SELECT jsonb_agg(jsonb_build_array(c.input, c."expectedOutput") ORDER BY c."order", c.id)
+        FROM test_cases c WHERE c."taskId" = t.id AND c."isSample"), '[]') AS samples
+    FROM tasks t WHERE t."examId" = ${exam.id}`;
+  const { deadline } = await attemptView(attempt.id);
+  return {
+    deadline,
+    serverNow: new Date(),
+    notices: await examNotices(exam.id),
+    statementVersions: Object.fromEntries(tasks.map((t) => [t.id, statementVersion(t)])),
   };
 }
 
@@ -215,7 +256,7 @@ export async function attemptView(attemptId: string): Promise<AttemptView> {
     WHERE a.id = ${attemptId}`;
   if (!a) throw notFound('受験が見つかりません。');
   const drafts = await sql<{ taskId: string }[]>`SELECT "taskId" FROM task_drafts WHERE "attemptId" = ${attemptId}`;
-  const extra = await extraMinutesFor(a.examId, a.studentId);
+  const own = await accommodationFor(a.examId, a.studentId);
   return {
     id: a.id,
     attemptNumber: a.attemptNumber,
@@ -223,7 +264,12 @@ export async function attemptView(attemptId: string): Promise<AttemptView> {
     // Non-null: an ExamAttempt only ever exists for a mode:EXAM exam (see the
     // guard in startAttempt below), and EXAM mode requires
     // timeLimitMinutes at creation (server/src/routes/exams.ts).
-    deadline: attemptDeadline(a.startedAt, a.timeLimitMinutes!, a.closesAt, extra),
+    deadline: attemptDeadline(
+      a.startedAt,
+      a.timeLimitMinutes!,
+      studentClosesAt(a.closesAt, own.lateClosesAt),
+      own.extraMinutes,
+    ),
     draftedTaskIds: drafts.map((d) => d.taskId),
   };
 }
@@ -269,6 +315,9 @@ export async function listStudentExams(
   const grants = await sql<ExamAttemptGrant[]>`
     SELECT * FROM exam_attempt_grants WHERE "studentId" = ${userId} AND "examId" IN ${sql(examIds)}`;
   const extraAttemptsByExam = new Map(grants.map((g) => [g.examId, g.extraAttempts]));
+  const lateAccess = await sql<ExamLateAccess[]>`
+    SELECT * FROM exam_late_access WHERE "studentId" = ${userId} AND "examId" IN ${sql(examIds)}`;
+  const lateClosesAtByExam = new Map(lateAccess.map((l) => [l.examId, l.closesAt]));
 
   const byExam = groupBy(attempts, (a) => a.examId);
   const classAverages = await classAverageScores(
@@ -288,8 +337,11 @@ export async function listStudentExams(
       const hasInProgress = latest?.status === 'IN_PROGRESS';
       const grading = latest?.status === 'GRADING';
       const latestSubmitted = list.find((a) => a.status === 'SUBMITTED') ?? null; // desc by attemptNumber
-      const notYetOpen = exam.opensAt !== null && now < exam.opensAt.getTime();
-      const closed = exam.closesAt !== null && now >= exam.closesAt.getTime();
+      const { closesAt, notYetOpen, closed } = studentWindow(
+        exam,
+        { lateClosesAt: lateClosesAtByExam.get(exam.id) ?? null },
+        now,
+      );
       const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, extraAttemptsByExam.get(exam.id) ?? 0);
       return {
         id: exam.id,
@@ -304,7 +356,7 @@ export async function listStudentExams(
         languages: [...new Set(exam.tasks.map((t) => t.language))],
         maxAttempts, // null = unlimited; includes this student's extra attempts
         opensAt: exam.opensAt,
-        closesAt: exam.closesAt,
+        closesAt, // this student's
         notYetOpen,
         closed,
         attemptsUsed: finished.length,
@@ -391,11 +443,12 @@ export async function startAttempt(examId: string, userId: string) {
   if (!hasTask) {
     throw new HttpError(400, 'この試験にはまだ問題が登録されていません。');
   }
-  const now = Date.now();
-  if (exam.opensAt && now < exam.opensAt.getTime()) {
+  const own = await accommodationFor(exam.id, userId);
+  const { notYetOpen, closed } = studentWindow(exam, own);
+  if (notYetOpen) {
     throw new HttpError(409, 'この試験はまだ開始できません。');
   }
-  if (exam.closesAt && now >= exam.closesAt.getTime()) {
+  if (closed) {
     throw new HttpError(409, 'この試験の受付は終了しました。');
   }
 
@@ -412,7 +465,7 @@ export async function startAttempt(examId: string, userId: string) {
     throw new HttpError(409, '前回の提出を採点中です。採点が終わってからもう一度お試しください。');
   }
   const submittedCount = all.filter((a) => a.status === 'SUBMITTED').length;
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, own.extraAttempts);
   if (!canStartAnother(maxAttempts, submittedCount)) {
     throw new HttpError(409, 'この試験の受験可能回数を超えています。');
   }
@@ -456,10 +509,9 @@ export async function getStudentExam(examId: string, userId: string) {
   const current = all[0]?.status === 'IN_PROGRESS' ? all[0] : null;
   const grading = all[0]?.status === 'GRADING';
   const submittedCount = all.filter((a) => a.status === 'SUBMITTED' || a.status === 'GRADING').length;
-  const now = Date.now();
-  const notYetOpen = exam.opensAt !== null && now < exam.opensAt.getTime();
-  const closed = exam.closesAt !== null && now >= exam.closesAt.getTime();
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
+  const own = await accommodationFor(exam.id, userId);
+  const { closesAt, open } = studentWindow(exam, own);
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, own.extraAttempts);
 
   return {
     exam: {
@@ -470,7 +522,7 @@ export async function getStudentExam(examId: string, userId: string) {
       tasks: exam.tasks,
       maxAttempts,
       opensAt: exam.opensAt,
-      closesAt: exam.closesAt,
+      closesAt, // this student's
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
     },
     attempt: current ? await attemptView(current.id) : null,
@@ -481,8 +533,7 @@ export async function getStudentExam(examId: string, userId: string) {
     canStartNew:
       current === null &&
       !grading &&
-      !notYetOpen &&
-      !closed &&
+      open &&
       canStartAnother(maxAttempts, submittedCount),
   };
 }
@@ -510,8 +561,8 @@ export async function getAttemptReview(examId: string, userId: string) {
 
   const drafts = await sql<TaskDraft[]>`SELECT * FROM task_drafts WHERE "attemptId" = ${latest.id}`;
   const draftByTask = new Map(drafts.map((d) => [d.taskId, d]));
-  const extra = await extraMinutesFor(exam.id, userId);
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
+  const { deadline } = await attemptView(latest.id);
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, (await accommodationFor(exam.id, userId)).extraAttempts);
   const finished = (await attemptsOf(exam.id, userId)).filter((a) => a.status !== 'IN_PROGRESS').length;
 
   return {
@@ -521,8 +572,11 @@ export async function getAttemptReview(examId: string, userId: string) {
       id: latest.id,
       attemptNumber: latest.attemptNumber,
       startedAt: latest.startedAt,
-      deadline: attemptDeadline(latest.startedAt, exam.timeLimitMinutes!, exam.closesAt, extra),
+      deadline,
     },
+    // The server was started a moment ago and waits with the auto-submit, in
+    // case a teacher extends the time (holdSettling()).
+    heldUntil: deadline.getTime() <= Date.now() ? settlingHeldUntil() : null,
     serverNow: new Date(),
     exam: {
       id: exam.id,
@@ -563,7 +617,9 @@ export async function submitAttempt(examId: string, userId: string) {
     throw new HttpError(409, '制限時間を過ぎたため、締切の時点で自動的に提出しました。');
   }
 
-  const submittedAt = new Date();
+  // While finalizing is held after a start, a submit may come after the deadline.
+  const { deadline } = await attemptView(latest.id);
+  const submittedAt = new Date(Math.min(Date.now(), deadline.getTime()));
   if (!(await beginGrading(latest.id, submittedAt))) {
     throw new HttpError(409, 'この受験は既に提出済みです。');
   }
@@ -597,7 +653,8 @@ export async function getStudentResult(examId: string, userId: string) {
   const totalPoints = exam.tasks.reduce((sum, t) => sum + t.points, 0);
   // Effective cap (incl. the teacher's もう1回受けさせる grants), in both the
   // grading and the graded answer.
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
+  const own = await accommodationFor(exam.id, userId);
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, own.extraAttempts);
 
   if (gradingAttempt) {
     const queueInfo = getGradingQueuePosition(gradingAttempt.id);
@@ -627,10 +684,7 @@ export async function getStudentResult(examId: string, userId: string) {
   }
 
   // As startAttempt decides: within the exam's window, too.
-  const now = Date.now();
-  const inWindow =
-    (!exam.opensAt || now >= exam.opensAt.getTime()) && (!exam.closesAt || now < exam.closesAt.getTime());
-  const canRetake = inWindow && !hasInProgress && canStartAnother(maxAttempts, finished.length);
+  const canRetake = studentWindow(exam, own).open && !hasInProgress && canStartAnother(maxAttempts, finished.length);
 
   const base = {
     exam: { id: exam.id, title: exam.title, tasks: exam.tasks, totalPoints },

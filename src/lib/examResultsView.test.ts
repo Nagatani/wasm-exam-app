@@ -38,7 +38,7 @@ const row = (studentNumber: string, over: Partial<StudentResultRow> = {}): Stude
   elapsedSeconds: null,
   attemptCount: 1,
   extraMinutes: 0,
-  extraAttempts: 0,
+  extraAttempts: 0, lateClosesAt: null,
   grading: false,
   activity: null,
   ...over,

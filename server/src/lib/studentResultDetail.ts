@@ -2,7 +2,7 @@ import { sql } from './db.ts';
 import type { Solution, Submission, SubmissionFeedback, Task, TestCase } from './dbTypes.ts';
 import type { PerTestCaseResult } from './judge.ts';
 import { HttpError, notFound } from './http.ts';
-import { maybeSettleAttempt, effectiveMaxAttempts, extraAttemptsFor } from './attempts.ts';
+import { accommodationFor, effectiveMaxAttempts, maybeSettleAttempt, studentWindow } from './attempts.ts';
 import { examVisibleTo } from './visibility.ts';
 import { attemptsOf, canStartAnother, publishedExam } from './studentExams.ts';
 
@@ -56,11 +56,9 @@ export async function getStudentResultTask(examId: string, taskId: string, userI
   );
 
   const finishedCount = attempts.filter((a) => a.status === 'SUBMITTED' || a.status === 'GRADING').length;
-  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, await extraAttemptsFor(exam.id, userId));
-  const now = Date.now();
-  const inWindow =
-    (!exam.opensAt || now >= exam.opensAt.getTime()) && (!exam.closesAt || now < exam.closesAt.getTime());
-  const canRetake = inWindow && canStartAnother(maxAttempts, finishedCount);
+  const own = await accommodationFor(exam.id, userId);
+  const maxAttempts = effectiveMaxAttempts(exam.maxAttempts, own.extraAttempts);
+  const canRetake = studentWindow(exam, own).open && canStartAnother(maxAttempts, finishedCount);
 
   let solution: { language: Solution['language']; code: string } | null = null;
   let solutionState: 'available' | 'not-released' | 'after-attempts' | 'none' = 'not-released';
