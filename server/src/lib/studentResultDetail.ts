@@ -4,7 +4,7 @@ import type { PerTestCaseResult } from './judge.ts';
 import { HttpError, notFound } from './http.ts';
 import { accommodationFor, effectiveMaxAttempts, maybeSettleAttempt, studentWindow } from './attempts.ts';
 import { examVisibleTo } from './visibility.ts';
-import { attemptsOf, canStartAnother, publishedExam } from './studentExams.ts';
+import { assertNotTakingExam, attemptsOf, canStartAnother, publishedExam } from './studentExams.ts';
 
 // One task of a student's latest submitted exam attempt, once the teacher has
 // released the results (exams.resultsReleased): the statement, the student's
@@ -36,6 +36,7 @@ export async function getStudentResultTask(examId: string, taskId: string, userI
   if (attempts[0]?.status === 'GRADING') {
     throw new HttpError(409, '採点が終わるまでお待ちください。');
   }
+  await assertNotTakingExam(userId); // another exam
   const latest = attempts.find((a) => a.status === 'SUBMITTED');
   if (!latest) throw notFound('提出済みの受験がありません。');
   if (!exam.resultsReleased) throw new HttpError(403, '結果の詳細はまだ公開されていません。');

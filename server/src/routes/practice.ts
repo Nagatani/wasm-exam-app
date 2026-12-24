@@ -9,6 +9,7 @@ import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { isRecentlyPublished } from '../lib/newMark.ts';
 import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
+import { assertNotTakingExam } from '../lib/studentExams.ts';
 import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
@@ -223,7 +224,8 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
   });
 });
 
-async function loadPracticeTask(taskId: string, userId: string) {
+async function loadPracticeTask(taskId: string, userId: string, { duringExam = false } = {}) {
+  if (!duringExam) await assertNotTakingExam(userId);
   const [task] = await sql<
     (Task & { examMode: string; examStatus: string; examCourseId: string | null; editorCompletion: boolean })[]
   >`
@@ -247,7 +249,7 @@ async function loadPracticeTask(taskId: string, userId: string) {
 practiceRouter.post('/tasks/:taskId/activity', async (req, res) => {
   const userId = req.user!.id;
   const batch = parseRequest(activityBatchSchema, req.body);
-  const task = await loadPracticeTask(req.params.taskId, userId);
+  const task = await loadPracticeTask(req.params.taskId, userId, { duringExam: true });
   if (!task) throw notFound('問題が見つかりません。');
   await recordActivity({ studentId: userId, examId: task.examId, taskId: task.id, attemptId: null }, batch);
   res.json({ ok: true });

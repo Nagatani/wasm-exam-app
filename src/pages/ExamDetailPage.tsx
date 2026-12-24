@@ -70,6 +70,7 @@ function examFormKey(e: ExamDetail): string {
     solutionsReleased: e.solutionsReleased,
     isTrial: e.isTrial,
     editorCompletion: e.editorCompletion,
+    practiceDuringExam: e.practiceDuringExam,
   });
 }
 
@@ -202,6 +203,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         solutionsReleased: exam.mode === 'EXAM' && exam.solutionsReleased,
         isTrial: exam.mode === 'EXAM' && exam.isTrial,
         editorCompletion: exam.editorCompletion,
+        practiceDuringExam: exam.mode === 'EXAM' && exam.practiceDuringExam,
       }));
       setSavedSnapshot(examFormKey({ ...sent, ...updated }));
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -839,6 +841,22 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                         お試し試験にする
                         <span className="block text-xs text-muted">
                           タイマー・自動保存・最終提出の流れに慣れるための試験です。採点はされますが、ダッシュボードの成績の平均や提出率には含めません。生徒の一覧には「お試し」と表示されます。
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                  {exam.mode === 'EXAM' && (
+                    <label className="mt-3 flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={exam.practiceDuringExam}
+                        onChange={(e) => setExam({ ...exam, practiceDuringExam: e.target.checked })}
+                      />
+                      <span>
+                        受験中も演習や過去の結果を開けるようにする
+                        <span className="block text-xs text-muted">
+                          オフのままなら、受験中は演習の問題・提出履歴・メモと、ほかの試験の結果の詳細を開けません。資料の持ち込みを認める試験ではオンにします。
                         </span>
                       </span>
                     </label>

@@ -155,6 +155,7 @@ export interface Exam {
   isTrial: boolean;
   // 入力補完 on the task pages (src/runner/monacoCompletions.ts).
   editorCompletion: boolean;
+  practiceDuringExam: boolean;
 }
 
 // exam_attempts

@@ -94,6 +94,8 @@ export interface ExamDetail {
   isTrial: boolean;
   // 入力補完 in the students' code editor (src/runner/monacoCompletions.ts).
   editorCompletion: boolean;
+  // EXAM only: students may open practice tasks and earlier results meanwhile.
+  practiceDuringExam: boolean;
   createdById: string;
   createdAt: string;
   updatedAt: string;

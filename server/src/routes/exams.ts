@@ -104,6 +104,7 @@ const examInputBaseSchema = z.object({
   isTrial: z.boolean().optional(),
   // 入力補完 in the students' code editor (both modes); omit to keep.
   editorCompletion: z.boolean().optional(),
+  practiceDuringExam: z.boolean().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
@@ -176,6 +177,7 @@ examsRouter.post('/', async (req, res) => {
     status: input.status ?? 'DRAFT',
     mode: input.mode ?? 'EXAM',
     editorCompletion: input.editorCompletion,
+    practiceDuringExam: input.practiceDuringExam,
     createdById: req.user!.id,
   });
   const [exam] = await sql<Exam[]>`INSERT INTO exams ${sql(values)} RETURNING *`;
@@ -410,6 +412,7 @@ const EXAM_FIELD_LABELS: Record<string, string> = {
   solutionsReleased: '解答例の公開',
   isTrial: 'お試し試験',
   editorCompletion: '入力補完',
+  practiceDuringExam: '受験中の演習・過去の結果',
 };
 
 examsRouter.patch('/:examId', async (req, res) => {

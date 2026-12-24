@@ -271,6 +271,8 @@ export interface StudentAttemptRecord<Time = string> {
 }
 
 export interface StudentExamSummary<Time = string> {
+  // Practice tasks and earlier results may be opened while taking it.
+  practiceDuringExam: boolean;
   id: string;
   title: string;
   description: string | null;

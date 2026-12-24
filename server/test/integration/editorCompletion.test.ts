@@ -9,6 +9,34 @@ before(startServer);
 after(stopServer);
 beforeEach(resetDb);
 
+// Practice submissions, notes and other exams' answers while taking an exam
+// (exams.practiceDuringExam).
+describe('practiceDuringExam', () => {
+  it('keeps practice closed until the exam is handed in, unless the exam allows it', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const practice = await createExam(teacher, { mode: 'PRACTICE' });
+    const { examId } = await createExam(teacher);
+    const task = `/api/student/practice/tasks/${practice.tasks[0]!.id}`;
+    const statuses = async () =>
+      Promise.all([task, `${task}/note`, `${task}/submissions`].map(async (p) => (await student.get(p)).status));
+    expect(await statuses()).toEqual([200, 200, 200]);
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    expect(await statuses()).toEqual([403, 403, 403]);
+    // The list stays, and the activity of leaving a practice page still counts.
+    expect((await student.get('/api/student/practice/exams')).status).toBe(200);
+    expect((await student.post(`${task}/activity`, { events: [] })).status).not.toBe(403);
+
+    await teacher.patch(`/api/exams/${examId}`, { practiceDuringExam: true });
+    expect(await statuses()).toEqual([200, 200, 200]);
+    const copy = await teacher.post(`/api/exams/${examId}/duplicate`);
+    expect((await one('exams', { id: copy.body.exam.id })).practiceDuringExam).toBe(true);
+    await teacher.patch(`/api/exams/${examId}`, { practiceDuringExam: false });
+    await student.post(`/api/student/exams/${examId}/submit`);
+    expect(await statuses()).toEqual([200, 200, 200]);
+  });
+});
+
 describe('editorCompletion', () => {
   it('is on by default and a teacher can turn it off', async () => {
     const { client: teacher } = await signupTeacher();
@@ -41,6 +69,7 @@ describe('editorCompletion', () => {
     expect(examTask.status).toBe(200);
     expect(examTask.body.task.editorCompletion).toBe(false);
 
+    await student.post(`/api/student/exams/${exam.examId}/submit`);
     const practiceTask = await student.get(`/api/student/practice/tasks/${practice.tasks[0]!.id}`);
     expect(practiceTask.body.task.editorCompletion).toBe(true);
 
