@@ -174,9 +174,10 @@ npm run docs:screenshots
 | `deploy-host` | 運用構成A を新しい環境に `npm run deploy` で構築し、`npm start` で起動して `npm run smoke`（採点環境の自己診断を含む）。2回目の `deploy` も通ることを確認 |
 | `deploy-containers` | 運用構成B を起動して同じ確認。judge が外部に接続できないこと、コンテナを作り直しても画像の保存先とアカウントが残ることも確認 |
 | `deploy-lan` | 学内 LAN 用の一式を `scripts/lan.sh` で構築して同じ確認。配布ページの証明書だけを入れた Chromium で C を実行できること、バックアップ・リストア、作り直しても CA とデータが残ることも確認 |
+| `lan-windows` | Windows で clone しても `.sh` の改行が変わらないことと、`scripts\lan.cmd` が実行する docker のコマンド（Windows では Linux コンテナを動かせないので、代役の docker で確認） |
 | `e2e` | 4つに分けて同時に実行する `e2e-part` の結果のまとめ。`e2e-part` は judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
 
-このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージに GitHub が成功を求めるのは、`frontend`・`server`・`judge`・`docker`・`e2e` の5つです（ブランチ保護の設定）。`deploy-host`・`deploy-containers`・`deploy-lan`・`server-newest-postgres` は必須ではないので、失敗していないかをマージの前に見てください。
+このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージに GitHub が成功を求めるのは、`frontend`・`server`・`judge`・`docker`・`e2e` の5つです（ブランチ保護の設定）。`deploy-host`・`deploy-containers`・`deploy-lan`・`lan-windows`・`server-newest-postgres` は必須ではないので、失敗していないかをマージの前に見てください。
 
 ## 依存の更新
 

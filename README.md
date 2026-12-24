@@ -60,7 +60,7 @@ npm run docker:prod
 学内 LAN だけで使うなら、DB・HTTPS・証明書の配布ページまで含めた一式を、Docker だけで構築できます（[手順](./docs/network-setup.md#まとめて構築する)）。
 
 ```bash
-scripts/lan.sh up 192.168.1.10   # このサーバーの IP アドレスかホスト名
+scripts/lan.sh up 192.168.1.10   # このサーバーの IP アドレスかホスト名（Windows では scripts\lan.cmd）
 ```
 
 構成の選び方、環境変数、必須の HTTP ヘッダー、バックアップなどは [`docs/operations.md`](./docs/operations.md) を参照してください。

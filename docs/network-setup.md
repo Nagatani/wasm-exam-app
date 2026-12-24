@@ -255,6 +255,7 @@ sudo ufw enable
    ```
 
    途中で、最初の管理者の番号とパスワードを尋ねます。登録が済むまで、ほかの PC からは開けません。終わると、サイトの URL と、証明書の確認用の値が表示されます。
+   Windows では、コマンドプロンプトか PowerShell で `scripts\lan.cmd up 192.168.1.10` を実行します（[Windows で動かす場合](#windows-で動かす場合)）。
 2. **ファイアウォールを確認します**。80 番と 443 番だけを公開します。Docker が公開するポートに ufw は効かないので、学内のほかのネットワークから隠したい場合は、ネットワーク機器で絞ります。
 3. **各 PC に証明書を入れます**。PC で `http://192.168.1.10/` を開くと、OS ごとの手順とダウンロードのリンクが出ます。PC が多い場合は、[グループポリシーなど](#各-pc-に証明書を入れる)でまとめて入れます。
    - 配布ページは HTTP なので、途中ですり替えられる可能性があります。1 で表示された**確認用の値を、紙や口頭など別の手段で伝え**、入れる人に見比べてもらってください。
@@ -279,6 +280,34 @@ sudo ufw enable
 - 実行環境（Pyodide・Monaco・clang）もサーバーから配信するので、生徒の PC はインターネットに出られなくても使えます。サーバーも出られない場合は、[別の PC でイメージを作って運びます](#インターネットにつながらない-lan-で使う)。
 - 構成A・構成B のデータは引き継ぎません。移すときは、元の環境でバックアップを取り、`scripts/lan.sh restore` で戻します。
 - 動作は Linux で確認しています。Docker Desktop（macOS・Windows）で動かす場合は、[IP アドレスが記録されません](#docker-desktop-で動かす場合)。
+
+#### Windows で動かす場合
+
+`scripts/lan.sh` の代わりに `scripts\lan.cmd` を使います。同じ処理を小さなコンテナの中で実行するので、bash や WSL の操作、Node.js は要りません。
+
+1. [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) を入れて起動します（Linux コンテナのまま使います）。組織の規模や種類によっては有償の契約が必要なので、利用条件を確認してください。
+2. [Git for Windows](https://git-scm.com/downloads/win) などで取得し、起動します。
+
+   ```bat
+   git clone <リポジトリ>
+   cd wasm-exam-app
+   scripts\lan.cmd up 192.168.1.10
+   ```
+
+3. Windows のファイアウォールで、80 番と 443 番の受信を学内からだけ許します（管理者の PowerShell）。
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "wasm-exam-app" -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress LocalSubnet -Action Allow
+   ```
+
+   `LocalSubnet` は同じサブネットだけです。教室が別のサブネットなら、`192.168.0.0/16` のように範囲を書きます。
+
+- **ほかの操作も同じ名前です**。`scripts\lan.cmd backup`、`scripts\lan.cmd status` のように、下の表の `scripts/lan.sh` を読み替えてください。`backup` の保存先は、このフォルダーの中（既定は `server\backups`）に限ります。毎日のバックアップは、タスク スケジューラに登録します。
+- **Docker Desktop は、Windows にサインインしてから動きます**。Docker Desktop の設定で、サインイン時の自動起動を有効にし、Windows の更新で再起動した後はサインインしてください。スリープも無効にします。
+- **「ポートを使えない」というエラーが出る場合**は、IIS などが 80 番か 443 番を使っています。`netstat -ano | findstr ":80 :443"` で確認し、止めてください。
+- 生徒の IP アドレスは記録されません（下記）。
+
+長く安定して使うなら、常に起動していて IP アドレスも記録できる Linux のサーバーを勧めます。
 
 #### Docker Desktop で動かす場合
 
@@ -405,6 +434,8 @@ scripts/lan.sh up
   # ビルドする PC
   LAN_HOST=x LAN_DB_PASSWORD=x docker compose -f docker-compose.lan.yml build
   docker pull postgres:16
+  # サーバーが Windows なら、次も実行して docker save に wasm-exam-lan-cli:1 を加える
+  # docker build -t wasm-exam-lan-cli:1 scripts/lan-cli
   docker save wasm-exam-lan-server wasm-exam-lan-judge wasm-exam-lan-proxy postgres:16 | gzip > wasm-exam-images.tar.gz
 
   # サーバー（同じ版のリポジトリも置いておく）

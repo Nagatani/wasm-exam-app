@@ -323,6 +323,18 @@ jobs:
           curl -fsS "http://$LAN_IP/exam-root.crt" | cmp - /tmp/exam-root.crt
           curl -fsS --cacert /tmp/exam-root.crt -H 'content-type: application/json' \
             -d '{"studentNumber":"ci-teacher","password":"ci-password-1"}' "https://$LAN_IP/api/auth/login" > /dev/null
+      # What scripts/lan.cmd runs on Windows.
+      - name: The same through the container for Windows
+        run: |
+          docker build -q -t wasm-exam-lan-cli:1 scripts/lan-cli
+          lan() { docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD wasm-exam-lan-cli:1 "$@"; }
+          lan status
+          lan backup
+          dump=$(ls server/backups/wasm-exam-*[0-9].dump)
+          echo yes | lan restore "$dump"
+          lan stop
+          lan up "$LAN_IP"
+          curl -fsS --cacert /tmp/exam-root.crt "https://$LAN_IP/api/health"
       - name: A browser with the certificate installed runs C
         run: |
           npm ci
@@ -335,6 +347,41 @@ jobs:
       - name: Logs on failure
         if: failure()
         run: scripts/lan.sh compose logs
+
+  # GitHub's Windows runners have no Linux containers: a stand-in for docker
+  # shows what lan.cmd would run.
+  lan-windows:
+    name: scripts/lan.cmd on Windows
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - name: A clone keeps the shell scripts' line endings
+        run: |
+          foreach ($f in 'scripts/lan.sh', 'lan-proxy/entrypoint.sh', 'server/scripts/docker-start.sh') {
+            if ((Get-Content -Raw $f).Contains("`r")) { throw "$f has CRLF" }
+          }
+      - name: The commands lan.cmd runs
+        run: |
+          $log = "$env:RUNNER_TEMP\docker.log"
+          Set-Content "$env:RUNNER_TEMP\fake.cmd" "@echo off`r`necho %*>>`"$log`"`r`nif `"%1`"==`"image`" exit /b 1`r`nif `"%1`"==`"run`" exit /b 7`r`nexit /b 0"
+          $env:DOCKER = "call $env:RUNNER_TEMP\fake.cmd"
+          Set-Location $env:RUNNER_TEMP
+          & "$env:GITHUB_WORKSPACE\scripts\lan.cmd" up 192.168.1.10
+          if ($LASTEXITCODE -ne 7) { throw "exit code $LASTEXITCODE" }
+          & "$env:GITHUB_WORKSPACE\scripts\lan.cmd" backup
+          & "$env:GITHUB_WORKSPACE\scripts\lan.cmd" restore server\backups\x.dump
+          & "$env:GITHUB_WORKSPACE\scripts\lan.cmd"
+          $calls = Get-Content $log
+          $calls
+          $mount = [regex]::Escape("-v `"$env:GITHUB_WORKSPACE`:/repo`"")
+          $expected = "^build -q -t wasm-exam-lan-cli:1 scripts.lan-cli", "^run --rm -it .*$mount .* wasm-exam-lan-cli:1 up 192\.168\.1\.10\s*$",
+            "^run --rm -i .* backup\s*$", "^run --rm -it .* restore server/backups/x\.dump\s*$", "^run --rm -it .* wasm-exam-lan-cli:1\s*$"
+          foreach ($e in $expected) { if (-not ($calls -match $e)) { throw "missing: $e" } }
+          exit 0
 
   # The required check: all parts passed.
   e2e:
