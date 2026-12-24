@@ -156,9 +156,10 @@ test("two tabs on one task: the later save doesn't undo the earlier one", async 
   await expect(other.getByLabel('タイトル')).toHaveValue('先に変えた題名');
   await expect(other.getByText('未保存の変更があります')).toHaveCount(0);
 
-  // The same field, behind: refused, and the text stays in the form.
+  // The same field, behind: refused until it is decided, and the text stays in the form.
   await page.getByLabel('配点').fill('30');
   await page.getByRole('button', { name: '基本情報を保存' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'あとで決める' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '先に変更しています（配点）' })).toBeVisible();
   await expect(page.getByLabel('配点')).toHaveValue('30');
 

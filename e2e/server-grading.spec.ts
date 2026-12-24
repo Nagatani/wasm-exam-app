@@ -41,7 +41,7 @@ const CASES = [
       'import datetime, os\nprint(1 / 3, 10 ** 20, round(2.5), round(3.5), 7 // -2)\n' +
       'print({"apple", "banana", "cherry"}, datetime.datetime.fromtimestamp(0).hour, os.listdir("."))\nopen("left.txt", "w").close()\n' +
       'a = []\ntry:\n    while True:\n        a.append(bytearray(10_000_000))\nexcept MemoryError:\n    n = len(a)\n    a = None\n    print(15 < n < 26)\n' +
-      'import sys\nclass A:\n    def __del__(self):\n        print("del")\nkept = A()\nsys.stdout.buffer.write(b"raw\\n")\n',
+      'import sys\nclass A:\n    def __del__(self):\n        print("del")\nkept = A()\nsys.stdout.flush()\nsys.stdout.buffer.write(b"raw\\n")\n',
     expected: "0.3333333333333333 100000000000000000000 2 4 -4\n{'apple', 'cherry', 'banana'} 9 []\nTrue\nraw\ndel",
   },
   {
@@ -120,7 +120,9 @@ test('the browser preview and the judge agree on C / JS / Python / Java', async 
     await page.getByRole('button', { name: '▶ 実行', exact: true }).click();
     const sent = (await runRequest).postDataJSON() as { outcomes: Array<{ stdout: string }> };
     browserStdout[i] = sent.outcomes[0].stdout;
-    await expect(page.getByText('全テストケース正解（AC）')).toBeVisible({ timeout: 540_000 });
+    // The run is over once it was sent: a wrong output fails here at once.
+    expect(browserStdout[i].trimEnd(), c.title).toBe(c.expected);
+    await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
     await expect(page.getByText('✓ 下書きを保存しました')).toBeVisible();
   }
 
