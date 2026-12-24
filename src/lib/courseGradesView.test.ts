@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CourseGradeCell, CourseGradeItem, CourseGradeRow } from '../types/course';
-import { cellNote, cellRate, filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons } from './courseGradesView.ts';
+import { lowFilterFromParam, lowFilterToParam, cellNote, cellRate, filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons } from './courseGradesView.ts';
 
 const item = (over: Partial<CourseGradeItem> = {}): CourseGradeItem => ({
   id: 'e1',
@@ -61,8 +61,28 @@ test('sorting and filtering', () => {
   assert.equal(gradeSortValue('item:gone', row(), [item()]), null);
   assert.equal(gradeSortValue('missingCount', row({ missingCount: 2 }), []), 2);
   const rows = [row(), row({ id: 's2', studentNumber: 's002', displayName: '佐藤', missingCount: 1 })];
-  assert.deepEqual(filterGradeRows(rows, '佐', false).map((r) => r.id), ['s2']);
-  assert.deepEqual(filterGradeRows(rows, '', true).map((r) => r.id), ['s2']);
+  const none = { query: '', missingOnly: false, lowExam: null, lowPractice: null };
+  assert.deepEqual(filterGradeRows(rows, [], { ...none, query: '佐' }).map((r) => r.id), ['s2']);
+  assert.deepEqual(filterGradeRows(rows, [], { ...none, missingOnly: true }).map((r) => r.id), ['s2']);
+});
+
+test('the low-score filters count exams and practice sets apart, not what was never taken', () => {
+  const items = [item(), item({ id: 'e2' }), practice];
+  const never = cell({ state: 'NOT_STARTED', score: null });
+  const low = row({ id: 'low', cells: [cell({ score: 9 }), cell({ score: 0 }), cell({ score: null, solved: 3 })] });
+  const once = row({ id: 'once', cells: [cell({ score: 9 }), never, cell({ score: null, solved: 0 })] });
+  const ids = (exam: string | null, practiceSets: string | null) =>
+    filterGradeRows([low, once], items, {
+      query: '',
+      missingOnly: false,
+      lowExam: lowFilterFromParam(exam),
+      lowPractice: lowFilterFromParam(practiceSets),
+    }).map((r) => r.id);
+  assert.deepEqual(ids('60x1', null), ['low', 'once']);
+  assert.deepEqual(ids('60x2', null), ['low']);
+  assert.deepEqual(ids(null, '50x1'), ['once']);
+  for (const bad of ['', '0x1', '101x1', '60', '60x0']) assert.equal(lowFilterFromParam(bad), null, bad);
+  assert.equal(lowFilterToParam({ under: 60, count: 2 }), '60x2');
 });
 
 test('unsettledReasons: what may still change the scores', () => {

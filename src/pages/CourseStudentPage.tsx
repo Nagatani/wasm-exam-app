@@ -9,6 +9,7 @@ import { usePolledData } from '../hooks/usePolledData';
 import { formatDateTime } from '../lib/datetime';
 import { NO_VALUE } from '../lib/noValue';
 import { Link } from '../lib/router';
+import { statusGlyph, statusTextColor } from '../lib/status';
 import { useParams } from '../lib/routerContext';
 import type { CourseStudentItem } from '../types/course';
 
@@ -51,6 +52,20 @@ export function CourseStudentPage() {
             </>
           }
           description={`${student.studentNumber} ・ ${data.course.name}${data.course.term ? `（${data.course.term}）` : ''} ・ 未提出 ${student.missingCount}件`}
+          actions={
+            <>
+              {data.previous && (
+                <Link to={`/teacher/courses/${courseId}/students/${data.previous.id}`} className="btn">
+                  ← 前の生徒<span className="sr-only">（{data.previous.displayName}）</span>
+                </Link>
+              )}
+              {data.next && (
+                <Link to={`/teacher/courses/${courseId}/students/${data.next.id}`} className="btn">
+                  次の生徒 →<span className="sr-only">（{data.next.displayName}）</span>
+                </Link>
+              )}
+            </>
+          }
         />
 
         <Section title="試験" meta={`${exams.length}件`}>
@@ -60,7 +75,20 @@ export function CourseStudentPage() {
             <ul className="space-y-3">
               {exams.map((exam) => (
                 <li key={exam.id} className="card">
-                  <ItemHeading item={exam} to={`/teacher/exams/${exam.id}/results?${search}`} />
+                  <ItemHeading item={exam} to={`/teacher/exams/${exam.id}/results?student=${student.id}`} />
+                  {exam.results.length > 0 && (
+                    <ul aria-label={`${exam.title}の問題ごとの得点`} className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                      {exam.results.map((t) => (
+                        <li key={t.order}>
+                          {t.order + 1}. {t.title}：
+                          <span className={t.status ? statusTextColor(t.status) : 'text-muted'}>
+                            {t.status ? `${statusGlyph(t.status)} ${t.status}` : '未提出'}
+                          </span>{' '}
+                          {t.score}/{t.points}点
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {exam.attempts.length > 1 && (
                     <p className="mt-1 text-xs text-muted">
                       {exam.attempts

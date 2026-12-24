@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { SortIcon } from '../layout/icons';
 import { pinStyle } from './pinnedColumns';
 
@@ -10,6 +11,8 @@ export function SortHeader<K extends string>({
   title,
   align = 'start',
   pin,
+  wrap = false,
+  children,
 }: {
   label: string;
   sortKey: K;
@@ -21,6 +24,10 @@ export function SortHeader<K extends string>({
   align?: 'start' | 'end';
   // Keeps the column in view (.data-table__pin): its offset from the left.
   pin?: string;
+  // A title: up to two lines instead of being cut short.
+  wrap?: boolean;
+  // Under the button (a badge, a link).
+  children?: ReactNode;
 }) {
   const activeDir = sort?.key === sortKey ? sort.dir : null;
   const ariaSort = activeDir === 'asc' ? 'ascending' : activeDir === 'desc' ? 'descending' : 'none';
@@ -35,9 +42,10 @@ export function SortHeader<K extends string>({
         className={`inline-flex items-center gap-1 font-bold hover:text-default ${activeDir ? 'text-default' : ''}`}
         aria-label={`${title ?? label}で並べ替え`}
       >
-        {label}
+        {wrap ? <span className={`data-table__title ${align === 'end' ? 'text-right' : 'text-left'}`}>{label}</span> : label}
         <SortIcon dir={activeDir} />
       </button>
+      {children}
     </th>
   );
 }

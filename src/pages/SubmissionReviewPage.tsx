@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from '../lib/routerContext';
-import { getExamResults, getSubmissionDetail } from '../api/exams';
+import { getExamResults, getSubmissionDetail, getTaskFailures } from '../api/exams';
 import { ApiError } from '../api/client';
-import type { SubmissionDetail } from '../types/exam';
+import type { SubmissionDetail, TaskFailures } from '../types/exam';
 import { filtersFromParams, filterStudents } from '../lib/examResultsView';
 import { formatDateTime } from '../lib/datetime';
 import { TopBar } from '../components/layout/TopBar';
@@ -43,14 +43,38 @@ export function SubmissionReviewPage() {
     const taskId = results?.tasks.some((t) => t.id === f.taskId) ? f.taskId : (results?.tasks[0]?.id ?? '');
     return { ...f, state: 'submitted' as const, taskId };
   }, [params, results]);
+  // ?testCase=: only the submissions that failed it.
+  const testCaseId = params.get('testCase');
+  const [failures, setFailures] = useState<{ of: string; data: TaskFailures } | null>(null);
+  const failuresOf = testCaseId ? filters.taskId : '';
+  useEffect(() => {
+    if (!failuresOf) return;
+    let cancelled = false;
+    getTaskFailures(examId!, failuresOf)
+      .then((data) => {
+        if (!cancelled) setFailures({ of: failuresOf, data });
+      })
+      .catch((err) => {
+        if (!cancelled) setDetailError(err instanceof ApiError ? err.message : 'テストケース別の結果の取得に失敗しました。');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [examId, failuresOf]);
+  const testCases = failures?.of === failuresOf ? failures.data.testCases : [];
+  const testCaseIndex = testCases.findIndex((tc) => tc.id === testCaseId);
+  const waitingForTestCase = failuresOf !== '' && failures?.of !== failuresOf;
+  const failedIds = testCases[testCaseIndex]?.failedStudentIds;
   const students = useMemo(
     () =>
-      results
-        ? filterStudents(results.students, filters).filter((s) =>
-            s.results.some((c) => c.taskId === filters.taskId && c.status !== null),
+      results && !waitingForTestCase
+        ? filterStudents(results.students, filters).filter(
+            (s) =>
+              s.results.some((c) => c.taskId === filters.taskId && c.status !== null) &&
+              (!failedIds || failedIds.includes(s.id)),
           )
         : [],
-    [results, filters],
+    [results, filters, failedIds, waitingForTestCase],
   );
   const index = Math.max(0, students.findIndex((s) => s.id === params.get('student')));
   const student = students[index];
@@ -122,9 +146,15 @@ export function SubmissionReviewPage() {
           <VerdictFilters
             tasks={results.tasks}
             filters={filters}
-            set={setParams}
+            // A test case belongs to one task.
+            set={(patch) => setParams('task' in patch ? { ...patch, testCase: '' } : patch)}
             verdicts={['all', 'AC', 'not-ac', 'WA', 'CE', 'TLE', 'MLE']}
           />
+          {testCaseIndex >= 0 && (
+            <button type="button" className="btn btn--sm" onClick={() => setParams({ testCase: '' })}>
+              テストケース {testCaseIndex + 1} が通らなかった提出 ✕
+            </button>
+          )}
           <label className="flex items-center gap-1 text-xs">
             <input
               type="checkbox"
@@ -136,7 +166,7 @@ export function SubmissionReviewPage() {
         </search>
 
         {!student ? (
-          <p className="text-muted">条件に一致する提出がありません。</p>
+          <p className="text-muted">{waitingForTestCase ? (detailError ?? '読み込み中...') : '条件に一致する提出がありません。'}</p>
         ) : (
           <>
             <nav aria-label="提出の移動" className="mb-3 flex flex-wrap items-center gap-2">

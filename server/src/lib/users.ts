@@ -46,7 +46,7 @@ export interface AccountRow {
   role: User['role'];
   isAdmin: boolean;
   disabledAt: Date | null;
-  courses: string[];
+  courses: { id: string; name: string }[];
 }
 
 export const ACCOUNT_SEARCH_LIMIT = 50;
@@ -69,7 +69,7 @@ function accountRows(where: ReturnType<typeof sql>): Promise<AccountRow[]> {
   return sql<AccountRow[]>`
     SELECT u.id, u."studentNumber", u."displayName", u.role, u."isAdmin", u."disabledAt",
            ARRAY(
-             SELECT c.name FROM enrollments e JOIN courses c ON c.id = e."courseId"
+             SELECT jsonb_build_object('id', c.id, 'name', c.name) FROM enrollments e JOIN courses c ON c.id = e."courseId"
              WHERE e."userId" = u.id ORDER BY c."createdAt" DESC
            ) AS courses
     FROM users u WHERE ${where}

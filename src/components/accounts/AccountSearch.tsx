@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { Link } from '../../lib/router';
 import { ApiError } from '../../api/client';
 import {
   forceLogoutStudent,
@@ -199,7 +200,26 @@ export function AccountSearch() {
                         )}
                         {account.disabledAt && <span className="badge badge--neutral ml-2">無効</span>}
                       </td>
-                      <td className="px-3 py-1.5 text-muted">{account.courses.join('、') || 'なし'}</td>
+                      <td className="px-3 py-1.5 text-muted">
+                        {account.courses.length === 0
+                          ? 'なし'
+                          : account.courses.map((c, i) => (
+                              <Fragment key={c.id}>
+                                {i > 0 && '、'}
+                                {account.role === 'STUDENT' ? (
+                                  <Link
+                                    to={`/teacher/courses/${c.id}/students/${account.id}`}
+                                    className="link"
+                                    aria-label={`${c.name}での ${account.displayName} の記録`}
+                                  >
+                                    {c.name}
+                                  </Link>
+                                ) : (
+                                  c.name
+                                )}
+                              </Fragment>
+                            ))}
+                      </td>
                       <td className="px-3 py-1.5 text-right">
                         {items.length > 0 && (
                           <MenuButton

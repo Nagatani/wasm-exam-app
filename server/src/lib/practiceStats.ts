@@ -4,7 +4,8 @@ import { listedStudents } from './audience.ts';
 import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { practiceActivityTotals } from './activityLog.ts';
 import type * as Api from '../../../shared/apiTypes.js';
-import { ACTIVITY_CSV_HEADER, activityCsvCells } from './examResults.ts';
+import { ACTIVITY_CSV_HEADER, activityCsvCells, taskName } from './examResults.ts';
+import { resultObjectives } from './examObjectives.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
 import { formatLocalDateTime } from './localDateTime.ts';
 
@@ -25,8 +26,8 @@ export type PracticeStatsResult =
 export async function getPracticeStats(examId: string): Promise<PracticeStatsResult> {
   const [examRow] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId}`;
   if (!examRow) return { ok: false, reason: 'not_found' };
-  const examTasks = await sql<{ id: string; title: string; order: number; points: number; staleCount: number }[]>`
-    SELECT t.id, t.title, t."order", t.points,
+  const examTasks = await sql<{ id: string; title: string; order: number; points: number; staleCount: number; objectiveId: string | null }[]>`
+    SELECT t.id, t.title, t."order", t.points, t."objectiveId",
       (SELECT count(*)::int FROM practice_submissions p
        WHERE p."taskId" = t.id AND ${isStale(sql)} AND ${isRegradeTarget(sql)}) AS "staleCount"
     FROM tasks t WHERE t."examId" = ${examId} ORDER BY t."order", t.id`;
@@ -56,6 +57,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
       submissionCount: 0,
       solved: false,
       attemptsToSolve: null,
+      solvedAt: null,
       bestScore: null,
       lastStatus: null,
       lastSubmittedAt: null,
@@ -64,6 +66,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
     if (s.overallStatus === 'AC' && !cell.solved) {
       cell.solved = true;
       cell.attemptsToSolve = cell.submissionCount;
+      cell.solvedAt = s.submittedAt;
     }
     cell.bestScore = Math.max(cell.bestScore ?? 0, s.score);
     cell.lastStatus = s.overallStatus;
@@ -92,6 +95,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
           submissionCount: 0,
           solved: false,
           attemptsToSolve: null,
+      solvedAt: null,
           bestScore: null,
           lastStatus: null,
           lastSubmittedAt: null,
@@ -114,7 +118,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
     };
   });
 
-  return { ok: true, stats: { exam: { id: exam.id, title: exam.title, courseId: exam.courseId }, tasks, students } };
+  return { ok: true, stats: { exam: { id: exam.id, title: exam.title, courseId: exam.courseId }, objectives: await resultObjectives(exam.id), tasks, students } };
 }
 
 // The practice set as a CSV (GET /api/exams/:examId/practice-stats/csv):
@@ -128,9 +132,10 @@ export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFile
     '問題数',
     '提出回数',
     '最終提出日時',
-    ...stats.tasks.map((t) => `${t.title}（状況）`),
-    ...stats.tasks.map((t) => `${t.title}（提出回数）`),
-    ...stats.tasks.map((t) => `${t.title}（正解までの回数）`),
+    ...stats.tasks.map((t) => `${taskName(t)}（状況）`),
+    ...stats.tasks.map((t) => `${taskName(t)}（提出回数）`),
+    ...stats.tasks.map((t) => `${taskName(t)}（正解までの回数）`),
+    ...stats.tasks.map((t) => `${taskName(t)}（正解した日時）`),
     '履修',
     ...ACTIVITY_CSV_HEADER,
   ];
@@ -145,6 +150,7 @@ export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFile
     ...s.tasks.map((c) => (c.solved ? '正解' : c.submissionCount > 0 ? '未正解' : '未着手')),
     ...s.tasks.map((c) => String(c.submissionCount)),
     ...s.tasks.map((c) => (c.attemptsToSolve !== null ? String(c.attemptsToSolve) : '')),
+    ...s.tasks.map((c) => (c.solvedAt ? formatLocalDateTime(c.solvedAt) : '')),
     s.enrolled ? '履修中' : '履修外',
     ...activityCsvCells(s.activity),
   ]);

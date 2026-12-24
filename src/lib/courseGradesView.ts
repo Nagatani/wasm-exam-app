@@ -22,8 +22,46 @@ export function gradeSortValue(key: GradeSortKey, row: CourseGradeRow, items: Co
   return i < 0 ? null : cellRate(items[i], row.cells[i]);
 }
 
-export function filterGradeRows(rows: CourseGradeRow[], query: string, missingOnly: boolean): CourseGradeRow[] {
-  return rows.filter((r) => matchesText(r, query) && (!missingOnly || r.missingCount > 0));
+/** 「得点率が under % 未満の試験が count 件以上」, or the same of practice sets' solved tasks. */
+export interface LowFilter {
+  under: number;
+  count: number;
+}
+
+export interface GradeFilters {
+  query: string;
+  missingOnly: boolean;
+  lowExam: LowFilter | null;
+  lowPractice: LowFilter | null;
+}
+
+/** `60x2` in the page's URL; null when it isn't one. */
+export function lowFilterFromParam(param: string | null): LowFilter | null {
+  const m = /^(\d{1,3})x(\d{1,3})$/.exec(param ?? '');
+  if (!m) return null;
+  const [under, count] = [Number(m[1]), Number(m[2])];
+  return under >= 1 && under <= 100 && count >= 1 ? { under, count } : null;
+}
+
+export const lowFilterToParam = (f: LowFilter | null) => (f ? `${f.under}x${f.count}` : '');
+
+/** Whether the cell is one the chosen filters look for. What wasn't taken isn't low: 未提出 counts that. */
+export function isLowCell(item: CourseGradeItem, cell: CourseGradeCell, f: Pick<GradeFilters, 'lowExam' | 'lowPractice'>): boolean {
+  const low = item.mode === 'EXAM' ? f.lowExam : f.lowPractice;
+  const rate = cellRate(item, cell);
+  return low !== null && rate !== null && rate < low.under;
+}
+
+export function filterGradeRows(rows: CourseGradeRow[], items: CourseGradeItem[], f: GradeFilters): CourseGradeRow[] {
+  const lowCount = (row: CourseGradeRow, mode: CourseGradeItem['mode']) =>
+    items.filter((item, i) => item.mode === mode && isLowCell(item, row.cells[i], f)).length;
+  return rows.filter(
+    (r) =>
+      matchesText(r, f.query) &&
+      (!f.missingOnly || r.missingCount > 0) &&
+      (!f.lowExam || lowCount(r, 'EXAM') >= f.lowExam.count) &&
+      (!f.lowPractice || lowCount(r, 'PRACTICE') >= f.lowPractice.count),
+  );
 }
 
 /** Why a cell shows no figure, or what is going on besides it; null = nothing to say. */

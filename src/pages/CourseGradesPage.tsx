@@ -7,6 +7,8 @@ import { ErrorText } from '../components/ErrorText';
 import { HelpPopover } from '../components/HelpPopover';
 import { RefreshButton } from '../components/RefreshButton';
 import { PageSkeleton } from '../components/Skeleton';
+import { LowFilterControl } from '../components/courseGrades/LowFilterControl';
+import { CSV_HINT } from '../lib/csvHint';
 import { GradeCell } from '../components/courseGrades/GradeCell';
 import { NUMBER_WIDTH, pinStyle } from '../components/examResults/pinnedColumns';
 import { SortHeader } from '../components/examResults/ResultsTableParts';
@@ -16,12 +18,22 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { TopBar } from '../components/layout/TopBar';
 import { usePolledData } from '../hooks/usePolledData';
 import { useUrlParams } from '../hooks/useUrlParams';
-import { filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons, type GradeSortKey } from '../lib/courseGradesView';
+import {
+  filterGradeRows,
+  gradeSortValue,
+  isGradeSortKey,
+  isLowCell,
+  lowFilterFromParam,
+  lowFilterToParam,
+  unsettledReasons,
+  type GradeSortKey,
+} from '../lib/courseGradesView';
 import { NO_VALUE } from '../lib/noValue';
 import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
 
-const shorten = (title: string) => (title.length > 10 ? `${title.slice(0, 10)}…` : title);
+const itemPath = (item: { id: string; mode: 'EXAM' | 'PRACTICE' }) =>
+  `/teacher/exams/${item.id}/${item.mode === 'EXAM' ? 'results' : 'practice-stats'}`;
 
 /**
  * 成績一覧 (/teacher/courses/:courseId/grades): a course's students × its
@@ -36,8 +48,15 @@ export function CourseGradesPage() {
     '成績一覧の取得に失敗しました。',
   );
   const [params, setParams] = useUrlParams();
-  const query = params.get('q') ?? '';
-  const missingOnly = params.get('missing') === '1';
+  const filters = useMemo(
+    () => ({
+      query: params.get('q') ?? '',
+      missingOnly: params.get('missing') === '1',
+      lowExam: lowFilterFromParam(params.get('lowExam')),
+      lowPractice: lowFilterFromParam(params.get('lowPractice')),
+    }),
+    [params],
+  );
   const sort = useMemo(() => sortFromParam(params.get('sort'), isGradeSortKey), [params]);
   const [csvConfirmOpen, setCsvConfirmOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -45,9 +64,9 @@ export function CourseGradesPage() {
 
   const rows = useMemo(() => {
     if (!data) return [];
-    const shown = filterGradeRows(data.students, query, missingOnly);
+    const shown = filterGradeRows(data.students, data.items, filters);
     return sort ? sortRows(shown, (r) => gradeSortValue(sort.key, r, data.items), sort.dir) : shown;
-  }, [data, query, missingOnly, sort]);
+  }, [data, filters, sort]);
 
   const crumbs = [
     { label: 'ダッシュボード', to: '/teacher' },
@@ -90,7 +109,7 @@ export function CourseGradesPage() {
           actions={
             <>
               <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
-              <button type="button" className="btn" disabled={downloading} onClick={() => (unsettled.length > 0 ? setCsvConfirmOpen(true) : void handleDownload())}>
+              <button type="button" className="btn" title={CSV_HINT} disabled={downloading} onClick={() => (unsettled.length > 0 ? setCsvConfirmOpen(true) : void handleDownload())}>
                 {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
               </button>
             </>
@@ -104,7 +123,7 @@ export function CourseGradesPage() {
             <ul className="mt-1 list-disc pl-5">
               {unsettled.map(({ item, reasons }) => (
                 <li key={item.id}>
-                  <Link to={`/teacher/exams/${item.id}/${item.mode === 'EXAM' ? 'results' : 'practice-stats'}`} className="link">
+                  <Link to={itemPath(item)} className="link">
                     {item.title}
                   </Link>
                   ：{reasons.join('、')}
@@ -135,7 +154,7 @@ export function CourseGradesPage() {
             <search aria-label="生徒の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
               <input
                 type="search"
-                value={query}
+                value={filters.query}
                 onChange={(e) => setParams({ q: e.target.value })}
                 placeholder="学籍番号・氏名で検索"
                 aria-label="学籍番号・氏名で検索"
@@ -144,11 +163,27 @@ export function CourseGradesPage() {
               <label className="flex items-center gap-1 text-xs">
                 <input
                   type="checkbox"
-                  checked={missingOnly}
+                  checked={filters.missingOnly}
                   onChange={(e) => setParams({ missing: e.target.checked ? '1' : '' })}
                 />
                 未提出がある生徒だけ
               </label>
+              <LowFilterControl
+                label="得点率の低い試験"
+                before="得点率が"
+                of="の試験が"
+                initial={{ under: 60, count: 1 }}
+                value={filters.lowExam}
+                onChange={(f) => setParams({ lowExam: lowFilterToParam(f) })}
+              />
+              <LowFilterControl
+                label="正解の少ない演習"
+                before="正解が"
+                of="の演習が"
+                initial={{ under: 50, count: 1 }}
+                value={filters.lowPractice}
+                onChange={(f) => setParams({ lowPractice: lowFilterToParam(f) })}
+              />
               <span className="text-xs text-muted">
                 表示 {rows.length} / {data.students.length} 人
               </span>
@@ -172,13 +207,21 @@ export function CourseGradesPage() {
                       {data.items.map((item) => (
                         <SortHeader<GradeSortKey>
                           key={item.id}
-                          label={`${unsettledReasons(item).length > 0 ? '⚠ ' : ''}${shorten(item.title)}`}
+                          wrap
+                          label={`${unsettledReasons(item).length > 0 ? '⚠ ' : ''}${item.title}`}
                           title={`${[item.title, ...unsettledReasons(item)].join('・')}（${item.mode === 'EXAM' ? `試験・${item.totalPoints}点` : `演習・${item.taskCount}問`}${item.published ? '' : '・非公開'}）`}
                           sortKey={`item:${item.id}`}
                           align="end"
                           sort={sort}
                           onSort={handleSort}
-                        />
+                        >
+                          <span className="mt-1 flex items-center justify-end gap-2 text-xs font-normal">
+                            <span className="badge">{item.mode === 'EXAM' ? '試験' : '演習'}</span>
+                            <Link to={itemPath(item)} className="link" aria-label={`${item.title}の${item.mode === 'EXAM' ? '成績' : '状況'}を開く`}>
+                              {item.mode === 'EXAM' ? '成績' : '状況'}を開く
+                            </Link>
+                          </span>
+                        </SortHeader>
                       ))}
                     </tr>
                   </thead>
@@ -191,13 +234,7 @@ export function CourseGradesPage() {
                       <td />
                       {data.items.map((item) => (
                         <td key={item.id} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                          <Link
-                            to={`/teacher/exams/${item.id}/${item.mode === 'EXAM' ? 'results' : 'practice-stats'}`}
-                            className="link"
-                            aria-label={`${item.title}の${item.mode === 'EXAM' ? '成績' : '演習の状況'}を開く（平均 ${item.averageRate ?? 'なし'}${item.averageRate === null ? '' : '%'}）`}
-                          >
-                            {item.averageRate === null ? NO_VALUE : `${item.averageRate}%`}
-                          </Link>
+                          {item.averageRate === null ? NO_VALUE : `${item.averageRate}%`}
                         </td>
                       ))}
                     </tr>
@@ -226,7 +263,10 @@ export function CourseGradesPage() {
                           {s.missingCount}
                         </td>
                         {data.items.map((item, i) => (
-                          <td key={item.id} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                          <td
+                            key={item.id}
+                            className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${isLowCell(item, s.cells[i], filters) ? 'bg-warning-tint' : ''}`}
+                          >
                             <GradeCell item={item} cell={s.cells[i]} />
                           </td>
                         ))}

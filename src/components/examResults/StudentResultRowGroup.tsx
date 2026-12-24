@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLatestRef } from '../../hooks/useLatestRef';
 import { getSubmissionDetail, setExtraAttempts, setLateAccess, setTimeExtension } from '../../api/exams';
 import { ApiError } from '../../api/client';
 import type { ExamResults, StudentResultRow, StudentTaskCell, SubmissionDetail, TaskResultColumn } from '../../types/exam';
@@ -226,6 +227,8 @@ interface StudentResultRowGroupProps {
   feedback: FeedbackDrafts;
   // How many regrades ended since the page was opened.
   regradeCount: number;
+  // Load the submitted code with the page (a link to this one student).
+  loadAtOnce?: boolean;
 }
 
 export function StudentResultRowGroup({
@@ -241,6 +244,7 @@ export function StudentResultRowGroup({
   showTasks,
   feedback,
   regradeCount,
+  loadAtOnce = false,
 }: StudentResultRowGroupProps) {
   const { id: examId, maxAttempts } = exam;
   const [extraAttempts, setExtraAttemptsState] = useState(student.extraAttempts);
@@ -267,6 +271,14 @@ export function StudentResultRowGroup({
       setLoadingDetail(false);
     }
   }
+
+  const loadDetailRef = useLatestRef(loadDetail);
+  const loadNow = loadAtOnce && student.lastSubmittedAt !== null;
+  useEffect(() => {
+    if (!loadNow) return;
+    const id = setTimeout(() => void loadDetailRef.current(), 0);
+    return () => clearTimeout(id);
+  }, [loadNow, loadDetailRef]);
 
   const hasUnsaved = [...(detail?.tasks ?? []).map((t) => t.submissionId), ...(detail?.attempts ?? []).map((a) => a.id)].some(
     (id) => id !== null && id in feedback.drafts,

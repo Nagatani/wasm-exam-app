@@ -173,3 +173,9 @@ export async function assertObjectiveInExam(objectiveId: string, examId: string)
     throw new HttpError(400, '指定したねらいがこの試験にありません。');
   }
 }
+
+/** What the results show of them: the objective a task serves, in order. */
+export function resultObjectives(examId: string) {
+  return sql<{ id: string; unit: string; description: string }[]>`
+    SELECT id, unit, description FROM exam_objectives WHERE "examId" = ${examId} ORDER BY "order", id`;
+}

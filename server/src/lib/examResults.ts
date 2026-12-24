@@ -12,7 +12,7 @@ import {
   studentClosesAt,
 } from './attempts.ts';
 import { examNotices } from './examNotices.ts';
-import { groupBy } from './taskQueries.ts';
+import { resultObjectives } from './examObjectives.ts';
 import { attemptActivityTotals } from './activityLog.ts';
 import type * as Api from '../../../shared/apiTypes.js';
 
@@ -30,8 +30,8 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   if (!examRow) {
     return null;
   }
-  const tasks = await sql<Omit<Api.TaskResultColumn, 'testCases'>[]>`
-    SELECT t.id, t.title, t."order", t.points,
+  const tasks = await sql<Api.TaskResultColumn[]>`
+    SELECT t.id, t.title, t."order", t.points, t."objectiveId",
       (SELECT count(*)::int FROM submissions s
        WHERE s."taskId" = t.id AND s."gradedAt" < t."gradingChangedAt") AS "staleCount"
     FROM tasks t WHERE t."examId" = ${examId} ORDER BY t."order", t.id`;
@@ -165,12 +165,6 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     };
   });
 
-  const enrolledIds = new Set(students.filter((s) => s.enrolled).map((s) => s.id));
-  const testCases = await testCasePassCounts(
-    exam.tasks.map((t) => t.id),
-    submissions.filter((s) => enrolledIds.has(s.studentId)).map((s) => s.id),
-  );
-
   return {
     exam: {
       id: exam.id,
@@ -181,35 +175,10 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     },
     notices: await examNotices(exam.id),
     settlingHeldUntil: settlingHeldUntil(),
-    tasks: exam.tasks.map((t) => ({ ...t, testCases: testCases.get(t.id) ?? [] })),
+    objectives: await resultObjectives(exam.id),
+    tasks: exam.tasks,
     students: studentRows,
   };
-}
-
-// Per task: how many of the submissions passed each of its test cases.
-async function testCasePassCounts(
-  taskIds: string[],
-  submissionIds: string[],
-): Promise<Map<string, Api.TaskResultColumn['testCases']>> {
-  if (taskIds.length === 0) return new Map();
-  const rows = await sql<{ id: string; taskId: string; order: number; isSample: boolean }[]>`
-    SELECT id, "taskId", "order", "isSample" FROM test_cases
-    WHERE "taskId" IN ${sql(taskIds)} ORDER BY "order", id`;
-  // Counted in SQL: the results hold every test case's whole output.
-  const counted = submissionIds.length
-    ? await sql<{ id: string; passed: number; judged: number }[]>`
-        SELECT r->>'testCaseId' AS id, count(*)::int AS judged,
-          (count(*) FILTER (WHERE r->>'status' = 'AC'))::int AS passed
-        FROM submissions s, jsonb_array_elements(s.results) r
-        WHERE s.id IN ${sql(submissionIds)} GROUP BY 1`
-    : [];
-  const counts = new Map(counted.map(({ id, passed, judged }) => [id, { passed, judged }]));
-  return new Map(
-    [...groupBy(rows, (tc) => tc.taskId)].map(([taskId, list]) => [
-      taskId,
-      list.map((tc) => ({ id: tc.id, order: tc.order, isSample: tc.isSample, ...(counts.get(tc.id) ?? { passed: 0, judged: 0 }) })),
-    ]),
-  );
 }
 
 function emptyActivity(): Api.ActivitySummary {
@@ -225,6 +194,9 @@ function emptyActivity(): Api.ActivitySummary {
     droppedEvents: 0,
   };
 }
+
+// Numbered: two tasks may have the same title.
+export const taskName = (t: { order: number; title: string }) => `${t.order + 1}. ${t.title}`;
 
 export const ACTIVITY_CSV_HEADER = [
   'コピー・切り取り回数',
@@ -246,18 +218,18 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     '学籍番号',
     '氏名',
     '試験名',
-    ...results.tasks.map((t) => t.title),
+    ...results.tasks.map((t) => `${taskName(t)}（${t.points}点）`),
     '合計点',
     '満点',
     '受験状況',
     '受験回数',
     '提出日時',
     '所要時間（秒）',
-    ...results.tasks.map((t) => `${t.title}（判定）`),
-    ...results.tasks.map((t) => `${t.title}（解答時間・秒）`),
-    ...results.tasks.map((t) => `${t.title}（打鍵数）`),
-    ...results.tasks.map((t) => `${t.title}（貼り付け回数）`),
-    ...results.tasks.map((t) => `${t.title}（貼り付け文字数）`),
+    ...results.tasks.map((t) => `${taskName(t)}（判定）`),
+    ...results.tasks.map((t) => `${taskName(t)}（解答時間・秒）`),
+    ...results.tasks.map((t) => `${taskName(t)}（打鍵数）`),
+    ...results.tasks.map((t) => `${taskName(t)}（貼り付け回数）`),
+    ...results.tasks.map((t) => `${taskName(t)}（貼り付け文字数）`),
     '時間延長（分）',
     '追加受験（回）',
     '個別の受付終了',

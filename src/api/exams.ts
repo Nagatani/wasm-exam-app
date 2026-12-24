@@ -1,4 +1,5 @@
-import type { DeletionImpact } from '../types/exam';
+import type {
+  TaskFailures, DeletionImpact } from '../types/exam';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
   CodeClaim,
@@ -198,6 +199,11 @@ export function deleteExamNotice(examId: string, noticeId: string) {
 
 // A student's submitted code + per-test-case outcomes for one submitted
 // attempt (teacher review) — the latest unless `attemptNumber` is given.
+// Where the class trips on one task (an exam's or a practice set's).
+export function getTaskFailures(examId: string, taskId: string) {
+  return apiFetch<TaskFailures>(`/api/exams/${examId}/tasks/${taskId}/failures`);
+}
+
 export function getSubmissionDetail(examId: string, studentId: string, attemptNumber?: number) {
   const query = attemptNumber === undefined ? '' : `?attempt=${attemptNumber}`;
   return apiFetch<SubmissionDetail>(

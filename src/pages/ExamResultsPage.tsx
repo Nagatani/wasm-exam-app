@@ -38,6 +38,7 @@ import { useFeedbackDrafts } from '../hooks/useFeedbackDrafts';
 import { usePolledData } from '../hooks/usePolledData';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useUrlParams } from '../hooks/useUrlParams';
+import { CSV_HINT } from '../lib/csvHint';
 import { NAME_LEFT, pinStyle, TOGGLE_WIDTH } from '../components/examResults/pinnedColumns';
 import { CrashPanel } from '../components/CrashNotice';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -52,6 +53,9 @@ const MAX_TASK_COLUMNS = 8;
 function refreshInterval(results: ExamResults): number {
   return results.students.some((s) => s.grading) ? 10_000 : 30_000;
 }
+
+// Past the class's figures, down to the one student asked for.
+const scrollToOnly = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'start' });
 
 export function ExamResultsPage() {
   const { examId } = useParams<{ examId: string }>();
@@ -68,8 +72,10 @@ export function ExamResultsPage() {
   const [downloading, setDownloading] = useState(false);
   const [revertingId, setRevertingId] = useState<string | null>(null);
   const [revertTarget, setRevertTarget] = useState<StudentResultRow | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [params, setParams] = useUrlParams();
+  // A link to one student (from their record): only their row, opened.
+  const onlyId = params.get('student');
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(onlyId ? [onlyId] : []));
   const filters = useMemo(() => filtersFromParams(params), [params]);
   const sort = useMemo(() => sortFromParam(params.get('sort'), isSortKey), [params]);
   const feedback = useFeedbackDrafts(examId, results?.exam.canEdit ?? false);
@@ -95,9 +101,10 @@ export function ExamResultsPage() {
 
   const visibleStudents = useMemo(() => {
     if (!results) return [];
+    if (onlyId && results.students.some((s) => s.id === onlyId)) return results.students.filter((s) => s.id === onlyId);
     const rows = filterStudents(results.students, filters);
     return sort ? sortRows(rows, (row) => sortValue(sort.key, row), sort.dir) : rows;
-  }, [results, filters, sort]);
+  }, [results, filters, sort, onlyId]);
 
   function handleSort(key: SortKey) {
     const dir = sort?.key === key ? (sort.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key);
@@ -162,6 +169,7 @@ export function ExamResultsPage() {
   }
 
   const error = actionError ?? loadError;
+  const only = onlyId ? results.students.find((s) => s.id === onlyId) : undefined;
   const staleTasks = results.tasks.filter((t) => t.staleCount > 0);
   const showTasks = params.has('cols') ? params.get('cols') === '1' : results.tasks.length <= MAX_TASK_COLUMNS;
   const unsavedCount = Object.keys(feedback.drafts).length;
@@ -193,7 +201,7 @@ export function ExamResultsPage() {
           actions={
             <>
             <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
-            <button type="button" onClick={handleDownload} disabled={downloading} className="btn">
+            <button type="button" onClick={handleDownload} disabled={downloading} className="btn" title={CSV_HINT}>
               {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
             </button>
             {results.exam.canEdit && (
@@ -295,7 +303,7 @@ export function ExamResultsPage() {
             <input
               type="search"
               value={filters.query}
-              onChange={(e) => setParams({ q: e.target.value })}
+              onChange={(e) => setParams({ q: e.target.value, student: '' })}
               placeholder="学籍番号・氏名で検索"
               aria-label="学籍番号・氏名で検索"
               className="input input--sm w-56 px-3 py-1.5"
@@ -331,6 +339,16 @@ export function ExamResultsPage() {
               表示 {visibleStudents.length} / {results.students.length} 人
             </span>
           </search>
+          {only && (
+            <p className="callout callout--accent mb-3 flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <span ref={scrollToOnly}>
+                {only.studentNumber} {only.displayName} の成績だけを表示しています。
+              </span>
+              <button type="button" className="btn btn--sm" onClick={() => setParams({ student: '' })}>
+                全員を表示する
+              </button>
+            </p>
+          )}
           {unsavedCount > 0 && (
             <p role="status" className="callout callout--warning mb-3 px-3 py-2 text-sm">
               保存していないコメントが {unsavedCount} 件あります。行を閉じても、この画面を離れるまでは残ります。
@@ -357,7 +375,8 @@ export function ExamResultsPage() {
                       results.tasks.map((t) => (
                         <SortHeader<SortKey>
                           key={t.id}
-                          label={`${t.order + 1}. ${t.title.length > 8 ? `${t.title.slice(0, 8)}…` : t.title}`}
+                          wrap
+                          label={`${t.order + 1}. ${t.title}`}
                           title={`${t.order + 1}. ${t.title}（${t.points}点）`}
                           sortKey={`task:${t.id}`}
                           sort={sort}
@@ -389,6 +408,7 @@ export function ExamResultsPage() {
                       showTasks={showTasks}
                       feedback={feedback}
                       regradeCount={regradeCount}
+                      loadAtOnce={student.id === onlyId}
                       expanded={expandedIds.has(student.id)}
                       onToggle={() => toggleExpanded(student.id)}
                       onRevert={() => setRevertTarget(student)}
