@@ -130,6 +130,65 @@ export interface PracticeStats<Time = string> {
   students: PracticeStudentRow<Time>[];
 }
 
+// GET /api/courses/:courseId/grades — a course's students × its exams and
+// practice sets (server/src/lib/courseGrades.ts).
+export interface CourseGradeItem {
+  id: string;
+  title: string;
+  mode: 'EXAM' | 'PRACTICE';
+  published: boolean;
+  notYetOpen: boolean;
+  taskCount: number;
+  totalPoints: number;
+  // Of the enrolled students, in %: the scores of those who have one, or
+  // everyone's solved tasks (practice).
+  averageRate: number | null;
+}
+
+export interface CourseGradeCell<Time = string> {
+  // The newest attempt's; SUBMITTED for a practice set with a submission.
+  state: AttemptState;
+  // The latest graded attempt's (exams).
+  score: number | null;
+  // Solved tasks (practice sets).
+  solved: number | null;
+  submissionCount: number;
+  lastSubmittedAt: Time | null;
+}
+
+export interface CourseGradeRow<Time = string> {
+  id: string;
+  studentNumber: string;
+  displayName: string;
+  // false = 履修外, listed for their records.
+  enrolled: boolean;
+  // Exams not taken and practice sets without a submission.
+  missingCount: number;
+  // One per item, in the items' order.
+  cells: CourseGradeCell<Time>[];
+}
+
+export interface CourseGrades<Time = string> {
+  course: { id: string; name: string; term: string | null; archived: boolean };
+  items: CourseGradeItem[];
+  students: CourseGradeRow<Time>[];
+}
+
+// GET /api/courses/:courseId/students/:studentId/record
+export interface CourseStudentItem<Time = string> extends CourseGradeItem {
+  cell: CourseGradeCell<Time>;
+  attempts: { attemptNumber: number; status: AttemptState; score: number | null; submittedAt: Time | null }[];
+  comments: { attemptNumber: number; taskOrder: number; taskTitle: string; comment: string }[];
+  // A practice set's tasks (none for an exam).
+  tasks: { order: number; title: string; submissionCount: number; solved: boolean }[];
+}
+
+export interface CourseStudentRecord<Time = string> {
+  course: CourseGrades['course'];
+  student: Omit<CourseGradeRow, 'cells'>;
+  items: CourseStudentItem<Time>[];
+}
+
 export interface CourseExamAnalytics {
   id: string;
   title: string;

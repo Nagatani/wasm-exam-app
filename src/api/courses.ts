@@ -1,5 +1,5 @@
-import { apiFetch, LONG_TIMEOUT_MS } from './client';
-import type { CourseDetail, CourseSummary, EnrollResult } from '../types/course';
+import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
+import type { CourseDetail, CourseGrades, CourseStudentRecord, CourseSummary, EnrollResult } from '../types/course';
 
 export function listCourses() {
   return apiFetch<{ courses: CourseSummary[] }>('/api/courses');
@@ -21,6 +21,18 @@ export function updateCourse(courseId: string, input: { name: string; term: stri
 
 export function getCourse(courseId: string) {
   return apiFetch<{ course: CourseDetail }>(`/api/courses/${courseId}`);
+}
+
+export function getCourseGrades(courseId: string) {
+  return apiFetch<CourseGrades>(`/api/courses/${courseId}/grades`);
+}
+
+export function downloadCourseGradesCsv(courseId: string): Promise<void> {
+  return apiDownload(`/api/courses/${courseId}/grades/csv`, `course-grades-${courseId}.csv`, 'CSVのダウンロードに失敗しました。');
+}
+
+export function getCourseStudentRecord(courseId: string, studentId: string) {
+  return apiFetch<CourseStudentRecord>(`/api/courses/${courseId}/students/${studentId}/record`);
 }
 
 export function setCourseArchived(courseId: string, archived: boolean) {
