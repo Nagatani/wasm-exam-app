@@ -189,7 +189,7 @@ export function CourseGradesPage() {
               </span>
               <HelpPopover
                 label="成績一覧の見方"
-                text="試験は、最後に提出して採点が済んだ回の得点率です。演習は、正解した問題の数です。「未提出」は、受験していない試験と、一度も提出していない演習の数です（開始前の試験は数えません）。お試し試験と、クラスを指定していない試験・演習は含みません。履修から外した生徒は、記録があれば「履修外」として最後に並び、平均には入りません。無効にしたアカウントは、記録がある試験・演習だけを平均に数えます。総合点は計算しないので、必要ならCSVを表計算ソフトで集計してください。"
+                text="試験は、最後に提出して採点が済んだ回の得点率です。演習は、正解した問題の数です。「未提出」は、受験していない試験と、一度も提出していない演習の数です（開始前の試験は数えません）。お試し試験と、クラスを指定していない試験・演習は含みません。履修から外した生徒は、記録があれば「履修外」として最後に並び、平均には入りません。無効にしたアカウントは、記録がある試験・演習だけを平均に数えます。「要確認」「支援」は、成績画面の「気になる点」が付いた試験の数です（目安です。氏名か、試験の「成績を開く」から内容を確かめられます）。総合点は計算しないので、必要ならCSVを表計算ソフトで集計してください。"
               />
             </search>
 
@@ -204,6 +204,8 @@ export function CourseGradesPage() {
                       <SortHeader<GradeSortKey> label="学籍番号" sortKey="studentNumber" pin="0" sort={sort} onSort={handleSort} />
                       <SortHeader<GradeSortKey> label="氏名" sortKey="displayName" pin={NUMBER_WIDTH} sort={sort} onSort={handleSort} />
                       <SortHeader<GradeSortKey> label="未提出" sortKey="missingCount" align="end" sort={sort} onSort={handleSort} />
+                      <SortHeader<GradeSortKey> label="要確認" sortKey="checkCount" align="end" sort={sort} onSort={handleSort} />
+                      <SortHeader<GradeSortKey> label="支援" sortKey="supportCount" align="end" sort={sort} onSort={handleSort} />
                       {data.items.map((item) => (
                         <SortHeader<GradeSortKey>
                           key={item.id}
@@ -231,6 +233,8 @@ export function CourseGradesPage() {
                         クラス平均
                       </th>
                       <td className="data-table__pin px-3 py-2" style={pinStyle(NUMBER_WIDTH)} />
+                      <td />
+                      <td />
                       <td />
                       {data.items.map((item) => (
                         <td key={item.id} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
@@ -262,6 +266,11 @@ export function CourseGradesPage() {
                         >
                           {s.missingCount}
                         </td>
+                        {[s.checkCount, s.supportCount].map((n, i) => (
+                          <td key={i} className={`px-3 py-2 text-right tabular-nums ${n > 0 ? 'font-bold' : 'text-muted'}`}>
+                            {n}
+                          </td>
+                        ))}
                         {data.items.map((item, i) => (
                           <td
                             key={item.id}

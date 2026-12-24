@@ -8,6 +8,7 @@ import {
   takeReport,
   type PendingActivityEvent,
 } from '../lib/activityTracker';
+import type { SubmissionOverallStatus } from '../types/exam';
 import { useLatestRef } from './useLatestRef';
 
 // 操作の記録 (lib/activityTracker.ts) for a student task page: listens for
@@ -16,6 +17,7 @@ import { useLatestRef } from './useLatestRef';
 // task changes and when the page goes away. The editor's own copies come
 // through the returned `onEditorCopy` (CodeEditor's onCopyText), since only
 // the editor knows its selection; any other copy in the page is PAGE_COPY.
+// The page reports each finished 実行 through `onRun`.
 
 const FLUSH_INTERVAL_MS = 10_000;
 
@@ -80,7 +82,7 @@ function flushAll(keepalive: boolean): void {
 }
 
 function insideEditor(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('.monaco-editor') !== null;
+  return target instanceof Element && target.closest('.monaco-editor, .plain-editor') !== null;
 }
 
 function selectedPageText(target: EventTarget | null): string {
@@ -111,6 +113,20 @@ export function useActivityLog(endpoint: string | null) {
       if (!text) return;
       add({ type: classifyPaste(text, recentCopies), at: Date.now(), chars: text.length });
     };
+    // Text dropped into the editor comes in without a paste.
+    let draggedFromPage = false;
+    const onDragStart = () => {
+      draggedFromPage = true;
+    };
+    const onDragEnd = () => {
+      draggedFromPage = false;
+    };
+    const onDrop = (e: DragEvent) => {
+      const text = e.dataTransfer?.getData('text/plain') ?? '';
+      if (!text || !insideEditor(e.target)) return;
+      const type = draggedFromPage ? 'PASTE_INTERNAL' : classifyPaste(text, recentCopies);
+      add({ type, at: Date.now(), chars: text.length });
+    };
     const onLeave = () => leave.leave(Date.now());
     const onBack = () => {
       const event = leave.back(Date.now());
@@ -129,6 +145,9 @@ export function useActivityLog(endpoint: string | null) {
     window.addEventListener('copy', onCopyOrCut, true);
     window.addEventListener('cut', onCopyOrCut, true);
     window.addEventListener('paste', onPaste, true);
+    window.addEventListener('dragstart', onDragStart, true);
+    window.addEventListener('dragend', onDragEnd, true);
+    window.addEventListener('drop', onDrop, true);
     window.addEventListener('blur', onLeave);
     window.addEventListener('focus', onBack);
     document.addEventListener('visibilitychange', onVisibility);
@@ -140,6 +159,9 @@ export function useActivityLog(endpoint: string | null) {
       window.removeEventListener('copy', onCopyOrCut, true);
       window.removeEventListener('cut', onCopyOrCut, true);
       window.removeEventListener('paste', onPaste, true);
+      window.removeEventListener('dragstart', onDragStart, true);
+      window.removeEventListener('dragend', onDragEnd, true);
+      window.removeEventListener('drop', onDrop, true);
       window.removeEventListener('blur', onLeave);
       window.removeEventListener('focus', onBack);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -161,5 +183,11 @@ export function useActivityLog(endpoint: string | null) {
     if (current) push(current, { type: kind === 'copy' ? 'COPY' : 'CUT', at: Date.now(), chars: text.length });
   }, [endpointRef]);
 
-  return { onEditorCopy };
+  /** A 実行 that ended in a verdict (a stopped or failed one doesn't count). */
+  const onRun = useCallback((status: SubmissionOverallStatus) => {
+    const current = endpointRef.current;
+    if (current) push(current, { type: 'RUN', at: Date.now(), status });
+  }, [endpointRef]);
+
+  return { onEditorCopy, onRun };
 }

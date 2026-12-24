@@ -7,7 +7,7 @@
 // a copy made in another application, a second device, or a page opened
 // beside this one without leaving it are invisible here.
 
-import type { ActivityEventType } from '../types/exam';
+import type { ActivityEventType, SubmissionOverallStatus } from '../types/exam';
 
 export type { ActivityEventType };
 
@@ -17,6 +17,8 @@ export interface PendingActivityEvent {
   at: number;
   chars?: number;
   seconds?: number;
+  /** RUN only: the verdict shown. */
+  status?: SubmissionOverallStatus;
 }
 
 /** The wire form: `ago` instead of a time, so the server's clock dates it. */
@@ -25,6 +27,7 @@ export interface ActivityReportEvent {
   ago: number;
   chars?: number;
   seconds?: number;
+  status?: SubmissionOverallStatus;
 }
 
 /** Events in one report (the server's limit). */
@@ -132,6 +135,7 @@ export function takeReport(
     const out: ActivityReportEvent = { type: e.type, ago: Math.max(0, Math.round(now - e.at)) };
     if (e.chars !== undefined) out.chars = e.chars;
     if (e.seconds !== undefined) out.seconds = e.seconds;
+    if (e.status !== undefined) out.status = e.status;
     return out;
   });
   return { report, sent, rest: queue.slice(sent.length) };
@@ -148,6 +152,7 @@ export const ACTIVITY_EVENT_LABEL: Record<ActivityEventType, string> = {
   PASTE_INTERNAL: 'ページ内でコピーした文字を貼り付け',
   PASTE_EXTERNAL: '外部からの貼り付け',
   LEAVE: '画面を離れた',
+  RUN: '実行',
 };
 
 /** Events a teacher should look at first. */
@@ -173,6 +178,9 @@ export interface ActivityCounts {
   externalPastedChars: number;
   leaveCount: number;
   leaveSeconds: number;
+  runCount: number;
+  failedRunCount: number;
+  pasteAfterLeaveCount: number;
 }
 
 /**
@@ -185,6 +193,9 @@ export function activitySummaryParts(a: ActivityCounts): { text: string; notable
   if (a.externalPasteCount > 0) {
     parts.push({ text: `外部からの貼り付け ${a.externalPasteCount}回（${a.externalPastedChars}字）`, notable: true });
   }
+  if (a.pasteAfterLeaveCount > 0) {
+    parts.push({ text: `うち画面に戻った直後 ${a.pasteAfterLeaveCount}回`, notable: true });
+  }
   if (a.leaveCount > 0) {
     parts.push({ text: `画面を離れた ${a.leaveCount}回（計${formatSeconds(a.leaveSeconds)}）`, notable: true });
   }
@@ -194,6 +205,9 @@ export function activitySummaryParts(a: ActivityCounts): { text: string; notable
   }
   if (a.internalPasteCount > 0) {
     parts.push({ text: `ページ内でコピーした文字の貼り付け ${a.internalPasteCount}回`, notable: false });
+  }
+  if (a.runCount > 0) {
+    parts.push({ text: `実行 ${a.runCount}回（うち正解以外 ${a.failedRunCount}回）`, notable: false });
   }
   return parts;
 }

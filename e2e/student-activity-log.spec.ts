@@ -66,6 +66,18 @@ test('copies, pastes and leaving the page are recorded for the teacher', async (
   await paste(page, code);
   await paste(page, 'console.log(readline().split(" ").map(Number).reduce((a, b) => a + b));');
 
+  // The same dragged in from another window, then a run.
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', '// dropped');
+    document.querySelector('.monaco-editor .view-lines')!.dispatchEvent(
+      new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }),
+    );
+  });
+  await setEditorCode(page, 'print(3);');
+  await page.getByRole('button', { name: '▶ 実行' }).click();
+  await expect(page.getByText('全テストケース正解（AC）')).toBeVisible();
+
   // Copy the statement.
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -98,12 +110,13 @@ test('copies, pastes and leaving the page are recorded for the teacher', async (
       ).json();
       return history.activity?.events.map((e: { type: string }) => e.type) ?? [];
     })
-    .toEqual(['COPY', 'PASTE_INTERNAL', 'PASTE_EXTERNAL', 'PAGE_COPY', 'LEAVE']);
+    .toEqual(['COPY', 'PASTE_INTERNAL', 'PASTE_EXTERNAL', 'PASTE_EXTERNAL', 'RUN', 'PAGE_COPY', 'LEAVE']);
   const history = await (
     await request.get(`/api/exams/${exam.id}/practice-stats/students/${row.id}/tasks/${task.id}`)
   ).json();
   expect(history.activity.copyCount).toBe(1);
   expect(history.activity.externalPastedChars).toBeGreaterThan(50);
+  expect([history.activity.runCount, history.activity.failedRunCount]).toEqual([1, 0]);
   expect(history.activity.leaveSeconds).toBeGreaterThanOrEqual(2);
   await request.dispose();
 
@@ -114,11 +127,11 @@ test('copies, pastes and leaving the page are recorded for the teacher', async (
   await expect(page.getByRole('heading', { name: '教員ダッシュボード' })).toBeVisible();
   await page.goto(`/teacher/exams/${exam.id}/practice-stats`);
   const studentRow = page.getByRole('row').filter({ hasText: 'activity01' });
-  await expect(studentRow.getByText('外部貼付 1 ・ 離脱 1 ・ 問題文コピー 1')).toBeVisible();
+  await expect(studentRow.getByText('外部貼付 2 ・ 離脱 1 ・ 問題文コピー 1')).toBeVisible();
   await studentRow.getByRole('button', { name: /1回/ }).click();
   const panel = page.getByRole('region', { name: '提出履歴' });
-  await expect(panel.getByText('外部からの貼り付け 1回')).toBeVisible();
-  await panel.getByText('記録の一覧（5件）').click();
+  await expect(panel.getByText('外部からの貼り付け 2回')).toBeVisible();
+  await panel.getByText('記録の一覧（7件）').click();
   await expect(panel.getByRole('cell', { name: '問題文などをコピー' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('activity-practice-stats.png'), fullPage: true });
 });

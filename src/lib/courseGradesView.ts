@@ -3,10 +3,11 @@ import { matchesText } from './examResultsView.ts';
 
 // What 成績一覧 (CourseGradesPage) and a student's record show of a cell.
 
-export type GradeSortKey = 'studentNumber' | 'displayName' | 'missingCount' | `item:${string}`;
+const ROW_KEYS = ['studentNumber', 'displayName', 'missingCount', 'checkCount', 'supportCount'] as const;
+export type GradeSortKey = (typeof ROW_KEYS)[number] | `item:${string}`;
 
 export function isGradeSortKey(key: string): key is GradeSortKey {
-  return ['studentNumber', 'displayName', 'missingCount'].includes(key) || key.startsWith('item:');
+  return ROW_KEYS.some((k) => k === key) || key.startsWith('item:');
 }
 
 /** An exam's points or a practice set's solved tasks as a share of all, in %; null without one. */
@@ -17,7 +18,8 @@ export function cellRate(item: CourseGradeItem, cell: CourseGradeCell): number |
 }
 
 export function gradeSortValue(key: GradeSortKey, row: CourseGradeRow, items: CourseGradeItem[]): string | number | null {
-  if (key === 'studentNumber' || key === 'displayName' || key === 'missingCount') return row[key];
+  const own = ROW_KEYS.find((k) => k === key);
+  if (own) return row[own];
   const i = items.findIndex((item) => `item:${item.id}` === key);
   return i < 0 ? null : cellRate(items[i], row.cells[i]);
 }

@@ -12,6 +12,7 @@ import { datetimeLocalToIso, formatDayTime, toDatetimeLocalValue } from '../../l
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ActivityCompact } from '../ActivityLogView';
 import { NO_VALUE } from '../../lib/noValue';
+import { SignalBadges, SignalList } from '../AttemptSignals';
 import { ErrorText } from '../ErrorText';
 import { NAME_LEFT, NUMBER_WIDTH, pinStyle, TOGGLE_WIDTH } from './pinnedColumns';
 
@@ -356,6 +357,9 @@ export function StudentResultRowGroup({
         >
           {formatDuration(student.elapsedSeconds)}
         </td>
+        <td className="whitespace-nowrap px-3 py-2">
+          {student.signals.length > 0 ? <SignalBadges signals={student.signals} /> : <span className="text-muted">{NO_VALUE}</span>}
+        </td>
         <td className="px-3 py-2 text-xs">
           {student.activity ? <ActivityCompact activity={student.activity} /> : <span className="text-muted">{NO_VALUE}</span>}
         </td>
@@ -368,12 +372,18 @@ export function StudentResultRowGroup({
       </tr>
       {expanded && (
         <tr className="border-t border-default bg-base">
-          <td colSpan={9 + (showTasks ? tasks.length : 0)} className="px-3 py-3">
+          <td colSpan={10 + (showTasks ? tasks.length : 0)} className="px-3 py-3">
             {student.inProgress && (
               <p className="mb-3 text-sm">
                 <span className="font-bold">受験中</span>（{student.inProgress.attemptNumber}回目） ・{' '}
                 {inProgressText(student.inProgress, tasks.length)}
               </p>
+            )}
+            {student.signals.length > 0 && (
+              <div className="mb-4">
+                <p className="field-label field-label--sm">気になる点</p>
+                <SignalList signals={student.signals} label={`${student.displayName}の気になる点`} />
+              </div>
             )}
             <section aria-label={`${student.displayName}の個別対応`} className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
               <div>

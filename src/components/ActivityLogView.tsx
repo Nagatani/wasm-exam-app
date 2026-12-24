@@ -54,6 +54,7 @@ function formatEventTime(iso: string): string {
 
 function eventDetail(e: ActivityEvent): string {
   if (e.type === 'LEAVE') return formatSeconds(e.seconds ?? 0);
+  if (e.type === 'RUN') return e.status ?? '';
   return e.chars !== undefined ? `${e.chars}字` : '';
 }
 
@@ -80,7 +81,7 @@ export function ActivityLogDetail({ activity, label }: { activity: TaskActivity 
                 <tr>
                   <th scope="col" className="px-2 py-1 text-left">時刻</th>
                   <th scope="col" className="px-2 py-1 text-left">操作</th>
-                  <th scope="col" className="px-2 py-1 text-left">文字数・時間</th>
+                  <th scope="col" className="px-2 py-1 text-left">文字数・時間・判定</th>
                 </tr>
               </thead>
               <tbody>

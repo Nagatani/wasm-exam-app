@@ -361,7 +361,7 @@ export interface AuditLog {
 }
 
 // activity_logs (操作の記録, lib/activityLog.ts)
-export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE';
+export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE' | 'RUN';
 export interface ActivityEvent {
   /** ISO time on the server's clock. For LEAVE, when the student left. */
   at: string;
@@ -370,6 +370,8 @@ export interface ActivityEvent {
   chars?: number;
   /** LEAVE only: how long the page was left. */
   seconds?: number;
+  /** RUN only: the verdict shown. */
+  status?: SubmissionStatus;
 }
 export interface ActivityLog {
   id: string;
@@ -385,6 +387,9 @@ export interface ActivityLog {
   externalPastedChars: number;
   leaveCount: number;
   leaveSeconds: number;
+  runCount: number;
+  failedRunCount: number;
+  pasteAfterLeaveCount: number;
   droppedEvents: number;
   events: ActivityEvent[];
   createdAt: Date;

@@ -1,4 +1,4 @@
-// 操作の記録: copies, cuts, pastes and leaving the page while a student works
+// 操作の記録: copies, cuts, pastes, runs and leaving the page while a student works
 // on a task (exam or practice), reported by the task page in batches. Like
 // the editor metrics on drafts, it is what the browser reports — a hint for
 // the teacher, never proof, and never part of the grade.
@@ -9,6 +9,7 @@
 // older ones were let go, so a row stays small however long a practice task
 // is worked on.
 import type { ActivitySummary } from '../../../shared/apiTypes.js';
+import { SIGNAL_LIMITS } from '../../../shared/attemptSignals.js';
 import { z } from './schema.ts';
 import { notFound } from './http.ts';
 import { sql, type Db } from './db.ts';
@@ -21,6 +22,7 @@ const ACTIVITY_EVENT_TYPES = [
   'PASTE_INTERNAL',
   'PASTE_EXTERNAL',
   'LEAVE',
+  'RUN',
 ] as const satisfies readonly ActivityEventType[];
 
 /** Events with their time kept per row (the counters keep counting). */
@@ -40,6 +42,7 @@ export const activityBatchSchema = z.object({
         ago: z.number().int().min(0).max(DAY_MS),
         chars: z.number().int().min(0).max(10_000_000).optional(),
         seconds: z.number().int().min(0).max(DAY_MS / 1000).optional(),
+        status: z.enum(['AC', 'WA', 'CE', 'TLE', 'MLE']).optional(),
       }),
     )
     .max(ACTIVITY_BATCH_MAX),
@@ -65,6 +68,8 @@ type Counters = Pick<
   | 'externalPastedChars'
   | 'leaveCount'
   | 'leaveSeconds'
+  | 'runCount'
+  | 'failedRunCount'
 >;
 
 /** Adds one reported event to the counters (pure). */
@@ -90,7 +95,28 @@ export function countEvent(counters: Counters, event: ActivityBatch['events'][nu
       counters.leaveCount += 1;
       counters.leaveSeconds += event.seconds ?? 0;
       break;
+    case 'RUN':
+      counters.runCount += 1;
+      if (event.status !== 'AC') counters.failedRunCount += 1;
+      break;
   }
+}
+
+/**
+ * How many of `added` are pastes of some length from outside made right after
+ * the student came back to the page, by the absences in `kept` and `added`
+ * (pure).
+ */
+export function countPastesAfterLeave(kept: ActivityEvent[], added: ActivityEvent[]): number {
+  const returns = [...kept, ...added]
+    .filter((e) => e.type === 'LEAVE')
+    .map((e) => Date.parse(e.at) + (e.seconds ?? 0) * 1000);
+  return added.filter((e) => {
+    if (e.type !== 'PASTE_EXTERNAL' || (e.chars ?? 0) < SIGNAL_LIMITS.returnPasteMinChars) return false;
+    const at = Date.parse(e.at);
+    // An absence is kept in whole seconds and dated on arrival: allow 2 s.
+    return returns.some((back) => at >= back - 2000 && at - back <= SIGNAL_LIMITS.returnPasteSeconds * 1000);
+  }).length;
 }
 
 /**
@@ -115,6 +141,7 @@ export function toStoredEvent(event: ActivityBatch['events'][number], now: Date)
   };
   if (event.chars !== undefined) stored.chars = event.chars;
   if (event.type === 'LEAVE') stored.seconds = event.seconds ?? 0;
+  if (event.type === 'RUN' && event.status) stored.status = event.status;
   return stored;
 }
 
@@ -136,14 +163,15 @@ export async function recordActivity(
       externalPastedChars: row.externalPastedChars,
       leaveCount: row.leaveCount,
       leaveSeconds: row.leaveSeconds,
+      runCount: row.runCount,
+      failedRunCount: row.failedRunCount,
     };
     for (const event of batch.events) countEvent(counters, event);
-    const { events, dropped } = appendEvents(
-      row.events,
-      batch.events.map((e) => toStoredEvent(e, now)),
-    );
+    const added = batch.events.map((e) => toStoredEvent(e, now));
+    const pasteAfterLeaveCount = row.pasteAfterLeaveCount + countPastesAfterLeave(row.events, added);
+    const { events, dropped } = appendEvents(row.events, added);
     await tx`
-      UPDATE activity_logs SET ${tx({ ...counters, droppedEvents: row.droppedEvents + dropped, events })}
+      UPDATE activity_logs SET ${tx({ ...counters, pasteAfterLeaveCount, droppedEvents: row.droppedEvents + dropped, events })}
       WHERE id = ${row.id}`;
   });
 }
@@ -183,7 +211,7 @@ export interface TaskActivity extends ActivitySummary {
   events: ActivityEvent[];
 }
 
-const EMPTY_SUMMARY: ActivitySummary = {
+export const EMPTY_SUMMARY: ActivitySummary = {
   copyCount: 0,
   cutCount: 0,
   pageCopyCount: 0,
@@ -192,6 +220,9 @@ const EMPTY_SUMMARY: ActivitySummary = {
   externalPastedChars: 0,
   leaveCount: 0,
   leaveSeconds: 0,
+  runCount: 0,
+  failedRunCount: 0,
+  pasteAfterLeaveCount: 0,
   droppedEvents: 0,
 };
 
@@ -205,6 +236,9 @@ function summaryOf(row: ActivityLog): ActivitySummary {
     externalPastedChars: row.externalPastedChars,
     leaveCount: row.leaveCount,
     leaveSeconds: row.leaveSeconds,
+    runCount: row.runCount,
+    failedRunCount: row.failedRunCount,
+    pasteAfterLeaveCount: row.pasteAfterLeaveCount,
     droppedEvents: row.droppedEvents,
   };
 }

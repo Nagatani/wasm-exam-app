@@ -83,7 +83,7 @@ export function PracticeTaskPage() {
 
   const [task, setTask] = useState<PracticeTask | null>(null);
   // 操作の記録 of the loaded task (hooks/useActivityLog.ts).
-  const { onEditorCopy } = useActivityLog(task ? `/api/student/practice/tasks/${task.id}/activity` : null);
+  const { onEditorCopy, onRun } = useActivityLog(task ? `/api/student/practice/tasks/${task.id}/activity` : null);
   const [examTasks, setExamTasks] = useState<PracticeTaskSummary[]>([]);
   const [setTitle, setSetTitle] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -250,12 +250,13 @@ export function PracticeTaskPage() {
     setError(null);
     // Every language's 実行 runs in the browser, Java on Demitasse. Java's
     // 提出 still runs on the judge's JDK (handleSubmit).
-    await run.start(task.language, (ctx) =>
+    const report = await run.start(task.language, (ctx) =>
       runInBrowser(ctx, task.language, code, task.testCases, async ({ outcomes }) => {
         const { verdict } = await runPracticeTask(task.id, { compileFailed: false, outcomes, code });
         return verdict;
       }),
     );
+    if (report) onRun(report.verdict.overallStatus);
   }
 
   async function handleSubmit() {
@@ -695,7 +696,7 @@ export function PracticeTaskPage() {
           </div>
 
           <p className="well p-2 text-xs text-muted">
-            演習には時間制限がなく、何度でも提出できます。「実行」は試すだけで記録されません。「提出する」は判定の結果を提出履歴に残します。まだ提出していないコードは、このブラウザにだけ24時間残り、次に開いたときに復元できます（ログアウトすると消えます）。
+            演習には時間制限がなく、何度でも提出できます。「実行」は試すだけで、提出履歴には残りません。「提出する」は判定の結果を提出履歴に残します。まだ提出していないコードは、このブラウザにだけ24時間残り、次に開いたときに復元できます（ログアウトすると消えます）。
           </p>
 
           {!languageRunnable && (

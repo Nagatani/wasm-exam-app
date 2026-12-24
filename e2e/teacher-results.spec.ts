@@ -94,6 +94,18 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   await page.goto(`/teacher/exams/${exam.id}/results`);
   await page.screenshot({ path: test.info().outputPath('results.png'), fullPage: true });
 
+  // 気になる点: who carries which mark, in the row, opened, and as a filter.
+  const marks = page.getByRole('group', { name: '気になる点で絞り込み' });
+  await expect(row('results02')).toContainText('支援 3');
+  await expect(row('results01')).not.toContainText('支援');
+  await marks.getByRole('button', { name: 'コンパイルエラーのまま提出 1人' }).click();
+  await expect(row('results03')).toHaveCount(0);
+  await row('results02').getByRole('button', { name: /の詳細を開く$/ }).click();
+  await expect(page.getByRole('list', { name: /の気になる点$/ })).toContainText('コンパイルエラーのまま提出：問2');
+  await page.screenshot({ path: test.info().outputPath('signals.png'), fullPage: true });
+  await marks.getByRole('button', { name: 'コンパイルエラーのまま提出 1人' }).click();
+  await expect(row('results03')).toBeVisible();
+
   // By verdict; the filter is in the address, so a reload keeps it.
   await page.getByRole('combobox', { name: '問題で絞り込み' }).selectOption({ label: '1. 足し算' });
   await page.getByRole('combobox', { name: '判定で絞り込み' }).selectOption('WA');

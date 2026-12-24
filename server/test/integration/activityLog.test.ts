@@ -86,7 +86,8 @@ describe('activity log: exams', () => {
     expect(csv).toContain('外部からの貼り付け回数');
     expect(csv).toContain('画面を離れた時間（秒）');
     // copies, page copies, internal pastes, external pastes, their chars, leaves, seconds
-    expect(csv).toContain(',1,1,0,2,125,1,45');
+    // … runs, failed runs, pastes after coming back.
+    expect(csv).toContain(',1,1,0,2,125,1,45,0,0,0,');
 
     // A report sent just after the submit (the page being left) still counts …
     expect(

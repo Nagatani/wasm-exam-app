@@ -25,6 +25,7 @@ const cell = (over: Partial<CourseGradeCell> = {}): CourseGradeCell => ({
   solvedOnTime: null,
   submissionCount: 1,
   lastSubmittedAt: null,
+  signals: [],
   ...over,
 });
 const practice = item({ id: 'p1', mode: 'PRACTICE' });
@@ -35,6 +36,8 @@ const row = (over: Partial<CourseGradeRow> = {}): CourseGradeRow => ({
   enrolled: true,
   disabled: false,
   missingCount: 0,
+  checkCount: 0,
+  supportCount: 0,
   cells: [cell()],
   ...over,
 });
