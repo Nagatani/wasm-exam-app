@@ -31,7 +31,8 @@ test('first login forces a menu-less password change; later changes live in 設�
   await page.goto('/settings');
   await expect(page).toHaveURL(/\/change-password$/);
 
-  await page.getByLabel('初期パスワード').fill(initial);
+  // Just logged in with it: not asked for again.
+  await expect(page.getByLabel('初期パスワード')).toHaveCount(0);
   await page.getByLabel('新しいパスワード（8文字以上）').fill('firstpass1');
   await page.getByLabel('新しいパスワード（確認）').fill('firstpass1');
   await page.getByRole('button', { name: 'パスワードを変更' }).click();

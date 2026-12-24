@@ -117,6 +117,14 @@ export async function getUserForSessionToken(token: string) {
   return session.user;
 }
 
+/** Whether this session began by logging in less than `withinMs` ago. */
+export async function isFreshSession(token: string, withinMs: number): Promise<boolean> {
+  const [row] = await sql`
+    SELECT 1 FROM sessions
+    WHERE "tokenHash" = ${hashToken(token)} AND NOT revoked AND "expiresAt" > ${new Date(Date.now() + SESSION_TTL_MS - withinMs)}`;
+  return row !== undefined;
+}
+
 export async function revokeSessionByToken(token: string): Promise<void> {
   const tokenHash = hashToken(token);
   sessionCache.delete(tokenHash);

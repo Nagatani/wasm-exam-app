@@ -82,6 +82,14 @@ export function promoteToTeacher(targetStudentNumber: string) {
   });
 }
 
+// Administrators only; 409 while they are an administrator or have exams.
+export function demoteTeacher(targetStudentNumber: string) {
+  return apiFetch<{ user: UserProfile }>('/api/admin/demote-teacher', {
+    method: 'POST',
+    body: JSON.stringify({ targetStudentNumber }),
+  });
+}
+
 export function clearIpLockout(ip?: string) {
   return apiFetch<{ cleared: number }>('/api/admin/clear-ip-lockout', {
     method: 'POST',

@@ -3,7 +3,8 @@ import type { AuditLog, User } from './dbTypes.ts';
 
 // 操作履歴: an append-only record of what teachers did to grades, exams and
 // accounts. Written in the same transaction as the change itself, so neither
-// exists without the other. Never put a password, code or answer in `detail`.
+// exists without the other. Nothing changes a row afterwards except erasing a
+// person's name (lib/anonymize.ts). Never put a password, code or answer in `detail`.
 
 const AUDIT_ACTIONS = {
   RESULTS_RESET: '差し戻し',
@@ -17,9 +18,11 @@ const AUDIT_ACTIONS = {
   EXAM_CREATOR: '作成者の変更',
   EDITORS: '共同担当者の変更',
   TEACHER_PROMOTED: '教員への昇格',
+  TEACHER_DEMOTED: '教員から外す',
   ADMIN_CHANGED: '管理者の変更',
   ACCOUNT_DISABLED: 'アカウントの無効化',
   ACCOUNT_ENABLED: 'アカウントの有効化',
+  ACCOUNT_ANONYMIZED: '個人情報の消去',
   PASSWORD_REISSUED: 'パスワード再発行',
   NAME_CHANGED: '氏名の変更',
   COURSE_ARCHIVE: 'クラスのアーカイブ',
@@ -28,8 +31,8 @@ const AUDIT_ACTIONS = {
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 
-/** Who did it: `req.user`. */
-export type Actor = Pick<User, 'id' | 'studentNumber' | 'displayName'>;
+/** Who did it: `req.user`; a CLI command has no id. */
+export type Actor = Pick<User, 'studentNumber' | 'displayName'> & { id: string | null };
 
 export interface AuditEntry {
   action: AuditAction;

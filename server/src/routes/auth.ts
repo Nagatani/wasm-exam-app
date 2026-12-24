@@ -8,6 +8,7 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_MAX_AGE_MS,
   createSession,
+  isFreshSession,
   revokeAllUserSessions,
   revokeSessionByToken,
 } from '../lib/session.ts';
@@ -25,7 +26,7 @@ import {
   getRecoveryCodeStatus,
   issueRecoveryCodesForUser,
 } from '../lib/recoveryCodes.ts';
-import { createRouter, parseRequest } from '../lib/http.ts';
+import { createRouter, HttpError, parseRequest } from '../lib/http.ts';
 
 export const authRouter = createRouter();
 
@@ -183,8 +184,13 @@ authRouter.get('/me', requireAuth, (req, res) => {
   res.json({ user: toPublicUser(req.user!) });
 });
 
+// The forced first change right after logging in doesn't ask for the initial
+// password again: whoever is here has just typed it. Later it does, or
+// anyone passing a PC left open could take the account over.
+const FIRST_CHANGE_WITHOUT_PASSWORD_MS = 5 * 60_000;
+
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1),
+  currentPassword: z.string().min(1).optional(),
   newPassword: z.string().min(8, '新しいパスワードは8文字以上で入力してください。'),
 });
 
@@ -193,13 +199,21 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = input;
   const user = req.user!;
 
-  if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+  if (currentPassword === undefined) {
+    const token = getCookie(req, SESSION_COOKIE_NAME);
+    if (!user.mustChangePassword) throw new HttpError(400, '現在のパスワードを入力してください。');
+    if (!token || !(await isFreshSession(token, FIRST_CHANGE_WITHOUT_PASSWORD_MS))) {
+      throw new HttpError(401, 'ログインから時間が経ったため、確認のために初期パスワードも入力してください。');
+    }
+  } else if (!(await verifyPassword(currentPassword, user.passwordHash))) {
     res.status(401).json({ error: '現在のパスワードが正しくありません。' });
     return;
   }
-  // Since currentPassword already matched user.passwordHash, comparing strings
-  // directly avoids a redundant second scrypt invocation.
-  if (currentPassword === newPassword) {
+  // A currentPassword that got here matches the stored hash, so comparing
+  // strings avoids a second scrypt run.
+  const unchanged =
+    currentPassword === undefined ? await verifyPassword(newPassword, user.passwordHash) : currentPassword === newPassword;
+  if (unchanged) {
     res.status(400).json({ error: '現在のパスワードと異なるパスワードを設定してください。' });
     return;
   }

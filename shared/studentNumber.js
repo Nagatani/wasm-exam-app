@@ -8,11 +8,21 @@ export const STUDENT_NUMBER_MESSAGE =
 
 /**
  * Full-width characters (an IME left on) become half-width, dashes an IME
- * types become "-", and surrounding spaces go. Upper / lower case is kept:
- * the two are different accounts.
+ * types become "-", and surrounding spaces go. Upper / lower case is kept
+ * as typed; compare with studentNumberKey().
  *
  * @param {string} text
  */
 export function normalizeStudentNumber(text) {
   return text.replace(/[\u2010-\u2015\u2212\u30FC\uFF0D\uFF70]/g, '-').normalize('NFKC').trim();
+}
+
+/**
+ * What identifies the account: upper and lower case are the same number (the
+ * database's unique index is on lower("studentNumber")).
+ *
+ * @param {string} studentNumber normalized
+ */
+export function studentNumberKey(studentNumber) {
+  return studentNumber.toLowerCase();
 }

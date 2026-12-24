@@ -9,6 +9,7 @@ import {
   getServiceHealth,
   retryGrading,
   listTeachers,
+  demoteTeacher,
   promoteToTeacher,
   runSelfTest,
   setAdmin,
@@ -373,7 +374,7 @@ function PromoteTeacher() {
       <ConfirmDialog
         open={pending !== null}
         title="教員に昇格"
-        message={`${pending ? accountLabel(pending) : ''}（今は生徒）を教員にします。教員は試験を作成でき、すべての試験と成績を閲覧できるようになります。この操作は画面からは取り消せません。よろしいですか？`}
+        message={`${pending ? accountLabel(pending) : ''}（今は生徒）を教員にします。教員は試験を作成でき、すべての試験と成績を閲覧できるようになります。取り消せるのは管理者だけで、試験を作成した後は取り消せません。よろしいですか？`}
         confirmLabel="昇格する"
         onConfirm={confirm}
         onCancel={() => setPending(null)}
@@ -384,10 +385,40 @@ function PromoteTeacher() {
 
 // Administrators edit every exam, not only their own or co-edited ones.
 // Everyone sees the list; only an administrator changes it.
-function Administrators() {
+const nameOf = (t: TeacherAccount) => `${t.displayName}（${t.studentNumber}）`;
+
+type TeacherChange = 'admin' | 'not-admin' | 'demote';
+
+function teacherChangeText(name: string, change: TeacherChange) {
+  switch (change) {
+    case 'admin':
+      return {
+        title: '管理者にする',
+        message: `${name}を管理者にします。管理者はすべての試験を編集でき、管理者を変更できます。よろしいですか？`,
+        confirm: '管理者にする',
+        done: `${name}を管理者にしました。`,
+      };
+    case 'not-admin':
+      return {
+        title: '管理者から外す',
+        message: `${name}を管理者から外します。自分が作成・共同担当していない試験は編集できなくなります。よろしいですか？`,
+        confirm: '外す',
+        done: `${name}を管理者から外しました。`,
+      };
+    case 'demote':
+      return {
+        title: '教員から外す',
+        message: `${name}を教員から外し、生徒のアカウントに戻します。試験と成績を閲覧できなくなり、試験の共同担当からも外れます。退職などで使わなくなったアカウントは、代わりに「アカウント対応」で無効にしてください。よろしいですか？`,
+        confirm: '教員から外す',
+        done: `${name}を教員から外しました。`,
+      };
+  }
+}
+
+function Teachers() {
   const { profile, refresh } = useAuth();
   const [teachers, setTeachers] = useState<TeacherAccount[] | null>(null);
-  const [pending, setPending] = useState<{ teacher: TeacherAccount; isAdmin: boolean } | null>(null);
+  const [pending, setPending] = useState<{ teacher: TeacherAccount; change: TeacherChange } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<Message>(null);
 
@@ -405,16 +436,14 @@ function Administrators() {
 
   async function confirm() {
     if (!pending) return;
-    const { teacher, isAdmin } = pending;
+    const { teacher, change } = pending;
     setPending(null);
     setSubmitting(true);
     setMessage(null);
     try {
-      await setAdmin(teacher.studentNumber, isAdmin);
-      setMessage({
-        ok: true,
-        text: `${teacher.displayName}（${teacher.studentNumber}）を${isAdmin ? '管理者にしました' : '管理者から外しました'}。`,
-      });
+      if (change === 'demote') await demoteTeacher(teacher.studentNumber);
+      else await setAdmin(teacher.studentNumber, change === 'admin');
+      setMessage({ ok: true, text: teacherChangeText(nameOf(teacher), change).done });
       await load();
       if (teacher.id === profile?.id) await refresh();
     } catch (err) {
@@ -425,6 +454,7 @@ function Administrators() {
   }
 
   const canChange = Boolean(profile?.isAdmin);
+  const text = pending && teacherChangeText(nameOf(pending.teacher), pending.change);
   return (
     <>
       {teachers && (
@@ -442,11 +472,26 @@ function Administrators() {
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => setPending({ teacher, isAdmin: !teacher.isAdmin })}
+                  onClick={() => setPending({ teacher, change: teacher.isAdmin ? 'not-admin' : 'admin' })}
                   className="btn btn--outline btn--xs text-xs font-normal"
                 >
                   {teacher.isAdmin ? '管理者から外す' : '管理者にする'}
                 </button>
+              )}
+              {canChange && !teacher.isAdmin && teacher.id !== profile?.id && (
+                <button
+                  type="button"
+                  disabled={submitting || teacher.examCount > 0}
+                  onClick={() => setPending({ teacher, change: 'demote' })}
+                  className="btn btn--outline btn--xs text-xs font-normal"
+                >
+                  教員から外す
+                </button>
+              )}
+              {canChange && !teacher.isAdmin && teacher.examCount > 0 && (
+                <span className="text-xs text-muted">
+                  作成した試験・演習が{teacher.examCount}件（教員から外すには、先に引き継ぎが必要です）
+                </span>
               )}
             </li>
           ))}
@@ -456,15 +501,9 @@ function Administrators() {
       <MessageLine message={message} />
       <ConfirmDialog
         open={pending !== null}
-        title={pending?.isAdmin ? '管理者にする' : '管理者から外す'}
-        message={
-          pending
-            ? pending.isAdmin
-              ? `${pending.teacher.displayName}（${pending.teacher.studentNumber}）を管理者にします。管理者はすべての試験を編集でき、管理者を変更できます。よろしいですか？`
-              : `${pending.teacher.displayName}（${pending.teacher.studentNumber}）を管理者から外します。自分が作成・共同担当していない試験は編集できなくなります。よろしいですか？`
-            : ''
-        }
-        confirmLabel={pending?.isAdmin ? '管理者にする' : '外す'}
+        title={text?.title ?? ''}
+        message={text?.message ?? ''}
+        confirmLabel={text?.confirm}
         onConfirm={confirm}
         onCancel={() => setPending(null)}
       />
@@ -865,10 +904,10 @@ export function AdminPage() {
                 <PromoteTeacher />
               </SettingsSection>
               <SettingsSection
-                title="管理者"
-                description="管理者は、作成者・共同担当者でない試験も含め、すべての試験を編集できます。"
+                title="教員と管理者"
+                description="管理者は、作成者・共同担当者でない試験も含め、すべての試験を編集できます。間違えて教員にしたアカウントは「教員から外す」で生徒に戻せます。"
               >
-                <Administrators />
+                <Teachers />
               </SettingsSection>
               <SettingsSection
                 title="試験の引き継ぎ"
