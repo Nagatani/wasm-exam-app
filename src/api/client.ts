@@ -4,10 +4,13 @@ const API_BASE_URL: string = (import.meta.env ? import.meta.env.VITE_API_BASE_UR
 
 export class ApiError extends Error {
   status: number;
+  /** The whole error response, for one that says more than its message. */
+  body: unknown;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, body?: unknown) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -69,7 +72,7 @@ export async function readJson<T>(res: Response, failureMessage: string): Promis
     if (isTimeout(err)) throw new ApiError(TIMEOUT_MESSAGE, 0);
     return {};
   });
-  if (!res.ok) throw new ApiError(body.error ?? failureMessage, res.status);
+  if (!res.ok) throw new ApiError(body.error ?? failureMessage, res.status, body);
   return body as T;
 }
 

@@ -142,6 +142,30 @@ describe('attempt lifecycle', () => {
     expect((await run()).status).toBe(409);
   });
 
+  it('a draft another screen changed is returned, not overwritten', async () => {
+    const teacher = (await signupTeacher()).client;
+    const student = (await signup('s001')).client;
+    const { examId, tasks } = await createExam(teacher);
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    const save = (code: string, expectedCode?: string | null) =>
+      student.put(`/api/student/tasks/${tasks[0].id}/draft`, { ...draftBody(code), expectedCode });
+    expect((await save('a', null)).status).toBe(200);
+    expect((await save('b', 'a')).status).toBe(200);
+    // A page that still knows 'a', and one opened before there was a draft.
+    for (const behind of ['a', null]) {
+      const res = await save('c', behind);
+      expect(res.status).toBe(409);
+      expect(res.body.draft).toMatchObject({ code: 'b', keystrokeCount: 5, timeSpentSeconds: 30 });
+      expect((await one('task_drafts')).code).toBe('b');
+    }
+    // The same text is no conflict; neither is a page that doesn't say.
+    expect((await save('b', 'a')).status).toBe(200);
+    expect((await save('c')).status).toBe(200);
+    // Two at once: one is saved, the other told.
+    const both = await Promise.all([save('d', 'c'), save('e', 'c')]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
   it('draft save requires an in-progress attempt and is never graded', async () => {
     const { student, examId, tasks } = await setup();
     expect((await student.put(`/api/student/tasks/${tasks[0].id}/draft`, draftBody('x'))).status).toBe(409);

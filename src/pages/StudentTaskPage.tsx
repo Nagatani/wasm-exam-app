@@ -4,9 +4,11 @@ import { useNavigate, useParams } from '../lib/routerContext';
 import { useActivityLog } from '../hooks/useActivityLog';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
+import { DraftBases } from '../lib/draftBase';
+import { DraftConflictDialog } from '../components/DraftConflictDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { UserDrawer } from '../components/UserDrawer';
-import { getStudentExam, getStudentTask, runTask, DRAFT_SAVE_TIMEOUT_MS, saveTaskDraft, type DraftSaveReply } from '../api/student';
+import { getStudentExam, getStudentTask, runTask, DRAFT_SAVE_TIMEOUT_MS, draftConflict, saveTaskDraft, type DraftConflict, type DraftSaveReply } from '../api/student';
 import { prewarmClientRunner } from '../runner/clientRunner';
 import {
   LANGUAGE_FILENAME,
@@ -33,7 +35,7 @@ import { useCodeBackup } from '../hooks/useCodeBackup';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { useFullwidthCheck } from '../hooks/useFullwidthCheck';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
-import { clearBackup, examBackupKey } from '../lib/localBackup';
+import { clearBackup, examBackupKey, writeBackup } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
 import type { JudgeVerdict } from '../types/student';
@@ -125,6 +127,13 @@ export function StudentTaskPage() {
     setSavedCode(saved);
   }
   const unsaved = code !== savedCode;
+  // The server's draft of each task as this page knows it, and the other
+  // screen's when they part (DraftConflictDialog). The ref tells a move that
+  // was stopped by one; the state is for rendering.
+  const basesRef = useRef(new DraftBases());
+  const [conflict, setConflict] = useState<(DraftConflict['draft'] & { taskId: string }) | null>(null);
+  const conflictRef = useRef(false);
+  const inConflict = conflict !== null && conflict.taskId === task?.id;
   const autosaveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(true));
   const taskRef = useLatestRef(task);
   const codeRef = useLatestRef(code);
@@ -161,6 +170,9 @@ export function StudentTaskPage() {
         const initial = draft?.code ?? task.starterCode ?? '';
         setCode(initial);
         markSaved(initial);
+        basesRef.current.set(task.id, draft?.code ?? null);
+        conflictRef.current = false;
+        setConflict(null);
         keystrokeCountRef.current = draft?.keystrokeCount ?? 0;
         pasteCountRef.current = draft?.pasteCount ?? 0;
         pastedCharCountRef.current = draft?.pastedCharCount ?? 0;
@@ -227,7 +239,7 @@ export function StudentTaskPage() {
   const autosave = useDraftAutosave({
     code,
     dirty: unsaved,
-    enabled: !loading && task !== null && !noAttempt && !(deadline !== null && now >= deadline),
+    enabled: !loading && task !== null && !noAttempt && !inConflict && !(deadline !== null && now >= deadline),
     snapshot: () =>
       task && code !== savedCodeRef.current
         ? { taskId: task.id, code, metrics: currentMetrics(), backupKey }
@@ -235,8 +247,18 @@ export function StudentTaskPage() {
     persist: async ({ taskId: savedTaskId, code: sentCode, metrics, backupKey: savedBackupKey }) => {
       let reply: DraftSaveReply;
       try {
-        reply = await saveTaskDraft(savedTaskId, sentCode, metrics);
+        reply = await sendDraft(savedTaskId, sentCode, metrics);
       } catch (err) {
+        const theirs = draftConflict(err);
+        if (theirs) {
+          // (For a task already left, this browser's backup keeps the code
+          // and is offered when the task is opened again.)
+          if (taskRef.current?.id === savedTaskId) {
+            conflictRef.current = true;
+            setConflict({ ...theirs, taskId: savedTaskId });
+          }
+          throw err;
+        }
         // 409: the attempt is over (submitted elsewhere, settled, 差し戻し).
         // Retrying can't help; the finished page shows what became of it.
         if (err instanceof ApiError && err.status === 409 && taskRef.current?.id === savedTaskId) {
@@ -259,6 +281,47 @@ export function StudentTaskPage() {
   useEffect(() => {
     autosaveRef.current = autosave.saveNow;
   });
+
+  async function sendDraft(id: string, sent: string, metrics: ReturnType<typeof currentMetrics>) {
+    const bases = basesRef.current;
+    const send = async () => {
+      const expected = bases.get(id);
+      bases.sending(id, sent);
+      const reply = await saveTaskDraft(id, sent, metrics, expected);
+      bases.set(id, sent);
+      return reply;
+    };
+    try {
+      return await send();
+    } catch (err) {
+      const theirs = draftConflict(err);
+      // An earlier save of this page that arrived though its answer didn't.
+      if (theirs && bases.isOwn(id, theirs.code)) return send();
+      throw err;
+    }
+  }
+
+  // The student chose between this screen's code and the other's. Either way
+  // the draft goes on from the other's, whose activity counts too.
+  function resolveConflict(keepMine: boolean) {
+    if (!conflict) return;
+    basesRef.current.set(conflict.taskId, conflict.code);
+    markSaved(conflict.code);
+    const mine = currentMetrics();
+    keystrokeCountRef.current = Math.max(mine.keystrokeCount, conflict.keystrokeCount);
+    pasteCountRef.current = Math.max(mine.pasteCount, conflict.pasteCount);
+    pastedCharCountRef.current = Math.max(mine.pastedCharCount, conflict.pastedCharCount);
+    draftBaseTimeRef.current = Math.max(mine.timeSpentSeconds, conflict.timeSpentSeconds);
+    taskStartTimeRef.current = Date.now();
+    if (!keepMine) {
+      setCode(conflict.code);
+      run.clearMarkers();
+    }
+    setDraftedTaskIds((prev) => (prev.includes(conflict.taskId) ? prev : [...prev, conflict.taskId]));
+    // Autosave is enabled again by this, and saves this screen's code if kept.
+    conflictRef.current = false;
+    setConflict(null);
+  }
 
   // The teacher extended this student's time (or moved the exam's closing
   // time): count down to the new deadline. Compared as the server sends it,
@@ -350,6 +413,9 @@ export function StudentTaskPage() {
         ]);
       const known = serverDeadlineRef.current;
       await giveUp(autosave.saveNow());
+      // Not chosen in time: the server's draft is graded, and this screen's
+      // code stays in the browser for a 申告 from the result page.
+      if (conflictRef.current && backupKey) writeBackup(backupKey, code);
       // Extended just now, without a save that would have told us? Only asked
       // after the save: this request finalizes an attempt that is really over.
       const state = await giveUp(getStudentExam(examId).catch(() => null));
@@ -406,6 +472,7 @@ export function StudentTaskPage() {
     const saved = await autosave.saveNow();
     setLeaving(false);
     if (!saved) {
+      if (conflictRef.current) return; // the dialog asks
       setError('下書きの保存に失敗したため移動を中止しました。通信状況を確認して、もう一度お試しください。');
       return;
     }
@@ -426,6 +493,7 @@ export function StudentTaskPage() {
   // goToReview, so leaving through the menu never drops typed code.
   async function saveDraftBeforeLeaving(): Promise<boolean> {
     if (await autosave.saveNow()) return true;
+    if (conflictRef.current) return false;
     setError('下書きの保存に失敗したため移動を中止しました。');
     return false;
   }
@@ -802,6 +870,15 @@ export function StudentTaskPage() {
           )}
         </div>
       </main>
+
+      <DraftConflictDialog
+        open={inConflict && !timeUp}
+        mine={code}
+        theirs={conflict?.code ?? ''}
+        theirsSavedAt={conflict?.updatedAt ?? ''}
+        onKeepMine={() => resolveConflict(true)}
+        onUseTheirs={() => resolveConflict(false)}
+      />
 
       <ConfirmDialog
         open={confirmReset}

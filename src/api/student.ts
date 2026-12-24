@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { ApiError, apiFetch } from './client';
 import type {
   JudgeOutcome,
   JudgeVerdict,
@@ -71,11 +71,29 @@ export interface DraftSaveReply {
   taskVersion: string;
 }
 
-export function saveTaskDraft(taskId: string, code: string, metrics: TaskDraftMetrics) {
+// Another tab or computer saved this draft since `expectedCode`.
+export interface DraftConflict {
+  draft: TaskDraftMetrics & { code: string; updatedAt: string };
+}
+
+export function draftConflict(err: unknown): DraftConflict['draft'] | null {
+  return err instanceof ApiError && err.status === 409
+    ? ((err.body as Partial<DraftConflict> | undefined)?.draft ?? null)
+    : null;
+}
+
+// `expectedCode`: the draft as this page last knew it (null = none yet). When
+// the server holds another one, nothing is saved (draftConflict()).
+export function saveTaskDraft(
+  taskId: string,
+  code: string,
+  metrics: TaskDraftMetrics,
+  expectedCode: string | null,
+) {
   return apiFetch<DraftSaveReply>(`/api/student/tasks/${taskId}/draft`, {
     method: 'PUT',
     timeoutMs: DRAFT_SAVE_TIMEOUT_MS,
-    body: JSON.stringify({ code, ...metrics }),
+    body: JSON.stringify({ code, ...metrics, expectedCode }),
   });
 }
 

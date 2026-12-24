@@ -86,15 +86,24 @@ const draftSchema = z.object({
   pasteCount: z.number().int().nonnegative(),
   pastedCharCount: z.number().int().nonnegative(),
   timeSpentSeconds: z.number().int().nonnegative(),
+  expectedCode: z.string().nullable().optional(),
 });
 
 studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   const userId = req.user!.id;
-  const input = parseRequest(draftSchema, req.body);
+  const { expectedCode, ...input } = parseRequest(draftSchema, req.body);
 
   // The save the client sends at time-up may arrive just after the deadline.
   const { task, attempt } = await findStudentExamTask(req.params.taskId, userId, DRAFT_GRACE_MS);
-  const draft = await saveDraft(attempt.id, task.id, input);
+  const { draft, conflict } = await saveDraft(attempt.id, task.id, input, expectedCode);
+  if (conflict) {
+    const { code, updatedAt, keystrokeCount, pasteCount, pastedCharCount, timeSpentSeconds } = draft;
+    res.status(409).json({
+      error: 'この問題は、別の画面でも編集されています。',
+      draft: { code, updatedAt, keystrokeCount, pasteCount, pastedCharCount, timeSpentSeconds },
+    });
+    return;
+  }
   // The page learns about a time extension or a corrected statement from its
   // own autosaves, without polling.
   const { deadline } = await attemptView(attempt.id);

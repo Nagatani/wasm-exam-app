@@ -165,7 +165,7 @@ function bodies(w: World): Record<string, unknown> {
       code: 'x', comparisonMode: 'EXACT', floatTolerance: 1, cases: [{ id: task.testCaseIds[0], input: '1', expectedOutput: '1', passed: true }],
     },
     'PATCH /api/test-cases/:testCaseId': { ...testCase, expected: { input: '1' } },
-    'PUT /api/student/tasks/:taskId/draft': draftBody('x'),
+    'PUT /api/student/tasks/:taskId/draft': { ...draftBody('x'), expectedCode: 'x' },
     'POST /api/student/tasks/:taskId/activity': activity,
     'POST /api/student/tasks/:taskId/run': run,
     'POST /api/student/exams/:examId/code-claims': { attemptId: w.attemptId, taskId: task.id, code: 'y', note: 'n', savedAt: date },
