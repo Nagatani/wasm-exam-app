@@ -1,7 +1,7 @@
 # Everything for a LAN on one host: PostgreSQL, the judge, the app server and
 # an HTTPS proxy with its own CA, which also hands out the CA's certificate on
 # http://LAN_HOST/. Run it with scripts/lan.sh, which writes .env.lan
-# (docs/network-setup.md「まとめて構築する」).
+# (docs/setup-docker.md).
 #
 # judge and server are docker-compose.prod.yml's (`extends`), so limits and
 # isolation are defined once. The project name is its own: nothing here shares
