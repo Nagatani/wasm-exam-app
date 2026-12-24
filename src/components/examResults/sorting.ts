@@ -1,4 +1,5 @@
 import type { StudentResultRow } from '../../types/exam';
+import { signalSortValue } from '../../lib/attemptSignalsView.ts';
 import { activityAttention } from '../../lib/activityTracker.ts';
 
 // ExamResultsPage's table sorting.
@@ -39,7 +40,7 @@ export function sortValue(key: SortKey, r: StudentResultRow): string | number | 
     case 'activity':
       return activityAttention(r.activity);
     case 'signals':
-      return r.lastSubmittedAt ? r.signals.length : null;
+      return signalSortValue(r.signals);
     default:
       return null;
   }

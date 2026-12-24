@@ -1,6 +1,5 @@
 import { normalizeSearch } from './searchText.ts';
-import { SIGNALS, type SignalGroup, type SignalKind } from '../../shared/attemptSignals.js';
-import { hasSignal, SIGNAL_GROUPS } from './attemptSignalsView.ts';
+import { hasSignal, signalFilterFromParam, type SignalFilter } from './attemptSignalsView.ts';
 import type { ResultObjective, StudentResultRow, SubmissionOverallStatus } from '../types/exam';
 
 // What 成績 (ExamResultsPage) and 提出の確認 (SubmissionReviewPage) show of the
@@ -8,9 +7,6 @@ import type { ResultObjective, StudentResultRow, SubmissionOverallStatus } from 
 
 export type StateFilter = 'all' | 'submitted' | 'in-progress' | 'grading' | 'not-started';
 export type VerdictFilter = 'all' | SubmissionOverallStatus | 'not-ac' | 'none';
-
-// 気になる点: any mark of a group, or one kind.
-export type SignalFilter = 'all' | SignalGroup | SignalKind;
 
 export interface ResultFilters {
   query: string;
@@ -23,7 +19,6 @@ export interface ResultFilters {
 }
 
 const STATES: StateFilter[] = ['all', 'submitted', 'in-progress', 'grading', 'not-started'];
-const SIGNAL_FILTERS: SignalFilter[] = ['all', ...SIGNAL_GROUPS, ...(Object.keys(SIGNALS) as SignalKind[])];
 const VERDICTS: VerdictFilter[] = ['all', 'AC', 'not-ac', 'WA', 'CE', 'TLE', 'MLE', 'none'];
 
 export const VERDICT_FILTER_LABEL: Record<VerdictFilter, string> = {
@@ -48,7 +43,7 @@ export function filtersFromParams(params: URLSearchParams): ResultFilters {
     taskId: params.get('task') ?? '',
     verdict: oneOf(params.get('verdict'), VERDICTS, 'all'),
     uncommented: params.get('uncommented') === '1',
-    signal: oneOf(params.get('signal'), SIGNAL_FILTERS, 'all'),
+    signal: signalFilterFromParam(params.get('signal')),
   };
 }
 
@@ -80,7 +75,7 @@ export function matchesText(row: { studentNumber: string; displayName: string },
 export function filterStudents(rows: StudentResultRow[], f: ResultFilters): StudentResultRow[] {
   return rows.filter((row) => {
     if (!matchesText(row, f.query) || !matchesState(row, f.state)) return false;
-    if (f.signal !== 'all' && !hasSignal(row.signals, f.signal)) return false;
+    if (!hasSignal(row.signals, f.signal)) return false;
     if (f.verdict === 'all' && !f.uncommented) return true;
     // One cell must meet every condition, not one each.
     return row.results.some((cell) => {

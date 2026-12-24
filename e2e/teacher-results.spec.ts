@@ -105,6 +105,19 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   await page.screenshot({ path: test.info().outputPath('signals.png'), fullPage: true });
   await marks.getByRole('button', { name: 'コンパイルエラーのまま提出 1人' }).click();
   await expect(row('results03')).toBeVisible();
+  // Looked into: out of the counts, still listed, with a note among teachers.
+  const looked = page.getByRole('region', { name: /の気になる点の確認$/ });
+  await looked.getByRole('button', { name: '「コンパイルエラーのまま提出」を確認済みにする' }).click();
+  await expect(looked.getByText('✓ 確認済み')).toBeVisible();
+  await expect(row('results02')).toContainText('支援 2');
+  await looked.getByRole('textbox', { name: /の確認のメモ$/ }).fill('面談で確認した');
+  await looked.getByRole('button', { name: 'メモを保存' }).click();
+  await expect(looked.getByText('保存しました')).toBeVisible();
+  await marks.getByRole('button', { name: '確認済み 1人' }).click();
+  await expect(row('results03')).toHaveCount(0);
+  await expect(looked.getByRole('textbox', { name: /の確認のメモ$/ })).toHaveValue('面談で確認した');
+  await page.screenshot({ path: test.info().outputPath('signals-reviewed.png'), fullPage: true });
+  await marks.getByRole('button', { name: '確認済み 1人' }).click();
 
   // By verdict; the filter is in the address, so a reload keeps it.
   await page.getByRole('combobox', { name: '問題で絞り込み' }).selectOption({ label: '1. 足し算' });
@@ -169,7 +182,18 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
     });
     expect(res.ok()).toBeTruthy();
   }
+  const stuck = await playwright.request.newContext({ baseURL });
+  await apiLogin(stuck, 'results02');
+  const runs = Array.from({ length: 10 }, () => ({ type: 'RUN', ago: 0, status: 'WA' }));
+  const logged = await stuck.post(`/api/student/practice/tasks/${practice.tasks[0].id}/activity`, { data: { events: runs } });
+  expect(logged.ok()).toBeTruthy();
   await page.goto(`/teacher/exams/${practice.id}/practice-stats`);
+  await page.getByRole('group', { name: '気になる点で絞り込み' }).getByRole('button', { name: '支援 1人' }).click();
+  await expect(row('results01')).toHaveCount(0);
+  await row('results02').getByRole('button', { name: /の気になる点を開く$/ }).click();
+  await expect(page.getByRole('list', { name: /の気になる点$/ })).toContainText('問1（正解しなかった実行 10回）');
+  await page.screenshot({ path: test.info().outputPath('practice-signals.png'), fullPage: true });
+  await page.getByRole('group', { name: '気になる点で絞り込み' }).getByRole('button', { name: '支援 1人' }).click();
   await row('results01').getByRole('button', { name: '✓ 2回目で正解' }).click();
   const panel = page.getByRole('region', { name: '提出履歴' });
   await expect(panel.getByRole('table', { name: '足し算のテストケース別判定結果' })).toBeVisible();

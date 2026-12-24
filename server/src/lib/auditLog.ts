@@ -13,6 +13,7 @@ const AUDIT_ACTIONS = {
   LATE_ACCESS: '個別の受付終了',
   EXAM_NOTICE: '受験中の連絡',
   REGRADE: '再採点',
+  SIGNAL_REVIEW: '気になる点の確認',
   CODE_CLAIM: '未保存コードの申告',
   EXAM_STATUS: '公開状態の変更',
   RESULTS_RELEASE: '結果の公開',

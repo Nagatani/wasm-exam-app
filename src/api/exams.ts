@@ -253,6 +253,18 @@ export function setAttemptFeedback(examId: string, attemptId: string, comment: s
   });
 }
 
+// 気になる点: marks looked into (shared/attemptSignals.js `signalKeys`) and the note on them.
+export function updateSignalReview(
+  examId: string,
+  studentId: string,
+  change: { attemptId: string | null; add?: string[]; remove?: string[]; note?: string },
+) {
+  return apiFetch<{ ok: true }>(`/api/exams/${examId}/students/${studentId}/signal-review`, {
+    method: 'PUT',
+    body: JSON.stringify(change),
+  });
+}
+
 // 未保存コードの申告. Accepting one grades it on the judge first.
 export function getCodeClaims(examId: string) {
   return apiFetch<{ claims: CodeClaim[] }>(`/api/exams/${examId}/code-claims`);

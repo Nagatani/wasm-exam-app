@@ -28,6 +28,14 @@ export interface ActivitySummary {
   droppedEvents: number;
 }
 
+// What teachers noted on a student's 気になる点.
+export interface SignalReview<Time = string> {
+  note: string;
+  // Who changed it last; null when the account is gone.
+  reviewedBy: string | null;
+  reviewedAt: Time;
+}
+
 export interface TaskResultColumn {
   id: string;
   title: string;
@@ -113,8 +121,11 @@ export interface StudentResultRow<Time = string> {
   grading: boolean;
   // 操作の記録 of the graded attempt, summed over its tasks; null without one.
   activity: ActivitySummary | null;
+  // The attempt the scores and 気になる点 are of.
+  gradedAttemptId: string | null;
   // 気になる点 of the graded attempt (shared/attemptSignals.js); empty without one.
   signals: AttemptSignal[];
+  signalReview: SignalReview<Time> | null;
 }
 
 // 受験中の連絡: a teacher's message to everyone taking the exam.
@@ -186,6 +197,8 @@ export interface PracticeStudentRow<Time = string> {
   lastSubmittedAt: Time | null;
   // 操作の記録 summed over the set's tasks; null if none.
   activity: ActivitySummary | null;
+  signals: AttemptSignal[];
+  signalReview: SignalReview<Time> | null;
 }
 
 export interface PracticeStats<Time = string> {
@@ -229,8 +242,9 @@ export interface CourseGradeCell<Time = string> {
   solvedOnTime: number | null;
   submissionCount: number;
   lastSubmittedAt: Time | null;
-  // 気になる点 of the graded attempt (exams).
+  // 気になる点 of the graded attempt, or of the practice set.
   signals: AttemptSignal[];
+  signalReview: SignalReview<Time> | null;
 }
 
 export interface CourseGradeRow<Time = string> {
@@ -243,7 +257,7 @@ export interface CourseGradeRow<Time = string> {
   disabled: boolean;
   // Exams not taken and practice sets without a submission.
   missingCount: number;
-  // Exams with a 要確認 / 支援 mark.
+  // Exams and practice sets with a 要確認 / 支援 mark not yet 確認済み.
   checkCount: number;
   supportCount: number;
   // One per item, in the items' order.

@@ -76,6 +76,7 @@ const FREE_TEXT: Record<string, string[]> = {
   practice_feedback: ['comment'],
   exam_attempts: ['feedback'],
   code_claims: ['code', 'note', 'reply', 'original'],
+  signal_reviews: ['note'],
   exam_notices: ['body'],
   announcements: ['body'],
 };

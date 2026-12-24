@@ -1,5 +1,6 @@
 import { auditExamChange } from '../lib/changeAudit.ts';
 import { submittedCodes } from '../lib/submittedCodes.ts';
+import { signalReviewSchema, updateSignalReview } from '../lib/signalReviews.ts';
 import { getTaskFailures } from '../lib/taskFailures.ts';
 import { practiceTaskActivity } from '../lib/activityLog.ts';
 import { z } from '../lib/schema.ts';
@@ -740,6 +741,13 @@ examsRouter.put('/:examId/practice-stats/submissions/:submissionId/feedback', as
   const { comment } = parseRequest(feedbackSchema, req.body);
   const { examId, submissionId } = req.params;
   res.json({ feedback: await setPracticeFeedback(examId, submissionId, comment, req.user!.id) });
+});
+
+// 気になる点: marks looked into, and the teachers' note on them.
+examsRouter.put('/:examId/students/:studentId/signal-review', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  await updateSignalReview(req.user!, req.params.examId, req.params.studentId, parseRequest(signalReviewSchema, req.body));
+  res.json({ ok: true });
 });
 
 // 講評: the same for a whole attempt.

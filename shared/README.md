@@ -16,7 +16,8 @@ here, once, instead of as hand-kept copies:
   is still to be written (the frontend writes it, the publish check counts it).
 - `attemptSignals.js` / `attemptSignals.d.ts` — 気になる点: the marks (要確認 /
   支援), their limits and explanations. The server works them out
-  (`server/src/lib/attemptSignals.ts`), the teacher's pages show and filter them.
+  (`server/src/lib/attemptSignals.ts`), the teacher's pages show and filter them; `signalKeys()`
+  names what a 確認済み is stored as.
 - `studentNumber.js` / `studentNumber.d.ts` — the form of a 学籍番号 and
   `normalizeStudentNumber` (full-width → half-width), used by the roster
   reader and by every server route that takes one.

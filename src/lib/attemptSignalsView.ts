@@ -3,20 +3,37 @@ import { SIGNALS, type AttemptSignal, type SignalGroup, type SignalKind } from '
 // 気になる点 (shared/attemptSignals.js) as the teacher's pages count and filter them.
 
 export const SIGNAL_GROUPS: SignalGroup[] = ['CHECK', 'SUPPORT'];
+export const SIGNAL_KINDS = Object.keys(SIGNALS) as SignalKind[];
 
-export function signalsOf(signals: AttemptSignal[], group: SignalGroup): AttemptSignal[] {
-  return signals.filter((s) => SIGNALS[s.kind].group === group);
+/** Marks still to look into, by group or kind; REVIEWED = those 確認済み. */
+type SignalKey = SignalGroup | SignalKind | 'REVIEWED';
+export type SignalFilter = 'all' | SignalKey;
+
+const KEYS: SignalKey[] = [...SIGNAL_GROUPS, ...SIGNAL_KINDS, 'REVIEWED'];
+
+export function signalFilterFromParam(value: string | null): SignalFilter {
+  return KEYS.find((key) => key === value) ?? 'all';
 }
 
-/** Whether one of the marks is of this kind, or of this group. */
-export function hasSignal(signals: AttemptSignal[], wanted: SignalGroup | SignalKind): boolean {
-  return signals.some((s) => s.kind === wanted || SIGNALS[s.kind].group === wanted);
+/** The group's marks not yet 確認済み. */
+export function openSignals(signals: AttemptSignal[], group: SignalGroup): AttemptSignal[] {
+  return signals.filter((s) => !s.reviewed && SIGNALS[s.kind].group === group);
 }
 
-/** How many students carry each kind, and any of each group. */
-export function signalCounts(students: { signals: AttemptSignal[] }[]): Record<SignalGroup | SignalKind, number> {
-  const keys = [...SIGNAL_GROUPS, ...(Object.keys(SIGNALS) as SignalKind[])];
+export function hasSignal(signals: AttemptSignal[], wanted: SignalFilter): boolean {
+  if (wanted === 'all') return true;
+  if (wanted === 'REVIEWED') return signals.some((s) => s.reviewed);
+  return signals.some((s) => !s.reviewed && (s.kind === wanted || SIGNALS[s.kind].group === wanted));
+}
+
+/** How many students carry each of them. */
+export function signalCounts(students: { signals: AttemptSignal[] }[]): Record<SignalKey, number> {
   return Object.fromEntries(
-    keys.map((key) => [key, students.filter((s) => hasSignal(s.signals, key)).length]),
-  ) as Record<SignalGroup | SignalKind, number>;
+    KEYS.map((key) => [key, students.filter((s) => hasSignal(s.signals, key)).length]),
+  ) as Record<SignalKey, number>;
+}
+
+/** The column's sort value: marks still to look into; null without any mark. */
+export function signalSortValue(signals: AttemptSignal[]): number | null {
+  return signals.length > 0 ? signals.filter((s) => !s.reviewed).length : null;
 }

@@ -11,10 +11,11 @@ import {
   settlingHeldUntil,
   studentClosesAt,
 } from './attempts.ts';
+import { NO_MARKS } from './signalReviews.ts';
 import { examNotices } from './examNotices.ts';
 import { resultObjectives } from './examObjectives.ts';
 import { attemptActivityTotals, EMPTY_SUMMARY } from './activityLog.ts';
-import { latestAttemptSignals, SIGNAL_CSV_HEADER, signalsText } from './attemptSignals.ts';
+import { latestAttemptMarks, SIGNAL_CSV_HEADER, signalCsvCells } from './attemptSignals.ts';
 import type * as Api from '../../../shared/apiTypes.js';
 
 // The rows as they are here, with `Date`s (JSON makes strings of them).
@@ -81,7 +82,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     : [];
   const commentedIds = new Set(commented.map((f) => f.submissionId));
   const activityByAttempt = await attemptActivityTotals(attemptIds);
-  const signalsByAttempt = await latestAttemptSignals([examId]);
+  const marksOf = await latestAttemptMarks([examId]);
   const submissionByStudentTask = new Map<string, (typeof submissions)[number]>();
   for (const s of submissions) {
     submissionByStudentTask.set(`${s.studentId}:${s.taskId}`, s);
@@ -164,7 +165,8 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       extraAttempts,
       lateClosesAt,
       activity: attempt ? (activityByAttempt.get(attempt.id) ?? EMPTY_SUMMARY) : null,
-      signals: (attempt && signalsByAttempt.get(attempt.id)) ?? [],
+      gradedAttemptId: attempt?.id ?? null,
+      ...(attempt ? marksOf(attempt.id) : NO_MARKS),
     };
   });
 
@@ -261,8 +263,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     student.lateClosesAt ? formatLocalDateTime(student.lateClosesAt) : '',
     student.enrolled ? '履修中' : '履修外',
     ...activityCsvCells(student.activity),
-    signalsText(student.signals, 'CHECK'),
-    signalsText(student.signals, 'SUPPORT'),
+    ...signalCsvCells(student),
   ]);
 
   return {

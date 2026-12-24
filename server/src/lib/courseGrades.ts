@@ -2,7 +2,8 @@ import { sql } from './db.ts';
 import type { AttemptStatus, Course, ExamMode, ExamStatus, SubmissionStatus } from './dbTypes.ts';
 import { notFound } from './http.ts';
 import { SIGNALS, type SignalGroup } from '../../../shared/attemptSignals.js';
-import { latestAttemptSignals } from './attemptSignals.ts';
+import { latestAttemptMarks, practiceMarks } from './attemptSignals.ts';
+import { NO_MARKS } from './signalReviews.ts';
 import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { groupBy } from './taskQueries.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
@@ -43,7 +44,7 @@ interface AttemptRow {
 }
 
 const markedCount = (cells: Cell[], group: SignalGroup) =>
-  cells.filter((c) => c.signals.some((s) => SIGNALS[s.kind].group === group)).length;
+  cells.filter((c) => c.signals.some((s) => !s.reviewed && SIGNALS[s.kind].group === group)).length;
 
 const percent1 = (value: number) => Math.round(value * 1000) / 10;
 
@@ -72,7 +73,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
     ORDER BY COALESCE(e."opensAt", e."publishedAt", e."createdAt"), e.id`;
   const ids = exams.map((e) => e.id);
 
-  const [students, attempts, practice, signals] = await Promise.all([
+  const [students, attempts, practice, attemptMarks, setMarks] = await Promise.all([
     sql<{ id: string; studentNumber: string; displayName: string; enrolled: boolean; disabled: boolean }[]>`
       SELECT * FROM (
         SELECT u.id, u."studentNumber", u."displayName", u."disabledAt" IS NOT NULL AS disabled,
@@ -98,7 +99,8 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
           ) p JOIN tasks t ON t.id = p."taskId" JOIN exams e ON e.id = t."examId"
           GROUP BY t."examId", p."studentId"`
       : [],
-    latestAttemptSignals(exams.filter((e) => e.mode === 'EXAM').map((e) => e.id)),
+    latestAttemptMarks(exams.filter((e) => e.mode === 'EXAM').map((e) => e.id)),
+    practiceMarks(exams.filter((e) => e.mode === 'PRACTICE').map((e) => e.id)),
   ]);
 
   const key = (examId: string, studentId: string) => `${examId}:${studentId}`;
@@ -116,7 +118,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
         solvedOnTime: exam.dueAt ? (work?.onTime ?? 0) : null,
         submissionCount: work?.submissions ?? 0,
         lastSubmittedAt: work?.last ?? null,
-        signals: [],
+        ...setMarks(exam.id, studentId),
       };
     }
     const taken = attemptsOf.get(key(exam.id, studentId)) ?? [];
@@ -128,7 +130,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
       solvedOnTime: null,
       submissionCount: taken.filter((a) => a.status !== 'IN_PROGRESS').length,
       lastSubmittedAt: graded?.submittedAt ?? null,
-      signals: (graded && signals.get(graded.id)) ?? [],
+      ...(graded ? attemptMarks(graded.id) : NO_MARKS),
     };
   };
 
@@ -256,8 +258,8 @@ export function courseGradesCsv(grades: CourseGrades): { csv: string; asciiFilen
         ? [`${e.title}（得点）`, `${e.title}（満点）`, `${e.title}（得点率・%）`, `${e.title}（状況）`]
         : [`${e.title}（正解数）`, ...(e.dueAt ? [`${e.title}（期限内の正解数）`] : []), `${e.title}（問題数）`, `${e.title}（提出回数）`],
     ),
-    '要確認の試験の数',
-    '支援の試験の数',
+    '要確認の試験・演習の数',
+    '支援の試験・演習の数',
   ];
   const rows = grades.students.map((s) => [
     s.studentNumber,

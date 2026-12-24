@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CourseGradeCell, CourseGradeItem, CourseGradeRow } from '../types/course';
-import { lowFilterFromParam, lowFilterToParam, cellNote, cellRate, filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons } from './courseGradesView.ts';
+import { lowFilterFromParam, lowFilterToParam, markedSets, cellNote, cellRate, filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons } from './courseGradesView.ts';
 
 const item = (over: Partial<CourseGradeItem> = {}): CourseGradeItem => ({
   id: 'e1',
@@ -26,6 +26,7 @@ const cell = (over: Partial<CourseGradeCell> = {}): CourseGradeCell => ({
   submissionCount: 1,
   lastSubmittedAt: null,
   signals: [],
+  signalReview: null,
   ...over,
 });
 const practice = item({ id: 'p1', mode: 'PRACTICE' });
@@ -40,6 +41,13 @@ const row = (over: Partial<CourseGradeRow> = {}): CourseGradeRow => ({
   supportCount: 0,
   cells: [cell()],
   ...over,
+});
+
+test('markedSets: the practice sets among the marked items, 確認済み left out', () => {
+  const stuck = (reviewed: boolean) => cell({ signals: [{ kind: 'STUCK', taskIds: ['t'], detail: '', reviewed }] });
+  const items = [item(), practice, practice];
+  assert.equal(markedSets(row({ cells: [stuck(false), stuck(false), stuck(true)] }), items, 'SUPPORT'), 1);
+  assert.equal(markedSets(row({ cells: [stuck(false), stuck(false), cell()] }), items, 'CHECK'), 0);
 });
 
 test('cellRate: points of an exam, solved tasks of a practice set', () => {
