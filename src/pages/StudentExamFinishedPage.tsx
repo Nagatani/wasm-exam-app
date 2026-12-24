@@ -18,6 +18,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TaskLoadError } from '../components/TaskLoadError';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusLabel, statusTextColor } from '../lib/status';
+import { useLoadRetry } from '../hooks/useLoadRetry';
 import { useAuth } from '../contexts/useAuth';
 import {
   clearBackup,
@@ -40,10 +41,6 @@ function nextGradingPollMs(step: number): number {
   const base = GRADING_POLL_STEPS_MS[Math.min(step, GRADING_POLL_STEPS_MS.length - 1)];
   return Math.round(base * (0.8 + Math.random() * 0.4));
 }
-
-// Waits before loading this page's data again after a connection or server
-// failure (the last one repeats).
-const LOAD_RETRY_STEPS_MS = [2_000, 5_000, 10_000, 30_000] as const;
 
 function formatGradingQueueText(
   queuePosition?: number | null,
@@ -69,9 +66,7 @@ export function StudentExamFinishedPage() {
   const [result, setResult] = useState<StudentExamResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // Bumped to load again (automatically after a failure, or by 再試行).
-  const [loadCount, setLoadCount] = useState(0);
-  const loadFailuresRef = useRef(0);
+  const { loadCount, retryNow, loadFailed } = useLoadRetry();
   const [submitStage, setSubmitStage] = useState<'none' | 'undrafted' | 'final'>('none');
   const autoSubmittedRef = useRef(false);
   const pollStepRef = useRef(0);
@@ -191,16 +186,10 @@ export function StudentExamFinishedPage() {
   useEffect(() => {
     if (!examId) return;
     let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const fail = (err: unknown) => {
       if (cancelled) return;
       setError(err instanceof ApiError ? err.message : '結果の取得に失敗しました。');
-      // No answer, or a server-side failure: worth trying again by itself.
-      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
-        const step = Math.min(loadFailuresRef.current, LOAD_RETRY_STEPS_MS.length - 1);
-        loadFailuresRef.current += 1;
-        retryTimer = setTimeout(() => setLoadCount((n) => n + 1), LOAD_RETRY_STEPS_MS[step]);
-      }
+      loadFailed(err);
     };
     getSubmitPayload(examId)
       .then((p) => {
@@ -236,9 +225,8 @@ export function StudentExamFinishedPage() {
       });
     return () => {
       cancelled = true;
-      clearTimeout(retryTimer);
     };
-  }, [examId, profileId, loadResult, loadCount]);
+  }, [examId, profileId, loadResult, loadCount, loadFailed]);
 
   // The deadline passed while waiting here: ask the server again. It has
   // finalized the attempt (→ the result), or the teacher extended the time
@@ -246,9 +234,9 @@ export function StudentExamFinishedPage() {
   const ranOut = mode === 'review' && localDeadline !== null && !deadlineReached && now >= localDeadline;
   useEffect(() => {
     if (!ranOut) return;
-    const id = setTimeout(() => setLoadCount((n) => n + 1), 0);
+    const id = setTimeout(() => retryNow(), 0);
     return () => clearTimeout(id);
-  }, [ranOut]);
+  }, [ranOut, retryNow]);
 
   // Auto-submit an attempt whose deadline had passed when the page loaded.
   useEffect(() => {
@@ -277,7 +265,7 @@ export function StudentExamFinishedPage() {
               type="button"
               onClick={() => {
                 setError(null);
-                setLoadCount((n) => n + 1);
+                retryNow();
               }}
               className="btn btn--primary btn--lg flex-1"
             >

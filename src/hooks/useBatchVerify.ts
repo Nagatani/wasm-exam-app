@@ -200,7 +200,7 @@ export function useBatchVerify() {
             passed: 0,
             total: task.testCases.length,
             maxTimeMs: null,
-            detail: err instanceof ApiError ? err.message : '検証の実行に失敗しました。',
+            detail: err instanceof Error ? err.message : '検証の実行に失敗しました。',
           });
         }
       }

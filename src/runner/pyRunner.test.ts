@@ -120,7 +120,7 @@ describe('pyRunner', () => {
     await tick();
     const w1 = FakeWorker.all[0];
     w1.reply(w1.requests[1], { ok: false, fatal: true }); // Pyodide failed to load → reset
-    assert.equal((await prep).ok, false);
+    await assert.rejects(prep, /読み込みに失敗しました/);
     assert.equal(w1.terminated, true);
 
     const run = py.runPyOnce('print(2)', '');
@@ -146,9 +146,7 @@ describe('pyRunner', () => {
     const prep = py.preparePy('pass');
     await tick();
     FakeWorker.all[0].crash('boom');
-    const result = await prep;
-    assert.equal(result.ok, false);
-    assert.match(result.error, /Pyodide）の読み込みに失敗しました/);
+    await assert.rejects(prep, /Pyodide）の読み込みに失敗しました/);
     assert.equal(FakeWorker.all[0].terminated, true);
 
     const retry = py.preparePy('pass');
@@ -158,6 +156,25 @@ describe('pyRunner', () => {
     const w2 = FakeWorker.all[1];
     w2.reply(w2.requests[0], { ok: true });
     assert.equal((await retry).ok, true);
+  });
+
+  it('a load failure before a run rejects; a crash during one is the program’s runtime error', async () => {
+    const py = await load();
+    const unloaded = py.runPyOnce('print(1)', '');
+    await tick();
+    const w1 = FakeWorker.all[0];
+    w1.reply(w1.requests[0], { ok: false, fatal: true });
+    await assert.rejects(unloaded, /読み込みに失敗しました/);
+
+    const run = py.runPyOnce('open(0).read()', '');
+    await tick();
+    const w2 = FakeWorker.all[1];
+    w2.reply(w2.requests[0], { ok: true });
+    await tick();
+    w2.reply(w2.requests[1], { ok: false, fatal: true });
+    const result = await run;
+    assert.equal(result.ok, false);
+    assert.match(result.stderr, /異常終了/);
   });
 
   it('stopping a run replaces a loaded worker, but never one still loading Pyodide', async () => {

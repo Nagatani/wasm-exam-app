@@ -15,6 +15,7 @@ import { PageSkeleton } from '../components/Skeleton';
 import { JAVA_BROWSER_RUN_NOTE, RunStatus } from '../components/RunStatus';
 import { RunButton } from '../components/RunButton';
 import { TaskLoadError } from '../components/TaskLoadError';
+import { useLoadRetry } from '../hooks/useLoadRetry';
 import { COMPILE_FAILED_VERDICT, runInBrowser, useCodeRun } from '../hooks/useCodeRun';
 import { prewarmClientRunner } from '../runner/clientRunner';
 import { judgeSubmission } from '../../shared/judging.js';
@@ -57,6 +58,7 @@ export function TaskPreviewPage() {
   const taskLayout = useTaskLayout();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { loadCount, retryNow, loadFailed, cancelRetry } = useLoadRetry();
 
   const run = useCodeRun(taskId ?? '');
 
@@ -66,16 +68,29 @@ export function TaskPreviewPage() {
   });
   useEffect(() => {
     if (!taskId) return;
+    let cancelled = false;
     getTask(taskId)
       .then(({ task }) => {
+        // A quicker switch to another task already replaced this load.
+        if (cancelled) return;
+        cancelRetry();
+        setError(null);
         setTask(task);
         setCode(task.starterCode ?? '');
       })
       .catch((err) => {
+        if (cancelled) return;
+        setTask(null);
+        loadFailed(err);
         setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
       })
-      .finally(() => setLoading(false));
-  }, [taskId]);
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId, loadCount, loadFailed, cancelRetry]);
 
   useEffect(() => {
     if (task) prewarmClientRunner(task.language);
@@ -122,6 +137,10 @@ export function TaskPreviewPage() {
         message={error ?? '問題が見つかりません。'}
         backTo="/teacher/exams"
         backLabel="試験・演習に戻る"
+        onRetry={() => {
+          setLoading(true);
+          retryNow();
+        }}
       />
     );
   }

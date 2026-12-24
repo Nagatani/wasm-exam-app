@@ -49,6 +49,12 @@ test('a draft changed on another screen is not overwritten: the student chooses'
   await expect.poll(() => editorCode(other)).toBe('print("new");');
   await dialog.getByRole('button', { name: '別の画面の内容を使う' }).click();
   await expect.poll(() => editorCode(page)).toBe('print("new");');
+  // Nothing is left to save, so the refused save stops no move.
+  await page.getByRole('button', { name: '次の問題へ →' }).click();
+  await expect(page.getByText('問題 2: 二問目')).toBeVisible();
+  await page.getByRole('button', { name: /^問題 1/ }).click();
+  await expect(page.getByText('問題 1: 一問目')).toBeVisible();
+  await expect.poll(() => editorCode(page)).toBe('print("new");');
   await setEditorCode(page, 'print("newer");');
   await saved(page);
 

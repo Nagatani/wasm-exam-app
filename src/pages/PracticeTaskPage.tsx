@@ -38,6 +38,7 @@ import { QuestionTextCopy } from '../components/QuestionTextCopy';
 import { formatDateTime, formatDateTimeSeconds } from '../lib/datetime';
 import { RunButton } from '../components/RunButton';
 import { TaskLoadError } from '../components/TaskLoadError';
+import { useLoadRetry } from '../hooks/useLoadRetry';
 import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { COMPILE_FAILED_VERDICT, runInBrowser, useCodeRun } from '../hooks/useCodeRun';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -87,6 +88,7 @@ export function PracticeTaskPage() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { loadCount, retryNow, loadFailed, cancelRetry } = useLoadRetry();
 
   // 実行 / 提出 (hooks/useCodeRun): moving to another task stops a run.
   const run = useCodeRun(`${examId}/${taskId}`);
@@ -176,6 +178,8 @@ export function PracticeTaskPage() {
     Promise.all([getPracticeTask(taskId), getPracticeExam(examId)])
       .then(([{ task }, { exam }]) => {
         if (cancelled) return;
+        cancelRetry();
+        setError(null);
         setTask(task);
         const initial = task.starterCode ?? '';
         setCode(initial);
@@ -185,7 +189,13 @@ export function PracticeTaskPage() {
         loadSubmissions(taskId);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
+        if (cancelled) return;
+        // Never the previous task under this one's address.
+        setTask(null);
+        setCode('');
+        setInitialCode('');
+        setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
+        loadFailed(err);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -193,7 +203,7 @@ export function PracticeTaskPage() {
     return () => {
       cancelled = true;
     };
-  }, [taskId, examId, loadSubmissions]);
+  }, [taskId, examId, loadSubmissions, loadCount, loadFailed, cancelRetry]);
 
   useEffect(() => {
     if (task) prewarmClientRunner(task.language);
@@ -329,6 +339,10 @@ export function PracticeTaskPage() {
         message={error ?? '問題が見つかりません。'}
         backTo={examId ? `/student/practice/exams/${examId}` : '/student/practice'}
         backLabel="演習セットに戻る"
+        onRetry={() => {
+          setLoading(true);
+          retryNow();
+        }}
       />
     );
   }

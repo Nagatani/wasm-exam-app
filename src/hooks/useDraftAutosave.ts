@@ -93,8 +93,11 @@ export function useDraftAutosave<S>({
     clearTimer();
     const snap = snapshotRef.current();
     if (snap === null) {
-      // Nothing new to save; still wait for a save in flight.
-      return chainRef.current;
+      // Nothing unsaved now; still wait for a save in flight. How that (or an
+      // earlier) one ended doesn't matter by itself: a failure whose code was
+      // given up since (the other screen's draft taken, another task opened)
+      // must not keep the student here.
+      return chainRef.current.then(() => (snapshotRef.current() === null ? true : saveNowRef.current()));
     }
     const run = chainRef.current.then(async () => {
       setSaving(true);
