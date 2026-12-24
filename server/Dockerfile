@@ -95,6 +95,9 @@ COPY shared ./shared
 # lib/runtimes.ts's default RUNTIMES_DIR (server/dist/../runtimes).
 COPY --from=runtimes /out ./server/runtimes
 COPY server/scripts/docker-start.sh ./server/scripts/docker-start.sh
+# A clone made on Windows may have CRLF (.gitattributes only covers files
+# checked out since): sh fails on it, and a migration's checksum changes.
+RUN find server/scripts server/db -type f \( -name '*.sh' -o -name '*.sql' \) -exec sed -i 's/\r$//' {} +
 
 # Statement-image uploads (lib's default UPLOADS_DIR, server/dist/../uploads),
 # owned by the unprivileged user below. docker-compose.prod.yml mounts a named
