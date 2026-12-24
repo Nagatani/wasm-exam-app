@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher } from './helpers';
 
 // The app shell: the avatar opens the one menu (pages + account) from the

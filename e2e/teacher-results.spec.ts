@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher } from './helpers';
 
 // The teacher's 成績 and 演習の状況: who is where in the exam, finding answers

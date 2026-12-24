@@ -28,6 +28,7 @@
     "smoke": "node scripts/smoke.mjs",
     "docker:prod": "docker compose -f docker-compose.prod.yml up -d --build",
     "test:e2e": "playwright test",
+    "check": "node scripts/check.mjs",
     "docs:screenshots": "playwright test --config playwright.screenshots.config.ts"
   },
   "dependencies": {

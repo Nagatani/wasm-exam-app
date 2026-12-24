@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher, PASSWORD, TEACHER } from './helpers';
 
 // (Named to run after exam-flow.spec.ts, which counts on s001 being the only

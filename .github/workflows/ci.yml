@@ -172,6 +172,103 @@ jobs:
           docker run --rm --entrypoint node wasm-exam-server:ci /app/server/dist/cli/migrate.js help 2>&1 | grep -q Usage
           docker run --rm --entrypoint ls wasm-exam-server:ci /app/server/db/migrations | grep -q _init
 
+  # Both deployments of docs/operations.md, brought up for real on a fresh
+  # machine and checked from outside with the same smoke test an operator runs
+  # (incl. the grading self-test: every language through the judge).
+  deploy-host:
+    name: Deployment A (npm run deploy, npm start)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wasm_exam
+          POSTGRES_PASSWORD: wasm_exam
+          POSTGRES_DB: wasm_exam
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U wasm_exam"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Configure
+        run: |
+          sed 's|^DATABASE_URL=.*|DATABASE_URL=postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam|' server/.env.example > server/.env
+      - run: npm run deploy
+      - name: Start the server
+        run: |
+          npm start > server.log 2>&1 &
+          bash scripts/ci/first-teacher.sh http://localhost:4000
+      - run: npm run smoke -- http://localhost:4000
+        env:
+          SMOKE_USER: ci-teacher
+          SMOKE_PASSWORD: ci-password-1
+      # An upgrade with nothing new: no question about a backup, nothing changes.
+      - run: npm run deploy
+      - name: Logs on failure
+        if: failure()
+        run: cat server.log; docker compose logs
+
+  deploy-containers:
+    name: Deployment B (docker-compose.prod.yml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wasm_exam
+          POSTGRES_PASSWORD: wasm_exam
+          POSTGRES_DB: wasm_exam
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U wasm_exam"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      # The database is outside this topology: the runner's, at Docker's gateway.
+      - name: Configure
+        run: |
+          sed 's|^DATABASE_URL=.*|DATABASE_URL=postgresql://wasm_exam:wasm_exam@172.17.0.1:5433/wasm_exam|' \
+            server/.env.prod.docker.example > server/.env.prod.docker
+      - run: docker compose -f docker-compose.prod.yml up -d --build
+      - run: bash scripts/ci/first-teacher.sh http://localhost:4000
+      - run: npm run smoke -- http://localhost:4000
+        env:
+          SMOKE_USER: ci-teacher
+          SMOKE_PASSWORD: ci-password-1
+      - name: The judge reaches nothing outside and publishes no port
+        run: |
+          test -z "$(docker compose -f docker-compose.prod.yml port judge 8080 2>/dev/null | grep -v ':0$')"
+          docker compose -f docker-compose.prod.yml exec -T judge node -e "
+            const outside = ['https://1.1.1.1/', 'https://example.com/'];
+            Promise.allSettled(outside.map((u) => fetch(u, { signal: AbortSignal.timeout(5000) })))
+              .then((r) => process.exit(r.some((x) => x.status === 'fulfilled') ? 1 : 0));"
+      - name: Uploads are writable, and accounts survive a new container
+        run: |
+          docker compose -f docker-compose.prod.yml exec -T server sh -c 'touch /app/server/uploads/ci-probe'
+          docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps server
+          bash scripts/ci/wait-healthy.sh http://localhost:4000
+          docker compose -f docker-compose.prod.yml exec -T server test -f /app/server/uploads/ci-probe
+          curl -fsS -H 'content-type: application/json' -d '{"studentNumber":"ci-teacher","password":"ci-password-1"}' \
+            http://localhost:4000/api/auth/login > /dev/null
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs
+
   e2e:
     name: Browser E2E (Playwright)
     runs-on: ubuntu-latest

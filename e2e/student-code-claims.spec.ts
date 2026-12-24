@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
 
 const TITLE = 'E2E 通信が切れた試験';

@@ -18,7 +18,7 @@
 ├── judge/                  # 採点・Java 実行用サンドボックス（Docker）
 │   └── runner/shared/      # ブラウザ・judge・サーバーが共有する実行コードと制限値
 ├── shared/                 # フロントエンドとサーバーが共有するコードと型（出力の比較、判定結果の型）
-├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）、smoke.mjs（デプロイ後の確認）
+├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）、smoke.mjs（デプロイ後の確認）、check.mjs（全検査の一括実行）、ci/（CI 用の補助）
 ├── e2e/                    # Playwright によるブラウザ E2E テスト
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
 ├── docker-compose.prod.yml # 運用構成B：server + judge（judge は内部ネットワークのみ）
@@ -83,6 +83,7 @@
 | `npm run test:integration` | 結合テスト（API を実際の DB に対して実行。judge はテスト用の代役 `server/test/integration/fakeJudge.ts` を使い、本番と同じ採点経路を通す） | `db` コンテナ |
 | `npm run test:judge` | judge 経由のテスト（全言語の本採点・再採点、Java の実行など） | `db` と `judge` コンテナ |
 | `npm run test:e2e` | ブラウザ E2E テスト（Playwright + Chromium） | `db` と `judge` コンテナ（初回は `npx playwright install chromium`） |
+| `npm run check` | 上のすべてと lint・ビルドを、同時に動かせるものは並べて実行し、結果を一覧にする（`-- --quick` で DB も judge も使わない検査だけ） | `db` と `judge` コンテナ |
 | `npm run smoke -- <URL>` | 稼働中のサーバーの動作確認（[運用ガイド](./operations.md#動作確認授業試験の前に)） | 確認したいサーバー |
 | `npm --prefix server run test:all` | サーバーの単体・結合・judge 経由をすべて | `db` と `judge` コンテナ |
 | `npm --prefix server run test:watch` | サーバーの単体テストを監視モードで実行（変更のたびに再実行） | なし |
@@ -107,6 +108,9 @@
   - `E2E_JUDGE_URL=<URL>` … 使う judge（既定 `http://localhost:4001`）。試験の提出は judge で採点されるので、judge は必須
   - `E2E_PREBUILT=1` … ビルドを省き、前の実行で作った `server/dist` と `.e2e-dist` を使う。spec を分けて同時に動かすときに、それぞれ別の `E2E_PORT` と `E2E_DATABASE_URL`（名前は `_test` で終わる）と一緒に指定する。`exam-access`・`exam-flow`・`navigation` は同じデータを使うので、この順で同じ組にする
   - `E2E_RUNTIMES_DIR=<dir>` … `node scripts/fetch-runtimes.mjs <dir>` で取得した実行環境を `/runtimes` から配信するビルドで実行し、Chromium からは外部 CDN（jsDelivr・Wasmer）を名前解決できなくする。学内配信だけで Monaco・Python・C（`E2E_WITH_C=1` と併用）が動くことの確認に使う
+- E2E の spec は `@playwright/test` ではなく `./test` から `test` / `expect` を import します。どの spec でも、画面で捕捉されない例外・コンソールのエラー・5xx の応答があると失敗します。わざと起こす spec は `test.use({ expectedProblems: [/…/] })` で書きます。
+- `e2e/zy-lecture-flow.spec.ts` は、授業の流れ（クラスと名簿 → 作問・検証・公開 → 初回ログイン・受験・演習 → 採点結果の確認・コメント・公開 → 生徒の確認）を画面の操作だけで通します。`e2e/zz-pages.spec.ts` は、`App.tsx` の全ページを PC とスマートフォンの幅で開き、見出し・横はみ出し・ボタンや入力欄の名前などを確かめます。ページを足すと、一覧への追加を求めて失敗します。
+- `server/test/integration/routeContract.test.ts` は、登録されているすべての API について、権限（401 / 403）と、極端な入力で 500 にならないことを確かめます。書き込みの API を足したら、同じファイルの `bodies()` に有効な本文を足してください。
 - `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・judge での Java の実行・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
 
 ## AI機能の実機計測
@@ -167,6 +171,8 @@ npm run docs:screenshots
 | `server-newest-postgres` | 同じ結合テストを PostgreSQL 19 で実行 |
 | `judge` | `docker-compose.yml` の judge をビルド・起動し、judge 経由のテスト |
 | `docker` | `docker-compose.prod.yml` の構文確認、サーバーのイメージのビルド、イメージ内の CLI と起動ファイルが読み込めることの確認 |
+| `deploy-host` | 運用構成A を新しい環境に `npm run deploy` で構築し、`npm start` で起動して `npm run smoke`（採点環境の自己診断を含む）。2回目の `deploy` も通ることを確認 |
+| `deploy-containers` | 運用構成B を起動して同じ確認。judge が外部に接続できないこと、コンテナを作り直しても画像の保存先とアカウントが残ることも確認 |
 | `e2e` | judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
 
 このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、`server-newest-postgres` 以外の5つのジョブの成功が必要です。

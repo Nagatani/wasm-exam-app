@@ -1,5 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
+import { type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test } from './test';
+import { apiLoginTeacher, PASSWORD, setEditorCode, waitForEditor } from './helpers';
 
 // End-to-end: a teacher-authored JavaScript exam taken by a student in a real
 // browser — login, runtime gate, Monaco, in-browser Web Worker execution,
@@ -294,7 +295,7 @@ test('practice mode: unsaved code survives a reload and can be restored, then su
   await expect(page.getByText('保存されていない編集内容が残っています')).toBeVisible();
   // Monaco loads asynchronously (from a CDN) — on a slow runner the banner
   // can appear before the editor exists.
-  await page.waitForFunction(() => (window as any).monaco?.editor.getModels().length > 0);
+  await waitForEditor(page);
   await page.getByRole('button', { name: '復元する' }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue()))
@@ -501,7 +502,7 @@ test('editor settings: font size from the editor footer, aids from /settings', a
   await login(page, 's001');
   await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
-  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await waitForEditor(page);
   const editorOption = (name: string) =>
     page.evaluate((n) => {
       const m = (window as any).monaco;
@@ -518,7 +519,7 @@ test('editor settings: font size from the editor footer, aids from /settings', a
   await expect(page.getByLabel('文字サイズ')).toHaveValue('16');
   await page.getByLabel('括弧・引用符を自動で閉じる', { exact: true }).uncheck();
   await page.goBack();
-  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await waitForEditor(page);
   await expect.poll(() => editorOption('fontSize')).toBe(16);
   await expect.poll(() => editorOption('autoClosingBrackets')).toBe('never');
 
@@ -565,7 +566,7 @@ test('task page side columns can be hidden, the editor fills the height, and a r
   await login(page, 's001');
   await openPracticeSet(page);
   await page.getByRole('link', { name: /和を求める（演習）/ }).click();
-  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await waitForEditor(page);
 
   // The editor reaches the bottom of the viewport (no empty band under it).
   const viewport = page.viewportSize()!;

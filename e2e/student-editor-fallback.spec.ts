@@ -1,7 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher } from './helpers';
 
 // What a student sees when a part of the app doesn't load or breaks.
+
+// The broken answer below makes the page throw, on purpose.
+test.use({ expectedProblems: [/reading 'length'/] });
+
 test('without the editor a plain field works, and a broken page leaves a way out', async ({
   page,
   playwright,

@@ -112,20 +112,20 @@ export function ExamPrintPage() {
               </div>
               {samples.map((tc, i) => (
                 <div key={tc.id} className="mb-3 grid grid-cols-2 gap-3 text-xs print:break-inside-avoid">
-                  <div>
+                  <div className="min-w-0">
                     <p className="mb-0.5 font-bold">入力例 {i + 1}</p>
-                    <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono">{tc.input || '(なし)'}</pre>
+                    <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono">{tc.input || '(なし)'}</pre>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="mb-0.5 font-bold">出力例 {i + 1}</p>
-                    <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono">{tc.expectedOutput || '(なし)'}</pre>
+                    <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono">{tc.expectedOutput || '(なし)'}</pre>
                   </div>
                 </div>
               ))}
               {withSolutions && (
                 <div className="mt-4 print:break-inside-avoid">
                   <p className="mb-0.5 text-xs font-bold">解答例（{LANGUAGE_LABEL[task.language]}・教員用）</p>
-                  <pre className="whitespace-pre-wrap rounded border border-default p-2 font-mono text-xs">
+                  <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono text-xs">
                     {solution?.code ?? '（解答例は登録されていません）'}
                   </pre>
                 </div>

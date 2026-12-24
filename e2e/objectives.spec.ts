@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLoginTeacher } from './helpers';
 
 // 学習のねらい: ねらいから問題枠を作る on an exam's 問題 tab, editing the list,

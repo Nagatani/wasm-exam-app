@@ -415,14 +415,14 @@ export function PracticeStatsPage() {
           {stats.tasks.map((t) => {
             const rate = t.submitterCount === 0 ? 0 : t.solvedCount / t.submitterCount;
             return (
-              <li key={t.id} className="flex items-center gap-3 text-xs">
+              <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 <span className="w-48 shrink-0 truncate font-bold" title={t.title}>
                   {t.order + 1}. {t.title}
                 </span>
                 <span className="h-2 flex-1 overflow-hidden rounded bg-base">
                   <span className="block h-full bg-success" style={{ width: `${Math.round(rate * 100)}%` }} />
                 </span>
-                <span className="w-44 shrink-0 text-right text-muted">
+                <span className="ml-auto w-44 shrink-0 text-right text-muted">
                   {t.solvedCount} / {t.submitterCount} 人（提出 {t.submissionCount} 回）
                 </span>
               </li>

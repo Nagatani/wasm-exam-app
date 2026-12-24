@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher, PASSWORD } from './helpers';
 
 // The dashboard's practice support (新着, filter, 続きから, 復習リスト) and the

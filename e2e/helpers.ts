@@ -3,15 +3,19 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 export const PASSWORD = 'password123';
 export const TEACHER = 'teacher01';
 
+// An editor on the page first: `window.monaco` appears before Monaco has
+// loaded completely, and calling it that early leaves parts of it out (the
+// suggestions, for one).
+export async function waitForEditor(page: Page) {
+  await page.locator('.monaco-editor').first().waitFor();
+  await page.waitForFunction(() => (window as any).monaco.editor.getModels().length > 0);
+}
+
 // Put code into Monaco (typing into it is unreliable — auto-indent /
 // auto-close, see CLAUDE.md). Re-applies until it sticks: the page may still
 // be loading the task and overwrite the editor with the starter code.
 export async function setEditorCode(page: Page, code: string) {
-  // An editor on the page first: `window.monaco` appears before Monaco has
-  // loaded completely, and calling it that early leaves parts of it out (the
-  // suggestions, for one).
-  await page.locator('.monaco-editor').first().waitFor();
-  await page.waitForFunction(() => (window as any).monaco.editor.getModels().length > 0);
+  await waitForEditor(page);
   await expect
     .poll(async () => {
       await page.evaluate((c) => {

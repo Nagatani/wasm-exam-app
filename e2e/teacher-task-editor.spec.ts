@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLoginTeacher } from './helpers';
 
 // The task editor's everyday work: a new task is clean, several test cases at

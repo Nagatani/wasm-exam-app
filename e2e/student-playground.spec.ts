@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
 
 // 自由に試す: a student writes a program, runs it with their own input, and

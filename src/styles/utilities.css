@@ -129,7 +129,10 @@
   .overflow-hidden {
     overflow: hidden;
   }
+  /* Positioned, so hidden labels (.sr-only) in its content scroll with it
+     instead of widening the page. */
   .overflow-x-auto {
+    position: relative;
     overflow-x: auto;
   }
   .overflow-y-auto {
