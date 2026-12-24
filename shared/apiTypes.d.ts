@@ -122,7 +122,10 @@ export interface ExamResults<Time = string> {
     title: string;
     maxAttempts: number | null;
     closesAt: Time | null;
+    resultsReleased: boolean;
     solutionsReleased: boolean;
+    // The students don't see scores and verdicts yet.
+    scoresHeld: boolean;
   };
   notices: ExamNotice<Time>[];
   // The server was started a moment ago: attempts past their deadline are
@@ -169,6 +172,8 @@ export interface PracticeStudentRow<Time = string> {
   enrolled: boolean;
   tasks: PracticeStudentTaskCell<Time>[];
   solvedCount: number;
+  // Solved by the set's 目安の期限; null without one.
+  onTimeCount: number | null;
   submissionCount: number;
   lastSubmittedAt: Time | null;
   // 操作の記録 summed over the set's tasks; null if none.
@@ -177,7 +182,7 @@ export interface PracticeStudentRow<Time = string> {
 
 export interface PracticeStats<Time = string> {
   // canEdit is set by the route.
-  exam: { id: string; title: string; courseId: string | null; canEdit?: boolean };
+  exam: { id: string; title: string; courseId: string | null; dueAt: Time | null; canEdit?: boolean };
   objectives: ResultObjective[];
   tasks: PracticeTaskStats[];
   students: PracticeStudentRow<Time>[];
@@ -185,12 +190,14 @@ export interface PracticeStats<Time = string> {
 
 // GET /api/courses/:courseId/grades — a course's students × its exams and
 // practice sets (server/src/lib/courseGrades.ts).
-export interface CourseGradeItem {
+export interface CourseGradeItem<Time = string> {
   id: string;
   title: string;
   mode: 'EXAM' | 'PRACTICE';
   published: boolean;
   notYetOpen: boolean;
+  // 目安の期限 of a practice set.
+  dueAt: Time | null;
   taskCount: number;
   totalPoints: number;
   // Of the enrolled students, in %: the scores of those who have one, or
@@ -210,6 +217,8 @@ export interface CourseGradeCell<Time = string> {
   score: number | null;
   // Solved tasks (practice sets).
   solved: number | null;
+  // … by its 目安の期限; null without one.
+  solvedOnTime: number | null;
   submissionCount: number;
   lastSubmittedAt: Time | null;
 }
@@ -230,12 +239,12 @@ export interface CourseGradeRow<Time = string> {
 
 export interface CourseGrades<Time = string> {
   course: { id: string; name: string; term: string | null; archived: boolean };
-  items: CourseGradeItem[];
+  items: CourseGradeItem<Time>[];
   students: CourseGradeRow<Time>[];
 }
 
 // GET /api/courses/:courseId/students/:studentId/record
-export interface CourseStudentItem<Time = string> extends CourseGradeItem {
+export interface CourseStudentItem<Time = string> extends CourseGradeItem<Time> {
   cell: CourseGradeCell<Time>;
   attempts: {
     attemptNumber: number;
@@ -343,6 +352,10 @@ export interface StudentExamSummary<Time = string> {
   canStart: boolean;
   // Score of the latest submitted attempt, or null if never submitted.
   latestScore: number | null;
+  // The teacher returns the scores later: none are shown until then.
+  scoresHeld: boolean;
+  // Last time a teacher released or wrote something about it (返却あり).
+  returnedAt: Time | null;
   // Published in the last few days and never started (新着).
   isNew: boolean;
   // お試し試験: graded, but not counted in the dashboard's record.

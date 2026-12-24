@@ -9,11 +9,16 @@ import { CreateExamForm, CreateSampleForm } from './CreateExamForms';
 import { duplicateExam, importExam } from '../../api/exams';
 import { ApiError } from '../../api/client';
 import { missingImagesMessage } from '../../lib/missingImages';
-import type { ExamMode, ExamStatus, ExamSummary } from '../../types/exam';
+import { useNow } from '../../hooks/useNow';
+import { inPeriod, periodLabel, teacherState, type SchedulePeriod } from '../../lib/examSchedule';
+import type { ExamMode, ExamSummary } from '../../types/exam';
 
-const STATUS_LABEL: Record<ExamStatus, string> = {
-  DRAFT: '非公開',
-  PUBLISHED: '公開中',
+const STATE_BADGE: Record<ReturnType<typeof teacherState>, string> = {
+  非公開: 'badge--neutral',
+  開始前: 'badge--accent',
+  受付中: 'badge--success badge--solid',
+  受付終了: 'badge--neutral',
+  公開中: 'badge--success badge--solid',
 };
 
 const UNSCOPED_KEY = '__unscoped__';
@@ -40,6 +45,8 @@ export function TeacherExamList({
 }) {
   const [listModeFilter, setListModeFilter] = useState<'ALL' | ExamMode>('ALL');
   const [listCourseFilter, setListCourseFilter] = useState<string>('ALL');
+  const [period, setPeriod] = useState<SchedulePeriod>('all');
+  const now = useNow(60_000);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showSampleForm, setShowSampleForm] = useState(false);
@@ -54,6 +61,7 @@ export function TeacherExamList({
   const filteredExams = useMemo(() => {
     return exams.filter((e) => {
       if (listModeFilter !== 'ALL' && e.mode !== listModeFilter) return false;
+      if (!inPeriod(e, period, now)) return false;
       if (e.courseArchived !== (listCourseFilter === ARCHIVED_KEY)) return false;
       if (listCourseFilter !== 'ALL' && listCourseFilter !== ARCHIVED_KEY) {
         if (listCourseFilter === UNSCOPED_KEY && e.courseId !== null) return false;
@@ -61,7 +69,7 @@ export function TeacherExamList({
       }
       return true;
     });
-  }, [exams, listModeFilter, listCourseFilter]);
+  }, [exams, listModeFilter, listCourseFilter, period, now]);
 
   const listed = listCourseFilter === ARCHIVED_KEY ? exams : exams.filter((e) => !e.courseArchived);
   const listCourseOptions = useMemo(() => {
@@ -216,6 +224,18 @@ export function TeacherExamList({
             value={listModeFilter}
             onChange={setListModeFilter}
           />
+          {exams.some((e) => e.opensAt || e.closesAt || e.dueAt) && (
+            <SegmentedControl
+              label="日程で絞り込み"
+              options={[
+                ['all', '全期間'],
+                ['today', '今日'],
+                ['week', '今週'],
+              ]}
+              value={period}
+              onChange={setPeriod}
+            />
+          )}
           {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped || listCourseOptions.hasArchived) && (
             <select
               aria-label="クラスで絞り込み"
@@ -264,8 +284,10 @@ export function TeacherExamList({
                   {exam.mode === 'PRACTICE' ? '演習（時間制限なし）' : `試験 ${exam.timeLimitMinutes}分`} ・{' '}
                   {exam.taskCount}問{exam.courseName ? ` ・ ${exam.courseName}` : ' ・ クラス未設定'}
                 </span>
+                {periodLabel(exam, now) && <span className="list-row__meta">{periodLabel(exam, now)}</span>}
               </Link>
               <span className="list-row__badges">
+                {exam.toReturn > 0 && <span className="badge badge--warning">返却待ち {exam.toReturn}人</span>}
                 {exam.isTrial && (
                   <span className="badge badge--neutral" title="操作体験用の試験。成績の平均・提出率には含めません。">
                     お試し
@@ -279,11 +301,7 @@ export function TeacherExamList({
                     閲覧のみ
                   </span>
                 )}
-                <span
-                  className={exam.status === 'PUBLISHED' ? 'badge badge--success badge--solid' : 'badge badge--neutral'}
-                >
-                  {STATUS_LABEL[exam.status]}
-                </span>
+                <span className={`badge ${STATE_BADGE[teacherState(exam, now)]}`}>{teacherState(exam, now)}</span>
               </span>
               <MenuButton
                 label={<MoreIcon />}

@@ -19,6 +19,7 @@ import { TaskLoadError } from '../components/TaskLoadError';
 import { PageSkeleton } from '../components/Skeleton';
 import { statusLabel, statusTextColor } from '../lib/status';
 import { useLoadRetry } from '../hooks/useLoadRetry';
+import { markReturnedSeen } from '../lib/returnedSeen';
 import { useAuth } from '../contexts/useAuth';
 import {
   clearBackup,
@@ -90,7 +91,8 @@ export function StudentExamFinishedPage() {
     const data = await getStudentExamResult(examId);
     setResult(data);
     setMode('result');
-  }, [examId]);
+    if (profileId && data.returnedAt) markReturnedSeen(profileId, examId, data.returnedAt);
+  }, [examId, profileId]);
 
   // While the latest attempt is being graded on the judge, poll its result
   // with jittered backoff (2s -> 3s -> 5s cap, ±20% jitter), pausing while
@@ -473,7 +475,7 @@ export function StudentExamFinishedPage() {
           </div>
           <p className="mb-6 text-center text-muted">
             {exam.title}
-            {attempt ? `（${attempt.attemptNumber} 回目の結果）` : ''}
+            {attempt ? `（${attempt.attemptNumber} 回目${result.scoresHeld ? '' : 'の結果'}）` : ''}
           </p>
 
           {error && (
@@ -505,7 +507,7 @@ export function StudentExamFinishedPage() {
                   サーバーで採点が終わると、ここに結果が表示されます。
                 </p>
               </div>
-            ) : attempt ? (
+            ) : attempt && !result.scoresHeld ? (
               <p className="sr-only">
                 採点が完了しました。合計 {attempt.score ?? 0} / {exam.totalPoints} 点
               </p>
@@ -513,7 +515,11 @@ export function StudentExamFinishedPage() {
           </div>
 
           {!result.grading &&
-            (attempt ? (
+            (attempt && result.scoresHeld ? (
+              <p className="callout callout--accent mb-6 p-4 text-center text-sm">
+                提出済み・返却待ちです。先生が確認してから、得点と結果が返却されます。
+              </p>
+            ) : attempt ? (
               <>
                 <table className="mb-4 w-full text-sm">
                   <thead>

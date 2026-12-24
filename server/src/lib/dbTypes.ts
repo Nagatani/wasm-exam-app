@@ -156,6 +156,12 @@ export interface Exam {
   // 入力補完 on the task pages (src/runner/monacoCompletions.ts).
   editorCompletion: boolean;
   practiceDuringExam: boolean;
+  // 目安の期限 (PRACTICE only): submits stay open after it.
+  dueAt: Date | null;
+  // EXAM only: scores and verdicts wait for the teacher's 返却.
+  scoresHeld: boolean;
+  // Last time scores or the results' detail were released to the students.
+  returnedAt: Date | null;
 }
 
 // exam_attempts
@@ -170,6 +176,7 @@ export interface ExamAttempt {
   score: number | null;
   // 講評: a teacher's comment on the whole attempt, shown to the student.
   feedback: string | null;
+  feedbackAt: Date | null;
 }
 
 // code_claims (lib/codeClaims.ts)

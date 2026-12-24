@@ -2,7 +2,7 @@
 // ("締切 12/22（火）9:00（あと5時間）") and the list's order (what needs
 // doing soonest first). Pure, so it's unit-tested with a fixed `now`.
 
-import { formatDayTime } from './datetime.ts';
+import { formatDayTime, formatTime } from './datetime.ts';
 
 export interface ScheduledExam {
   opensAt: string | null;
@@ -100,4 +100,70 @@ export function sortExamsForTrend<T extends { latestSubmittedAt: string | null; 
     const [gb, tb] = key(b);
     return ga - gb || ta - tb;
   });
+}
+
+/** An exam or practice set as the teacher's list has it. */
+export interface TeacherScheduledExam {
+  mode: 'EXAM' | 'PRACTICE';
+  status: 'DRAFT' | 'PUBLISHED';
+  opensAt: string | null;
+  closesAt: string | null;
+  dueAt: string | null;
+}
+
+/** 開始前 / 受付中 / 受付終了; 公開中 for a published one without dates that say more. */
+export function teacherState(exam: TeacherScheduledExam, now: number): '非公開' | '開始前' | '受付中' | '受付終了' | '公開中' {
+  if (exam.status === 'DRAFT') return '非公開';
+  if (exam.opensAt && time(exam.opensAt) > now) return '開始前';
+  if (exam.mode === 'PRACTICE') return '公開中';
+  if (exam.closesAt) return time(exam.closesAt) <= now ? '受付終了' : '受付中';
+  return exam.opensAt ? '受付中' : '公開中';
+}
+
+/** "12/22（火）9:00 〜 10:30" (the end's day only when it differs); null without dates. */
+export function periodLabel(exam: TeacherScheduledExam, now: number): string | null {
+  const end = exam.mode === 'PRACTICE' ? exam.dueAt : exam.closesAt;
+  const from = exam.opensAt && formatDayTime(exam.opensAt, now);
+  if (exam.mode === 'PRACTICE') {
+    return [from && `${from}から`, end && `目安の期限 ${formatDayTime(end, now)}`].filter(Boolean).join(' ・ ') || null;
+  }
+  if (!end) return from && `${from} 〜`;
+  const sameDay = exam.opensAt && new Date(exam.opensAt).toDateString() === new Date(end).toDateString();
+  return `${from ?? ''} 〜 ${sameDay ? formatTime(end) : formatDayTime(end, now)}`.trim();
+}
+
+export type SchedulePeriod = 'all' | 'today' | 'week';
+
+/** Whether it opens, runs or ends today / this week (Monday to Sunday). One without dates never does. */
+export function inPeriod(exam: TeacherScheduledExam, period: SchedulePeriod, now: number): boolean {
+  if (period === 'all') return true;
+  const end = exam.mode === 'PRACTICE' ? exam.dueAt : exam.closesAt;
+  if (!exam.opensAt && !end) return false;
+  const today = new Date(now);
+  const day = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset).getTime();
+  const monday = -((today.getDay() + 6) % 7);
+  const [from, to] = period === 'today' ? [day(0), day(1)] : [day(monday), day(monday + 7)];
+  return time(exam.opensAt ?? end) < to && time(end ?? exam.opensAt) >= from;
+}
+
+/** An exam that opens within 24 hours. */
+export function opensSoon(exam: TeacherScheduledExam, now: number): boolean {
+  const left = time(exam.opensAt) - now;
+  return exam.mode === 'EXAM' && left > 0 && left <= DAY;
+}
+
+/** 目安の期限 of a practice set, for the student; null without one. */
+export function dueLabel(dueAt: string | null, done: boolean, now: number): { text: string; tone: ScheduleTone } | null {
+  if (!dueAt) return null;
+  const left = time(dueAt) - now;
+  const text = `目安の期限 ${formatDayTime(dueAt, now)}`;
+  if (done) return { text, tone: 'muted' };
+  if (left <= 0) return { text: `${text}（過ぎていますが、提出できます）`, tone: 'warning' };
+  return { text: `${text}（あと${formatRemaining(left)}）`, tone: left <= URGENT_MS ? 'danger' : 'warning' };
+}
+
+/** Unfinished sets with a coming 目安の期限 first, the nearest on top; the rest in the server's order. */
+export function sortPracticeByDue<T extends { dueAt: string | null }>(sets: readonly T[], isDone: (s: T) => boolean, now: number): T[] {
+  const key = (s: T) => (s.dueAt && !isDone(s) && time(s.dueAt) > now ? time(s.dueAt) : Number.MAX_SAFE_INTEGER);
+  return [...sets].sort((a, b) => key(a) - key(b));
 }

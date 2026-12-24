@@ -108,6 +108,7 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [opensAt, setOpensAt] = useState('');
   const [closesAt, setClosesAt] = useState('');
+  const [dueAt, setDueAt] = useState('');
   const [courseId, setCourseId] = useState('');
   const [defaultLanguage, setDefaultLanguage] = useState<Language>('C');
   const [courses, setCourses] = useState<CourseSummary[]>([]);
@@ -131,8 +132,9 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
         mode,
         timeLimitMinutes: mode === 'PRACTICE' ? null : timeLimitMinutes,
         maxAttempts: mode === 'PRACTICE' ? null : unlimitedAttempts ? null : maxAttempts,
-        opensAt: mode === 'PRACTICE' ? null : datetimeLocalToIso(opensAt),
+        opensAt: datetimeLocalToIso(opensAt),
         closesAt: mode === 'PRACTICE' ? null : datetimeLocalToIso(closesAt),
+        dueAt: mode === 'PRACTICE' ? datetimeLocalToIso(dueAt) : null,
         courseId: courseId || null,
         defaultLanguage,
       });
@@ -253,8 +255,7 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
         ))}
       </select>
 
-      {mode === 'EXAM' && (
-        <div className="mb-3 flex flex-wrap gap-4">
+      <div className="mb-3 flex flex-wrap gap-4">
           <div>
             <label className="field-label" htmlFor="exam-opens-at">
               公開開始日時（任意）
@@ -267,20 +268,34 @@ export function CreateExamForm({ onCreated, onCancel }: { onCreated: () => void;
               onChange={(e) => setOpensAt(e.target.value)}
             />
           </div>
-          <div>
-            <label className="field-label" htmlFor="exam-closes-at">
-              受付終了日時（任意）
-            </label>
-            <input
-              id="exam-closes-at"
-              type="datetime-local"
-              className="input"
-              value={closesAt}
-              onChange={(e) => setClosesAt(e.target.value)}
-            />
-          </div>
-        </div>
-      )}
+          {mode === 'EXAM' ? (
+            <div>
+              <label className="field-label" htmlFor="exam-closes-at">
+                受付終了日時（任意）
+              </label>
+              <input
+                id="exam-closes-at"
+                type="datetime-local"
+                className="input"
+                value={closesAt}
+                onChange={(e) => setClosesAt(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="field-label" htmlFor="exam-due-at">
+                目安の期限（任意）
+              </label>
+              <input
+                id="exam-due-at"
+                type="datetime-local"
+                className="input"
+                value={dueAt}
+                onChange={(e) => setDueAt(e.target.value)}
+              />
+            </div>
+          )}
+      </div>
 
       <ErrorText className="mb-3 text-sm">{error}</ErrorText>
 

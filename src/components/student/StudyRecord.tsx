@@ -238,7 +238,9 @@ export function AttemptHistory({ exams }: { exams: StudentExamSummary[] }) {
                 {r.grading ? (
                   <span className="text-muted">採点中</span>
                 ) : r.score === null ? (
-                  <span className="text-muted" title="受験中の回が終わると表示されます">—</span>
+                  <span className="text-muted" title={r.held ? '先生が確認してから返却します' : '受験中の回が終わると表示されます'}>
+                    {r.held ? '返却待ち' : '—'}
+                  </span>
                 ) : (
                   `${r.score} / ${r.totalPoints}点`
                 )}

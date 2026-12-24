@@ -43,6 +43,7 @@ test('attemptHistory lists every attempt newest first and marks each exam latest
       title: 'A',
       courseName: null,
       isTrial: false,
+      scoresHeld: false,
       totalPoints: 10,
       attempts: [
         { attemptNumber: 1, submittedAt: '2026-12-01T00:00:00Z', grading: false, score: 3 },
@@ -54,16 +55,17 @@ test('attemptHistory lists every attempt newest first and marks each exam latest
       title: 'B',
       courseName: 'X',
       isTrial: true,
+      scoresHeld: true,
       totalPoints: 5,
       attempts: [{ attemptNumber: 1, submittedAt: '2026-12-02T00:00:00Z', grading: true, score: null }],
     },
   ]);
   assert.deepEqual(
-    rows.map((r) => [r.examId, r.attemptNumber, r.latest]),
+    rows.map((r) => [r.examId, r.attemptNumber, r.latest, r.held]),
     [
-      ['a', 2, true],
-      ['b', 1, true],
-      ['a', 1, false],
+      ['a', 2, true, false],
+      ['b', 1, true, true],
+      ['a', 1, false, false],
     ],
   );
 });

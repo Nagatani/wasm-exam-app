@@ -1,7 +1,9 @@
 import { Link } from '../../lib/router';
 import { ProgressBar } from '../DashboardCharts';
 import { SegmentedControl } from '../SegmentedControl';
-import { filterPractice, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../../lib/practiceFilter';
+import { useNow } from '../../hooks/useNow';
+import { dueLabel, sortPracticeByDue } from '../../lib/examSchedule';
+import { filterPractice, practiceState, PRACTICE_FILTER_OPTIONS, type PracticeFilter } from '../../lib/practiceFilter';
 import type { PracticeExamSummary } from '../../types/practice';
 import { EmptyState } from '../EmptyState';
 
@@ -19,6 +21,13 @@ export function PracticeFilterControl({
   );
 }
 
+export function DueLabel({ dueAt, done, now }: { dueAt: string | null; done: boolean; now: number }) {
+  const due = dueLabel(dueAt, done, now);
+  if (!due) return null;
+  const tone = due.tone === 'danger' ? 'text-danger' : due.tone === 'warning' ? 'text-warning' : 'text-muted';
+  return <p className={`text-sm font-bold ${tone}`}>{due.text}</p>;
+}
+
 // The practice sets with their progress, filtered.
 export function PracticeSetList({
   practiceExams,
@@ -27,10 +36,11 @@ export function PracticeSetList({
   practiceExams: PracticeExamSummary[];
   filter: PracticeFilter;
 }) {
+  const now = useNow(60_000);
   if (practiceExams.length === 0) {
     return <EmptyState message="現在利用できる演習セットはありません。" />;
   }
-  const shown = filterPractice(practiceExams, filter);
+  const shown = sortPracticeByDue(filterPractice(practiceExams, filter), (p) => practiceState(p) === 'done', now);
   if (shown.length === 0) return <EmptyState message="該当する演習セットはありません。" />;
   return (
     <ul className="card card--flush card--divided">
@@ -59,6 +69,7 @@ export function PracticeSetList({
                   問題数: {exam.taskCount} ・ 合計 {exam.totalPoints}点 ・ 時間制限なし
                   {exam.submissionCount > 0 && ` ・ 提出 ${exam.submissionCount}回`}
                 </p>
+                <DueLabel dueAt={exam.dueAt} done={done} now={now} />
                 {exam.taskCount > 0 && (
                   <div className="mt-2 flex max-w-xs items-center gap-2">
                     <ProgressBar

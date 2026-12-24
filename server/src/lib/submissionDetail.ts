@@ -98,7 +98,7 @@ export async function getSubmissionDetail(
 export async function setAttemptFeedback(examId: string, attemptId: string, comment: string): Promise<string | null> {
   const feedback = comment.trim() || null;
   const { count } = await sql`
-    UPDATE exam_attempts SET feedback = ${feedback}
+    UPDATE exam_attempts SET "feedbackAt" = now(), feedback = ${feedback}
     WHERE id = ${attemptId} AND "examId" = ${examId} AND status = 'SUBMITTED'`;
   if (count === 0) throw notFound('提出済みの受験が見つかりません。');
   return feedback;

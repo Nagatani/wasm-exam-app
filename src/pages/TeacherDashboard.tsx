@@ -7,6 +7,7 @@ import { TeacherExamList } from '../components/teacher/TeacherExamList';
 import { useTeacherOverview } from '../hooks/useTeacherOverview';
 import { GradingBacklogNotice } from '../components/teacher/GradingBacklogNotice';
 import { CodeClaimsNotice } from '../components/teacher/CodeClaimsNotice';
+import { UpcomingExams } from '../components/teacher/UpcomingExams';
 import { ResetRequestsNotice } from '../components/teacher/ResetRequestsNotice';
 
 /**
@@ -29,6 +30,7 @@ export function TeacherDashboard() {
         <GradingBacklogNotice />
         <ResetRequestsNotice />
         <CodeClaimsNotice />
+        <UpcomingExams exams={exams} />
         {dashboard && <TeacherOverviewStats dashboard={dashboard} />}
 
         <div className="page-section main-aside">

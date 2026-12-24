@@ -9,7 +9,7 @@ import { examTasks, insertTask, taskContent, withChildren, type TaskContent } fr
 // (JSON import, 作問サポート samples) or an existing exam (duplicate).
 
 // The teacher's exam-list row (GET /api/exams and the create-like responses).
-export function examSummary(exam: Exam & { taskCount: number; courseName: string | null; courseArchived?: boolean }) {
+export function examSummary(exam: Exam & { taskCount: number; courseName: string | null; courseArchived?: boolean; toReturn?: number }) {
   return {
     id: exam.id,
     title: exam.title,
@@ -24,6 +24,11 @@ export function examSummary(exam: Exam & { taskCount: number; courseName: string
     courseId: exam.courseId,
     courseName: exam.courseName,
     courseArchived: exam.courseArchived ?? false,
+    opensAt: exam.opensAt,
+    closesAt: exam.closesAt,
+    dueAt: exam.dueAt,
+    // Students whose scores wait for the 返却 (exams.scoresHeld).
+    toReturn: exam.toReturn ?? 0,
   };
 }
 
@@ -55,7 +60,11 @@ type CopiedTask = TaskContent & { objectiveIndex: number | null };
 async function insertExamRows(
   tx: Db,
   // A copy never carries the release flags (their DB default: off).
-  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased' | 'publishedAt'> & { createdAt?: Date },
+  values: Omit<
+    Exam,
+    | 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'dueAt' | 'publishedAt'
+    | 'resultsReleased' | 'solutionsReleased' | 'scoresHeld' | 'returnedAt'
+  > & { createdAt?: Date; scoresHeld?: boolean },
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],
 ) {
@@ -179,6 +188,8 @@ async function copyOf(
       editorCompletion: src.editorCompletion,
       practiceDuringExam: src.practiceDuringExam,
       isTrial: !asPractice && src.isTrial,
+      // Still held: the copy is meant to be checked first, too.
+      scoresHeld: !asPractice && src.scoresHeld,
       status: 'DRAFT',
       createdById: userId,
     },

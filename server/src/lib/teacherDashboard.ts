@@ -26,12 +26,13 @@ interface DashboardExam {
   status: ExamStatus;
   courseId: string | null;
   isTrial: boolean;
+  opensAt: Date | null;
   tasks: { id: string; points: number }[];
 }
 
 async function loadExams(): Promise<DashboardExam[]> {
   const exams = await sql<Omit<DashboardExam, 'tasks'>[]>`
-    SELECT id, title, mode, status, "courseId", "isTrial" FROM exams
+    SELECT id, title, mode, status, "courseId", "isTrial", "opensAt" FROM exams
     WHERE "courseId" IS NULL OR "courseId" IN (SELECT id FROM courses WHERE "archivedAt" IS NULL)
     ORDER BY "createdAt"`;
   const tasks = await sql<{ examId: string; id: string; points: number }[]>`SELECT "examId", id, points FROM tasks`;
@@ -63,7 +64,11 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
   }
 
   const publishedExams = exams.filter((e) => e.status === 'PUBLISHED' && e.mode === 'EXAM');
-  const publishedPractices = exams.filter((e) => e.status === 'PUBLISHED' && e.mode === 'PRACTICE');
+  // One that isn't open yet has nothing to show.
+  const now = new Date();
+  const publishedPractices = exams.filter(
+    (e) => e.status === 'PUBLISHED' && e.mode === 'PRACTICE' && !(e.opensAt && e.opensAt > now),
+  );
   const draftCount = exams.filter((e) => e.status === 'DRAFT').length;
 
   // お試し試験 are left out of the scores and submission rates.
