@@ -140,7 +140,7 @@ export async function scaffoldObjectives(examId: string, input: ScaffoldInput) {
         RETURNING *`;
       const tasks: Task[] = [];
       for (const t of o.tasks) {
-        const { testCases: _tc, solutions: _s, ...task } = await insertTask(tx, examId, {
+        const { testCases: _tc, solutions: _s, wrongAnswers: _w, ...task } = await insertTask(tx, examId, {
           order: taskOrder++,
           title: t.title,
           statementMarkdown: t.statementMarkdown,
@@ -159,6 +159,7 @@ export async function scaffoldObjectives(examId: string, input: ScaffoldInput) {
           objectiveId: objective!.id,
           testCases: [],
           solutions: [],
+          wrongAnswers: [],
         });
         tasks.push(task);
       }

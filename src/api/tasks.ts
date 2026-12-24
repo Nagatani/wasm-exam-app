@@ -1,5 +1,6 @@
+import { LANGUAGE_TEMPLATE } from '../lib/language';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
-import type { ComparisonMode, DeletionImpact, Language, Solution, TaskDetail, TestCase, TaskUsage } from '../types/exam';
+import type { ComparisonMode, DeletionImpact, Language, Solution, TaskDetail, TestCase, TaskUsage, WrongAnswer } from '../types/exam';
 
 
 interface TaskInput {
@@ -39,6 +40,37 @@ export function createTask(examId: string, input: TaskInput) {
   return apiFetch<{ task: TaskDetail }>(`/api/exams/${examId}/tasks`, {
     method: 'POST',
     body: JSON.stringify(input),
+  });
+}
+
+/**
+ * 「+ 問題を追加」: after the last task, with the skeleton of its language and
+ * the settings of the task before it (`previous`).
+ */
+export function createNextTask(
+  examId: string,
+  number: number,
+  language: Language,
+  previous?: Pick<TaskDetail, 'points' | 'allowPartialCredit' | 'aiHintEnabled' | 'aiHintMaxStage'>,
+) {
+  return createTask(examId, {
+    title: `問題${number}`,
+    language,
+    starterCode: LANGUAGE_TEMPLATE[language],
+    points: previous?.points || 10,
+    ...(previous && {
+      allowPartialCredit: previous.allowPartialCredit,
+      aiHintEnabled: previous.aiHintEnabled,
+      aiHintMaxStage: previous.aiHintMaxStage,
+    }),
+  });
+}
+
+export function saveWrongAnswers(taskId: string, wrongAnswers: WrongAnswer[], expected: WrongAnswer[]) {
+  const fields = (list: WrongAnswer[]) => list.map(({ note, code }) => ({ note, code }));
+  return apiFetch<{ wrongAnswers: WrongAnswer[] }>(`/api/tasks/${taskId}/wrong-answers`, {
+    method: 'PUT',
+    body: JSON.stringify({ wrongAnswers: fields(wrongAnswers), expected: fields(expected) }),
   });
 }
 

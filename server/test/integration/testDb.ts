@@ -32,6 +32,7 @@ import type {
   TaskDraft,
   TestCase,
   User,
+  WrongAnswer,
 } from '../../src/lib/dbTypes.ts';
 import { examTasks, withChildren } from '../../src/lib/taskQueries.ts';
 
@@ -43,6 +44,7 @@ interface Tables {
   password_reset_requests: PasswordResetRequest;
   courses: Course;
   enrollments: Enrollment;
+  wrong_answers: WrongAnswer;
   course_assistants: CourseAssistant;
   exam_time_extensions: ExamTimeExtension;
   exam_editors: ExamEditor;

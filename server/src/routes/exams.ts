@@ -1,3 +1,4 @@
+import { auditExamChange } from '../lib/changeAudit.ts';
 import { submittedCodes } from '../lib/submittedCodes.ts';
 import { getTaskFailures } from '../lib/taskFailures.ts';
 import { practiceTaskActivity } from '../lib/activityLog.ts';
@@ -146,6 +147,8 @@ const taskInputSchema = z.object({
   comparisonMode: comparisonModeSchema.optional(),
   floatTolerance: z.number().positive().optional(),
   allowPartialCredit: z.boolean().optional(),
+  aiHintEnabled: z.boolean().optional(),
+  aiHintMaxStage: z.number().int().min(1).max(3).optional(),
 });
 
 examsRouter.get('/dashboard', async (_req, res) => {
@@ -312,6 +315,10 @@ examsRouter.get('/:examId/verification-bundle', async (req, res) => {
         memoryLimitMb: tc.memoryLimitMb,
       })),
       solutionCode: t.solutions.find((s) => s.language === t.language)?.code ?? null,
+      points: t.points,
+      allowPartialCredit: t.allowPartialCredit,
+      starterCode: t.starterCode,
+      wrongAnswers: t.wrongAnswers.map(({ note, code }) => ({ note, code })),
     })),
   });
 });
@@ -321,9 +328,11 @@ examsRouter.get('/:examId', async (req, res) => {
   if (!exam) throw notFound('試験が見つかりません。');
 
   const [taskRows, [createdBy], editors, objectives] = await Promise.all([
-    sql<(Pick<Task, 'id' | 'order' | 'title' | 'points' | 'language' | 'objectiveId'> & { testCaseCount: number; solutionCount: number })[]>`
+    sql<(Pick<Task, 'id' | 'order' | 'title' | 'points' | 'language' | 'objectiveId' | 'comparisonMode' | 'floatTolerance' | 'allowPartialCredit' | 'aiHintEnabled' | 'aiHintMaxStage'> & { testCaseCount: number; sampleCount: number; solutionCount: number })[]>`
       SELECT t.id, t."order", t.title, t.points, t.language, t."objectiveId",
+        t."comparisonMode", t."floatTolerance", t."allowPartialCredit", t."aiHintEnabled", t."aiHintMaxStage",
         (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id) AS "testCaseCount",
+        (SELECT count(*)::int FROM test_cases c WHERE c."taskId" = t.id AND c."isSample") AS "sampleCount",
         (SELECT count(*)::int FROM solutions s WHERE s."taskId" = t.id) AS "solutionCount"
       FROM tasks t WHERE t."examId" = ${exam.id} ORDER BY t."order", t.id`,
     sql<Pick<User, 'id' | 'studentNumber' | 'displayName'>[]>`
@@ -334,9 +343,9 @@ examsRouter.get('/:examId', async (req, res) => {
       WHERE x."examId" = ${exam.id} ORDER BY x."createdAt"`,
     examObjectives(sql, exam.id),
   ]);
-  const tasks = taskRows.map(({ testCaseCount, solutionCount, ...t }) => ({
+  const tasks = taskRows.map(({ testCaseCount, sampleCount, solutionCount, ...t }) => ({
     ...t,
-    _count: { testCases: testCaseCount, solutions: solutionCount },
+    _count: { testCases: testCaseCount, samples: sampleCount, solutions: solutionCount },
   }));
 
   res.json({
@@ -481,6 +490,7 @@ examsRouter.patch('/:examId', async (req, res) => {
       ...input,
       ...(returned && { returnedAt: new Date() }),
     }))!;
+    await auditExamChange(tx, req.user!, current, updated);
     if (updated.status !== current.status) {
       await recordAudit(tx, req.user!, {
         action: 'EXAM_STATUS',
@@ -781,6 +791,8 @@ examsRouter.post('/:examId/tasks', async (req, res) => {
     comparisonMode: input.comparisonMode,
     floatTolerance: input.floatTolerance,
     allowPartialCredit: input.allowPartialCredit,
+    aiHintEnabled: input.aiHintEnabled,
+    aiHintMaxStage: input.aiHintMaxStage,
   });
   const [task] = await sql<Task[]>`INSERT INTO tasks ${sql(values)} RETURNING *`;
 

@@ -30,6 +30,9 @@ const AUDIT_ACTIONS = {
   NAME_CHANGED: '氏名の変更',
   COURSE_ARCHIVE: 'クラスのアーカイブ',
   COURSE_DELETED: 'クラスの削除',
+  TASK_CHANGED: '問題の変更',
+  EXAM_SETTINGS: '試験の設定の変更',
+  COURSE_UNENROLL: '履修の解除',
   COURSE_ASSISTANT: 'TA の追加・解除',
 } as const;
 
@@ -37,6 +40,8 @@ export type AuditAction = keyof typeof AUDIT_ACTIONS;
 
 /** Who did it: `req.user`; a CLI command has no id. */
 export type Actor = Pick<User, 'studentNumber' | 'displayName'> & { id: string | null };
+
+export const CLI_ACTOR: Actor = { id: null, studentNumber: 'CLI', displayName: 'サーバーの管理コマンド' };
 
 export interface AuditEntry {
   action: AuditAction;

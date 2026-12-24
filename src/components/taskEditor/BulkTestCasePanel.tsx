@@ -13,6 +13,7 @@ import {
   type BulkFormat,
   type BulkTestCase,
 } from '../../lib/bulkTestCases';
+import { CaseModeChoice, type CaseMode } from './CaseModeChoice';
 import { codeClass } from './styles';
 import { saveBlob } from '../../api/client';
 
@@ -40,10 +41,11 @@ export function BulkTestCasePanel({
   // A Java task: its time / memory limits are exported and read back.
   withLimits: boolean;
   insertSnippet?: { seq: number; text: string } | null;
-  onImport: (cases: BulkTestCase[]) => void;
+  onImport: (cases: BulkTestCase[], mode: CaseMode) => void;
 }) {
   const [format, setFormat] = useState<BulkFormat>('standard');
   const [text, setText] = useState('');
+  const [mode, setMode] = useState<CaseMode>('append');
   const lastSnippetSeqRef = useRef(0);
 
   useEffect(() => {
@@ -129,7 +131,7 @@ export function BulkTestCasePanel({
           <p className="mb-1 text-xs text-muted">
             複数のテストケースをまとめて追加します。ケースの区切りは <code>===</code> だけの行、
             入力と期待される出力の区切りは <code>---</code> だけの行。ケースの1行目を{' '}
-            <code>@sample</code> にするとサンプル扱いになります。既存のテストケースの後ろに追加されます。
+            <code>@sample</code> にするとサンプル扱いになります。
           </p>
           <p className="mb-2 text-xs text-muted">
             ヒント：<code>---</code> と期待される出力を省略して<strong>入力のみ</strong>を追加し、下の「解答例でテストケースを検証」→「期待値が空のケースのみ反映」で期待値を自動生成できます。
@@ -249,13 +251,18 @@ export function BulkTestCasePanel({
           {error}
         </p>
       )}
+      {existingCases.length > 0 && (
+        <div className="mt-3">
+          <CaseModeChoice existing={existingCases.length} value={mode} onChange={setMode} />
+        </div>
+      )}
       <button
         type="button"
-        onClick={() => onImport(parsedCases)}
+        onClick={() => onImport(parsedCases, existingCases.length > 0 ? mode : 'append')}
         disabled={busy || Boolean(parseError) || parsedCases.length === 0}
         className="btn btn--primary mt-2"
       >
-        {busy ? '追加中...' : `この内容で追加（${parsedCases.length}件）`}
+        {busy ? '追加中...' : `この内容${existingCases.length > 0 && mode === 'replace' ? 'に置き換え' : 'で追加'}（${parsedCases.length}件）`}
       </button>
     </div>
   );

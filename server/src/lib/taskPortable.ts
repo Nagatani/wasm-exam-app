@@ -1,6 +1,7 @@
 import { z } from './schema.ts';
 import { languageSchema } from './language.ts';
 import { maxAttemptsField, orderField, pointsField, timeLimitField } from './fields.ts';
+import { MAX_WRONG_ANSWERS, wrongAnswerField } from './wrongAnswers.ts';
 import { testCaseText } from './testCaseText.ts';
 import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits.ts';
 
@@ -56,6 +57,8 @@ const portableTaskSchema = z
     objectiveIndex: z.number().int().min(0).nullable().default(null),
     testCases: z.array(portableTestCaseSchema),
     solutions: z.array(portableSolutionSchema),
+    // 誤答例; defaulted for a file exported before they existed.
+    wrongAnswers: z.array(wrongAnswerField).max(MAX_WRONG_ANSWERS).default([]),
   })
   // `Solution` is @@unique([taskId, language]) — reject a file that would
   // violate that at insert time rather than letting the database 500 partway
@@ -161,6 +164,7 @@ export interface PortableExamSource {
       timeLimitMs: number;
       memoryLimitMb: number;
     }>;
+    wrongAnswers: Array<{ note: string; code: string }>;
     solutions: Array<{
       language: PortableTask['language'];
       code: string;
@@ -206,6 +210,7 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
         timeLimitMs: tc.timeLimitMs,
         memoryLimitMb: tc.memoryLimitMb,
       })),
+      wrongAnswers: t.wrongAnswers.map(({ note, code }) => ({ note, code })),
       solutions: t.solutions.map((s) => ({
         language: s.language,
         code: s.code,

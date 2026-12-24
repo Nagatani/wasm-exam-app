@@ -27,6 +27,8 @@ import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
 import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
 import { assertNoConflict, createRouter, parseRequest } from '../lib/http.ts';
+import { auditTaskChange, auditTestCaseCount, describeTaskChange } from '../lib/changeAudit.ts';
+import { replaceWrongAnswers, wrongAnswersSchema } from '../lib/wrongAnswers.ts';
 import { assertCanEditExam, assertCanEditTask, examAccess } from '../lib/examAccess.ts';
 import { orderField, pointsField } from '../lib/fields.ts';
 import { recordSolutionCheck } from '../lib/solutionCheck.ts';
@@ -180,6 +182,7 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
           memoryLimitMb: tc.memoryLimitMb,
         })),
         solutions: task.solutions.map((s) => ({ language: s.language, code: s.code })),
+        wrongAnswers: task.wrongAnswers.map(({ note, code }) => ({ note, code })),
       },
     ],
   };
@@ -225,7 +228,9 @@ tasksRouter.patch('/:taskId', async (req, res) => {
     if (current) {
       assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), TASK_FIELD_LABELS);
     }
-    return updateById<Task>(tx, 'tasks', existing.id, input);
+    const updated = await updateById<Task>(tx, 'tasks', existing.id, input);
+    if (current && updated) await auditTaskChange(tx, req.user!, updated.id, describeTaskChange(current, updated));
+    return updated;
   });
   res.json({ task });
 });
@@ -354,11 +359,20 @@ tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   const input = parseRequest(testCaseInputSchema, req.body);
   await assertTaskInputsFit(sql, taskId, [input.input]);
 
-  const [testCase] = await sql<TestCase[]>`INSERT INTO test_cases ${sql({
-    taskId,
-    ...input,
-    order: input.order ?? (await nextTestCaseOrder(sql, taskId)),
-  })} RETURNING *`;
+  const [testCase] = await sql.begin((tx) =>
+    auditTestCaseCount(
+      tx,
+      req.user!,
+      taskId,
+      '追加',
+      async () =>
+        tx<TestCase[]>`INSERT INTO test_cases ${tx({
+          taskId,
+          ...input,
+          order: input.order ?? (await nextTestCaseOrder(tx, taskId)),
+        })} RETURNING *`,
+    ),
+  );
 
   res.status(201).json({ testCase });
 });
@@ -391,10 +405,12 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   const taskId = req.params.taskId;
   const input = parseRequest(bulkTestCaseSchema, req.body);
   const testCases = await sql.begin(async (tx) => {
-    if (input.replace) await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId}`;
-    await assertTaskInputsFit(tx, taskId, input.cases.map((c) => c.input));
-    const base = await nextTestCaseOrder(tx, taskId);
-    await tx`INSERT INTO test_cases ${tx(input.cases.map((c, i) => ({ taskId, ...c, order: base + i })))}`;
+    await auditTestCaseCount(tx, req.user!, taskId, input.replace ? '置き換え' : '追加', async () => {
+      if (input.replace) await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId}`;
+      await assertTaskInputsFit(tx, taskId, input.cases.map((c) => c.input));
+      const base = await nextTestCaseOrder(tx, taskId);
+      await tx`INSERT INTO test_cases ${tx(input.cases.map((c, i) => ({ taskId, ...c, order: base + i })))}`;
+    });
     return testCasesOf(tx, taskId);
   });
   res.status(201).json({ testCases });
@@ -410,8 +426,10 @@ tasksRouter.post('/:taskId/test-cases/bulk-delete', async (req, res) => {
   const taskId = req.params.taskId;
   const { ids } = parseRequest(z.object({ ids: testCaseIds }), req.body);
   const testCases = await sql.begin(async (tx) => {
-    await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId} AND id IN ${tx(ids)}`;
-    await closeTestCaseOrderGaps(tx, taskId);
+    await auditTestCaseCount(tx, req.user!, taskId, '削除', async () => {
+      await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId} AND id IN ${tx(ids)}`;
+      await closeTestCaseOrderGaps(tx, taskId);
+    });
     return testCasesOf(tx, taskId);
   });
   res.json({ testCases });
@@ -421,7 +439,14 @@ tasksRouter.post('/:taskId/test-cases/bulk-sample', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
   const { ids, isSample } = parseRequest(z.object({ ids: testCaseIds, isSample: z.boolean() }), req.body);
-  await sql`UPDATE test_cases SET "isSample" = ${isSample} WHERE "taskId" = ${taskId} AND id IN ${sql(ids)}`;
+  await sql.begin(async (tx) => {
+    const changed = await tx`
+      UPDATE test_cases SET "isSample" = ${isSample}
+      WHERE "taskId" = ${taskId} AND id IN ${tx(ids)} AND "isSample" <> ${isSample}`;
+    if (changed.count > 0) {
+      await auditTaskChange(tx, req.user!, taskId, [`テストケース ${changed.count} 件を${isSample ? 'サンプル' : '非公開'}に変更`]);
+    }
+  });
   res.json({ testCases: await testCasesOf(sql, taskId) });
 });
 
@@ -501,10 +526,18 @@ tasksRouter.put('/:taskId/solutions/:language', async (req, res) => {
       INSERT INTO solutions ("taskId", language, code) VALUES (${taskId}, ${language}, ${input.code})
       ON CONFLICT ("taskId", language) DO UPDATE SET code = EXCLUDED.code
       RETURNING *`;
+    if ((current?.code ?? '') !== input.code) await auditTaskChange(tx, req.user!, taskId, ['解答例']);
     return saved;
   });
 
   res.json({ solution });
+});
+
+// 誤答例 (lib/wrongAnswers.ts): the whole list at once.
+tasksRouter.put('/:taskId/wrong-answers', async (req, res) => {
+  await assertCanEditTask(req.user!, req.params.taskId);
+  const input = parseRequest(wrongAnswersSchema, req.body);
+  res.json({ wrongAnswers: await replaceWrongAnswers(req.params.taskId, input) });
 });
 
 // What a 検証 of the reference solution found (run by the teacher's browser),
@@ -523,7 +556,11 @@ tasksRouter.delete('/:taskId/solutions/:language', async (req, res) => {
     return;
   }
 
-  await sql`DELETE FROM solutions WHERE "taskId" = ${req.params.taskId} AND language = ${language}`;
+  const { taskId } = req.params;
+  await sql.begin(async (tx) => {
+    const removed = await tx`DELETE FROM solutions WHERE "taskId" = ${taskId} AND language = ${language}`;
+    if (removed.count > 0) await auditTaskChange(tx, req.user!, taskId, ['解答例を削除']);
+  });
 
   res.status(204).end();
 });

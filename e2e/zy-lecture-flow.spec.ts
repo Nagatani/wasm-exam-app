@@ -63,6 +63,7 @@ async function author(page: Page, title: string, kind: 'EXAM' | 'PRACTICE') {
   await page.getByRole('navigation', { name: '試験のページ' }).getByRole('link', { name: '設定' }).click();
   await page.getByLabel('公開ステータス').selectOption('PUBLISHED');
   await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '公開する' }).click();
   await expect(page.getByText('公開中', { exact: true }).first()).toBeVisible();
 }
 

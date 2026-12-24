@@ -10,15 +10,18 @@ export function TaskSiblingNav({
   taskId,
   path,
   beforeNavigate,
+  onAdd,
 }: {
   siblings: readonly { id: string; title: string }[];
   taskId: string;
   path: (taskId: string) => string;
   beforeNavigate?: () => Promise<boolean>;
+  // + 問題を追加, for a teacher who may edit the exam.
+  onAdd?: () => void;
 }) {
   const navigate = useNavigate();
   const index = siblings.findIndex((t) => t.id === taskId);
-  if (index < 0 || siblings.length < 2) return null;
+  if (index < 0 || (siblings.length < 2 && !onAdd)) return null;
   const previous = siblings[index - 1];
   const next = siblings[index + 1];
   return (
@@ -30,7 +33,7 @@ export function TaskSiblingNav({
       )}
       <select
         aria-label="問題を選んで移動"
-        className="input input--sm"
+        className="input input--sm max-w-full"
         value={taskId}
         onChange={(e) => {
           const to = path(e.target.value);
@@ -49,6 +52,11 @@ export function TaskSiblingNav({
         <GuardedLink to={path(next.id)} beforeNavigate={beforeNavigate} className="btn btn--sm" title={next.title}>
           次の問題 →
         </GuardedLink>
+      )}
+      {onAdd && (
+        <button type="button" className="btn btn--sm" onClick={onAdd}>
+          + 問題を追加
+        </button>
       )}
     </nav>
   );

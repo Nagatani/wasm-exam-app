@@ -70,6 +70,7 @@ describe('操作履歴', () => {
       'EXAM_DELETED',
       'RESULTS_RESET',
       'REGRADE',
+      'TASK_CHANGED',
       'EXTRA_ATTEMPTS',
       'TIME_EXTENSION',
     ]);

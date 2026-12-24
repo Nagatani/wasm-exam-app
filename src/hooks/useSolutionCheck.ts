@@ -6,6 +6,8 @@ import { compareOutput } from '../lib/compareOutput';
 import { isServerExec } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
 import type { TestCaseRowHandle } from '../components/TestCaseRow';
+import type { WeakTestFinding } from '../lib/weakTests';
+import { runWeakTests } from './runWeakTests';
 import { previewDifference } from '../lib/javaPreviewCheck';
 import type {
   PreviewCheck,
@@ -36,6 +38,10 @@ export function useSolutionCheck(
   const [previewCheck, setPreviewCheck] = useState<PreviewCheck | null>(null);
   const previewRef = useRef<AbortController | null>(null);
   useEffect(() => () => previewRef.current?.abort(), []);
+
+  // The starter and the 誤答例 (lib/weakTests.ts), after the solution.
+  const [weakTests, setWeakTests] = useState<WeakTestFinding[] | 'running' | null>(null);
+  const weakRunRef = useRef(0);
 
   const currentInput = new Map((task?.testCases ?? []).map((tc) => [tc.id, tc.input]));
   const isStale = (id: string) => ranInputs.has(id) && currentInput.get(id) !== ranInputs.get(id);
@@ -109,6 +115,8 @@ export function useSolutionCheck(
     setCheckRows(null);
     previewRef.current?.abort();
     setPreviewCheck(null);
+    weakRunRef.current += 1;
+    setWeakTests(null);
     try {
       // Auto-save any dirty test cases before verifying so stale DB test cases
       // are never silently checked (Java reads from DB; client-side uses the
@@ -204,11 +212,26 @@ export function useSolutionCheck(
       });
       setCheckRows(rows);
       report(code, testCasesToRun, (id) => rows.some((r) => r.testCaseId === id && r.status === 'match'));
+      void checkWeakTests(language, testCasesToRun);
       if (onJudge) void runPreviewCheck(language, code, testCasesToRun, onJudge.outcomes);
     } catch (err) {
       setCheckError(err instanceof Error ? err.message : '検証の実行に失敗しました。');
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function checkWeakTests(language: Language, testCases: TestCase[]) {
+    if (!task || (!task.starterCode?.trim() && task.wrongAnswers.length === 0)) return;
+    const run = weakRunRef.current;
+    const show = (value: WeakTestFinding[]) => {
+      if (weakRunRef.current === run) setWeakTests(value);
+    };
+    setWeakTests('running');
+    try {
+      show(await runWeakTests(task.id, language, { ...task, testCases }));
+    } catch (err) {
+      show([{ ok: false, message: `初期コードと誤答例は確かめられませんでした：${err instanceof Error ? err.message : '実行に失敗しました。'}` }]);
     }
   }
 
@@ -319,6 +342,8 @@ export function useSolutionCheck(
   function close() {
     previewRef.current?.abort();
     setPreviewCheck(null);
+    weakRunRef.current += 1;
+    setWeakTests(null);
     setCheckRows(null);
     setCheckError(null);
   }
@@ -331,6 +356,7 @@ export function useSolutionCheck(
     // Rows whose test case input changed after the check ran.
     staleIds,
     previewCheck,
+    weakTests,
     run: runSolutionCheck,
     // After saving the solution or the comparison settings.
     recordAfterSave: sendReport,

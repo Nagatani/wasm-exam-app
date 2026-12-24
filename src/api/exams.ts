@@ -19,6 +19,7 @@ import type {
   RegradeJob,
   PracticeHistory,
   TeacherDashboardSummary,
+  WrongAnswer,
 } from '../types/exam';
 
 
@@ -154,6 +155,10 @@ export interface VerificationBundleTask {
   floatTolerance: number;
   testCases: VerificationBundleTestCase[];
   solutionCode: string | null;
+  points: number;
+  allowPartialCredit: boolean;
+  starterCode: string | null;
+  wrongAnswers: WrongAnswer[];
 }
 
 // Teacher-only bundle of all tasks' test cases and matching reference solutions

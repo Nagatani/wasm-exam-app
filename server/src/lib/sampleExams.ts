@@ -1731,6 +1731,7 @@ function toTask(
       };
     }),
     solutions: [{ language, code: problem.solution[language] }],
+    wrongAnswers: [],
   };
 }
 

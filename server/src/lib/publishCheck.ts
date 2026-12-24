@@ -13,6 +13,7 @@ import { MAX_TASK_INPUT_BYTES } from '../../../judge/runner/shared/limits.js';
 import { TASK_INPUT_LIMIT_TEXT, testInputBytes } from './judgeLimits.ts';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../../shared/scaffold.js';
 import { examObjectives } from './examObjectives.ts';
+import { weakGrading } from './weakGrading.ts';
 import { currentSolutionCheck } from './solutionCheck.ts';
 
 export interface PublishIssue {
@@ -38,8 +39,14 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
   }
 
   if (exam.courseId) {
-    const [archived] = await sql`SELECT 1 FROM courses WHERE id = ${exam.courseId} AND "archivedAt" IS NOT NULL`;
-    if (archived) {
+    const [course] = await sql<{ archived: boolean; students: number }[]>`
+      SELECT "archivedAt" IS NOT NULL AS archived,
+        (SELECT count(*)::int FROM enrollments e WHERE e."courseId" = c.id) AS students
+      FROM courses c WHERE id = ${exam.courseId}`;
+    if (course?.students === 0) {
+      issues.push({ level: 'warn', message: 'クラスに受講者がいないため、公開してもだれにも表示されません。' });
+    }
+    if (course?.archived) {
       issues.push({ level: 'error', message: 'クラスがアーカイブされているため、公開しても生徒には表示されません。' });
     }
   }
@@ -97,7 +104,7 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
       const check = currentSolutionCheck(t, solution);
       if (check && check.passed < check.total) {
         issues.push({
-          level: 'warn',
+          level: 'error',
           taskId: t.id,
           message: `${label}: 解答例が、テストケース ${check.total} 件のうち ${check.total - check.passed} 件で正解になりませんでした。`,
         });
@@ -150,6 +157,7 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         message: `${label}: 比較モードが「数値許容誤差」ですが、数値を含まない期待出力があります。`,
       });
     }
+    for (const message of weakGrading(t)) issues.push({ level: 'warn', taskId: t.id, message: `${label}: ${message}` });
     // EXAM without a judge gets one exam-level error below instead.
     if (exam.mode === 'PRACTICE' && isServerExec(t.language) && !isJudgeConfigured()) {
       issues.push({
@@ -231,6 +239,13 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
   if (exam.mode === 'EXAM') {
     if (exam.opensAt && exam.closesAt && exam.closesAt.getTime() <= exam.opensAt.getTime()) {
       issues.push({ level: 'error', message: '受付終了日時が公開開始日時より前（または同時）です。' });
+    }
+    const windowMinutes = exam.opensAt && exam.closesAt ? (exam.closesAt.getTime() - exam.opensAt.getTime()) / 60_000 : 0;
+    if (exam.timeLimitMinutes && windowMinutes > 0 && windowMinutes < exam.timeLimitMinutes) {
+      issues.push({
+        level: 'warn',
+        message: `受付開始から受付終了まで ${Math.floor(windowMinutes)} 分しかなく、制限時間の ${exam.timeLimitMinutes} 分を使い切れません（受付終了で自動的に提出されます）。`,
+      });
     }
     if (exam.closesAt && exam.closesAt.getTime() < Date.now()) {
       issues.push({ level: 'warn', message: '受付終了日時が既に過去です。' });

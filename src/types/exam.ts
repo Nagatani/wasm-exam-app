@@ -69,8 +69,14 @@ export interface TaskSummary {
   language: Language;
   // 学習のねらい this task serves (one of ExamDetail.objectives), or null.
   objectiveId: string | null;
+  comparisonMode: ComparisonMode;
+  floatTolerance: number;
+  allowPartialCredit: boolean;
+  aiHintEnabled: boolean;
+  aiHintMaxStage: number;
   _count: {
     testCases: number;
+    samples: number;
     solutions: number;
   };
 }
@@ -158,6 +164,12 @@ export interface Solution {
   code: string;
 }
 
+// 誤答例: a program with a typical mistake the test cases should catch.
+export interface WrongAnswer {
+  note: string;
+  code: string;
+}
+
 export interface TaskDetail {
   id: string;
   examId: string;
@@ -193,6 +205,7 @@ export interface TaskDetail {
   createdAt: string;
   testCases: TestCase[];
   solutions: Solution[];
+  wrongAnswers: WrongAnswer[];
   // Whether the caller may edit its exam (see ExamDetail.canEdit).
   canEdit: boolean;
   // Its exam's title (GET /api/tasks/:taskId only; for the breadcrumbs).
