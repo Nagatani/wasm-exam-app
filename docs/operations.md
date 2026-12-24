@@ -2,6 +2,8 @@
 
 講義で使う本番環境の構築・設定・運用の手順です。開発環境は [README の「開発環境」](../README.md#開発環境) を参照してください。
 
+インターネットに公開するか、学内 LAN だけで使うかで変わる設定（`DATABASE_URL`・`CORS_ORIGIN`・証明書・ファイアウォール）は、[公開方法ごとの設定](./network-setup.md)に手順があります。
+
 ## 構成
 
 本番では**フロントエンドの本番ビルドを `server` が配信**します。画面と API が1プロセス・1ポートになるので、リバースプロキシ（TLS 終端）の後ろに `server` を1つ置くだけで済みます。構成は2通りで、違いは「`server` をコンテナで動かすか、ホストで動かすか」です。**通常は構成B を使ってください。**
@@ -201,12 +203,12 @@ npm run deploy
 
 | 変数 | 既定 | 内容 |
 |---|---|---|
-| `DATABASE_URL` | なし（必須） | PostgreSQL の接続先 |
+| `DATABASE_URL` | なし（必須） | PostgreSQL の接続先（[書き方](./network-setup.md#database_url)） |
 | `DATABASE_POOL_SIZE` | 10 | DB への最大接続数（1〜100） |
 | `DATABASE_TIMEOUT_SECONDS` | 30 | DB の1つの処理にかけてよい秒数。超えたら中止して 503 を返す（0 で無制限。マイグレーションは対象外） |
 | `PORT` | 4000 | 待ち受けるポート（構成B では変えないでください） |
 | `NODE_ENV` | なし（構成B のイメージは `production`） | `production` でセッション Cookie に `Secure` が付く（HTTPS 必須） |
-| `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン |
+| `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン。生徒が開く URL のホスト名まで（[書き方](./network-setup.md#cors_origin)） |
 | `TRUST_PROXY` | `false` | 信頼するリバースプロキシの段数（[ログイン・アカウントの保護](#ログインアカウントの保護)） |
 | `ALLOW_SIGNUP` | `true` | `false` で新規登録を閉じる（同上） |
 | `LOGIN_MAX_FAILURES` / `LOGIN_MAX_FAILURES_PER_IP` / `LOGIN_LOCKOUT_MINUTES` | 10 / 300 / 15 | ログイン失敗の上限（学籍番号と IP の組 / IP 全体）とロックの分数（同上） |
