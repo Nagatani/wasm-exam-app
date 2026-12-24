@@ -44,8 +44,11 @@ studentRouter.get('/announcements', async (req, res) => {
 // Begin a new attempt (or resume the in-progress one). Explicit action — not a
 // side effect of viewing the exam — so merely opening the dashboard never
 // burns an attempt.
+const startSchema = z.object({ startCode: z.string().max(200).optional() });
+
 studentRouter.post('/exams/:examId/attempts', async (req, res) => {
-  const { created, attempt } = await startAttempt(req.params.examId, req.user!.id);
+  const { startCode } = parseRequest(startSchema, req.body);
+  const { created, attempt } = await startAttempt(req.params.examId, req.user!.id, startCode);
   res.status(created ? 201 : 200).json({ attempt });
 });
 

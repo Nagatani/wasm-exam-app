@@ -47,7 +47,7 @@ export function UpcomingExams({ exams }: { exams: ExamSummary[] }) {
           <p className="font-bold">
             24時間以内に始まる試験
             {judge && (
-              <span className={`ml-3 font-normal ${judge === 'ok' ? 'text-success' : 'text-danger'}`}>
+              <span className={`ml-2 font-normal ${judge === 'ok' ? 'text-success' : 'text-danger'}`}>
                 採点サーバー：{judge === 'ok' ? '✓ 動いています' : '⚠ 応答がありません'}
               </span>
             )}

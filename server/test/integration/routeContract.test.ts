@@ -103,7 +103,7 @@ function bodies(w: World): Record<string, unknown> {
   const examFields = {
     title: 'E', description: 'D', timeLimitMinutes: 30, maxAttempts: 2, opensAt: date, closesAt: '2027-01-02T00:00:00.000Z',
     courseId: w.course.id, defaultLanguage: 'JS', resultsReleased: true, solutionsReleased: true, isTrial: true, editorCompletion: true,
-    dueAt: date, scoresHeld: true,
+    dueAt: date, scoresHeld: true, startCode: 'x',
   };
   const images = [{ name: 'a.png', data: 'iVBORw0KGgo=' }];
   return {
@@ -142,6 +142,7 @@ function bodies(w: World): Record<string, unknown> {
     'POST /api/exams/:examId/notices': { body: 'n' },
     'POST /api/exams/:examId/regrade': { scope: 'stale' },
     'PUT /api/exams/:examId/submissions/:submissionId/feedback': { comment: 'c' },
+    'PUT /api/exams/:examId/practice-stats/submissions/:submissionId/feedback': { comment: 'c' },
     'PUT /api/exams/:examId/attempts/:attemptId/feedback': { comment: 'c' },
     'PUT /api/exams/:examId/code-claims/:claimId/decision': { accept: false, reply: 'r' },
     'POST /api/exams/:examId/tasks': { ...taskFields, language: 'JS' },
@@ -157,7 +158,7 @@ function bodies(w: World): Record<string, unknown> {
     'POST /api/students/bulk': { students: [{ studentNumber: 'n2', displayName: 'N' }], courseId: w.course.id },
     'POST /api/students/reset-password': { studentNumber: 'nobody' },
     'POST /api/students/force-logout': { studentNumber: 'nobody' },
-    'PATCH /api/tasks/:taskId': { ...taskFields, language: 'JS', isPublic: true, aiHintEnabled: true, aiHintMaxStage: 2, objectiveId: null, expected: { title: 'T' } },
+    'PATCH /api/tasks/:taskId': { ...taskFields, language: 'JS', isPublic: true, aiHintEnabled: true, aiHintMaxStage: 2, explanationMarkdown: 'e', solutionAfterSolved: true, objectiveId: null, expected: { title: 'T' } },
     'POST /api/tasks/:taskId/check-solution': { code: 'x', inputs: ['1'] },
     'POST /api/tasks/:taskId/test-cases': testCase,
     'POST /api/tasks/:taskId/test-cases/bulk': { cases: [testCase], replace: false },
@@ -169,6 +170,7 @@ function bodies(w: World): Record<string, unknown> {
       code: 'x', comparisonMode: 'EXACT', floatTolerance: 1, cases: [{ id: task.testCaseIds[0], input: '1', expectedOutput: '1', passed: true }],
     },
     'PATCH /api/test-cases/:testCaseId': { ...testCase, expected: { input: '1' } },
+    'POST /api/student/exams/:examId/attempts': { startCode: 'x' },
     'PUT /api/student/tasks/:taskId/draft': { ...draftBody('x'), expectedCode: 'x' },
     'POST /api/student/tasks/:taskId/activity': activity,
     'POST /api/student/tasks/:taskId/run': run,
@@ -182,7 +184,7 @@ function bodies(w: World): Record<string, unknown> {
 
 // Routes that write but read no body.
 const NO_BODY = new Set([
-  'POST /api/auth/logout', 'POST /api/admin/grading/retry', 'POST /api/admin/self-test', 'POST /api/student/exams/:examId/attempts',
+  'POST /api/auth/logout', 'POST /api/admin/grading/retry', 'POST /api/admin/self-test',
   'POST /api/student/exams/:examId/submit', 'POST /api/students/reset-requests/:id/approve', 'POST /api/students/reset-requests/:id/reject',
   'POST /api/tasks/:taskId/regrade', 'POST /api/uploads',
 ]);

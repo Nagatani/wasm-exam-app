@@ -48,6 +48,8 @@ export function portableTaskContent(t: PortableTask, order: number): TaskContent
     isPublic: false,
     aiHintEnabled: t.aiHintEnabled,
     aiHintMaxStage: t.aiHintMaxStage,
+    explanationMarkdown: t.explanationMarkdown,
+    solutionAfterSolved: t.solutionAfterSolved,
     testCases: t.testCases,
     solutions: t.solutions,
   };
@@ -63,7 +65,7 @@ async function insertExamRows(
   values: Omit<
     Exam,
     | 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'dueAt' | 'publishedAt'
-    | 'resultsReleased' | 'solutionsReleased' | 'scoresHeld' | 'returnedAt'
+    | 'resultsReleased' | 'solutionsReleased' | 'scoresHeld' | 'returnedAt' | 'startCode'
   > & { createdAt?: Date; scoresHeld?: boolean },
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],

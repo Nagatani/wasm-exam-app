@@ -1714,6 +1714,8 @@ function toTask(
     tags: problem.tags,
     aiHintEnabled: aiHint,
     aiHintMaxStage: 2,
+    explanationMarkdown: '',
+    solutionAfterSolved: false,
     objectiveIndex,
     testCases: problem.inputs.map(([raw, isSample], order) => {
       // Every non-empty input ends with a newline: on the judge's JDK,

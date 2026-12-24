@@ -49,6 +49,8 @@ const portableTaskSchema = z
     // still validates.
     aiHintEnabled: z.boolean().default(false),
     aiHintMaxStage: z.number().int().min(1).max(3).default(2),
+    explanationMarkdown: z.string().default(''),
+    solutionAfterSolved: z.boolean().default(false),
     // Exam files only: index into the exam's `objectives` (学習のねらい).
     // A task file ignores it (ねらい belong to one exam).
     objectiveIndex: z.number().int().min(0).nullable().default(null),
@@ -149,6 +151,8 @@ export interface PortableExamSource {
     tags: string[];
     aiHintEnabled: boolean;
     aiHintMaxStage: number;
+    explanationMarkdown: string;
+    solutionAfterSolved: boolean;
     testCases: Array<{
       input: string;
       expectedOutput: string;
@@ -191,6 +195,8 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
       tags: t.tags,
       aiHintEnabled: t.aiHintEnabled,
       aiHintMaxStage: t.aiHintMaxStage,
+      explanationMarkdown: t.explanationMarkdown,
+      solutionAfterSolved: t.solutionAfterSolved,
       objectiveIndex: objectiveIndex(src.objectives, t.objectiveId),
       testCases: t.testCases.map((tc) => ({
         input: tc.input,

@@ -14,6 +14,7 @@ import { ErrorText } from '../ErrorText';
 import { MoreIcon } from '../layout/icons';
 import { MenuButton, type MenuItem } from '../MenuButton';
 import { accountLabel } from './accountLabel';
+import { IssuedPasswordDialog, type IssuedPassword } from './IssuedPasswordDialog';
 import { RenameAccountDialog } from './RenameAccountDialog';
 
 type Action = 'reset' | 'logout' | 'disable' | 'enable';
@@ -56,7 +57,7 @@ export function AccountSearch() {
   const [result, setResult] = useState<{ accounts: Account[]; truncated: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [issued, setIssued] = useState<{ account: Account; password: string } | null>(null);
+  const [issued, setIssued] = useState<IssuedPassword | null>(null);
   const [pending, setPending] = useState<{ account: Account; action: Action } | null>(null);
   const [renaming, setRenaming] = useState<Account | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,8 +94,7 @@ export function AccountSearch() {
     setIssued(null);
     try {
       if (action === 'reset') {
-        const { initialPassword } = await resetStudentPassword(account.studentNumber);
-        setIssued({ account, password: initialPassword });
+        setIssued(await resetStudentPassword(account.studentNumber));
       } else if (action === 'logout') {
         const { revoked } = await forceLogoutStudent(account.studentNumber);
         setNotice(
@@ -159,15 +159,7 @@ export function AccountSearch() {
           {notice}
         </p>
       )}
-      {issued && (
-        <div role="status" className="callout callout--success mt-3 p-3 text-sm">
-          <p>{accountLabel(issued.account)} の新しい初期パスワード：</p>
-          <p className="my-1 font-mono text-lg font-bold tracking-wider">{issued.password}</p>
-          <p className="text-xs text-muted">
-            本人に伝えてください。次回ログイン時にパスワードの変更を求められます。ログイン失敗によるロックも解除されました。
-          </p>
-        </div>
-      )}
+      {issued && <IssuedPasswordDialog issued={issued} onClose={() => setIssued(null)} />}
       {accounts &&
         (accounts.length === 0 ? (
           <p role="status" className="mt-3 text-sm text-muted">

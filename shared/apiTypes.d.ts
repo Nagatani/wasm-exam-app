@@ -323,6 +323,8 @@ export interface StudentAttemptRecord<Time = string> {
 export interface StudentExamSummary<Time = string> {
   // Practice tasks and earlier results may be opened while taking it.
   practiceDuringExam: boolean;
+  // Starting a new attempt asks for the 合言葉.
+  needsStartCode: boolean;
   id: string;
   title: string;
   description: string | null;

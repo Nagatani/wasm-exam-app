@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { StudentExamSummary } from '../types/student';
 import { useNow } from '../hooks/useNow';
+import { ErrorText } from './ErrorText';
 import { formatDayTime } from '../lib/datetime';
 
 // Shown when a student presses 受験する / もう一度受験する, before the attempt
@@ -14,7 +15,9 @@ import { formatDayTime } from '../lib/datetime';
 interface StartExamDialogProps {
   exam: StudentExamSummary | null; // null = closed
   starting: boolean;
-  onStart: () => void;
+  // Why the start was refused (a wrong 合言葉).
+  error: string | null;
+  onStart: (startCode: string) => void;
   onCancel: () => void;
 }
 
@@ -25,6 +28,7 @@ export function StartExamDialog({ exam, ...props }: StartExamDialogProps) {
 function OpenStartExamDialog({
   exam,
   starting,
+  error,
   onStart,
   onCancel,
 }: StartExamDialogProps & { exam: StudentExamSummary }) {
@@ -32,6 +36,7 @@ function OpenStartExamDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(true, dialogRef, onCancel, cancelRef);
   const now = useNow(1000);
+  const [startCode, setStartCode] = useState('');
 
   // Estimated end if started now (the server's deadline may also include a
   // personal time extension, which the student list doesn't carry).
@@ -102,6 +107,32 @@ function OpenStartExamDialog({
           </li>
         </ul>
 
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onStart(startCode);
+          }}
+        >
+        {exam.needsStartCode && (
+          <div className="mb-4">
+            <label className="field-label" htmlFor="start-code">
+              開始の合言葉
+            </label>
+            <input
+              id="start-code"
+              className="input w-full"
+              autoComplete="off"
+              value={startCode}
+              onChange={(e) => setStartCode(e.target.value)}
+              aria-invalid={error !== null}
+              aria-describedby="start-code-help"
+            />
+            <p id="start-code-help" className="mt-1 text-xs text-muted">
+              先生が伝える合言葉を入力してください。
+            </p>
+          </div>
+        )}
+        <ErrorText className="mb-3 text-sm">{error}</ErrorText>
         <div className="flex items-center justify-end gap-2">
           <button
             ref={cancelRef}
@@ -112,14 +143,14 @@ function OpenStartExamDialog({
             キャンセル
           </button>
           <button
-            type="button"
-            onClick={onStart}
-            disabled={starting}
+            type="submit"
+            disabled={starting || (exam.needsStartCode && !startCode.trim())}
             className="btn btn--primary px-4"
           >
             {starting ? '開始しています...' : '開始する'}
           </button>
         </div>
+        </form>
       </div>
     </div>
   );

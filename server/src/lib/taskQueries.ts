@@ -110,6 +110,8 @@ export function taskContent(task: TaskWithChildren): TaskContent {
     tags: task.tags,
     aiHintEnabled: task.aiHintEnabled,
     aiHintMaxStage: task.aiHintMaxStage,
+    explanationMarkdown: task.explanationMarkdown,
+    solutionAfterSolved: task.solutionAfterSolved,
     testCases: task.testCases.map((tc) => ({
       input: tc.input,
       expectedOutput: tc.expectedOutput,

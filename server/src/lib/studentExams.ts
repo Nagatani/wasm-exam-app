@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { claimsOpen, studentClaims } from './codeClaims.ts';
 import { sql, isUniqueViolation } from './db.ts';
 import type { Exam, ExamAttempt, ExamAttemptGrant, ExamLateAccess, ExamMode, ExamStatus, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
+import { assertStartCode } from './startCode.ts';
 import { groupBy, withTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { beginGrading, getGradingQueuePosition } from './grading.ts';
@@ -398,6 +399,7 @@ export async function listStudentExams(
         // お試し試験: graded, but not counted in the dashboard's averages.
         isTrial: exam.isTrial,
         practiceDuringExam: exam.practiceDuringExam,
+        needsStartCode: exam.startCode !== null,
         // When the score shown was submitted (the score chart's order).
         latestSubmittedAt: scoreHidden ? null : (latestSubmitted?.submittedAt ?? null),
         // 返却待ち: graded, but the teacher returns the scores later.
@@ -472,7 +474,7 @@ async function classAverageScores(examIds: string[]): Promise<Map<string, number
 // Begin a new attempt (or resume the in-progress one). Explicit action — not a
 // side effect of viewing the exam — so merely opening the dashboard never
 // burns an attempt.
-export async function startAttempt(examId: string, userId: string) {
+export async function startAttempt(examId: string, userId: string, startCode?: string) {
   const exam = await publishedExam(examId, userId);
   if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     // Also 404s for a mode:PRACTICE exam (excluded by the query above) —
@@ -509,6 +511,9 @@ export async function startAttempt(examId: string, userId: string) {
   if (!canStartAnother(maxAttempts, submittedCount)) {
     throw new HttpError(409, 'この試験の受験可能回数を超えています。');
   }
+
+  // Only a new attempt asks for it; resuming one returned above.
+  assertStartCode(exam, userId, startCode);
 
   const nextNumber = all.reduce((max, a) => Math.max(max, a.attemptNumber), 0) + 1;
   try {

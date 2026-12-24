@@ -162,6 +162,8 @@ export interface Exam {
   scoresHeld: boolean;
   // Last time scores or the results' detail were released to the students.
   returnedAt: Date | null;
+  // 開始の合言葉 (EXAM only; lib/startCode.ts). Never sent to a student.
+  startCode: string | null;
 }
 
 // exam_attempts
@@ -231,6 +233,9 @@ export interface Task {
   // When what a verdict depends on last changed (set by triggers); null =
   // never since the column exists.
   gradingChangedAt: Date | null;
+  // For students who solved it, PRACTICE only (lib/practiceExplanation.ts).
+  explanationMarkdown: string;
+  solutionAfterSolved: boolean;
 }
 
 // exam_objectives — 学習のねらい of an exam, written before its tasks
@@ -248,6 +253,16 @@ export interface ExamObjective {
 export interface SubmissionFeedback {
   id: string;
   submissionId: string;
+  comment: string;
+  authorId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// practice_feedback — a teacher's comment on one practice submission
+export interface PracticeFeedback {
+  id: string;
+  practiceSubmissionId: string;
   comment: string;
   authorId: string | null;
   createdAt: Date;

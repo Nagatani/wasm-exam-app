@@ -5,6 +5,7 @@ import {
   getPracticeHistory,
   getPracticeStats,
   getPracticeSubmissionResults,
+  setPracticeFeedback,
 } from '../api/exams';
 import { ActivityCompact, ActivityLogDetail } from '../components/ActivityLogView';
 import { ApiError } from '../api/client';
@@ -30,6 +31,9 @@ import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../li
 import { matchesText, median } from '../lib/examResultsView';
 import { activityAttention } from '../lib/activityTracker';
 import { useOnChange } from '../hooks/useOnChange';
+import { useFeedbackDrafts, type FeedbackDrafts } from '../hooks/useFeedbackDrafts';
+import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { FeedbackEditor } from '../components/examResults/FeedbackEditor';
 import { usePolledData } from '../hooks/usePolledData';
 import { useUrlParams } from '../hooks/useUrlParams';
 import { useRegradeJob } from '../hooks/useRegradeJob';
@@ -139,11 +143,15 @@ function HistoryPanel({
   examId,
   student,
   taskId,
+  feedback,
+  readOnly,
   onClose,
 }: {
   examId: string;
   student: PracticeStudentRow;
   taskId: string;
+  feedback: FeedbackDrafts;
+  readOnly: boolean;
   onClose: () => void;
 }) {
   const [history, setHistory] = useState<PracticeHistory | null>(null);
@@ -221,11 +229,34 @@ function HistoryPanel({
                   </span>
                 )}
                 <span className="text-muted">{formatDateTime(s.submittedAt)}</span>
+                {s.feedback && <span title="コメント済み">💬<span className="sr-only">コメント済み</span></span>}
                 <span className="ml-auto text-muted">{openId === s.id ? '▼' : '▶'} コード</span>
               </button>
               {openId === s.id && (
                 <>
                   <HistoryEntryDetail examId={examId} submissionId={s.id} title={history.task.title} code={s.code} />
+                  <div className="px-2">
+                    <FeedbackEditor
+                      targetId={s.id}
+                      save={(comment) => setPracticeFeedback(examId, s.id, comment)}
+                      shownOn="生徒の問題画面"
+                      placeholder="例：入力を読む前に計算しています。1行目から順に、値の変化を紙に書いてみましょう。"
+                      taskId={taskId}
+                      saved={s.feedback}
+                      feedback={feedback}
+                      readOnly={readOnly}
+                      label={`${student.displayName} の #${history.submissions.length - i} へのコメント`}
+                      onSaved={(comment) =>
+                        setHistory(
+                          (h) =>
+                            h && {
+                              ...h,
+                              submissions: h.submissions.map((x) => (x.id === s.id ? { ...x, feedback: comment } : x)),
+                            },
+                        )
+                      }
+                    />
+                  </div>
                   {i + 1 < history.submissions.length && (
                     <div className="px-2 pb-2">
                       <button type="button" className="btn btn--sm" onClick={() => setDiffIndex(i)}>
@@ -317,6 +348,9 @@ export function PracticeStatsPage() {
   const query = params.get('q') ?? '';
   const filter = ROW_FILTERS.find((f) => f === params.get('filter')) ?? 'all';
   const sort = useMemo(() => sortFromParam(params.get('sort'), isPracticeSortKey), [params]);
+  const feedback = useFeedbackDrafts(examId, stats?.exam.canEdit ?? false);
+  useUnsavedGuard(feedback.dirty);
+  const beforeNavigate = confirmLeaveIfDirty(feedback.dirty);
   const [selected, setSelected] = useState<{ studentId: string; taskId: string } | null>(null);
   const regrade = useRegradeJob(examId, stats?.exam.canEdit ?? false, () => void reload());
   const [confirmRegrade, setConfirmRegrade] = useState(false);
@@ -377,6 +411,7 @@ export function PracticeStatsPage() {
   return (
     <div className="page">
       <TopBar
+        beforeNavigate={beforeNavigate}
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
           { label: '試験・演習', to: '/teacher/exams' },
@@ -389,6 +424,7 @@ export function PracticeStatsPage() {
           examId={examId}
           title={stats.exam.title}
           mode="PRACTICE"
+          beforeNavigate={beforeNavigate}
           actions={
             <>
               <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
@@ -584,6 +620,8 @@ export function PracticeStatsPage() {
                       examId={examId}
                       student={s}
                       taskId={selected.taskId}
+                      feedback={feedback}
+                      readOnly={!stats.exam.canEdit}
                       onClose={() => setSelected(null)}
                     />
                   </td>

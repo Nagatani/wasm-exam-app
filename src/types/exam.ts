@@ -105,6 +105,8 @@ export interface ExamDetail {
   editorCompletion: boolean;
   // EXAM only: students may open practice tasks and earlier results meanwhile.
   practiceDuringExam: boolean;
+  // 開始の合言葉 (EXAM only); null = none.
+  startCode: string | null;
   // PRACTICE only: 目安の期限; submits stay open after it.
   dueAt: string | null;
   // EXAM only: scores and verdicts wait for the 返却.
@@ -183,6 +185,9 @@ export interface TaskDetail {
   aiHintEnabled: boolean;
   // How many of the 3 fixed hint stages (1-3) are exposed when enabled.
   aiHintMaxStage: number;
+  // For students who solved it (PRACTICE).
+  explanationMarkdown: string;
+  solutionAfterSolved: boolean;
   // 学習のねらい this task serves (one of `objectives`), or null.
   objectiveId: string | null;
   createdAt: string;
@@ -337,6 +342,8 @@ export interface PracticeHistoryEntry {
   submittedAt: string;
   // The verdict when submitted, if a regrade changed it.
   beforeRegrade: { status: SubmissionOverallStatus; score: number } | null;
+  // The teacher's comment on it.
+  feedback: string | null;
 }
 
 export interface RegradeOutcome {

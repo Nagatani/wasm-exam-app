@@ -31,6 +31,7 @@ import {
 } from '../api/students';
 import { ApiError } from '../api/client';
 import { AuditHistory } from '../components/admin/AuditHistory';
+import { IssuedPasswordDialog, type IssuedPassword } from '../components/accounts/IssuedPasswordDialog';
 import { AccountSearch } from '../components/accounts/AccountSearch';
 import { DisableAccounts } from '../components/accounts/DisableAccounts';
 import { LoginLocks } from '../components/accounts/LoginLocks';
@@ -644,12 +645,7 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PendingResetRequest | null>(null);
-  const [issued, setIssued] = useState<{
-    studentNumber: string;
-    displayName: string;
-    initialPassword: string;
-  } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [issued, setIssued] = useState<IssuedPassword | null>(null);
 
   function load(): Promise<void> {
     return listPasswordResetRequests()
@@ -673,7 +669,6 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
   async function handleApprove(req: PendingResetRequest) {
     setError(null);
     setIssued(null);
-    setCopied(false);
     setBusyId(req.id);
     try {
       const res = await approvePasswordResetRequest(req.id);
@@ -702,16 +697,6 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
     }
   }
 
-  async function handleCopy() {
-    if (!issued) return;
-    try {
-      await navigator.clipboard.writeText(issued.initialPassword);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between">
@@ -733,32 +718,7 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
         </p>
       )}
 
-      {issued && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="callout callout--success p-3 text-sm"
-        >
-          <p className="font-bold">
-            {issued.displayName}（{issued.studentNumber}）の初期パスワードを再発行しました：
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="rounded bg-base px-2.5 py-1 font-mono text-base font-bold text-accent">
-              {issued.initialPassword}
-            </code>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="btn btn--sunken btn--sm font-normal px-2.5"
-            >
-              {copied ? 'コピーしました' : 'コピー'}
-            </button>
-          </div>
-          <p className="mt-1.5 text-xs text-muted">
-            本人に伝えてください。既存セッションはすべて失効し、ログインロックも解除されています。
-          </p>
-        </div>
-      )}
+      {issued && <IssuedPasswordDialog issued={issued} onClose={() => setIssued(null)} />}
 
       {requests === null ? (
         !loading && <p className="text-xs text-muted">申請を確認できませんでした。「再読み込み」を押してください。</p>

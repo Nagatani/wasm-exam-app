@@ -10,6 +10,7 @@ export function FeedbackEditor({
   targetId,
   save,
   heading = '生徒へのコメント',
+  shownOn = '結果画面',
   placeholder,
   taskId,
   saved: savedComment,
@@ -22,6 +23,8 @@ export function FeedbackEditor({
   targetId: string;
   save: (comment: string) => Promise<{ feedback: string | null }>;
   heading?: string;
+  // Where the student reads it.
+  shownOn?: string;
   placeholder: string;
   taskId: string;
   saved: string | null;
@@ -72,7 +75,7 @@ export function FeedbackEditor({
   return (
     <div className="mb-2">
       <label htmlFor={id} className="mb-1 block text-xs font-bold text-muted">
-        {heading}（結果画面に表示）
+        {heading}（{shownOn}に表示）
       </label>
       <textarea
         id={id}
