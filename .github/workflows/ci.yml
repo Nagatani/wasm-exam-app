@@ -281,6 +281,61 @@ jobs:
         if: failure()
         run: docker compose -f docker-compose.prod.yml logs
 
+  deploy-lan:
+    name: Deployment on a LAN (scripts/lan.sh)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LAN_ADMIN: ci-teacher
+      LAN_ADMIN_PASSWORD: ci-password-1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: echo "LAN_IP=$(hostname -I | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - run: scripts/lan.sh up "$LAN_IP"
+      - name: The certificate from the page is enough for the smoke test
+        run: |
+          curl -fsS "http://$LAN_IP/" | grep -q "https://$LAN_IP/"
+          curl -fsS "http://$LAN_IP/exam-root.crt" -o /tmp/exam-root.crt
+          NODE_EXTRA_CA_CERTS=/tmp/exam-root.crt SMOKE_USER=$LAN_ADMIN SMOKE_PASSWORD=$LAN_ADMIN_PASSWORD \
+            npm run smoke -- "https://$LAN_IP" --runtimes
+      - name: Only the proxy is published, and the judge reaches neither the database nor the outside
+        run: |
+          test "$(docker ps --format '{{.Names}} {{.Ports}}' | grep -- '->' | cut -d' ' -f1)" = wasm-exam-lan-proxy-1
+          scripts/lan.sh compose exec -T judge node -e "
+            const { connect } = require('node:net');
+            const db = new Promise((r) => { const s = connect(5432, 'db', () => r(true)); s.on('error', () => r(false)); setTimeout(() => r(false), 5000); });
+            const outside = fetch('https://1.1.1.1/', { signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+            Promise.all([db, outside]).then((r) => process.exit(r.some(Boolean) ? 1 : 0));"
+      - name: Backup, restore, and a second start keep the data and the CA
+        run: |
+          scripts/lan.sh compose exec -T server touch /app/server/uploads/ci-probe
+          scripts/lan.sh backup /tmp/backups
+          scripts/lan.sh compose exec -T server rm /app/server/uploads/ci-probe
+          echo yes | BACKUP_DIR=/tmp/backups scripts/lan.sh restore /tmp/backups/wasm-exam-*[0-9].dump
+          scripts/lan.sh compose exec -T server test -f /app/server/uploads/ci-probe
+          scripts/lan.sh compose down
+          scripts/lan.sh up
+          curl -fsS "http://$LAN_IP/exam-root.crt" | cmp - /tmp/exam-root.crt
+          curl -fsS --cacert /tmp/exam-root.crt -H 'content-type: application/json' \
+            -d '{"studentNumber":"ci-teacher","password":"ci-password-1"}' "https://$LAN_IP/api/auth/login" > /dev/null
+      - name: A browser with the certificate installed runs C
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y libnss3-tools
+          mkdir -p ~/.pki/nssdb
+          certutil -d sql:$HOME/.pki/nssdb -N --empty-password
+          certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n wasm-exam-lan -i /tmp/exam-root.crt
+          node scripts/ci/lan-browser.mjs "https://$LAN_IP" "$LAN_ADMIN" "$LAN_ADMIN_PASSWORD"
+      - name: Logs on failure
+        if: failure()
+        run: scripts/lan.sh compose logs
+
   # The required check: all parts passed.
   e2e:
     name: Browser E2E (Playwright)
