@@ -222,9 +222,10 @@ class EnumSchema<T extends string> extends Schema<T> {
 }
 
 class DateSchema extends Schema<Date> {
-  // z.coerce.date(): anything `new Date()` accepts (an ISO string, a number).
+  // z.coerce.date(): a date string (ISO). Not whatever else `new Date()` takes:
+  // null would be 1970, and an object can throw.
   _parse(input: unknown, path: Path): Date {
-    const date = new Date(input as string | number | Date);
+    const date = new Date(typeof input === 'string' ? input : Number.NaN);
     if (Number.isNaN(date.getTime())) fail(path, undefined, (l) => `${l}は日時として正しくありません。`);
     return date;
   }

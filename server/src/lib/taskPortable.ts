@@ -1,6 +1,6 @@
 import { z } from './schema.ts';
 import { languageSchema } from './language.ts';
-import { orderField, pointsField } from './fields.ts';
+import { maxAttemptsField, orderField, pointsField, timeLimitField } from './fields.ts';
 import { testCaseText } from './testCaseText.ts';
 import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits.ts';
 
@@ -87,8 +87,8 @@ const portableExamMetaSchema = z
     title: z.string().min(1),
     description: z.string().nullable().default(null),
     mode: z.enum(['EXAM', 'PRACTICE']).default('EXAM'),
-    timeLimitMinutes: z.number().int().positive().nullable().default(null),
-    maxAttempts: z.number().int().positive().nullable().default(1),
+    timeLimitMinutes: timeLimitField.nullable().default(null),
+    maxAttempts: maxAttemptsField.nullable().default(1),
     defaultLanguage: languageSchema.default('C'),
     // 入力補完; defaulted so a file exported before it existed validates.
     editorCompletion: z.boolean().default(true),
