@@ -90,6 +90,8 @@ export interface AttemptHistoryRow {
   submittedAt: string | null;
   grading: boolean;
   score: number | null;
+  // The teacher hasn't returned the scores yet.
+  held: boolean;
   totalPoints: number;
   // The latest finished attempt of its exam: the one 結果を見る shows.
   latest: boolean;
@@ -97,7 +99,7 @@ export interface AttemptHistoryRow {
 
 // 受験の記録: every finished attempt of every exam, newest submission first.
 export function attemptHistory(
-  exams: Pick<StudentExamSummary, 'id' | 'title' | 'courseName' | 'isTrial' | 'totalPoints' | 'attempts'>[],
+  exams: Pick<StudentExamSummary, 'id' | 'title' | 'courseName' | 'isTrial' | 'totalPoints' | 'attempts' | 'scoresHeld'>[],
 ): AttemptHistoryRow[] {
   const rows: AttemptHistoryRow[] = [];
   for (const exam of exams) {
@@ -112,6 +114,7 @@ export function attemptHistory(
         submittedAt: a.submittedAt,
         grading: a.grading,
         score: a.score,
+        held: exam.scoresHeld,
         totalPoints: exam.totalPoints,
         latest: a.attemptNumber === lastNumber,
       });

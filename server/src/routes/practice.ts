@@ -21,6 +21,11 @@ import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 // visibility + `status === 'PUBLISHED'`, exactly like the real exam flow's
 // visibility rules.
 
+// A set can be published in advance: until opensAt it doesn't exist for students.
+// `e` = the exams row.
+const practiceOpen = () =>
+  sql`e.status = 'PUBLISHED' AND e.mode = 'PRACTICE' AND (e."opensAt" IS NULL OR e."opensAt" <= now())`;
+
 export const practiceRouter = createRouter();
 
 practiceRouter.use(requireAuth);
@@ -35,7 +40,7 @@ practiceRouter.get('/exams', async (req, res) => {
   const examRows = (
     await sql<(Exam & { courseName: string | null })[]>`
       SELECT e.*, c.name AS "courseName" FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
-      WHERE e.status = 'PUBLISHED' AND e.mode = 'PRACTICE'
+      WHERE ${practiceOpen()}
       ORDER BY e."createdAt" DESC, e.id`
   ).filter((e) => examVisible(e.courseId, enrolled));
   const taskRows = examRows.length
@@ -109,7 +114,9 @@ practiceRouter.get('/exams', async (req, res) => {
       submissionCount: subCountByExam.get(exam.id) ?? 0,
       lastSubmittedAt: lastSubByExam.get(exam.id) ?? null,
       // Published recently and never submitted to (新着).
-      isNew: !subCountByExam.get(exam.id) && isRecentlyPublished(exam.publishedAt),
+      isNew: !subCountByExam.get(exam.id) && isRecentlyPublished(exam.publishedAt, exam.opensAt),
+      // 目安の期限: submits stay open after it.
+      dueAt: exam.dueAt,
     })),
   });
 });
@@ -139,7 +146,7 @@ practiceRouter.get('/review', async (req, res) => {
     FROM practice_submissions s
     JOIN tasks t ON t.id = s."taskId"
     JOIN exams e ON e.id = t."examId"
-    WHERE s."studentId" = ${userId} AND e.status = 'PUBLISHED' AND e.mode = 'PRACTICE'
+    WHERE s."studentId" = ${userId} AND ${practiceOpen()}
     GROUP BY t.id, e.id
     HAVING NOT bool_or(s."currentStatus" = 'AC')
     ORDER BY max(s."submittedAt") DESC`;
@@ -154,7 +161,7 @@ practiceRouter.get('/review', async (req, res) => {
 practiceRouter.get('/exams/:examId', async (req, res) => {
   const userId = req.user!.id;
   const [examRow] = await sql<Exam[]>`
-    SELECT * FROM exams WHERE id = ${req.params.examId} AND status = 'PUBLISHED' AND mode = 'PRACTICE'`;
+    SELECT * FROM exams e WHERE e.id = ${req.params.examId} AND ${practiceOpen()}`;
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     res.status(404).json({ error: '演習セットが見つかりません。' });
     return;
@@ -179,6 +186,7 @@ practiceRouter.get('/exams/:examId', async (req, res) => {
       id: exam.id,
       title: exam.title,
       description: exam.description,
+      dueAt: exam.dueAt,
       tasks: exam.tasks.map((t) => ({ ...t, progress: progressByTask.get(t.id) ?? 'none' })),
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
     },
@@ -227,21 +235,14 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
 async function loadPracticeTask(taskId: string, userId: string, { duringExam = false } = {}) {
   if (!duringExam) await assertNotTakingExam(userId);
   const [task] = await sql<
-    (Task & { examMode: string; examStatus: string; examCourseId: string | null; editorCompletion: boolean })[]
+    (Task & { examCourseId: string | null; editorCompletion: boolean })[]
   >`
-    SELECT t.*, e.mode AS "examMode", e.status AS "examStatus", e."courseId" AS "examCourseId",
+    SELECT t.*, e."courseId" AS "examCourseId",
       e."editorCompletion"
     FROM tasks t JOIN exams e ON e.id = t."examId"
-    WHERE t.id = ${taskId}`;
-  if (
-    !task ||
-    task.examMode !== 'PRACTICE' ||
-    task.examStatus !== 'PUBLISHED' ||
-    !(await examVisibleTo(task.examCourseId, userId))
-  ) {
-    return null;
-  }
-  const { examMode: _mode, examStatus: _status, examCourseId: _courseId, editorCompletion, ...plain } = task;
+    WHERE t.id = ${taskId} AND ${practiceOpen()}`;
+  if (!task || !(await examVisibleTo(task.examCourseId, userId))) return null;
+  const { examCourseId: _courseId, editorCompletion, ...plain } = task;
   return { ...(await withTestCases(sql, [plain]))[0]!, editorCompletion };
 }
 

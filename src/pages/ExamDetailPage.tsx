@@ -71,6 +71,8 @@ function examFormKey(e: ExamDetail): string {
     isTrial: e.isTrial,
     editorCompletion: e.editorCompletion,
     practiceDuringExam: e.practiceDuringExam,
+    dueAt: e.dueAt,
+    scoresHeld: e.scoresHeld,
   });
 }
 
@@ -194,7 +196,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         mode: exam.mode,
         timeLimitMinutes: exam.mode === 'PRACTICE' ? null : exam.timeLimitMinutes,
         maxAttempts: exam.mode === 'PRACTICE' ? null : exam.maxAttempts,
-        opensAt: exam.mode === 'PRACTICE' ? null : exam.opensAt,
+        opensAt: exam.opensAt,
         closesAt: exam.mode === 'PRACTICE' ? null : exam.closesAt,
         courseId: exam.courseId,
         defaultLanguage: exam.defaultLanguage,
@@ -204,6 +206,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         isTrial: exam.mode === 'EXAM' && exam.isTrial,
         editorCompletion: exam.editorCompletion,
         practiceDuringExam: exam.mode === 'EXAM' && exam.practiceDuringExam,
+        dueAt: exam.mode === 'PRACTICE' ? exam.dueAt : null,
+        scoresHeld: exam.mode === 'EXAM' && exam.scoresHeld,
       }));
       setSavedSnapshot(examFormKey({ ...sent, ...updated }));
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -925,21 +929,27 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                       </select>
                     </div>
                   </div>
-                  {exam.mode === 'EXAM' && (
-                    <div className="mt-3 flex flex-wrap gap-4">
-                      <div>
-                        <label className="mb-1 flex items-center text-sm text-muted" htmlFor="opens-at">
-                          公開開始日時（任意）
-                          <HelpPopover text="公開開始前は一覧に表示されても受験を開始できません。" />
-                        </label>
-                        <input
-                          id="opens-at"
-                          type="datetime-local"
-                          className="input"
-                          value={toDatetimeLocalValue(exam.opensAt)}
-                          onChange={(e) => setExam({ ...exam, opensAt: datetimeLocalToIso(e.target.value) })}
+                  <div className="mt-3 flex flex-wrap gap-4">
+                    <div>
+                      <label className="mb-1 flex items-center text-sm text-muted" htmlFor="opens-at">
+                        公開開始日時（任意）
+                        <HelpPopover
+                          text={
+                            exam.mode === 'EXAM'
+                              ? '公開開始前は一覧に表示されても受験を開始できません。'
+                              : '公開中にしておくと、この日時に生徒の一覧へ自動で出ます。それまで生徒には見えません。'
+                          }
                         />
-                      </div>
+                      </label>
+                      <input
+                        id="opens-at"
+                        type="datetime-local"
+                        className="input"
+                        value={toDatetimeLocalValue(exam.opensAt)}
+                        onChange={(e) => setExam({ ...exam, opensAt: datetimeLocalToIso(e.target.value) })}
+                      />
+                    </div>
+                    {exam.mode === 'EXAM' ? (
                       <div>
                         <label className="mb-1 flex items-center text-sm text-muted" htmlFor="closes-at">
                           受付終了日時（任意）
@@ -953,12 +963,40 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                           onChange={(e) => setExam({ ...exam, closesAt: datetimeLocalToIso(e.target.value) })}
                         />
                       </div>
-                    </div>
-                  )}
+                    ) : (
+                      <div>
+                        <label className="mb-1 flex items-center text-sm text-muted" htmlFor="due-at">
+                          目安の期限（任意）
+                          <HelpPopover text="生徒の一覧に「あと3日」のように出ます。過ぎても提出でき、点数や正解の扱いは変わりません。期限内に正解した問題数は、演習の状況・成績一覧・CSV で確認できます。" />
+                        </label>
+                        <input
+                          id="due-at"
+                          type="datetime-local"
+                          className="input"
+                          value={toDatetimeLocalValue(exam.dueAt)}
+                          onChange={(e) => setExam({ ...exam, dueAt: datetimeLocalToIso(e.target.value) })}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </SettingsSection>
 
                 {exam.mode === 'EXAM' && (
                   <SettingsSection title="結果の公開">
+                    <label className="mb-3 flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={exam.scoresHeld}
+                        onChange={(e) => setExam({ ...exam, scoresHeld: e.target.checked })}
+                      />
+                      <span>
+                        得点と判定を、返却するまで生徒に見せない
+                        <span className="block text-xs text-muted">
+                          オンの間、生徒には「提出済み・返却待ち」とだけ出ます（コメントと下の詳細も、返却まで見えません）。確認が済んだら、「成績」タブの「得点を返却する」で返却します。
+                        </span>
+                      </span>
+                    </label>
                     <label className="flex items-start gap-2 text-sm">
                       <input
                         type="checkbox"

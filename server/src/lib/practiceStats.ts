@@ -95,7 +95,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
           submissionCount: 0,
           solved: false,
           attemptsToSolve: null,
-      solvedAt: null,
+          solvedAt: null,
           bestScore: null,
           lastStatus: null,
           lastSubmittedAt: null,
@@ -114,11 +114,20 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
       solvedCount: row.filter((c) => c.solved).length,
       submissionCount: row.reduce((n, c) => n + c.submissionCount, 0),
       lastSubmittedAt: last ?? null,
+      onTimeCount: exam.dueAt ? row.filter((c) => c.solvedAt && c.solvedAt <= exam.dueAt!).length : null,
       activity: activityByStudent.get(u.id) ?? null,
     };
   });
 
-  return { ok: true, stats: { exam: { id: exam.id, title: exam.title, courseId: exam.courseId }, objectives: await resultObjectives(exam.id), tasks, students } };
+  return {
+    ok: true,
+    stats: {
+      exam: { id: exam.id, title: exam.title, courseId: exam.courseId, dueAt: exam.dueAt },
+      objectives: await resultObjectives(exam.id),
+      tasks,
+      students,
+    },
+  };
 }
 
 // The practice set as a CSV (GET /api/exams/:examId/practice-stats/csv):
@@ -129,6 +138,7 @@ export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFile
     '氏名',
     '演習名',
     '正解した問題数',
+    ...(stats.exam.dueAt ? ['期限内に正解した問題数'] : []),
     '問題数',
     '提出回数',
     '最終提出日時',
@@ -144,6 +154,7 @@ export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFile
     s.displayName,
     stats.exam.title,
     String(s.solvedCount),
+    ...(s.onTimeCount === null ? [] : [String(s.onTimeCount)]),
     String(stats.tasks.length),
     String(s.submissionCount),
     s.lastSubmittedAt ? formatLocalDateTime(s.lastSubmittedAt) : '',

@@ -177,6 +177,10 @@ export interface StudentExamResult {
   grading: boolean;
   // The teacher released each task's detail (StudentResultTaskPage).
   resultsReleased: boolean;
+  // Submitted, but the teacher returns scores, verdicts and comments later.
+  scoresHeld: boolean;
+  // Last time a teacher released or wrote something (the 返却あり mark).
+  returnedAt: string | null;
   // 0 = currently running, >= 1 = 1-based queue position, null = unknown.
   // Present while `grading` is true.
   queuePosition?: number | null;

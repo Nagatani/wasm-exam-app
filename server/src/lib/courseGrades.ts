@@ -22,6 +22,7 @@ interface ItemRow {
   mode: ExamMode;
   status: ExamStatus;
   notYetOpen: boolean;
+  dueAt: Date | null;
   taskCount: number;
   totalPoints: number;
   staleCount: number;
@@ -47,7 +48,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
   // Unpublished ones only when someone took them: closing an exam by making
   // it private must not take it off the term's grades.
   const exams = await sql<ItemRow[]>`
-    SELECT e.id, e.title, e.mode, e.status, COALESCE(e."opensAt" > now(), FALSE) AS "notYetOpen",
+    SELECT e.id, e.title, e.mode, e.status, COALESCE(e."opensAt" > now(), FALSE) AS "notYetOpen", e."dueAt",
       (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount",
       (SELECT COALESCE(sum(points), 0)::int FROM tasks t WHERE t."examId" = e.id) AS "totalPoints",
       (SELECT count(*)::int FROM submissions s JOIN tasks t ON t.id = s."taskId"
@@ -78,16 +79,17 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
           FROM exam_attempts WHERE "examId" IN ${sql(ids)} ORDER BY "attemptNumber"`
       : [],
     ids.length
-      ? sql<{ examId: string; studentId: string; submissions: number; solved: number; last: Date }[]>`
+      ? sql<{ examId: string; studentId: string; submissions: number; solved: number; onTime: number; last: Date }[]>`
           SELECT t."examId", p."studentId", sum(p.submissions)::int AS submissions,
-            (count(*) FILTER (WHERE p.solved))::int AS solved, max(p.last) AS last
+            (count(*) FILTER (WHERE p.solved))::int AS solved,
+            (count(*) FILTER (WHERE p."solvedAt" <= e."dueAt"))::int AS "onTime", max(p.last) AS last
           FROM (
             SELECT "taskId", "studentId", count(*) AS submissions, bool_or("currentStatus" = 'AC') AS solved,
-              max("submittedAt") AS last
+              min("submittedAt") FILTER (WHERE "currentStatus" = 'AC') AS "solvedAt", max("submittedAt") AS last
             FROM practice_submissions
             WHERE "taskId" IN (SELECT id FROM tasks WHERE "examId" IN ${sql(ids)})
             GROUP BY "taskId", "studentId"
-          ) p JOIN tasks t ON t.id = p."taskId"
+          ) p JOIN tasks t ON t.id = p."taskId" JOIN exams e ON e.id = t."examId"
           GROUP BY t."examId", p."studentId"`
       : [],
   ]);
@@ -104,6 +106,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
         state: work ? 'SUBMITTED' : 'NOT_STARTED',
         score: null,
         solved: work?.solved ?? 0,
+        solvedOnTime: exam.dueAt ? (work?.onTime ?? 0) : null,
         submissionCount: work?.submissions ?? 0,
         lastSubmittedAt: work?.last ?? null,
       };
@@ -114,6 +117,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
       state: taken.at(-1)?.status ?? 'NOT_STARTED',
       score: graded?.score ?? null,
       solved: null,
+      solvedOnTime: null,
       submissionCount: taken.filter((a) => a.status !== 'IN_PROGRESS').length,
       lastSubmittedAt: graded?.submittedAt ?? null,
     };
@@ -239,7 +243,7 @@ export function courseGradesCsv(grades: CourseGrades): { csv: string; asciiFilen
     ...grades.items.flatMap((e) =>
       e.mode === 'EXAM'
         ? [`${e.title}（得点）`, `${e.title}（満点）`, `${e.title}（得点率・%）`, `${e.title}（状況）`]
-        : [`${e.title}（正解数）`, `${e.title}（問題数）`, `${e.title}（提出回数）`],
+        : [`${e.title}（正解数）`, ...(e.dueAt ? [`${e.title}（期限内の正解数）`] : []), `${e.title}（問題数）`, `${e.title}（提出回数）`],
     ),
   ];
   const rows = grades.students.map((s) => [
@@ -249,7 +253,9 @@ export function courseGradesCsv(grades: CourseGrades): { csv: string; asciiFilen
     String(s.missingCount),
     ...grades.items.flatMap((e, i) => {
       const c = s.cells[i];
-      if (e.mode === 'PRACTICE') return [String(c.solved), String(e.taskCount), String(c.submissionCount)];
+      if (e.mode === 'PRACTICE') {
+        return [String(c.solved), ...(e.dueAt ? [String(c.solvedOnTime)] : []), String(e.taskCount), String(c.submissionCount)];
+      }
       const score = c.score ?? 0;
       return [
         c.state === 'GRADING' ? '' : String(score),

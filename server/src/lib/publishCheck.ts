@@ -221,8 +221,13 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
         '採点サーバー（judge）が未設定のため、この試験は採点できません（提出は受け付けますが「採点中」のままになります）。JUDGE_URL を設定してください。',
     });
   }
-  // opensAt/closesAt are EXAM-only concepts — a PRACTICE exam ignores them
-  // even if somehow set, so there's nothing to warn about here.
+  if (exam.mode === 'PRACTICE' && exam.dueAt) {
+    if (exam.opensAt && exam.dueAt <= exam.opensAt) {
+      issues.push({ level: 'error', message: '目安の期限が公開開始日時より前（または同時）です。' });
+    } else if (exam.dueAt.getTime() < Date.now()) {
+      issues.push({ level: 'warn', message: '目安の期限が既に過去です。' });
+    }
+  }
   if (exam.mode === 'EXAM') {
     if (exam.opensAt && exam.closesAt && exam.closesAt.getTime() <= exam.opensAt.getTime()) {
       issues.push({ level: 'error', message: '受付終了日時が公開開始日時より前（または同時）です。' });

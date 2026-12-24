@@ -9,6 +9,8 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { PracticeExamDetail } from '../types/practice';
+import { useNow } from '../hooks/useNow';
+import { DueLabel } from '../components/student/PracticeSetList';
 import { useOnChange } from '../hooks/useOnChange';
 
 // Read-only task list for one practice set (Exam, mode: PRACTICE) — the
@@ -19,6 +21,7 @@ export function PracticeSetPage() {
   const [exam, setExam] = useState<PracticeExamDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const now = useNow(60_000);
 
   useOnChange(examId, () => setLoading(true));
   useEffect(() => {
@@ -57,6 +60,7 @@ export function PracticeSetPage() {
           badges={<span className="badge badge--highlight">演習</span>}
           description={`時間制限はありません。何度でも実行・提出できます。合計 ${exam.totalPoints}点 ・ 問題数 ${exam.tasks.length}`}
         />
+        <DueLabel dueAt={exam.dueAt} done={exam.tasks.every((t) => t.progress === 'solved')} now={now} />
         {exam.description && <p className="mb-4 whitespace-pre-wrap text-muted">{exam.description}</p>}
         <p className="mb-3 text-xs text-muted">
           問題に取り組んでいる間のコピー・貼り付け・画面から離れた操作（ほかのタブやアプリへの切り替え）の回数と時刻が記録され、先生が確認できます。

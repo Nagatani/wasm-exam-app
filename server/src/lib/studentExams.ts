@@ -334,7 +334,11 @@ export async function listStudentExams(
 
   const byExam = groupBy(attempts, (a) => a.examId);
   const classAverages = await classAverageScores(
-    exams.filter((e) => e.resultsReleased && !e.isTrial).map((e) => e.id),
+    exams.filter((e) => e.resultsReleased && !e.scoresHeld && !e.isTrial).map((e) => e.id),
+  );
+
+  const returned = await returnedTimes(
+    exams.flatMap((e) => (byExam.get(e.id) ?? []).filter((a) => a.status === 'SUBMITTED').map((a) => a.id)),
   );
 
   const now = Date.now();
@@ -350,6 +354,7 @@ export async function listStudentExams(
       const hasInProgress = latest?.status === 'IN_PROGRESS';
       const grading = latest?.status === 'GRADING';
       const latestSubmitted = list.find((a) => a.status === 'SUBMITTED') ?? null; // desc by attemptNumber
+      const scoreHidden = hasInProgress || grading || exam.scoresHeld;
       const { closesAt, notYetOpen, closed } = studentWindow(
         exam,
         { lateClosesAt: lateClosesAtByExam.get(exam.id) ?? null },
@@ -387,14 +392,18 @@ export async function listStudentExams(
         // once that attempt is submitted (it then becomes the new
         // `latestSubmitted`) — this only ever hides the *old* score during
         // the live retake window, not the student's own just-finished result.
-        latestScore: hasInProgress || grading ? null : (latestSubmitted?.score ?? null),
+        latestScore: scoreHidden ? null : (latestSubmitted?.score ?? null),
         // Published recently and never started (新着).
-        isNew: list.length === 0 && isRecentlyPublished(exam.publishedAt, now),
+        isNew: list.length === 0 && isRecentlyPublished(exam.publishedAt, exam.opensAt, now),
         // お試し試験: graded, but not counted in the dashboard's averages.
         isTrial: exam.isTrial,
         practiceDuringExam: exam.practiceDuringExam,
         // When the score shown was submitted (the score chart's order).
-        latestSubmittedAt: hasInProgress || grading ? null : (latestSubmitted?.submittedAt ?? null),
+        latestSubmittedAt: scoreHidden ? null : (latestSubmitted?.submittedAt ?? null),
+        // 返却待ち: graded, but the teacher returns the scores later.
+        scoresHeld: exam.scoresHeld,
+        // 返却あり: when a teacher last released or wrote something.
+        returnedAt: scoreHidden || !latestSubmitted ? null : (returned.get(latestSubmitted.id) ?? null),
         // The class's average score, only once results are released and at
         // least CLASS_AVERAGE_MIN_STUDENTS have one (see classAverageScores).
         classAverageScore: classAverages.get(exam.id) ?? null,
@@ -407,11 +416,28 @@ export async function listStudentExams(
             attemptNumber: a.attemptNumber,
             submittedAt: a.submittedAt,
             grading: a.status === 'GRADING',
-            score: hasInProgress || a.status !== 'SUBMITTED' ? null : a.score,
+            score: hasInProgress || exam.scoresHeld || a.status !== 'SUBMITTED' ? null : a.score,
           })),
       };
     }),
   };
+}
+
+// Per submitted attempt, the last time a teacher gave the student something to
+// look at: the scores or the detail released after the submit, a comment, a
+// 講評 or an answer to a 申告. Absent = nothing.
+async function returnedTimes(attemptIds: string[]): Promise<Map<string, Date>> {
+  if (attemptIds.length === 0) return new Map();
+  const rows = await sql<{ id: string; at: Date | null }[]>`
+    SELECT a.id, GREATEST(
+      CASE WHEN e."returnedAt" > a."submittedAt" THEN e."returnedAt" END,
+      CASE WHEN a.feedback IS NOT NULL THEN a."feedbackAt" END,
+      (SELECT max(f."updatedAt") FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
+        WHERE s."attemptId" = a.id),
+      (SELECT max(c."decidedAt") FROM code_claims c WHERE c."attemptId" = a.id)) AS at
+    FROM exam_attempts a JOIN exams e ON e.id = a."examId"
+    WHERE a.id IN ${sql(attemptIds)}`;
+  return new Map(rows.flatMap((r) => (r.at ? [[r.id, r.at] as const] : [])));
 }
 
 // A class average is shown to students only from this many graded students
@@ -642,7 +668,6 @@ export async function submitAttempt(examId: string, userId: string) {
   };
 }
 
-// Latest SUBMITTED attempt's result — the exam's finished/summary page.
 // What teachers wrote on a student's earlier attempts: 講評, the comments and
 // the replies to 申告. No code and no verdicts.
 async function pastFeedback(attempts: ExamAttempt[]) {
@@ -666,6 +691,7 @@ async function pastFeedback(attempts: ExamAttempt[]) {
     .filter((a) => a.feedback || a.items.length > 0);
 }
 
+// Latest SUBMITTED attempt's result — the exam's finished/summary page.
 export async function getStudentResult(examId: string, userId: string) {
   const examRow = await publishedExam(examId, userId);
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
@@ -703,7 +729,9 @@ export async function getStudentResult(examId: string, userId: string) {
       // The latest attempt is submitted and still being graded on the judge —
       // the client polls until this turns false.
       grading: true,
-      resultsReleased: exam.resultsReleased,
+      resultsReleased: exam.resultsReleased && !exam.scoresHeld,
+      scoresHeld: exam.scoresHeld,
+      returnedAt: null,
       queuePosition: queueInfo?.position ?? null,
       gradingTotal: queueInfo?.total ?? null,
       attempt: {
@@ -731,11 +759,28 @@ export async function getStudentResult(examId: string, userId: string) {
     canRetake,
     grading: false,
     // The teacher released each task's detail (studentResultDetail.ts).
-    resultsReleased: exam.resultsReleased,
+    resultsReleased: exam.resultsReleased && !exam.scoresHeld,
+    scoresHeld: exam.scoresHeld,
+    returnedAt: null as Date | null,
   };
 
   if (!latestSubmitted) {
     return { ...base, attempt: null, claims: [], canClaim: false, pastFeedback: [], perTask: [] };
+  }
+
+  const claims = await studentClaims(latestSubmitted.id);
+  const canClaim = claimsOpen(exam, latestSubmitted);
+  if (exam.scoresHeld) {
+    // Submitted; everything a teacher or the judge says about it waits.
+    const { id, attemptNumber, submittedAt, startedAt } = latestSubmitted;
+    return {
+      ...base,
+      attempt: { id, attemptNumber, submittedAt, startedAt, score: null, feedback: null },
+      claims,
+      canClaim,
+      pastFeedback: [],
+      perTask: [],
+    };
   }
 
   const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${latestSubmitted.id}`;
@@ -746,6 +791,7 @@ export async function getStudentResult(examId: string, userId: string) {
   const feedbackBySubmission = new Map(feedback.map((f) => [f.submissionId, f.comment]));
   return {
     ...base,
+    returnedAt: hasInProgress ? null : ((await returnedTimes([latestSubmitted.id])).get(latestSubmitted.id) ?? null),
     attempt: {
       id: latestSubmitted.id,
       attemptNumber: latestSubmitted.attemptNumber,
@@ -755,8 +801,8 @@ export async function getStudentResult(examId: string, userId: string) {
       // 講評, like the comments below.
       feedback: latestSubmitted.feedback,
     },
-    claims: await studentClaims(latestSubmitted.id),
-    canClaim: claimsOpen(exam, latestSubmitted),
+    claims,
+    canClaim,
     // Like latestScore: nothing of a past attempt while a retake is running.
     pastFeedback: hasInProgress ? [] : await pastFeedback(all.filter((a) => a.status === 'SUBMITTED' && a !== latestSubmitted)),
     perTask: exam.tasks.map((t) => {

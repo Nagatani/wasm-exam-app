@@ -106,6 +106,10 @@ const examInputBaseSchema = z.object({
   // 入力補完 in the students' code editor (both modes); omit to keep.
   editorCompletion: z.boolean().optional(),
   practiceDuringExam: z.boolean().optional(),
+  // 目安の期限 (PRACTICE only). `null` clears; omit to keep.
+  dueAt: z.coerce.date().nullable().optional(),
+  // Keep scores and verdicts from the students until returned (EXAM only).
+  scoresHeld: z.boolean().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
@@ -147,9 +151,12 @@ examsRouter.get('/dashboard', async (_req, res) => {
 
 examsRouter.get('/', async (req, res) => {
   const [exams, editable] = await Promise.all([
-    sql<(Exam & { taskCount: number; courseName: string | null; courseArchived: boolean })[]>`
+    sql<(Exam & { taskCount: number; courseName: string | null; courseArchived: boolean; toReturn: number })[]>`
       SELECT e.*, c.name AS "courseName",
         c."archivedAt" IS NOT NULL AS "courseArchived",
+        CASE WHEN e."scoresHeld" THEN (
+          SELECT count(DISTINCT a."studentId")::int FROM exam_attempts a
+          WHERE a."examId" = e.id AND a.status = 'SUBMITTED') ELSE 0 END AS "toReturn",
         (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount"
       FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
       ORDER BY e."createdAt" DESC, e.id`,
@@ -179,6 +186,8 @@ examsRouter.post('/', async (req, res) => {
     mode: input.mode ?? 'EXAM',
     editorCompletion: input.editorCompletion,
     practiceDuringExam: input.practiceDuringExam,
+    dueAt: input.dueAt,
+    scoresHeld: input.scoresHeld,
     createdById: req.user!.id,
   });
   const [exam] = await sql<Exam[]>`INSERT INTO exams ${sql(values)} RETURNING *`;
@@ -414,6 +423,8 @@ const EXAM_FIELD_LABELS: Record<string, string> = {
   isTrial: 'お試し試験',
   editorCompletion: '入力補完',
   practiceDuringExam: '受験中の演習・過去の結果',
+  dueAt: '目安の期限',
+  scoresHeld: '得点の返却',
 };
 
 examsRouter.patch('/:examId', async (req, res) => {
@@ -454,7 +465,12 @@ examsRouter.patch('/:examId', async (req, res) => {
     const [current] = await tx<Exam[]>`SELECT * FROM exams WHERE id = ${existing.id} FOR UPDATE`;
     if (!current) throw notFound('試験が見つかりません。');
     assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), EXAM_FIELD_LABELS);
-    const updated = (await updateById<Exam>(tx, 'exams', current.id, input))!;
+    const returned =
+      (current.scoresHeld && input.scoresHeld === false) || (!current.resultsReleased && input.resultsReleased === true);
+    const updated = (await updateById<Exam>(tx, 'exams', current.id, {
+      ...input,
+      ...(returned && { returnedAt: new Date() }),
+    }))!;
     if (updated.status !== current.status) {
       await recordAudit(tx, req.user!, {
         action: 'EXAM_STATUS',
@@ -463,6 +479,7 @@ examsRouter.patch('/:examId', async (req, res) => {
       });
     }
     const released = [
+      { name: '得点と判定', before: !current.scoresHeld, after: !updated.scoresHeld },
       { name: '結果の詳細', before: current.resultsReleased, after: updated.resultsReleased },
       { name: '解答例', before: current.solutionsReleased, after: updated.solutionsReleased },
     ].filter((r) => r.before !== r.after);

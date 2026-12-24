@@ -550,6 +550,11 @@ export function PracticeStatsPage() {
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums">
                   {s.solvedCount} / {stats.tasks.length}
+                  {s.onTimeCount !== null && (
+                    <span className="block text-xs text-muted" title={`目安の期限 ${formatDateTime(stats.exam.dueAt)} までに正解した問題数`}>
+                      期限内 {s.onTimeCount}
+                    </span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted">{s.submissionCount}</td>
                 {s.tasks.map((cell) => (

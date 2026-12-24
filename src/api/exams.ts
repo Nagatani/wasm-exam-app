@@ -46,6 +46,10 @@ interface ExamInput {
   isTrial?: boolean;
   editorCompletion?: boolean;
   practiceDuringExam?: boolean;
+  // PRACTICE only: 目安の期限.
+  dueAt?: string | null;
+  // EXAM only.
+  scoresHeld?: boolean;
 }
 
 export function getTeacherDashboard() {

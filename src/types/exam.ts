@@ -50,6 +50,12 @@ export interface ExamSummary {
   courseId: string | null;
   courseName: string | null;
   courseArchived: boolean;
+  opensAt: string | null;
+  closesAt: string | null;
+  // 目安の期限 (practice sets).
+  dueAt: string | null;
+  // Students whose scores wait for the 返却.
+  toReturn: number;
   // Whether the caller may edit it (creator, co-editor or administrator —
   // server/src/lib/examAccess.ts); other teachers only view.
   canEdit: boolean;
@@ -99,6 +105,10 @@ export interface ExamDetail {
   editorCompletion: boolean;
   // EXAM only: students may open practice tasks and earlier results meanwhile.
   practiceDuringExam: boolean;
+  // PRACTICE only: 目安の期限; submits stay open after it.
+  dueAt: string | null;
+  // EXAM only: scores and verdicts wait for the 返却.
+  scoresHeld: boolean;
   createdById: string;
   createdAt: string;
   updatedAt: string;

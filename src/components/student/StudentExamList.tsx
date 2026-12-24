@@ -10,6 +10,8 @@ import { prewarmClientRunner } from '../../runner/clientRunner';
 import { LANGUAGE_LABEL } from '../../lib/language';
 import { formatDayTime } from '../../lib/datetime';
 import { missingRuntimes, type Readiness } from '../../hooks/useStudentOverview';
+import { useAuth } from '../../contexts/useAuth';
+import { hasNewReturn, readReturnedSeen } from '../../lib/returnedSeen';
 import type { StudentExamSummary } from '../../types/student';
 
 function attemptLimitLabel(exam: StudentExamSummary): string {
@@ -27,6 +29,8 @@ function attemptLimitLabel(exam: StudentExamSummary): string {
  */
 export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[]; ready: Readiness }) {
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const [seen] = useState(() => (profile ? readReturnedSeen(profile.id) : {}));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmStart, setConfirmStart] = useState<StudentExamSummary | null>(null);
@@ -116,6 +120,19 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
                   {exam.hasInProgress && (
                     <span className="badge badge--accent badge--solid ml-2 text-xs">
                       受験中
+                    </span>
+                  )}
+                  {hasNewReturn(exam, seen) && (
+                    <span
+                      className="badge badge--success badge--solid ml-2 text-xs"
+                      title="得点・結果の詳細・先生からのコメントのどれかが、前に見たときより新しくなっています。"
+                    >
+                      返却あり
+                    </span>
+                  )}
+                  {exam.scoresHeld && exam.attemptsUsed > 0 && !exam.hasInProgress && !exam.grading && (
+                    <span className="badge badge--neutral ml-2 text-xs" title="先生が確認してから、得点を返却します。">
+                      提出済み・返却待ち
                     </span>
                   )}
                   {exam.grading && (

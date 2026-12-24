@@ -39,7 +39,7 @@ export async function getStudentResultTask(examId: string, taskId: string, userI
   await assertNotTakingExam(userId); // another exam
   const latest = attempts.find((a) => a.status === 'SUBMITTED');
   if (!latest) throw notFound('提出済みの受験がありません。');
-  if (!exam.resultsReleased) throw new HttpError(403, '結果の詳細はまだ公開されていません。');
+  if (!exam.resultsReleased || exam.scoresHeld) throw new HttpError(403, '結果の詳細はまだ公開されていません。');
 
   const [task] = await sql<Task[]>`SELECT * FROM tasks WHERE id = ${taskId} AND "examId" = ${exam.id}`;
   if (!task) throw notFound('問題が見つかりません。');

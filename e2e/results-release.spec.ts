@@ -33,7 +33,7 @@ test('the student reads a released result, comment and solution', async ({ page,
     ],
   });
   await post(`/api/tasks/${task.id}/solutions/JS`, { code: SOLUTION }, 'put');
-  await post(`/api/exams/${exam.id}`, { status: 'PUBLISHED' }, 'patch');
+  await post(`/api/exams/${exam.id}`, { status: 'PUBLISHED', scoresHeld: true }, 'patch');
 
   // The student takes it through the API (the exam UI has its own specs).
   await apiLogin(page.request, 'release01');
@@ -49,6 +49,24 @@ test('the student reads a released result, comment and solution', async ({ page,
       timeout: 60_000,
     })
     .toBe(false);
+
+  // Held: only that it was submitted, until the teacher returns the scores.
+  await page.goto(`/student/exams/${exam.id}/finished`);
+  await expect(page.getByText('提出済み・返却待ちです。')).toBeVisible();
+  await expect(page.getByText('合計:')).toHaveCount(0);
+  await page.goto('/student/exams');
+  await expect(page.getByText('提出済み・返却待ち')).toBeVisible();
+  const returning = await browser.newContext({ baseURL, storageState: await teacher.storageState() });
+  const returningPage = await returning.newPage();
+  await returningPage.goto('/teacher');
+  await returningPage.getByRole('link', { name: 'E2E 結果の公開（1人）' }).click();
+  await returningPage.getByRole('button', { name: '得点を返却する' }).click();
+  await returningPage.screenshot({ path: test.info().outputPath('return.png') });
+  await returningPage.getByRole('alertdialog').getByRole('button', { name: '返却する' }).click();
+  await expect(returningPage.getByText('生徒に表示中')).toBeVisible();
+  await returning.close();
+  await page.goto('/student');
+  await expect(page.getByText('返却あり')).toBeVisible();
 
   // Not released yet: no detail link.
   await page.goto(`/student/exams/${exam.id}/finished`);
@@ -89,6 +107,11 @@ test('the student reads a released result, comment and solution', async ({ page,
   await expect(page.getByText('引き算になっています。')).toBeVisible();
   await expect(page.getByText('print(a + b); // 解答例')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('result-detail.png'), fullPage: true });
+
+  // Looked at: no longer marked.
+  await page.goto('/student/exams');
+  await expect(page.getByText('E2E 結果の公開')).toBeVisible();
+  await expect(page.getByText('返却あり')).toHaveCount(0);
 
   // The menu leads to every student page; 成績・受験記録 lists the attempt.
   await page.goto('/student');

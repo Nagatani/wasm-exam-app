@@ -14,6 +14,7 @@ import { PracticeFilterControl, PracticeSetList } from '../components/student/Pr
 import { CourseRecord, StudySummary } from '../components/student/StudyRecord';
 import { useStudentOverview } from '../hooks/useStudentOverview';
 import { needsAttention, studentKpi } from '../lib/studentRecord';
+import { hasNewReturn, readReturnedSeen } from '../lib/returnedSeen';
 import type { PracticeFilter } from '../lib/practiceFilter';
 
 /**
@@ -27,7 +28,11 @@ export function StudentDashboard() {
   const { profile } = useAuth();
   const { exams, practiceExams, loading, practiceLoaded, error, practiceError, reload, ready, neededRuntimes } =
     useStudentOverview();
-  const current = useMemo(() => exams.filter(needsAttention), [exams]);
+  // What needs doing, and results returned since the student last looked.
+  const current = useMemo(() => {
+    const seen = profile ? readReturnedSeen(profile.id) : {};
+    return exams.filter((e) => needsAttention(e) || hasNewReturn(e, seen));
+  }, [exams, profile]);
   const kpi = useMemo(() => studentKpi(exams, practiceExams), [exams, practiceExams]);
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all');
 
@@ -48,7 +53,7 @@ export function StudentDashboard() {
             <section className="page-section" aria-labelledby="exam-list-heading">
               <div className="section-header">
                 <h2 id="exam-list-heading" className="section-header__title">
-                  受験する試験
+                  受験する試験・返却された結果
                 </h2>
                 <Link to="/student/exams" className="link text-sm">
                   すべての試験と結果

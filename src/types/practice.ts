@@ -22,6 +22,8 @@ export interface PracticeExamSummary {
   lastSubmittedAt: string | null;
   // Published in the last few days and never submitted to (新着).
   isNew: boolean;
+  // 目安の期限: submits stay open after it.
+  dueAt: string | null;
 }
 
 export type PracticeTaskProgress = 'solved' | 'attempted' | 'none';
@@ -41,6 +43,7 @@ export interface PracticeExamDetail {
   id: string;
   title: string;
   description: string | null;
+  dueAt: string | null;
   tasks: PracticeTaskSummary[];
   totalPoints: number;
 }

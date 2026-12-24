@@ -103,6 +103,7 @@ function bodies(w: World): Record<string, unknown> {
   const examFields = {
     title: 'E', description: 'D', timeLimitMinutes: 30, maxAttempts: 2, opensAt: date, closesAt: '2027-01-02T00:00:00.000Z',
     courseId: w.course.id, defaultLanguage: 'JS', resultsReleased: true, solutionsReleased: true, isTrial: true, editorCompletion: true,
+    dueAt: date, scoresHeld: true,
   };
   const images = [{ name: 'a.png', data: 'iVBORw0KGgo=' }];
   return {

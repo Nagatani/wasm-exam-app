@@ -18,7 +18,10 @@ export function GradeCell({ item, cell }: { item: CourseGradeItem; cell: CourseG
         ) : (
           <>
             <span className="font-bold">{cell.solved}</span>
-            <span className="text-xs text-muted"> / {item.taskCount}問</span>
+            <span className="text-xs text-muted">
+              {' '}
+              / {item.taskCount}問{cell.solvedOnTime !== null && `（期限内 ${cell.solvedOnTime}）`}
+            </span>
           </>
         ))}
       {note && <span className={`text-xs text-muted ${rate === null ? '' : 'ml-1'}`}>{note}</span>}

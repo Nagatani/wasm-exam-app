@@ -38,6 +38,7 @@ import { useFeedbackDrafts } from '../hooks/useFeedbackDrafts';
 import { usePolledData } from '../hooks/usePolledData';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useUrlParams } from '../hooks/useUrlParams';
+import { ReleasePanel } from '../components/examResults/ReleasePanel';
 import { CSV_HINT } from '../lib/csvHint';
 import { NAME_LEFT, pinStyle, TOGGLE_WIDTH } from '../components/examResults/pinnedColumns';
 import { CrashPanel } from '../components/CrashNotice';
@@ -53,6 +54,8 @@ const MAX_TASK_COLUMNS = 8;
 function refreshInterval(results: ExamResults): number {
   return results.students.some((s) => s.grading) ? 10_000 : 30_000;
 }
+
+const count = (n: number, label: string, unit: string) => (n > 0 ? [`${label} ${n}${unit}`] : []);
 
 // Past the class's figures, down to the one student asked for.
 const scrollToOnly = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'start' });
@@ -234,6 +237,16 @@ export function ExamResultsPage() {
           </p>
         )}
 
+      <ReleasePanel
+        exam={results.exam}
+        unsettled={[
+          ...count(results.students.filter((s) => s.state === 'IN_PROGRESS').length, '受験中', '人'),
+          ...count(results.students.filter((s) => s.grading).length, '採点中', '人'),
+          ...count(staleTasks.reduce((n, t) => n + t.staleCount, 0), '変更後に再採点していない提出', '件'),
+          ...count((claims.data?.claims ?? []).filter((c) => c.status === 'PENDING').length, '未対応の申告', '件'),
+        ]}
+        onChanged={reload}
+      />
       <RegradeStatus job={regrade.job} error={regrade.error} />
       {staleTasks.length > 0 && !regrade.busy && (
         <div role="status" className="callout callout--warning mb-4 flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
