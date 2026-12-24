@@ -6,7 +6,8 @@ import type { Monaco } from './monacoLoader';
  * dark = the official "Monokai Pro" VS Code theme, light = Solarized Light
  * (Ethan Schoonover's palette with its usual syntax mapping), white / black =
  * GitHub Light / Dark syntax colors on pure white / black. Syntax colors
- * are the palettes' own; only the page's accents are deepened for contrast.
+ * keep the palettes' hues; those too faint on their background are deepened
+ * (lightened on dark) to 4.5:1, line numbers to 3:1 (src/lib/theme.test.ts).
  */
 interface EditorThemeSpec {
   // The name it's registered under in Monaco.
@@ -39,11 +40,11 @@ const MONOKAI_PRO_DARK: EditorThemeSpec = {
   colors: {
     background: '#2d2a2e',
     foreground: '#fcfcfa',
-    lineNumber: '#5b595c',
+    lineNumber: '#757476',
     selection: '#c1c0c026',
   },
   rules: {
-    comment: '#727072',
+    comment: '#929192',
     string: '#ffd866',
     keyword: '#ff6188',
     storage: '#ff6188',
@@ -57,30 +58,30 @@ const MONOKAI_PRO_DARK: EditorThemeSpec = {
   },
 };
 
-// Solarized Light. Foreground is base01 rather than base00 and comments base0
-// rather than base1: Solarized's own values are faint on base3 (about 4:1 and
-// 2.5:1), and students read starter-code comments as instructions.
+// Solarized Light. Foreground is base01 rather than base00 and the syntax
+// colors are darker than Solarized's own, which are faint on base3 (2.5:1 to
+// 4.3:1): students read starter-code comments as instructions.
 const SOLARIZED_LIGHT: EditorThemeSpec = {
   name: 'solarized-light',
   base: 'vs',
   colors: {
     background: '#fdf6e3',
     foreground: '#586e75',
-    lineNumber: '#93a1a1',
+    lineNumber: '#849191',
     selection: '#0736421f',
   },
   rules: {
-    comment: '#839496',
-    string: '#2aa198',
-    keyword: '#859900',
-    storage: '#859900',
-    storageType: '#b58900',
-    number: '#d33682',
-    function: '#268bd2',
-    type: '#b58900',
-    constant: '#cb4b16',
-    tag: '#268bd2',
-    attribute: '#b58900',
+    comment: '#667375',
+    string: '#217e77',
+    keyword: '#687700',
+    storage: '#687700',
+    storageType: '#8f6c00',
+    number: '#c8337b',
+    function: '#2076b3',
+    type: '#8f6c00',
+    constant: '#c34815',
+    tag: '#2076b3',
+    attribute: '#8f6c00',
   },
 };
 

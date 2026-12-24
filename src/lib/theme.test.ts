@@ -70,6 +70,15 @@ for (const { id } of THEMES) {
     assert.equal(EDITOR_THEMES[id].colors.background, palette(id).bg);
   });
 
+  test(`${id}: code, comments and line numbers in the editor are readable`, () => {
+    const { colors, rules } = EDITOR_THEMES[id];
+    const low = Object.entries({ foreground: colors.foreground, ...rules, lineNumber: colors.lineNumber })
+      .map(([name, color]) => ({ name, ratio: contrast(color, colors.background) }))
+      .filter(({ name, ratio }) => ratio < (name === 'lineNumber' ? 3 : 4.5))
+      .map(({ name, ratio }) => `${name}: ${ratio.toFixed(2)}`);
+    assert.deepEqual(low, []);
+  });
+
   test(`${id}: text and control colors meet their contrast targets`, () => {
     const pal = palette(id);
     const low: string[] = [];
