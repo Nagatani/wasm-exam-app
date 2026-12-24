@@ -79,12 +79,8 @@ services:
       LAN_HOST: ${LAN_HOST:?run scripts/lan.sh}
     ports:
       # Every address of this host unless LAN_BIND_ADDRESS names one.
-      - target: 80
-        published: '80'
-        host_ip: ${LAN_BIND_ADDRESS:-}
-      - target: 443
-        published: '443'
-        host_ip: ${LAN_BIND_ADDRESS:-}
+      - '${LAN_BIND_ADDRESS:-0.0.0.0}:80:80'
+      - '${LAN_BIND_ADDRESS:-0.0.0.0}:443:443'
     volumes:
       # The CA's private key is in here. Losing it means installing a new
       # certificate on every PC.

@@ -301,6 +301,8 @@ jobs:
           echo "LAN_IP=$ip" >> "$GITHUB_ENV"
           echo "LAN_BIND_ADDRESS=$ip" >> "$GITHUB_ENV"
       - run: scripts/lan.sh up "$LAN_IP" && grep -qx RECORD_CLIENT_IP=true .env.lan
+      - name: The default publishes on every address
+        run: test "$(LAN_BIND_ADDRESS= scripts/lan.sh compose config | grep -c 'host_ip: 0.0.0.0')" = 2
       - name: The certificate from the page is enough for the smoke test
         run: |
           curl -fsS "http://$LAN_IP/" | grep -q "https://$LAN_IP/"
