@@ -1,0 +1,112 @@
+# Everything for a LAN on one host: PostgreSQL, the judge, the app server and
+# an HTTPS proxy with its own CA, which also hands out the CA's certificate on
+# http://LAN_HOST/. Run it with scripts/lan.sh, which writes .env.lan
+# (docs/network-setup.md「まとめて構築する」).
+#
+# judge and server are docker-compose.prod.yml's (`extends`), so limits and
+# isolation are defined once. The project name is its own: nothing here shares
+# containers or volumes with the other two compose files.
+name: wasm-exam-lan
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+    environment:
+      POSTGRES_DB: wasm_exam
+      POSTGRES_USER: wasm_exam
+      POSTGRES_PASSWORD: ${LAN_DB_PASSWORD:?run scripts/lan.sh}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'wasm_exam', '-h', '127.0.0.1']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Only the server reaches it: no published port, and not the judge.
+    networks:
+      - data
+
+  judge:
+    extends:
+      file: docker-compose.prod.yml
+      service: judge
+    image: wasm-exam-lan-judge:${APP_VERSION:-latest}
+
+  server:
+    extends:
+      file: docker-compose.prod.yml
+      service: server
+    image: wasm-exam-lan-server:${APP_VERSION:-latest}
+    build:
+      args:
+        SELF_HOST_RUNTIMES: ${SELF_HOST_RUNTIMES:-1}
+    env_file: !reset []
+    environment:
+      DATABASE_URL: postgresql://wasm_exam:${LAN_DB_PASSWORD:?run scripts/lan.sh}@db:5432/wasm_exam
+      CORS_ORIGIN: https://${LAN_HOST:?run scripts/lan.sh}
+      NODE_ENV: production
+      ALLOW_SIGNUP: 'false'
+      TRUST_PROXY: '1'
+      # scripts/lan.sh sets false on Docker Desktop, which hides the address.
+      RECORD_CLIENT_IP: ${RECORD_CLIENT_IP:-true}
+    # Reached through the proxy only.
+    ports: !reset []
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - data
+
+  proxy:
+    build: ./lan-proxy
+    image: wasm-exam-lan-proxy:${APP_VERSION:-latest}
+    restart: unless-stopped
+    logging: *logging
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      LAN_HOST: ${LAN_HOST:?run scripts/lan.sh}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      # The CA's private key is in here. Losing it means installing a new
+      # certificate on every PC.
+      - ca:/data
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      server:
+        condition: service_started
+    networks:
+      - public
+
+volumes:
+  pgdata:
+  uploads:
+  ca:
+
+networks:
+  # judge + server, no route out (see docker-compose.prod.yml).
+  internal:
+    internal: true
+  # db + server.
+  data:
+    internal: true
+  # proxy + server.
+  public:

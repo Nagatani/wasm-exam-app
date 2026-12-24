@@ -289,7 +289,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
 function deviceCsvCells({ devices, gradedAttemptNumber }: StudentResultRow): string[] {
   const own = devices.filter((d) => d.attemptNumber === gradedAttemptNumber);
   if (own.length === 0) return ['', ''];
-  return [String(new Set(own.map((d) => d.device)).size), [...new Set(own.map((d) => d.ip))].join(' ')];
+  return [String(new Set(own.map((d) => d.device)).size), [...new Set(own.map((d) => d.ip))].filter(Boolean).join(' ')];
 }
 
 const ATTEMPT_STATE_LABEL: Record<Api.AttemptState, string> = {

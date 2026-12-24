@@ -33,11 +33,12 @@ new_backup_file() {
 
 # Topology B: tar on the `uploads` volume, through the image and volumes of the
 # server's container — running or stopped, so also during a restore.
+# (PROD_COMPOSE_FILE: scripts/lan.sh points it at docker-compose.lan.yml.)
 prod_tar() {
-  local id
-  id="$(cd "$SERVER_DIR/.." && docker compose -f docker-compose.prod.yml ps -aq server | head -n 1)"
+  local id file="${PROD_COMPOSE_FILE:-docker-compose.prod.yml}"
+  id="$(cd "$SERVER_DIR/.." && docker compose -f "$file" ps -aq server | head -n 1)"
   if [ -z "$id" ]; then
-    echo "No 'server' container of docker-compose.prod.yml here: the images can't be reached." >&2
+    echo "No 'server' container of $file here: the images can't be reached." >&2
     echo "(Stop it with 'stop', not 'down', before a restore.)" >&2
     return 1
   fi

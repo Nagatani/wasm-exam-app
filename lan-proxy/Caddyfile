@@ -1,0 +1,42 @@
+{
+	admin off
+	# Port 80 is the certificate page below, not only a redirect.
+	auto_https disable_redirects
+	# A browser opening https://<IP address> sends no server name.
+	default_sni {$LAN_HOST}
+	skip_install_trust
+	pki {
+		ca local {
+			root {
+				cert /data/lan-ca/root.crt
+				key /data/lan-ca/root.key
+			}
+		}
+	}
+}
+
+# Only what entrypoint.sh put into /srv/setup: the page and the certificate.
+http:// {
+	@setup path / /exam-root.crt
+	handle @setup {
+		root * /srv/setup
+		header Cache-Control no-cache
+		header X-Content-Type-Options nosniff
+		@crt path /exam-root.crt
+		header @crt Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		redir https://{$LAN_HOST}{uri}
+	}
+}
+
+https://{$LAN_HOST} {
+	tls internal
+	encode zstd gzip
+	reverse_proxy server:4000 {
+		transport http {
+			keepalive 60s
+		}
+	}
+}

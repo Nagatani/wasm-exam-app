@@ -2,7 +2,7 @@
 
 講義で使う本番環境の構築・設定・運用の手順です。開発環境は [README の「開発環境」](../README.md#開発環境) を参照してください。
 
-インターネットに公開するか、学内 LAN だけで使うかで変わる設定（`DATABASE_URL`・`CORS_ORIGIN`・証明書・ファイアウォール）は、[公開方法ごとの設定](./network-setup.md)に手順があります。
+インターネットに公開するか、学内 LAN だけで使うかで変わる設定（`DATABASE_URL`・`CORS_ORIGIN`・証明書・ファイアウォール）は、[公開方法ごとの設定](./network-setup.md)に手順があります。学内 LAN だけで使う環境は、DB と証明書も含めて[コマンド1つで構築](./network-setup.md#まとめて構築する)できます。
 
 ## 構成
 
@@ -210,6 +210,7 @@ npm run deploy
 | `NODE_ENV` | なし（構成B のイメージは `production`） | `production` でセッション Cookie に `Secure` が付く（HTTPS 必須） |
 | `CORS_ORIGIN` | `http://localhost:5173` | 画面を配信するオリジン。生徒が開く URL のホスト名まで（[書き方](./network-setup.md#cors_origin)） |
 | `TRUST_PROXY` | `false` | 信頼するリバースプロキシの段数（[ログイン・アカウントの保護](#ログインアカウントの保護)） |
+| `RECORD_CLIENT_IP` | `true` | `false` で、「受験した端末」に IP アドレスを記録しない（[Docker Desktop で動かす場合](./network-setup.md#docker-desktop-で動かす場合)） |
 | `ALLOW_SIGNUP` | `true` | `false` で新規登録を閉じる（同上） |
 | `LOGIN_MAX_FAILURES` / `LOGIN_MAX_FAILURES_PER_IP` / `LOGIN_LOCKOUT_MINUTES` | 10 / 300 / 15 | ログイン失敗の上限（学籍番号と IP の組 / IP 全体）とロックの分数（同上） |
 | `DISPLAY_TIME_ZONE` | `Asia/Tokyo` | 成績 CSV の提出日時のタイムゾーン |

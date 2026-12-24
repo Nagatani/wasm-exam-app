@@ -32,7 +32,7 @@ const TEST_CLIENT_DIST = path.join(os.tmpdir(), 'wasm-exam-test-client-dist');
 // Settings the unit tests assert the documented defaults of (2 judge slots,
 // 4 grading workers, no judge URL, …): a shell that exports any of them must
 // not leak in.
-const UNIT_CLEARED_PREFIXES = ['JUDGE_', 'GRADING_', 'LOGIN_', 'SESSION_', 'CSP_', 'ALLOW_SIGNUP', 'TRUST_PROXY'];
+const UNIT_CLEARED_PREFIXES = ['JUDGE_', 'GRADING_', 'LOGIN_', 'SESSION_', 'CSP_', 'ALLOW_SIGNUP', 'TRUST_PROXY', 'RECORD_CLIENT_IP'];
 
 interface Suite {
   files: string[];

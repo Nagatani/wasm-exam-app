@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>はじめての設定</title>
+<style>
+:root { color-scheme: light dark; }
+body { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; font-family: system-ui, sans-serif; line-height: 1.8; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; margin-top: 2rem; }
+pre { overflow-x: auto; padding: .75rem; border: 1px solid #8888; border-radius: 6px; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+.btn { display: inline-block; padding: .5rem 1.2rem; border-radius: 6px; background: #1d5fb8; color: #fff; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1>はじめての設定</h1>
+<p>この PC で試験・演習のサイトを使うには、最初に一度だけ、証明書を入れます。すでに入っている PC では、そのまま開けます。</p>
+<p><a class="btn" href="https://@HOST@/">サイトを開く</a></p>
+
+<h2>1. 証明書を入れる</h2>
+<p><strong>共用の PC では、管理者が入れます。</strong>個人の PC に入れるかどうかは、担当の先生の指示に従ってください。</p>
+<details open>
+<summary>Windows</summary>
+<p>コマンドプロンプトで次を実行し、確認の画面で「はい」を選びます。表示された拇印（sha1）が、下の値と同じことを確かめてください。</p>
+<pre><code>curl -o "%TEMP%\exam-root.crt" http://@HOST@/exam-root.crt &amp;&amp; certutil -user -addstore Root "%TEMP%\exam-root.crt"</code></pre>
+<p>PC のすべての利用者に入れる場合は、管理者として開いたコマンドプロンプトで、<code>-user</code> を外して実行します。</p>
+</details>
+<details>
+<summary>macOS</summary>
+<p>ターミナルで次を実行します。</p>
+<pre><code>curl -o /tmp/exam-root.crt http://@HOST@/exam-root.crt &amp;&amp; openssl x509 -in /tmp/exam-root.crt -noout -fingerprint -sha256</code></pre>
+<p>表示された値が下の SHA-256 と同じことを確かめてから、次を実行します。</p>
+<pre><code>security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db /tmp/exam-root.crt</code></pre>
+</details>
+<details>
+<summary>Linux（Chrome / Chromium）</summary>
+<p><code>certutil</code>（Debian / Ubuntu では <code>libnss3-tools</code>）を入れてから、次を実行します。</p>
+<pre><code>curl -o /tmp/exam-root.crt http://@HOST@/exam-root.crt
+openssl x509 -in /tmp/exam-root.crt -noout -fingerprint -sha256
+mkdir -p ~/.pki/nssdb
+certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n wasm-exam-lan -i /tmp/exam-root.crt</code></pre>
+</details>
+<details>
+<summary>Firefox で警告が出る場合</summary>
+<p><a href="/exam-root.crt">証明書をダウンロード</a>し、設定の「証明書を表示」→「認証局証明書」→「読み込む」で選び、「この認証局によるウェブサイトの識別を信頼する」にチェックを入れます。</p>
+</details>
+
+<h2>2. ブラウザを開き直す</h2>
+<p>ブラウザをすべて閉じてから開き、<a href="https://@HOST@/">https://@HOST@/</a> を開きます。警告が出たら、先へ進まずに先生に知らせてください。</p>
+
+<h2>証明書の確認用の値</h2>
+<p>先生から知らされた値と同じことを確かめます。違うときは、入れないでください。</p>
+<p>SHA-1（Windows の「拇印」）<br><code>@SHA1@</code></p>
+<p>SHA-256<br><code>@SHA256@</code></p>
+<p>この証明書で信頼されるのは <code>@HOST@</code> だけです。ほかのサイトには使えません。</p>
+</body>
+</html>

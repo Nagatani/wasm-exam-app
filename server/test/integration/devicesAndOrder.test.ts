@@ -59,6 +59,27 @@ describe('受験した端末', () => {
     expect(await count('attempt_devices')).toBe(1);
   });
 
+  it('leaves the address out with RECORD_CLIENT_IP=false, and still tells the browsers apart', async () => {
+    process.env.RECORD_CLIENT_IP = 'false';
+    try {
+      const { client: teacher } = await signupTeacher();
+      const one = await signup('s001');
+      const two = await signup('s002');
+      const { examId, tasks } = await createExam(teacher, {});
+      for (const who of [one, two]) {
+        await who.client.post(`/api/student/exams/${examId}/attempts`);
+        await who.client.put(`/api/student/tasks/${tasks[0]!.id}/draft`, draftBody(CODE));
+        await submitAndGrade(who.client, examId);
+      }
+      const rows = await all('attempt_devices');
+      expect(rows.map((r) => r.ip)).toEqual(['', '']);
+      expect(new Set(rows.map((r) => r.deviceId)).size).toBe(2);
+      expect((await teacher.get(`/api/exams/${examId}/results/csv`)).text).not.toContain('127.0.0.1');
+    } finally {
+      delete process.env.RECORD_CLIENT_IP;
+    }
+  });
+
   it('keeps the browser’s id over a logout and another login', async () => {
     const { client, password } = { ...(await signup('s001')), password: 'password123' };
     const id = client.cookieValue('device_id');

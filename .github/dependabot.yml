@@ -38,6 +38,12 @@ updates:
       - dependency-name: node
         update-types: ['version-update:semver-major']
 
+  # The HTTPS proxy of docker-compose.lan.yml (Caddy).
+  - package-ecosystem: docker
+    directory: /lan-proxy
+    schedule:
+      interval: monthly
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
