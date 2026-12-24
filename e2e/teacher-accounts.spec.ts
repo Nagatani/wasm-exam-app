@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher, PASSWORD } from './helpers';
 
 // Account upkeep in the browser: a roster's preview and what it leaves out,

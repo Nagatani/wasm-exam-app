@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher } from './helpers';
 
 // A released exam result: the student opens a task's detail from the result

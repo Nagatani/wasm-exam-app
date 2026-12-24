@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher } from './helpers';
 
 // 成績一覧: the class × its exams and practice sets, one student's record from

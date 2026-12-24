@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { apiLogin, apiLoginTeacher } from './helpers';
+import { expect, test } from './test';
+import { apiLogin, apiLoginTeacher, waitForEditor } from './helpers';
 
 // Per-exam edit rights in the browser: a teacher who neither created nor
 // co-edits an exam (and isn't an administrator) sees it read-only; once added
@@ -49,7 +49,7 @@ test('a teacher who only views an exam gets a read-only page until added as a co
   await page.getByRole('link', { name: /閲覧する問題/ }).click();
   await expect(page.getByRole('status').filter({ hasText: '閲覧のみ' })).toBeVisible();
   await expect(page.getByRole('button', { name: '基本情報を保存' })).toBeDisabled();
-  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await waitForEditor(page);
   expect(
     await page.evaluate(() =>
       (window as any).monaco.editor.getEditors().every((e: any) => e.getRawOptions().readOnly === true),
@@ -65,7 +65,7 @@ test('a teacher who only views an exam gets a read-only page until added as a co
   await expect(page.getByRole('status').filter({ hasText: '閲覧のみ' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: '担当教員' })).toContainText(VIEWER);
   await page.goto(`/teacher/exams/${exam.id}/tasks/${task.id}`);
-  await page.waitForFunction(() => (window as any).monaco?.editor.getEditors().length > 0);
+  await waitForEditor(page);
   expect(
     await page.evaluate(() =>
       (window as any).monaco.editor.getEditors().every((e: any) => e.getRawOptions().readOnly === false),

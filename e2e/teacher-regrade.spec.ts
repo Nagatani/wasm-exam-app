@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher } from './helpers';
 
 // A test case corrected after the exam: the editor and the results say that

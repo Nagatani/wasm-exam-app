@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLoginTeacher } from './helpers';
 
 // A finished year: its exams go to the new class, and the old class leaves the

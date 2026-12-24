@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, TEACHER } from './helpers';
 
 // Browser ↔ judge grading parity: the same programs are run by the browser ("実行" preview) and by the judge

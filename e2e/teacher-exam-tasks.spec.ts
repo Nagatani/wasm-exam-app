@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLoginTeacher } from './helpers';
 
 // The exam's 問題 tab: points in the list, a task's … menu, the publish check

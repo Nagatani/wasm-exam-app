@@ -56,12 +56,15 @@ export function SandboxPage() {
 
       <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
-          <label className="field-label">C言語ソースコード</label>
+          <p className="field-label">C言語ソースコード</p>
           <CodeEditor value={source} onChange={setSource} language="c" height={320} />
         </div>
         <div>
-          <label className="field-label">標準入力（stdin）</label>
+          <label htmlFor="sandbox-stdin" className="field-label">
+            標準入力（stdin）
+          </label>
           <textarea
+            id="sandbox-stdin"
             className="input h-[320px] w-full font-mono text-sm"
             value={stdin}
             onChange={(e) => setStdin(e.target.value)}

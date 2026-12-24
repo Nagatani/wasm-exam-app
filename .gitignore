@@ -12,6 +12,8 @@ dist
 dist-ssr
 # Playwright E2E (playwright.config.ts): frontend build + reports
 .e2e-dist
+.check-dist
+.check-logs
 test-results
 playwright-report
 *.local

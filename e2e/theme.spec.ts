@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { apiLoginTeacher } from './helpers';
 
 // 表示テーマ: four themes, chosen in the menu or on /settings, applied to the

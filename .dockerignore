@@ -19,6 +19,8 @@ dist-ssr
 # Dumps contain personal data; test output and the E2E build aren't needed.
 server/backups
 .e2e-dist
+.check-dist
+.check-logs
 playwright-report
 test-results
 *.log

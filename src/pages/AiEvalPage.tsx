@@ -61,7 +61,7 @@ function ModelSelect({
     <label className="flex items-center gap-2 text-sm">
       <span className="shrink-0 font-semibold">{label}</span>
       <select
-        className="input input--sm"
+        className="input input--sm min-w-0"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ModelPresetId)}
