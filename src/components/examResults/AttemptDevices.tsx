@@ -15,7 +15,7 @@ export function AttemptDevices({ student }: { student: StudentResultRow }) {
             {several && <span className="text-muted">{d.attemptNumber}回目</span>}
             <span className="font-bold">端末{d.device}</span>
             <span title={d.userAgent}>{describeUserAgent(d.userAgent)}</span>
-            <span className="tabular-nums">{d.ip}</span>
+            <span className="tabular-nums">{d.ip || 'IP アドレスは記録なし'}</span>
             <span className="tabular-nums text-muted">
               {formatDateTime(d.firstSeenAt)}〜{formatTime(d.lastSeenAt)}
             </span>

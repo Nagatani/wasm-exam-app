@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { SIGNAL_LIMITS as L } from '../../../shared/attemptSignals.js';
 import type { AttemptSignal, SignalKind } from '../../../shared/attemptSignals.js';
 import type { AttemptDeviceView } from '../../../shared/apiTypes.js';
+import { config } from '../config.ts';
 import { getCookie } from './cookies.ts';
 import { sql } from './db.ts';
 import type { AttemptDevice } from './dbTypes.ts';
@@ -48,7 +49,8 @@ function deviceIdOf(req: Request): string {
  */
 export async function recordDevice(req: Request, examId: string): Promise<void> {
   const deviceId = deviceIdOf(req);
-  const ip = (req.ip ?? '').replace(/^::ffff:(?=\d+\.)/i, '').slice(0, 64);
+  // '' = not recorded.
+  const ip = !config.recordClientIp() ? '' : (req.ip ?? '').replace(/^::ffff:(?=\d+\.)/i, '').slice(0, 64);
   const userAgent = (req.headers['user-agent'] ?? '').slice(0, 300);
   const now = new Date();
   try {
@@ -130,9 +132,10 @@ export function deviceSignals(rows: DeviceRow[]): Map<string, AttemptSignal[]> {
   // One class after the other on a PC room's machines is no sign of anything.
   const sharing = [...attempts.values()].filter((own) => own.some(isShared)).length;
   const roomShared = wholeClass && sharing >= attempts.size * L.sharedDeviceMaxShare;
-  // The network nearly everyone was in, if there is one.
+  // The network nearly everyone was in, if there is one ('' = no address recorded).
+  const located = rows.filter((r) => r.ip !== '');
   const usual = wholeClass
-    ? [...groupBy(rows, (r) => networkOf(r.ip))].find(
+    ? [...groupBy(located, (r) => networkOf(r.ip))].find(
         ([, own]) => new Set(own.map((r) => r.attemptId)).size >= attempts.size * L.networkShare,
       )?.[0]
     : undefined;
@@ -146,7 +149,7 @@ export function deviceSignals(rows: DeviceRow[]): Map<string, AttemptSignal[]> {
       const others = new Set(own.filter(isShared).flatMap((r) => [...studentsOf.get(r.deviceId)!]));
       others.delete(own[0]!.studentNumber);
       if (others.size > 0 && !roomShared) add('SHARED_DEVICE', `${[...others].sort().join('、')} と同じ端末`);
-      const elsewhere = new Set(own.filter((r) => networkOf(r.ip) !== usual).map((r) => r.ip));
+      const elsewhere = new Set(own.filter((r) => r.ip !== '' && networkOf(r.ip) !== usual).map((r) => r.ip));
       if (usual !== undefined && elsewhere.size > 0) add('OTHER_NETWORK', [...elsewhere].join('、'));
       return [attemptId, signals] as const;
     }),

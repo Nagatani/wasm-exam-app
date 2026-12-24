@@ -187,7 +187,7 @@ activity_logs  studentId, examId, taskId, attemptId? (NULL = practice; ON DELETE
                events jsonb (the latest 500, server-clock times) + droppedEvents
 attempt_devices attemptId, deviceId, ip (primary key; CASCADE), userAgent, firstSeenAt, lastSeenAt — 受験した端末 (`lib/attemptDevices.ts`):
                `recordDevice()` in every student route of an attempt in progress (≤1 write a minute per device, never fails the
-               request); deviceId = the `device_id` cookie set at login, which a logout keeps. Teachers only; kept as long as
+               request); deviceId = the `device_id` cookie set at login, which a logout keeps; ip '' = not recorded (`RECORD_CLIENT_IP=false`, set by `scripts/lan.sh` on Docker Desktop, where everyone has one address). Teachers only; kept as long as
                the results, deleted by `anonymize-users`
 signal_reviews examId, studentId, attemptId? (NULL = practice; CASCADE), reviewed text[] ("KIND:taskId"), note, reviewedById? —
                気になる点 a teacher has looked into; one row per attempt, or per student × practice set (partial uniques)

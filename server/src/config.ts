@@ -100,6 +100,10 @@ export const config = {
   // address), `true` = every hop. The login rate limit keys on that IP.
   trustProxy: () => trustProxyHops() ?? 0,
 
+  // 受験した端末 with the client's address. false where the server can't see
+  // it: Docker Desktop shows one address for everyone (scripts/lan.sh).
+  recordClientIp: () => (raw('RECORD_CLIENT_IP') ?? 'true').toLowerCase() !== 'false',
+
   // ---- exports ---------------------------------------------------------------
   // Time zone of the dates in the results CSV (the pages use the browser's).
   displayTimeZone: () => {

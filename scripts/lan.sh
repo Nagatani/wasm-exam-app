@@ -59,6 +59,18 @@ create_env() {
   )
 }
 
+# Docker Desktop hands every connection over from one address of its own, which
+# would be recorded as each student's (docs/network-setup.md).
+set_record_ip() {
+  local record=true
+  grep -q '^RECORD_CLIENT_IP=' "$ENV_FILE" && return 0
+  if [ "$(docker info --format '{{.OperatingSystem}}')" = 'Docker Desktop' ]; then
+    record=false
+    echo "Docker Desktop で動いているため、受験した端末の IP アドレスは記録しません。"
+  fi
+  printf 'RECORD_CLIENT_IP=%s\n' "$record" >>"$ENV_FILE"
+}
+
 wait_for_server() {
   local _
   for _ in $(seq 1 60); do
@@ -112,6 +124,7 @@ up() {
   elif [ -n "$host" ] && [ "$host" != "$(env_value LAN_HOST)" ]; then
     fail "この環境は $(env_value LAN_HOST) 用です。変える手順は docs/network-setup.md の「URL を変える」にあります。"
   fi
+  set_record_ip
   host="$(env_value LAN_HOST)"
   if [ "${LAN_NO_BUILD:-}" = 1 ]; then build=(--no-build); fi
 

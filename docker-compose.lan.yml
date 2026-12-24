@@ -54,6 +54,8 @@ services:
       NODE_ENV: production
       ALLOW_SIGNUP: 'false'
       TRUST_PROXY: '1'
+      # scripts/lan.sh sets false on Docker Desktop, which hides the address.
+      RECORD_CLIENT_IP: ${RECORD_CLIENT_IP:-true}
     # Reached through the proxy only.
     ports: !reset []
     depends_on:
