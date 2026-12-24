@@ -10,6 +10,7 @@ import { PageError } from '../components/layout/PageError';
 import { ExamPageHeader } from '../components/examDetail/ExamPageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { SubmissionTaskCard } from '../components/examResults/SubmissionTaskCard';
+import { SimilarSubmissions } from '../components/examResults/SimilarSubmissions';
 import { VerdictFilters } from '../components/examResults/VerdictFilters';
 import { useFeedbackDrafts } from '../hooks/useFeedbackDrafts';
 import { usePolledData } from '../hooks/usePolledData';
@@ -164,6 +165,8 @@ export function SubmissionReviewPage() {
             氏名を隠す
           </label>
         </search>
+
+        <SimilarSubmissions key={filters.taskId} examId={results.exam.id} taskId={filters.taskId} hideNames={hideNames} />
 
         {!student ? (
           <p className="text-muted">{waitingForTestCase ? (detailError ?? '読み込み中...') : '条件に一致する提出がありません。'}</p>

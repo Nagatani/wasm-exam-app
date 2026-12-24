@@ -106,6 +106,8 @@ test('a lecture: class, authoring, exam, practice, grading and results', async (
   await page.getByRole('button', { name: '+ 新規クラス' }).click();
   await page.getByLabel('クラス名').fill(COURSE);
   await page.getByRole('button', { name: '作成する' }).click();
+  // Until then the panel is another class's, left by an earlier spec.
+  await expect(page.getByRole('heading', { name: COURSE, level: 2 })).toBeVisible();
   await page.getByRole('button', { name: '+ 生徒を追加' }).click();
   await page.getByLabel('学籍番号,氏名（1行に1人・CSV可）').fill('flow01,通し 太郎\nflow02,通し 花子');
   await page.getByRole('button', { name: '2名のアカウントを作成' }).click();

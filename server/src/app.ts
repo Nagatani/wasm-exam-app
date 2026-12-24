@@ -13,6 +13,7 @@ import { authRouter } from './routes/auth.ts';
 import { adminRouter } from './routes/admin.ts';
 import { examsRouter } from './routes/exams.ts';
 import { coursesRouter } from './routes/courses.ts';
+import { assistRouter } from './routes/assist.ts';
 import { announcementsRouter } from './routes/announcements.ts';
 import { studentsRouter } from './routes/students.ts';
 import { tasksRouter } from './routes/tasks.ts';
@@ -119,6 +120,7 @@ export function createRoutes(): Router {
   app.use('/api/tasks', tasksRouter);
   app.use('/api/task-bank', taskBankRouter);
   app.use('/api/test-cases', testCasesRouter);
+  app.use('/api/student/assist', assistRouter);
   app.use('/api/student/practice', practiceRouter);
   app.use('/api/student', studentRouter);
   app.use('/api/uploads', uploadsRouter);

@@ -36,6 +36,7 @@ import { IssuedPasswordDialog, type IssuedPassword } from '../components/account
 import { NameDifferences } from '../components/accounts/NameDifferences';
 import { RenameAccountDialog } from '../components/accounts/RenameAccountDialog';
 import { ErrorText } from '../components/ErrorText';
+import { CourseAssistants } from '../components/teacher/CourseAssistants';
 import { CopyExamsDialog } from '../components/teacher/CopyExamsDialog';
 import { useNavigate, useParams } from '../lib/routerContext';
 
@@ -700,6 +701,12 @@ function CourseRosterPanel({
               </ul>
             </div>
           )}
+
+          <CourseAssistants
+            courseId={courseId}
+            assistants={detail.assistants}
+            onChange={(assistants) => setDetail((d) => d && { ...d, assistants })}
+          />
         </>
       )}
 

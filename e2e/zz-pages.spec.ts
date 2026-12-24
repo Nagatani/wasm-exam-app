@@ -11,7 +11,7 @@ import { apiLogin, apiLoginTeacher } from './helpers';
 const STUDENT = 'pages01';
 
 interface Seed {
-  exam: string; task: string; answering: { exam: string; task: string }; practice: string; practiceTask: string; course: string; student: string;
+  exam: string; task: string; answering: { exam: string; task: string }; practice: string; practiceTask: string; course: string; student: string; assisted: string;
 }
 
 async function seed(teacher: APIRequestContext, student: APIRequestContext): Promise<Seed> {
@@ -40,6 +40,11 @@ async function seed(teacher: APIRequestContext, student: APIRequestContext): Pro
   const exam = await make('EXAM');
   const answering = await make('EXAM', '受験中');
   const practice = await make('PRACTICE');
+  // The student is a TA of another course.
+  const other = (await post('/api/courses', { name: '担当クラス' })).course;
+  await post(`/api/courses/${other.id}/assistants`, { studentNumber: STUDENT });
+  const assisted = (await post('/api/exams', { title: '担当クラスの演習', mode: 'PRACTICE', courseId: other.id })).exam.id as string;
+  await teacher.patch(`/api/exams/${assisted}`, { data: { status: 'PUBLISHED' } });
   await post('/api/announcements', { title: 'お知らせ', body: '本文 https://example.com/' });
 
   await student.post(`/api/student/exams/${exam.exam}/attempts`);
@@ -52,7 +57,7 @@ async function seed(teacher: APIRequestContext, student: APIRequestContext): Pro
   // A second one, for the page of an attempt under way.
   await student.post(`/api/student/exams/${answering.exam}/attempts`);
   return {
-    ...exam, answering, practice: practice.exam, practiceTask: practice.task, course: course.id, student: user.id,
+    ...exam, answering, practice: practice.exam, practiceTask: practice.task, course: course.id, student: user.id, assisted,
   };
 }
 
@@ -72,6 +77,8 @@ const PAGES = (s: Seed): Record<'anyone' | 'student' | 'teacher', Record<string,
     '/student/practice': ['/student/practice'],
     '/student/records': ['/student/records'],
     '/student/announcements': ['/student/announcements'],
+    '/student/assist': ['/student/assist'],
+    '/student/assist/exams/:examId': [`/student/assist/exams/${s.assisted}`],
     '/student/exams/:examId/tasks/:taskId': [`/student/exams/${s.answering.exam}/tasks/${s.answering.task}`],
     '/student/exams/:examId/finished': [`/student/exams/${s.exam}/finished`],
     '/student/exams/:examId/result/tasks/:taskId': [`/student/exams/${s.exam}/result/tasks/${s.task}`],

@@ -1,5 +1,6 @@
 import type {
   TaskFailures, DeletionImpact } from '../types/exam';
+import type { SubmittedCode } from '../lib/similarCode';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
   CodeClaim,
@@ -207,6 +208,13 @@ export function deleteExamNotice(examId: string, noticeId: string) {
 // Where the class trips on one task (an exam's or a practice set's).
 export function getTaskFailures(examId: string, taskId: string) {
   return apiFetch<TaskFailures>(`/api/exams/${examId}/tasks/${taskId}/failures`);
+}
+
+// Every student's newest code for one task (src/lib/similarCode.ts).
+export function getSubmittedCodes(examId: string, taskId: string) {
+  return apiFetch<{ language: Language; starterCode: string; submissions: SubmittedCode[] }>(
+    `/api/exams/${examId}/tasks/${taskId}/submitted-codes`,
+  );
 }
 
 export function getSubmissionDetail(examId: string, studentId: string, attemptNumber?: number) {

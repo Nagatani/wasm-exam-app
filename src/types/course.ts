@@ -1,4 +1,6 @@
 export type {
+  AssistantView,
+  AssistedCourse,
   CourseGradeCell,
   CourseGradeItem,
   CourseGradeRow,
@@ -53,6 +55,8 @@ export interface CourseDetail {
   createdAt: string;
   archivedAt: string | null;
   students: CourseStudent[];
+  // TA: may see the course's progress (server/src/lib/assistants.ts).
+  assistants: { id: string; studentNumber: string; displayName: string }[];
   exams: { id: string; title: string; status: 'DRAFT' | 'PUBLISHED'; mode: 'EXAM' | 'PRACTICE'; hasRecords: boolean }[];
 }
 

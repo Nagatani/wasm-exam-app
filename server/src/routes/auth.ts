@@ -13,6 +13,7 @@ import {
   revokeSessionByToken,
 } from '../lib/session.ts';
 import { displayNameField, findUserByStudentNumber, studentNumberField, toPublicUser } from '../lib/users.ts';
+import { isAssistant } from '../lib/assistants.ts';
 import { STUDENT_NUMBER_MESSAGE } from '../../../shared/studentNumber.js';
 import { requireAuth } from '../middleware/auth.ts';
 import {
@@ -59,6 +60,8 @@ function signupAllowedByConfig(): boolean {
 async function isSignupOpen(): Promise<boolean> {
   return signupAllowedByConfig() || (await userCount()) === 0;
 }
+
+const profileOf = async (user: User) => ({ ...toPublicUser(user), isAssistant: await isAssistant(user.id) });
 
 async function userCount(): Promise<number> {
   const [{ n }] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM users`;
@@ -122,7 +125,7 @@ authRouter.post('/signup', async (req, res) => {
 
   const token = await createSession(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, cookieOptions());
-  res.status(201).json({ user: toPublicUser(user) });
+  res.status(201).json({ user: await profileOf(user) });
 });
 
 const WRONG_LOGIN = '学籍番号またはパスワードが正しくありません。';
@@ -168,7 +171,7 @@ authRouter.post('/login', async (req, res) => {
 
   const token = await createSession(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, cookieOptions());
-  res.json({ user: toPublicUser(user) });
+  res.json({ user: await profileOf(user) });
 });
 
 authRouter.post('/logout', async (req, res) => {
@@ -180,8 +183,8 @@ authRouter.post('/logout', async (req, res) => {
   res.status(204).end();
 });
 
-authRouter.get('/me', requireAuth, (req, res) => {
-  res.json({ user: toPublicUser(req.user!) });
+authRouter.get('/me', requireAuth, async (req, res) => {
+  res.json({ user: await profileOf(req.user!) });
 });
 
 // The forced first change right after logging in doesn't ask for the initial

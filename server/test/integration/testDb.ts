@@ -8,6 +8,7 @@ import type {
   AuditLog,
   CodeClaim,
   Course,
+  CourseAssistant,
   Enrollment,
   Exam,
   ExamAttempt,
@@ -42,6 +43,7 @@ interface Tables {
   password_reset_requests: PasswordResetRequest;
   courses: Course;
   enrollments: Enrollment;
+  course_assistants: CourseAssistant;
   exam_time_extensions: ExamTimeExtension;
   exam_editors: ExamEditor;
   exam_objectives: ExamObjective;

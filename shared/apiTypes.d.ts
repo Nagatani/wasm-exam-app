@@ -371,3 +371,48 @@ export interface StudentExamSummary<Time = string> {
   // being graded or while a retake is in progress).
   attempts: StudentAttemptRecord<Time>[];
 }
+
+// GET /api/student/assist/courses — the courses the caller is a TA of
+// (server/src/lib/assistants.ts), with their published exams.
+export interface AssistedCourse<Time = string> {
+  id: string;
+  name: string;
+  term: string | null;
+  exams: {
+    id: string;
+    title: string;
+    mode: 'EXAM' | 'PRACTICE';
+    opensAt: Time | null;
+    closesAt: Time | null;
+    dueAt: Time | null;
+  }[];
+}
+
+// GET /api/student/assist/exams/:examId — how far the students are; no score,
+// verdict or code.
+export type AssistantView<Time = string> =
+  | {
+      mode: 'EXAM';
+      title: string;
+      taskCount: number;
+      students: {
+        studentNumber: string;
+        displayName: string;
+        state: AttemptState;
+        // Of the attempt under way.
+        startedAt: Time | null;
+        deadline: Time | null;
+        submittedAt: Time | null;
+      }[];
+    }
+  | {
+      mode: 'PRACTICE';
+      title: string;
+      tasks: { id: string; title: string; order: number }[];
+      students: {
+        studentNumber: string;
+        displayName: string;
+        lastSubmittedAt: Time | null;
+        tasks: { taskId: string; solved: boolean; submissionCount: number }[];
+      }[];
+    };

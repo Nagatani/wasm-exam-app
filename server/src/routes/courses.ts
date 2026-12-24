@@ -9,6 +9,8 @@ import { copyExamsToCourse } from '../lib/examCopy.ts';
 import { courseGradesCsv, getCourseGrades, getCourseStudentRecord } from '../lib/courseGrades.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { recordAudit } from '../lib/auditLog.ts';
+import { addAssistant, courseAssistants, removeAssistant } from '../lib/assistants.ts';
+import { findUserByStudentNumber, studentNumberField } from '../lib/users.ts';
 
 export const coursesRouter = createRouter();
 
@@ -66,6 +68,7 @@ coursesRouter.get('/:courseId', async (req, res) => {
       createdAt: course.createdAt,
       archivedAt: course.archivedAt,
       students,
+      assistants: await courseAssistants(course.id),
       exams,
     },
   });
@@ -215,5 +218,19 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
 
 coursesRouter.delete('/:courseId/enrollments/:userId', async (req, res) => {
   await sql`DELETE FROM enrollments WHERE "courseId" = ${req.params.courseId} AND "userId" = ${req.params.userId}`;
+  res.status(204).end();
+});
+
+// TA (lib/assistants.ts): may see the course's progress, nothing else.
+coursesRouter.post('/:courseId/assistants', async (req, res) => {
+  const { studentNumber } = parseRequest(z.object({ studentNumber: studentNumberField }), req.body);
+  const user = await findUserByStudentNumber(studentNumber);
+  if (!user) throw notFound('その学籍番号のアカウントが見つかりません。');
+  await addAssistant(req.user!, req.params.courseId, user);
+  res.status(201).json({ assistants: await courseAssistants(req.params.courseId) });
+});
+
+coursesRouter.delete('/:courseId/assistants/:userId', async (req, res) => {
+  await removeAssistant(req.user!, req.params.courseId, req.params.userId);
   res.status(204).end();
 });

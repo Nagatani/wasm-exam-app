@@ -1,5 +1,5 @@
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
-import type { CourseDetail, CourseGrades, CourseStudentRecord, CourseSummary, EnrollResult } from '../types/course';
+import type { AssistantView, AssistedCourse, CourseDetail, CourseGrades, CourseStudentRecord, CourseSummary, EnrollResult } from '../types/course';
 
 export function listCourses() {
   return apiFetch<{ courses: CourseSummary[] }>('/api/courses');
@@ -61,4 +61,24 @@ export function enrollStudents(courseId: string, studentNumbers: string[]) {
 
 export function unenrollStudent(courseId: string, userId: string) {
   return apiFetch<void>(`/api/courses/${courseId}/enrollments/${userId}`, { method: 'DELETE' });
+}
+
+export function addCourseAssistant(courseId: string, studentNumber: string) {
+  return apiFetch<{ assistants: CourseDetail['assistants'] }>(`/api/courses/${courseId}/assistants`, {
+    method: 'POST',
+    body: JSON.stringify({ studentNumber }),
+  });
+}
+
+export function removeCourseAssistant(courseId: string, userId: string) {
+  return apiFetch<void>(`/api/courses/${courseId}/assistants/${userId}`, { method: 'DELETE' });
+}
+
+// What a TA sees of the courses they assist.
+export function listAssistedCourses() {
+  return apiFetch<{ courses: AssistedCourse[] }>('/api/student/assist/courses');
+}
+
+export function getAssistantView(examId: string) {
+  return apiFetch<{ view: AssistantView }>(`/api/student/assist/exams/${examId}`);
 }
