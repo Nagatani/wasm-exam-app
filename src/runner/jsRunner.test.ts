@@ -71,3 +71,11 @@ describe('runJsProgram errors', () => {
     assert.equal(runJsProgram('throw "boom";', '').stderr, 'Uncaught boom');
   });
 });
+
+describe('runJsProgram: endless output', () => {
+  it('keeps enough to be over the output limit, and no more', () => {
+    const { ok, stdout } = runJsProgram('for (let i = 0; i < 300000; i++) print("0123456789");', '');
+    assert.equal(ok, true);
+    assert.ok(stdout.length >= 1_000_000 && stdout.length < 1_000_100, String(stdout.length));
+  });
+});

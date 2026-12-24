@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { capture, judgeHealthy, root } from './lib/docker.mjs';
+import { browserGroups } from './lib/browserGroups.mjs';
 
 const quick = process.argv.includes('--quick');
 const logs = path.join(root, '.check-logs');
@@ -46,21 +47,10 @@ async function phase(title, steps) {
   return results.every(Boolean);
 }
 
-// Each browser group has its own server and database. exam-access, exam-flow
-// and navigation share data and run in this order; the other spec files are
-// dealt out, so a new one is never forgotten.
-function browserGroups() {
-  const shared = ['exam-access', 'exam-flow', 'navigation'];
-  const others = readdirSync(path.join(root, 'e2e'))
-    .filter((f) => f.endsWith('.spec.ts'))
-    .map((f) => f.replace('.spec.ts', ''))
-    .filter((f) => !shared.includes(f));
-  // Three more groups: the long specs apart, the rest dealt out in turn.
-  const long = ['server-grading', 'zz-pages', 'zy-lecture-flow'].filter((f) => others.includes(f));
-  const rest = others.filter((f) => !long.includes(f));
-  const groups = [0, 1, 2].map((n) => [...rest.filter((_, i) => i % 3 === n), ...long.filter((_, i) => i % 3 === n)]);
-  return [shared, ...groups];
-}
+const integrationHalves = () => {
+  const files = readdirSync(path.join(root, 'server/test/integration')).filter((f) => f.endsWith('.test.ts'));
+  return [0, 1].map((n) => files.filter((_, i) => i % 2 === n).map((f) => `test/integration/${f}`));
+};
 
 if (!quick) {
   const db = await capture('docker', ['compose', 'ps', '--status', 'running', '--services']);
@@ -86,11 +76,15 @@ if (ok && !quick) {
   if (ok) {
     await phase('結合テストとブラウザの検査', [
       // Each suite has its own database; the integration tests don't use the judge.
-      ['server-integration', 'npm run test:integration'],
+      ...integrationHalves().map((files, i) => [
+        `server-integration-${i + 1}`,
+        `npm --prefix server run test:integration -- ${files.join(' ')}`,
+        { TEST_DATABASE_URL: `postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_check${i + 1}_test` },
+      ]),
       ['server-judge', 'npm run test:judge'],
       ...browserGroups().map((group, i) => [
         `e2e-${i + 1}`,
-        `npx playwright test --output=test-results/check-${i + 1} ${group.map((f) => `e2e/${f}.spec.ts`).join(' ')}`,
+        `npx playwright test --output=test-results/check-${i + 1} ${group.join(' ')}`,
         {
           E2E_PREBUILT: '1',
           E2E_PORT: String(4181 + i),

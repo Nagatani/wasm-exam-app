@@ -110,7 +110,7 @@
   - `E2E_RUNTIMES_DIR=<dir>` … `node scripts/fetch-runtimes.mjs <dir>` で取得した実行環境を `/runtimes` から配信するビルドで実行し、Chromium からは外部 CDN（jsDelivr・Wasmer）を名前解決できなくする。学内配信だけで Monaco・Python・C（`E2E_WITH_C=1` と併用）が動くことの確認に使う
 - E2E の spec は `@playwright/test` ではなく `./test` から `test` / `expect` を import します。どの spec でも、画面で捕捉されない例外・コンソールのエラー・5xx の応答があると失敗します。わざと起こす spec は `test.use({ expectedProblems: [/…/] })` で書きます。
 - `e2e/zy-lecture-flow.spec.ts` は、授業の流れ（クラスと名簿 → 作問・検証・公開 → 初回ログイン・受験・演習 → 採点結果の確認・コメント・公開 → 生徒の確認）を画面の操作だけで通します。`e2e/zz-pages.spec.ts` は、`App.tsx` の全ページを PC とスマートフォンの幅で開き、見出し・横はみ出し・ボタンや入力欄の名前などを確かめます。ページを足すと、一覧への追加を求めて失敗します。
-- `server/test/integration/routeContract.test.ts` は、登録されているすべての API について、権限（401 / 403）と、極端な入力で 500 にならないことを確かめます。書き込みの API を足したら、同じファイルの `bodies()` に有効な本文を足してください。
+- `server/test/integration/routeContract.test.ts` は、登録されているすべての API について、権限（401 / 403）と、極端な入力・同時の要求・作業中の削除で 500 にならないことを確かめます。書き込みの API を足したら、同じファイルの `bodies()` に有効な本文を足してください。
 - `server/scripts/loadtest-grading.ts` は、多数の生徒の同時ログイン・同時最終提出・障害（WA/CE/TLE）混入・judge での Java の実行・教員の成績閲覧を再現し、p50/p95/p99 レイテンシや採点完了までの時間を測る負荷試験です（使い方はファイル冒頭）。
 
 ## AI機能の実機計測
@@ -173,7 +173,7 @@ npm run docs:screenshots
 | `docker` | `docker-compose.prod.yml` の構文確認、サーバーのイメージのビルド、イメージ内の CLI と起動ファイルが読み込めることの確認 |
 | `deploy-host` | 運用構成A を新しい環境に `npm run deploy` で構築し、`npm start` で起動して `npm run smoke`（採点環境の自己診断を含む）。2回目の `deploy` も通ることを確認 |
 | `deploy-containers` | 運用構成B を起動して同じ確認。judge が外部に接続できないこと、コンテナを作り直しても画像の保存先とアカウントが残ることも確認 |
-| `e2e` | judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
+| `e2e` | 4つに分けて同時に実行する `e2e-part` の結果のまとめ。`e2e-part` は judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
 
 このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、`server-newest-postgres` 以外の5つのジョブの成功が必要です。
 

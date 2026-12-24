@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { checkPythonSyntax, runPythonProgram } from '../../judge/runner/shared/pyodideProgram.js';
+import { checkPythonSyntax, PYTHON_ENV, runPythonProgram } from '../../judge/runner/shared/pyodideProgram.js';
 // Pyodide (CPython -> WASM) running in a Web Worker. One worker is reused
 // across the test cases of a run (Pyodide loads once, ~10MB from the CDN on
 // first use); pyRunner.ts terminate()s and recreates it on timeout so an
@@ -17,7 +17,7 @@ let pyodidePromise = null;
 function getPyodide(baseUrl) {
   if (!pyodidePromise) {
     pyodidePromise = import(/* @vite-ignore */ `${baseUrl}pyodide.mjs`).then(({ loadPyodide }) =>
-      loadPyodide({ indexURL: baseUrl }),
+      loadPyodide({ indexURL: baseUrl, env: { ...PYTHON_ENV } }),
     );
     // A failed load must be retryable by a fresh worker; this one is reset.
     pyodidePromise.catch(() => {});

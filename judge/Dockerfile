@@ -22,7 +22,7 @@ COPY runner/ ./
 # Pyodide memory snapshot of a freshly booted interpreter (see
 # runner/makeSnapshot.mjs): each Python submission restores it in ~50ms
 # instead of booting Pyodide (~1.1s) — the main grading-throughput win.
-RUN node makeSnapshot.mjs
+RUN TZ=Asia/Tokyo node makeSnapshot.mjs
 
 # The launcher that shuts each student program off from the judge and the
 # other jobs (see sandbox.c); static, so it needs nothing from the final image.

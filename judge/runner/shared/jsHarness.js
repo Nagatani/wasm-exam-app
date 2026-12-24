@@ -1,3 +1,6 @@
+// Well over OUTPUT_LIMIT_BYTES, so what is kept is still cut and marked there.
+const OUTPUT_KEEP_CHARS = 1_000_000;
+
 // Runs ONE prepared JavaScript program against ONE stdin and returns
 // { ok, stdout, stderr }. The caller provides isolation and the time limit
 // (browser: a throwaway Web Worker; judge: a Node worker thread).
@@ -23,11 +26,17 @@ export function runJsProgram(code, stdin, language = 'JS') {
       return String(v);
     }
   };
+  // Past the cap the rest is dropped, not collected: a loop that never stops
+  // printing ends at the time limit (TLE) instead of filling the memory, and
+  // a program that does end is over the output limit anyway (output.js).
+  const add = (s) => {
+    if (out.length < OUTPUT_KEEP_CHARS) out += s;
+  };
   const write = (s) => {
-    out += String(s);
+    add(String(s));
   };
   const print = (...args) => {
-    out += args.map((a) => (typeof a === 'string' ? a : stringify(a))).join(' ') + '\n';
+    add(args.map((a) => (typeof a === 'string' ? a : stringify(a))).join(' ') + '\n');
   };
   const consoleShim = { log: print, error: print, warn: print, info: print, debug: print };
 
