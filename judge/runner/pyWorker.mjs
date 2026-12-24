@@ -8,10 +8,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { loadPyodide } from 'pyodide';
-import { checkPythonSyntax, PYTHON_ENV, runPythonProgram } from './shared/pyodideProgram.js';
+import { checkPythonSyntax, limitPythonMemory, PYTHON_ENV, runPythonProgram } from './shared/pyodideProgram.js';
 
 const indexURL = path.dirname(createRequire(import.meta.url).resolve('pyodide/package.json')) + path.sep;
 let pyodidePromise = null;
+limitPythonMemory();
 
 // Memory snapshot of a freshly initialised interpreter, made at image build
 // time (makeSnapshot.mjs). Restoring it takes ~50ms instead of ~1.1s for a

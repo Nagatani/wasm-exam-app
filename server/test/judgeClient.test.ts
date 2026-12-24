@@ -17,20 +17,21 @@ function makeTests(count: number, timeLimitMs = 2_000): JudgeRunRequest['tests']
 }
 
 // What the judge may spend before the tests: the run-slot wait plus compiling
-// (Java / C; those also run a killed program again, twice at most) or the JS/TS/Python runner's start-up budget, plus 5s slack.
+// (Java / C) or the JS/TS/Python runner's start-up budget, plus 5s slack; a
+// killed program is run again, twice at most.
 const COMPILED = JUDGE_SLOT_WAIT_MS + JUDGE_COMPILE_TIMEOUT_MS + 5_000; // 60s
 const RUNNER = JUDGE_SLOT_WAIT_MS + JUDGE_NODE_RUNNER_BASE_MS + 5_000; // 130s
 
 describe('computeJudgeTimeoutMs', () => {
   it('never gives up before the judge could: a 5-test Python TLE after a cold start', () => {
-    // runner start-up + 5 × (15s + 2s)
-    expect(computeJudgeTimeoutMs({ language: 'PYTHON', tests: makeTests(5) }, 60_000)).toBe(RUNNER + 85_000);
+    // runner start-up + (5 + 2 reruns) × (15s + 2s)
+    expect(computeJudgeTimeoutMs({ language: 'PYTHON', tests: makeTests(5) }, 60_000)).toBe(RUNNER + 7 * 17_000);
   });
 
   it('scales with the test count for C / JS / TS', () => {
     expect(computeJudgeTimeoutMs({ language: 'C', tests: makeTests(10) }, 60_000)).toBe(COMPILED + 120_000 + 2 * 12_000);
     for (const language of ['JS', 'TS'] as const) {
-      expect(computeJudgeTimeoutMs({ language, tests: makeTests(10) }, 60_000)).toBe(RUNNER + 120_000);
+      expect(computeJudgeTimeoutMs({ language, tests: makeTests(10) }, 60_000)).toBe(RUNNER + 12 * 12_000);
     }
   });
 

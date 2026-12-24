@@ -22,6 +22,7 @@ import {
   type Client,
 } from './helpers.ts';
 import { getGradingQueueStats, resumePendingGrading } from '../../src/lib/grading.ts';
+import { sweepGrading } from '../../src/lib/gradingSweeper.ts';
 
 before(startServer);
 after(stopServer);
@@ -596,6 +597,29 @@ describe('auto-finalize at the deadline (maybeSettleAttempt)', () => {
     expect(save.status).toBe(200);
     // The submit that follows is past the deadline: finalized at the deadline.
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(409);
+    await waitForGradingIdle();
+    const attempt = await one('exam_attempts', { studentId });
+    expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });
+    expect(attempt.submittedAt!.getTime()).toBe(attempt.startedAt.getTime() + 30 * 60_000);
+  });
+
+  it('nobody else closes the attempt before the last save has arrived', async () => {
+    const { teacher, student, studentId, examId, tasks } = await setup({ timeLimitMinutes: 30 });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await update('exam_attempts', { studentId }, { startedAt: new Date(Date.now() - 30 * 60_000 - 2_000) }); // 2s past
+    // A results page refreshing, the sweeper, and the student's other tab.
+    await teacher.get(`/api/exams/${examId}/results`);
+    await sweepGrading();
+    await student.get('/api/student/exams');
+    await student.get(`/api/student/exams/${examId}`);
+    expect((await one('exam_attempts', { studentId })).status).toBe('IN_PROGRESS');
+    const save = await student.put(
+      `/api/student/tasks/${tasks[0].id}/draft`,
+      draftBody(fakeProgram({ out: ['3', '30'] })),
+    );
+    expect(save.status).toBe(200);
+    // The review page, opened after that save, ends it at the deadline.
+    expect((await student.get(`/api/student/exams/${examId}/attempt`)).status).toBe(409);
     await waitForGradingIdle();
     const attempt = await one('exam_attempts', { studentId });
     expect(attempt).toMatchObject({ status: 'SUBMITTED', score: 10 });

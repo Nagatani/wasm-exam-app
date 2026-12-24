@@ -445,6 +445,8 @@ public final class Judge {
         "-o", binary.toString(),
         mainC.getFileName().toString()));
     cmd.addAll(SHARED.cFlags);
+    // printf / scanf of a long double: the browser's libc has it built in.
+    cmd.add("-lc-printscan-long-double");
     ProcessBuilder pb = new ProcessBuilder(sandboxed(srcDir.getParent(), cmd));
     pb.directory(srcDir.toFile());
     pb.environment().clear();
@@ -485,16 +487,48 @@ public final class Judge {
     }
   }
 
-  // JS / TS / Python: one run.mjs process per request (it runs every test
-  // itself, with the shared per-test limits and browser-identical worker
-  // lifecycle) and answers in this service's own response shape.
+  // JS / TS / Python: one run.mjs process runs the request's tests itself
+  // (with the shared per-test limits and browser-identical worker lifecycle)
+  // and answers test by test. A program that takes the whole process down
+  // costs its own test only: the rest runs in a new process. Ended by V8's
+  // abort (134: the heap limit, the same every time) it is a runtime error;
+  // ended from outside, the test is run again first, like runTest does.
   private static RunResponse runNodeRunner(Path jobDir, String language, RunRequest req)
       throws IOException, InterruptedException {
     List<NodeTest> tests = new ArrayList<>();
     for (TestSpec t : req.tests) tests.add(new NodeTest(t.id, t.stdin != null ? t.stdin : ""));
     long perTest = SHARED.timeLimitMs.getOrDefault(language, 10_000L) + 2_000;
-    long overallMs = NODE_RUNNER_BASE_TIMEOUT_MS + perTest * tests.size();
+    long deadline = System.nanoTime()
+        + TimeUnit.MILLISECONDS.toNanos(NODE_RUNNER_BASE_TIMEOUT_MS + perTest * (tests.size() + MAX_KILLED_RERUNS));
 
+    List<TestOutcome> results = new ArrayList<>();
+    int reruns = MAX_KILLED_RERUNS;
+    while (true) {
+      RunnerReplies r = runNodeProcess(jobDir, language, req.code, tests.subList(results.size(), tests.size()), deadline);
+      if (r.compile == null) throw new IllegalStateException("runner failed: " + r.stderr);
+      if (!r.compile.ok) return new RunResponse(r.compile, List.of());
+      results.addAll(r.results);
+      if (results.size() >= tests.size()) return new RunResponse(r.compile, results);
+      // Only a signal (128 + n) can be the program's doing; anything else is a
+      // fault of the runner itself.
+      if (r.exitCode < 128) throw new IllegalStateException("runner failed (" + r.exitCode + "): " + r.stderr);
+
+      boolean aborted = r.exitCode == 134;
+      System.err.println("the " + language + " runner ended with " + r.exitCode + " during a test; reruns left for this request: " + reruns);
+      if (!aborted && reruns > 0) {
+        reruns--;
+        Thread.sleep(500);
+        continue;
+      }
+      TestOutcome crashed = new TestOutcome(tests.get(results.size()).id, "", "メモリを使いすぎたため、プログラムが強制終了しました。",
+          r.exitCode, false, false, r.sinceLastReplyMs);
+      results.add(aborted ? crashed : crashed.asKilled());
+      if (results.size() == tests.size()) return new RunResponse(r.compile, results);
+    }
+  }
+
+  private static RunnerReplies runNodeProcess(Path jobDir, String language, String code, List<NodeTest> tests, long deadline)
+      throws IOException, InterruptedException {
     ProcessBuilder pb = new ProcessBuilder(
         sandboxed(jobDir, List.of(NODE, "--no-warnings", RUNNER_DIR.resolve("run.mjs").toString())));
     pb.directory(jobDir.toFile());
@@ -507,53 +541,121 @@ public final class Judge {
     pb.environment().put("TZ", "Asia/Tokyo");
     Process process = startJobProcess(pb);
     try {
-      byte[] input = serializeNodeRunRequest(new NodeRunRequest(language, req.code, tests))
+      byte[] input = serializeNodeRunRequest(new NodeRunRequest(language, code, tests))
           .getBytes(StandardCharsets.UTF_8);
       Thread stdinPump = new Thread(() -> {
         try (OutputStream os = process.getOutputStream()) {
           os.write(input);
         } catch (IOException ignored) {
-          // runner died early; reported below
+          // runner died early; reported by the caller
         }
       }, "runner-stdin");
       stdinPump.setDaemon(true);
       stdinPump.start();
 
-      // The response carries every test's output (capped per stream below by
-      // capStreams), so allow far more than one stream's worth here.
-      StreamDrainer outDrainer = new StreamDrainer(process.getInputStream(), MAX_STREAM_BYTES * (tests.size() + 2) * 2);
+      RunnerReplies replies = new RunnerReplies(process.getInputStream());
       StreamDrainer errDrainer = new StreamDrainer(process.getErrorStream());
-      outDrainer.start();
+      replies.start();
       errDrainer.start();
 
-      boolean exited = process.waitFor(overallMs, TimeUnit.MILLISECONDS);
-      if (!exited) {
+      if (!process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
         process.descendants().forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
         process.waitFor(2, TimeUnit.SECONDS);
         throw new IllegalStateException("runner timed out");
       }
-      outDrainer.join(2_000);
+      replies.join(5_000);
       errDrainer.join(1_000);
-      if (process.exitValue() != 0) {
-        throw new IllegalStateException("runner failed: " + errDrainer.text());
-      }
-      RunResponse response = parseRunResponse(outDrainer.text());
-      return capStreams(response);
+      if (replies.isAlive()) throw new IllegalStateException("runner output did not end");
+      if (replies.failure != null) throw new IllegalStateException("runner answered badly: " + replies.failure);
+      replies.exitCode = process.exitValue();
+      replies.sinceLastReplyMs = (System.nanoTime() - replies.lastReplyAt) / 1_000_000;
+      replies.stderr = errDrainer.text();
+      return replies;
     } finally {
       finishJobProcess(process);
     }
   }
 
-  // Apply this service's usual per-stream cap to a runner response.
-  private static RunResponse capStreams(RunResponse r) {
-    List<TestOutcome> capped = new ArrayList<>();
-    for (TestOutcome o : r.results) {
-      capped.add(new TestOutcome(o.id, cap(o.stdout), cap(o.stderr), o.exitCode, o.timedOut, o.oom, o.timeMs));
+  // Reads run.mjs's answers, one JSON object per line: the compile result,
+  // then each test's as it finishes. An unfinished last line (the process died
+  // while writing it) is dropped. The fields are read after join().
+  private static final class RunnerReplies extends Thread {
+    // More than one line can hold: run.mjs caps both streams, and JSON writes
+    // a control character as six.
+    private static final int MAX_LINE_BYTES = 4 * 1024 * 1024;
+
+    private final InputStream in;
+    CompileInfo compile;
+    final List<TestOutcome> results = new ArrayList<>();
+    String failure;
+    int exitCode;
+    String stderr;
+    long lastReplyAt = System.nanoTime();
+    long sinceLastReplyMs;
+
+    RunnerReplies(InputStream in) {
+      super("runner-stdout");
+      this.in = in;
+      setDaemon(true);
     }
-    return new RunResponse(r.compile, capped);
+
+    @Override
+    public void run() {
+      ByteArrayOutputStream line = new ByteArrayOutputStream();
+      byte[] chunk = new byte[8192];
+      int n;
+      try {
+        while ((n = in.read(chunk)) != -1) {
+          if (failure != null) continue; // keep draining so the process isn't blocked
+          for (int start = 0, i = 0; i <= n; i++) {
+            if (i < n && chunk[i] != '\n') continue;
+            line.write(chunk, start, i - start);
+            start = i + 1;
+            if (line.size() > MAX_LINE_BYTES) {
+              failure = "a line over " + MAX_LINE_BYTES + " bytes";
+              break;
+            }
+            if (i < n) {
+              accept(line.toString(StandardCharsets.UTF_8));
+              line.reset();
+            }
+          }
+        }
+      } catch (IOException ignored) {
+        // stream closed / process killed
+      }
+    }
+
+    private void accept(String json) {
+      if (failure != null) return;
+      try {
+        read(json);
+      } catch (RuntimeException e) {
+        failure = String.valueOf(e.getMessage());
+      }
+    }
+
+    private void read(String json) {
+      Map<String, Object> obj = asObject(Json.parse(json), "runner reply");
+      if (compile == null) {
+        Map<String, Object> c = asObject(obj.get("compile"), "compile");
+        compile = new CompileInfo(optBoolean(c, "ok", false), optString(c, "stderr"));
+      } else {
+        results.add(new TestOutcome(
+            optString(obj, "id"),
+            cap(optString(obj, "stdout")),
+            cap(optString(obj, "stderr")),
+            optNullableInt(obj, "exitCode"),
+            optBoolean(obj, "timedOut", false),
+            optBoolean(obj, "oom", false),
+            optLong(obj, "timeMs", 0L)));
+      }
+      lastReplyAt = System.nanoTime();
+    }
   }
 
+  // This service's usual per-stream cap.
   private static String cap(String s) {
     if (s == null) return "";
     byte[] b = s.getBytes(StandardCharsets.UTF_8);
@@ -1007,30 +1109,6 @@ public final class Judge {
     m.put("compile", compileMap);
     m.put("results", results);
     return Json.stringify(m);
-  }
-
-  static RunResponse parseRunResponse(String json) {
-    Map<String, Object> obj = asObject(Json.parse(json), "runResponse");
-    Map<String, Object> compileObj = asObject(obj.get("compile"), "compile");
-    CompileInfo compile = new CompileInfo(
-        optBoolean(compileObj, "ok", false),
-        optString(compileObj, "stderr"));
-    List<TestOutcome> results = new ArrayList<>();
-    Object resultsRaw = obj.get("results");
-    if (resultsRaw != null) {
-      for (Object item : asArray(resultsRaw, "results")) {
-        Map<String, Object> om = asObject(item, "results[]");
-        results.add(new TestOutcome(
-            optString(om, "id"),
-            optString(om, "stdout"),
-            optString(om, "stderr"),
-            optNullableInt(om, "exitCode"),
-            optBoolean(om, "timedOut", false),
-            optBoolean(om, "oom", false),
-            optLong(om, "timeMs", 0L)));
-      }
-    }
-    return new RunResponse(compile, results);
   }
 
   @SuppressWarnings("unchecked")

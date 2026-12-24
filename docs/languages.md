@@ -11,7 +11,7 @@
 | C | ブラウザ | clang（WebAssembly） | 10秒 | 256MB（超過は確保失敗 → RE） |
 | JavaScript | ブラウザ | Web Worker | 10秒 | なし |
 | TypeScript | ブラウザ | Web Worker（`sucrase` で型を除去） | 10秒 | なし |
-| Python | ブラウザ | Pyodide（CPython の WebAssembly 版） | 15秒 | Pyodide の上限（`MemoryError` → MLE） |
+| Python | ブラウザ | Pyodide（CPython の WebAssembly 版） | 15秒 | 256MB（`MemoryError` → MLE） |
 | Java | ブラウザ（簡易実行） | 実行: Demitasse（WebAssembly）／採点: JDK 25（judge） | 実行: 10秒／採点: テストケースごと（既定2秒） | 採点: テストケースごと（既定・上限128MB） |
 
 - どの言語でも、サードパーティのライブラリとネットワークは使えません。
@@ -42,7 +42,7 @@
   - 日時と言語に関わる表示（JavaScript の `toLocaleString()`、Python の `datetime.now()`、Java の曜日名など）は、採点では日本時間・日本語です。C の `localtime()` は、ブラウザでも採点でも協定世界時（UTC）です。生徒の PC が日本以外の設定だと、「実行」の表示だけが変わることがあります
   - Python の文字列の `set` の表示順は、ブラウザと採点で同じになるように固定しています。Python のファイルは、テストケースごとに空の状態から始まります
   - **TLE** … 実行時間の上限を超過
-  - **MLE** … メモリの上限を超過（Java と Python で検出。C は 256MB を超える確保が失敗して RE などになります。JavaScript / TypeScript はブラウザの仕組み上、メモリを制限・検出できません）
+  - **MLE** … メモリの上限を超過（Java と Python で検出。C は 256MB を超える確保が失敗して RE などになります。JavaScript / TypeScript はブラウザの仕組み上、メモリを制限・検出できません。採点でメモリを使い切ったときは、そのテストケースだけが RE になります）
 - 問題全体の判定：
   - **AC** … 全テストケースが AC
   - **TLE** / **MLE** … AC でないテストケースがすべて TLE（またはすべて MLE）のとき
@@ -63,7 +63,7 @@
 | 実行場所 | 生徒のブラウザ（clang を WebAssembly で動かしてコンパイルし、WASI で実行） |
 | コンパイル単位 | `main.c` |
 | 標準入出力 | 通常どおり `stdin` / `stdout`（`scanf`, `printf` など） |
-| 使えるもの | C 標準ライブラリ。ファイル I/O・ネットワークなどの環境依存の機能は使えません |
+| 使えるもの | C 標準ライブラリ。ファイル I/O（`fopen`・`tmpfile`）・ネットワーク・`clock()`・`signal()`・スレッド（`pthread`）などの環境依存の機能は使えません。「実行」で動いても、採点ではコンパイルエラーや失敗になります |
 | 型の大きさ | WebAssembly（wasm32）のため `long` とポインタは **4バイト**（`long long` は8バイト）。ブラウザと judge で共通です |
 | 実行時間の上限 | **10秒**（超えると打ち切って TLE）。無限ループでも10秒で完全に止まり、次の実行に影響しません |
 | メモリの上限 | **256MB**。超える `malloc` は `NULL` を返します（そのまま使うと実行時エラー）。MLE ではなく RE / WA になります |
@@ -132,7 +132,7 @@ console.log(doubled);
 |---|---|
 | 実行場所 | 生徒のブラウザ（Pyodide = CPython の WebAssembly 版、Web Worker 内） |
 | 実行時間の上限 | **15秒**（超えると強制終了して TLE） |
-| メモリの上限 | Pyodide の上限まで。使い切って `MemoryError` になると **MLE** |
+| メモリの上限 | **256MB**（Python 本体の分を含む）。超えると `MemoryError` になり、**MLE** です |
 | 初回の読み込み | Pyodide 約10MB を初回のみ取得 |
 | コンパイルエラー | 構文エラーのみ（実行前に `compile()` で検出。`File "main.py", line 2` と該当行・`^`、`SyntaxError: …` を表示） |
 

@@ -6,6 +6,11 @@ export const RUN_TIME_LIMIT_MS = { C: 10_000, JS: 10_000, TS: 10_000, PYTHON: 15
 // Linear-memory cap for compiled C (wasm32-wasi), passed to the linker.
 export const C_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 
+// Pyodide's memory cap (it could grow to gigabytes): past it a program gets a
+// MemoryError (→ MLE). As with C and Java, low enough for the concurrent runs
+// to fit the judge container (JUDGE_MEM_LIMIT, 0.4GB per run).
+export const PYTHON_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
+
 // clang arguments (besides input/output) used for C in both places.
 export const C_COMPILE_FLAGS = [`-Wl,--max-memory=${C_MEMORY_LIMIT_BYTES}`];
 

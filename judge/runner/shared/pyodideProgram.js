@@ -4,11 +4,27 @@
 // exactly these functions, so stdin handling, the fresh-globals exec, the
 // traceback → stderr / ok=false mapping and MemoryError → oom are identical.
 
+import { PYTHON_MEMORY_LIMIT_BYTES } from './limits.js';
+
 // The interpreter's environment (the judge's is baked into its snapshot). A
 // fixed hash seed: the order a set of strings prints in would otherwise change
 // with every load, so a program could be right in the preview and wrong in
 // grading.
 export const PYTHON_ENV = { PYTHONHASHSEED: '0', LANG: 'ja_JP.UTF-8' };
+
+// Call before loading Pyodide, in the worker that hosts it: its heap then grows
+// no further than PYTHON_MEMORY_LIMIT_BYTES. Pyodide has no setting for this;
+// a refused grow is what it already handles at wasm's own limit (malloc fails
+// → MemoryError).
+export function limitPythonMemory() {
+  const { grow } = WebAssembly.Memory.prototype;
+  WebAssembly.Memory.prototype.grow = function (pages) {
+    if (this.buffer.byteLength + pages * 65_536 > PYTHON_MEMORY_LIMIT_BYTES) {
+      throw new RangeError('memory limit');
+    }
+    return grow.call(this, pages);
+  };
+}
 
 // Redirects stdin/stdout/stderr, runs the student program in a fresh global
 // namespace, and reports (ok, stdout, stderr, oom) — a traceback goes to
@@ -44,6 +60,8 @@ sys.stdin, sys.stdout, sys.stderr = io.StringIO(__stdin__), __out__, __err__
 linecache.cache["main.py"] = (len(__src__), None, __src__.splitlines(True), "main.py")
 __ok__ = True
 __oom__ = False
+# Freed on a MemoryError: reporting it needs memory, too.
+__reserve__ = bytearray(4_000_000)
 def __report__(e):
     traceback.print_exception(type(e), e, e.__traceback__.tb_next if e.__traceback__ else None, file=__err__)
 try:
@@ -58,6 +76,7 @@ except SystemExit as __e__:
         if not isinstance(__code__, int):
             print(__code__, file=__err__)
 except MemoryError as __e__:
+    __reserve__ = None
     __ok__ = False
     __oom__ = True
     __report__(__e__)
@@ -65,6 +84,7 @@ except BaseException as __e__:
     __ok__ = False
     __report__(__e__)
 finally:
+    __reserve__ = None
     sys.stdin, sys.stdout, sys.stderr = __saved__
 __result__ = [__ok__, __out__.getvalue(), __err__.getvalue(), __oom__]
 `;

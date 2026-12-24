@@ -20,9 +20,9 @@ const CASES = [
   {
     language: 'C',
     title: 'C の型サイズ',
-    code: '#include <stdio.h>\nint main(void) { long x = 2147483647; x = x + 1; printf("%zu %zu %ld\\n", sizeof(long), sizeof(void *), x); return 0; }\n',
-    // wasm32: long is 4 bytes, so the addition wraps.
-    expected: '4 4 -2147483648',
+    code: '#include <stdio.h>\nint main(void) { long x = 2147483647; x = x + 1; printf("%zu %zu %ld %.2Lf\\n", sizeof(long), sizeof(void *), x, 1.25L); return 0; }\n',
+    // wasm32: long is 4 bytes, so the addition wraps. %Lf needs its own library.
+    expected: '4 4 -2147483648 1.25',
   },
   {
     language: 'JS',
@@ -35,11 +35,13 @@ const CASES = [
   {
     language: 'PYTHON',
     title: 'Python の数値',
-    // The order of a set of strings depends on the hash seed (PYTHON_ENV).
+    // The order of a set of strings depends on the hash seed (PYTHON_ENV);
+    // both sides stop at the same memory limit (limitPythonMemory).
     code:
       'import datetime, os\nprint(1 / 3, 10 ** 20, round(2.5), round(3.5), 7 // -2)\n' +
-      'print({"apple", "banana", "cherry"}, datetime.datetime.fromtimestamp(0).hour, os.listdir("."))\nopen("left.txt", "w").close()\n',
-    expected: "0.3333333333333333 100000000000000000000 2 4 -4\n{'apple', 'cherry', 'banana'} 9 []",
+      'print({"apple", "banana", "cherry"}, datetime.datetime.fromtimestamp(0).hour, os.listdir("."))\nopen("left.txt", "w").close()\n' +
+      'a = []\ntry:\n    while True:\n        a.append(bytearray(10_000_000))\nexcept MemoryError:\n    n = len(a)\n    a = None\n    print(15 < n < 26)\n',
+    expected: "0.3333333333333333 100000000000000000000 2 4 -4\n{'apple', 'cherry', 'banana'} 9 []\nTrue",
   },
   {
     language: 'JAVA',
