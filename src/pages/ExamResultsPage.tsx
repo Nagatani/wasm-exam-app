@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '../lib/routerContext';
-import { deleteStudentExamResults, downloadExamResultsCsv, getExamResults } from '../api/exams';
+import { deleteStudentExamResults, downloadExamResultsCsv, getCodeClaims, getExamResults } from '../api/exams';
 import { ApiError } from '../api/client';
 import type { ExamResults, StudentResultRow } from '../types/exam';
 import { filtersFromParams, filterStudents, isFiltering, type StateFilter } from '../lib/examResultsView';
@@ -28,6 +28,8 @@ import { VerdictFilters } from '../components/examResults/VerdictFilters';
 import { Section } from '../components/layout/Section';
 import { StudentResultRowGroup } from '../components/examResults/StudentResultRowGroup';
 import { useRegradeJob } from '../hooks/useRegradeJob';
+import { CodeClaims } from '../components/examResults/CodeClaims';
+import { ErrorText } from '../components/ErrorText';
 import { RegradeStatus } from '../components/examResults/RegradeStatus';
 import { MenuButton } from '../components/MenuButton';
 import { MoreIcon } from '../components/layout/icons';
@@ -59,6 +61,8 @@ export function ExamResultsPage() {
     refreshing,
     reload,
   } = usePolledData(examId ?? '', () => getExamResults(examId!), refreshInterval, '成績の取得に失敗しました。');
+  // Kept apart from the results: its failure must not take the page down.
+  const claims = usePolledData(`claims:${examId}`, () => getCodeClaims(examId!), () => 60_000, '申告の取得に失敗しました。');
   const [actionError, setActionError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [revertingId, setRevertingId] = useState<string | null>(null);
@@ -69,6 +73,7 @@ export function ExamResultsPage() {
   const sort = useMemo(() => sortFromParam(params.get('sort'), isSortKey), [params]);
   const feedback = useFeedbackDrafts(examId, results?.exam.canEdit ?? false);
   useUnsavedGuard(feedback.dirty);
+  // Bumped when submissions changed under an opened detail (a regrade, an accepted claim).
   const [regradeCount, setRegradeCount] = useState(0);
   const regrade = useRegradeJob(examId, results?.exam.canEdit ?? false, () => {
     setRegradeCount((n) => n + 1);
@@ -241,6 +246,18 @@ export function ExamResultsPage() {
       ) : (
         <>
           <ResultsOverview results={results} />
+
+          <ErrorText className="mb-4 text-sm">{claims.error}</ErrorText>
+          <CodeClaims
+            examId={results.exam.id}
+            claims={claims.data?.claims ?? []}
+            readOnly={!results.exam.canEdit}
+            onDecided={() => {
+              setRegradeCount((n) => n + 1);
+              void claims.reload();
+              void reload();
+            }}
+          />
 
           {aiAssistEnabled && results.tasks.length > 0 && (
             <ErrorBoundary fallback={<CrashPanel name="AIによるつまずきの要約" />}>

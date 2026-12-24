@@ -1,3 +1,4 @@
+import { setSubmissionFeedback } from '../../api/exams';
 import type { SubmissionDetailTask, TaskActivity } from '../../types/exam';
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { statusGlyph, statusTextColor } from '../../lib/status';
@@ -68,8 +69,9 @@ export function SubmissionTaskCard({
       {t.submissionId && (
         <FeedbackEditor
           key={t.submissionId}
-          examId={examId}
-          submissionId={t.submissionId}
+          targetId={t.submissionId}
+          save={(comment) => setSubmissionFeedback(examId, t.submissionId!, comment)}
+          placeholder="例: 境界値（0 のとき）の扱いを見直しましょう。"
           taskId={t.taskId}
           saved={t.feedback}
           feedback={feedback}

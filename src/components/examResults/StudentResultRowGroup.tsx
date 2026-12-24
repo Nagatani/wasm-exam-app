@@ -181,7 +181,9 @@ export function StudentResultRowGroup({
     }
   }
 
-  const hasUnsaved = detail?.tasks.some((t) => t.submissionId !== null && t.submissionId in feedback.drafts) ?? false;
+  const hasUnsaved = [...(detail?.tasks ?? []).map((t) => t.submissionId), ...(detail?.attempts ?? []).map((a) => a.id)].some(
+    (id) => id !== null && id in feedback.drafts,
+  );
 
   return (
     <tbody>
@@ -404,6 +406,15 @@ export function StudentResultRowGroup({
                     detail={detail}
                     loading={loadingDetail}
                     onSelectAttempt={(n) => void loadDetail(n)}
+                    onAttemptFeedbackSaved={(attemptId, comment) =>
+                      setDetail(
+                        (prev) =>
+                          prev && {
+                            ...prev,
+                            attempts: prev.attempts.map((a) => (a.id === attemptId ? { ...a, feedback: comment } : a)),
+                          },
+                      )
+                    }
                     onFeedbackSaved={(submissionId, comment) =>
                       setDetail(
                         (prev) =>

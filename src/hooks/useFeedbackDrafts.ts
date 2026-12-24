@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFeedbackComments, type UsedComment } from '../api/exams';
 
 export interface FeedbackDrafts {
-  /** Unsaved comment texts by submission id. */
+  /** Unsaved comment texts by submission id (講評: attempt id). */
   drafts: Record<string, string>;
   /** null = saved, or back to the saved text. */
   setDraft: (submissionId: string, text: string | null) => void;
-  /** Comments already written on this task, to pick from. */
+  /** Comments already written on this task ('' = 講評), to pick from. */
   usedFor: (taskId: string) => string[];
   noteUsed: (taskId: string, comment: string) => void;
   dirty: boolean;

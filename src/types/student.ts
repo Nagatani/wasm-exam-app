@@ -136,6 +136,13 @@ export interface ExamResultPerTask {
 }
 
 // GET /api/student/exams/:examId/result — the latest submitted attempt.
+export interface StudentCodeClaim {
+  taskId: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  reply: string;
+  createdAt: string;
+}
+
 export interface StudentExamResult {
   exam: { id: string; title: string; tasks: StudentTaskSummary[]; totalPoints: number };
   attempt: {
@@ -145,7 +152,12 @@ export interface StudentExamResult {
     score: number | null;
     submittedAt: string;
     startedAt: string;
+    // 講評: the teacher's comment on the whole attempt.
+    feedback: string | null;
   } | null;
+  // 未保存コードの申告 of that attempt, one per task at most.
+  claims: StudentCodeClaim[];
+  canClaim: boolean;
   perTask: ExamResultPerTask[];
   attemptsUsed: number;
   maxAttempts: number | null;

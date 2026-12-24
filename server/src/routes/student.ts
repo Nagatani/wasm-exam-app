@@ -16,6 +16,7 @@ import {
   submitAttempt,
 } from '../lib/studentExams.ts';
 import { runAndJudge } from '../lib/execution.ts';
+import { createClaim } from '../lib/codeClaims.ts';
 import { codeField } from '../lib/judgeLimits.ts';
 import { getStudentResultTask } from '../lib/studentResultDetail.ts';
 import { studentAnnouncements } from '../lib/announcements.ts';
@@ -145,6 +146,21 @@ studentRouter.post('/exams/:examId/submit', async (req, res) => {
 // Latest SUBMITTED attempt's result — the exam's finished/summary page.
 studentRouter.get('/exams/:examId/result', async (req, res) => {
   res.json(await getStudentResult(req.params.examId, req.user!.id));
+});
+
+// 未保存コードの申告 (lib/codeClaims.ts): code left in the browser when the
+// attempt ended, for the teacher to decide on.
+const claimSchema = z.object({
+  attemptId: z.string(),
+  taskId: z.string(),
+  code: codeField.refine((code) => code.trim() !== '', { message: 'コードが空です。' }),
+  note: z.string().trim().max(500, '説明は500文字以内で入力してください。').default(''),
+  savedAt: z.coerce.date(),
+});
+
+studentRouter.post('/exams/:examId/code-claims', async (req, res) => {
+  await createClaim(req.params.examId, req.user!.id, parseRequest(claimSchema, req.body));
+  res.status(201).json({ ok: true });
 });
 
 // One task's detail of that result, once the teacher released it.

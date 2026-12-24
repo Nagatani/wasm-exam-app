@@ -67,7 +67,8 @@ test('the student reads a released result, comment and solution', async ({ page,
   await teacherPage.getByRole('button', { name: '提出コードと結果を表示' }).click();
   const comment = teacherPage.getByRole('textbox', { name: '足し算への生徒へのコメント' });
   await comment.fill('引き算になっています。');
-  await teacherPage.getByRole('button', { name: 'コメントを保存' }).click();
+  // The first one belongs to the comment on the whole attempt.
+  await teacherPage.getByRole('button', { name: 'コメントを保存' }).last().click();
   await expect(teacherPage.getByText('保存しました')).toBeVisible();
   // Closing and reopening the row still shows the saved comment.
   await teacherPage.getByRole('button', { name: `${studentName}の詳細を閉じる` }).click();
