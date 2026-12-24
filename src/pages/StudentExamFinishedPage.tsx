@@ -575,6 +575,25 @@ export function StudentExamFinishedPage() {
                     {attempt.feedback}
                   </p>
                 )}
+                {result.pastFeedback.length > 0 && (
+                  <details className="mb-6 text-sm">
+                    <summary className="cursor-pointer font-bold">過去の回への先生からのコメント</summary>
+                    <ul className="mt-2 space-y-3">
+                      {result.pastFeedback.map((past) => (
+                        <li key={past.attemptNumber} className="well space-y-1 p-3">
+                          <p className="text-xs font-bold text-muted">{past.attemptNumber}回目</p>
+                          {past.feedback && <p className="whitespace-pre-wrap">講評: {past.feedback}</p>}
+                          {past.items.map((item, i) => (
+                            <p key={i} className="whitespace-pre-wrap">
+                              {item.taskOrder + 1}. {item.taskTitle}
+                              {item.kind === 'reply' ? '（申告への返事）' : ''}: {item.text}
+                            </p>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
                 {!result.resultsReleased && (
                   <p className="mb-6 text-xs text-muted">
                     先生が結果を公開すると、問題ごとに自分のコードやテストケースの判定を見られるようになります。

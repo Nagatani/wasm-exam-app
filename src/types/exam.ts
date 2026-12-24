@@ -17,8 +17,11 @@ export type {
   PracticeStats,
   PracticeStudentRow,
   PracticeStudentTaskCell,
+  PracticeTaskStats,
+  ResultObjective,
   StudentResultRow,
   StudentTaskCell,
+  TaskFailures,
   TaskResultColumn,
   TeacherDashboardSummary,
 } from '../../shared/apiTypes.js';

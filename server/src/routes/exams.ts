@@ -1,3 +1,4 @@
+import { getTaskFailures } from '../lib/taskFailures.ts';
 import { practiceTaskActivity } from '../lib/activityLog.ts';
 import { z } from '../lib/schema.ts';
 import { recordAudit } from '../lib/auditLog.ts';
@@ -516,6 +517,11 @@ async function practiceStatsOf(examId: string): Promise<PracticeStats> {
 }
 
 // 演習の状況: activity overview of a PRACTICE-mode exam (lib/practiceStats).
+// Where the class trips on a task, for the results and the 演習の状況.
+examsRouter.get('/:examId/tasks/:taskId/failures', async (req, res) => {
+  res.json(await getTaskFailures(req.params.examId, req.params.taskId));
+});
+
 examsRouter.get('/:examId/practice-stats', async (req, res) => {
   const stats = await practiceStatsOf(req.params.examId);
   const access = await examAccess(req.user!, req.params.examId);

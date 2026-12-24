@@ -1,5 +1,5 @@
 import { normalizeSearch } from './searchText.ts';
-import type { StudentResultRow, SubmissionOverallStatus } from '../types/exam';
+import type { ResultObjective, StudentResultRow, SubmissionOverallStatus } from '../types/exam';
 
 // What 成績 (ExamResultsPage) and 提出の確認 (SubmissionReviewPage) show of the
 // results: the filters, kept in the URL, and the figures of the overview.
@@ -135,4 +135,30 @@ export function taskBreakdown(rows: StudentResultRow[], taskId: string): TaskBre
     averageScore: mean(cells.map((c) => c.score)),
     averageSeconds: mean(cells.flatMap((c) => c.timeSpentSeconds ?? [])),
   };
+}
+
+/** How a task went: of everyone who handed something in, the shares that solved it / of its points. */
+export interface TaskFigure {
+  order: number;
+  objectiveId: string | null;
+  // null without a submission.
+  solvedRate: number | null;
+  scoreRate: number | null;
+}
+
+/** Each objective with its tasks' numbers and the average of their figures. */
+export function objectiveSummary(objectives: ResultObjective[], tasks: TaskFigure[]) {
+  const mean = (values: (number | null)[]) => {
+    const known = values.filter((v) => v !== null);
+    return known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+  };
+  return objectives.map((o) => {
+    const own = tasks.filter((t) => t.objectiveId === o.id);
+    return {
+      ...o,
+      numbers: own.map((t) => t.order + 1),
+      solvedRate: mean(own.map((t) => t.solvedRate)),
+      scoreRate: mean(own.map((t) => t.scoreRate)),
+    };
+  });
 }

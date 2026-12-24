@@ -29,7 +29,8 @@ export function sortValue(key: SortKey, r: StudentResultRow): string | number | 
     case 'displayName':
       return r.displayName;
     case 'totalScore':
-      return r.totalScore;
+      // Never taken isn't 0 points: last, like every row without the value.
+      return r.lastSubmittedAt ? r.totalScore : null;
     case 'elapsedSeconds':
       return r.elapsedSeconds;
     case 'lastSubmittedAt':

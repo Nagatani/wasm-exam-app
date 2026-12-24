@@ -29,8 +29,37 @@ export interface TaskResultColumn {
   points: number;
   // Submissions graded before the task's settings last changed.
   staleCount: number;
-  // How the graded submissions did on each test case.
-  testCases: { id: string; order: number; isSample: boolean; passed: number; judged: number }[];
+  // The 学習のねらい it serves (one of `objectives`).
+  objectiveId: string | null;
+}
+
+export interface ResultObjective {
+  id: string;
+  unit: string;
+  description: string;
+}
+
+export type TaskFailureStatus = 'WA' | 'RE' | 'TLE' | 'MLE';
+
+// GET /api/exams/:examId/tasks/:taskId/failures (server/src/lib/taskFailures.ts)
+export interface TaskFailures {
+  // Of an exam every graded submission's; of a practice set the newest of
+  // those who haven't solved it.
+  verdicts: { status: OverallStatus; count: number }[];
+  testCases: {
+    id: string;
+    order: number;
+    isSample: boolean;
+    // These and the outputs are cut at 2000 characters.
+    input: string;
+    expectedOutput: string;
+    judged: number;
+    passed: number;
+    failures: { status: TaskFailureStatus; count: number }[];
+    failedStudentIds: string[];
+    // The commonest first, at most 5.
+    wrongOutputs: { output: string; count: number }[];
+  }[];
 }
 
 export interface StudentTaskCell<Time = string> {
@@ -99,6 +128,7 @@ export interface ExamResults<Time = string> {
   // The server was started a moment ago: attempts past their deadline are
   // finalized only from then on, so they can still be extended.
   settlingHeldUntil: Time | null;
+  objectives: ResultObjective[];
   tasks: TaskResultColumn[];
   students: StudentResultRow<Time>[];
 }
@@ -115,6 +145,7 @@ export interface PracticeTaskStats {
   solvedCount: number;
   // Submissions a regrade would run again because the settings changed.
   staleCount: number;
+  objectiveId: string | null;
 }
 
 export interface PracticeStudentTaskCell<Time = string> {
@@ -123,6 +154,8 @@ export interface PracticeStudentTaskCell<Time = string> {
   solved: boolean;
   // Which submission was the first AC (1-based); null while unsolved.
   attemptsToSolve: number | null;
+  // When that was.
+  solvedAt: Time | null;
   bestScore: number | null;
   lastStatus: OverallStatus | null;
   lastSubmittedAt: Time | null;
@@ -145,6 +178,7 @@ export interface PracticeStudentRow<Time = string> {
 export interface PracticeStats<Time = string> {
   // canEdit is set by the route.
   exam: { id: string; title: string; courseId: string | null; canEdit?: boolean };
+  objectives: ResultObjective[];
   tasks: PracticeTaskStats[];
   students: PracticeStudentRow<Time>[];
 }
@@ -214,12 +248,17 @@ export interface CourseStudentItem<Time = string> extends CourseGradeItem {
   comments: { attemptNumber: number; taskOrder: number; taskTitle: string; comment: string }[];
   // A practice set's tasks (none for an exam).
   tasks: { order: number; title: string; submissionCount: number; solved: boolean }[];
+  // An exam's tasks in the graded attempt (none without one); null = not submitted.
+  results: { order: number; title: string; points: number; status: OverallStatus | null; score: number }[];
 }
 
 export interface CourseStudentRecord<Time = string> {
   course: CourseGrades['course'];
   student: Omit<CourseGradeRow, 'cells'>;
   items: CourseStudentItem<Time>[];
+  // Their neighbours in the 成績一覧, by student number.
+  previous: { id: string; displayName: string } | null;
+  next: { id: string; displayName: string } | null;
 }
 
 export interface CourseExamAnalytics {

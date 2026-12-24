@@ -643,6 +643,29 @@ export async function submitAttempt(examId: string, userId: string) {
 }
 
 // Latest SUBMITTED attempt's result — the exam's finished/summary page.
+// What teachers wrote on a student's earlier attempts: 講評, the comments and
+// the replies to 申告. No code and no verdicts.
+async function pastFeedback(attempts: ExamAttempt[]) {
+  if (attempts.length === 0) return [];
+  const rows = await sql<{ attemptId: string; kind: 'comment' | 'reply'; taskOrder: number; taskTitle: string; text: string }[]>`
+    SELECT x.*, t."order" AS "taskOrder", t.title AS "taskTitle" FROM (
+      SELECT s."attemptId", s."taskId", 'comment' AS kind, f.comment AS text
+      FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
+      WHERE s."attemptId" IN ${sql(attempts.map((a) => a.id))}
+      UNION ALL
+      SELECT "attemptId", "taskId", 'reply', reply FROM code_claims
+      WHERE "attemptId" IN ${sql(attempts.map((a) => a.id))} AND status <> 'PENDING' AND reply <> ''
+    ) x JOIN tasks t ON t.id = x."taskId"
+    ORDER BY t."order", x.kind`;
+  return attempts
+    .map((a) => ({
+      attemptNumber: a.attemptNumber,
+      feedback: a.feedback,
+      items: rows.filter((r) => r.attemptId === a.id).map(({ kind, taskOrder, taskTitle, text }) => ({ kind, taskOrder, taskTitle, text })),
+    }))
+    .filter((a) => a.feedback || a.items.length > 0);
+}
+
 export async function getStudentResult(examId: string, userId: string) {
   const examRow = await publishedExam(examId, userId);
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
@@ -693,6 +716,7 @@ export async function getStudentResult(examId: string, userId: string) {
       },
       claims: await studentClaims(gradingAttempt.id),
       canClaim: claimsOpen(exam, gradingAttempt),
+      pastFeedback: [],
       perTask: [],
     };
   }
@@ -711,7 +735,7 @@ export async function getStudentResult(examId: string, userId: string) {
   };
 
   if (!latestSubmitted) {
-    return { ...base, attempt: null, claims: [], canClaim: false, perTask: [] };
+    return { ...base, attempt: null, claims: [], canClaim: false, pastFeedback: [], perTask: [] };
   }
 
   const subs = await sql<Submission[]>`SELECT * FROM submissions WHERE "attemptId" = ${latestSubmitted.id}`;
@@ -733,6 +757,8 @@ export async function getStudentResult(examId: string, userId: string) {
     },
     claims: await studentClaims(latestSubmitted.id),
     canClaim: claimsOpen(exam, latestSubmitted),
+    // Like latestScore: nothing of a past attempt while a retake is running.
+    pastFeedback: hasInProgress ? [] : await pastFeedback(all.filter((a) => a.status === 'SUBMITTED' && a !== latestSubmitted)),
     perTask: exam.tasks.map((t) => {
       const s = subs.find((x) => x.taskId === t.id);
       return {

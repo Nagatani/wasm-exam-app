@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StudentResultRow, StudentTaskCell } from '../types/exam.ts';
-import { matchesText,
+import { matchesText, objectiveSummary,
   filterStudents,
   filtersFromParams,
   isFiltering,
@@ -126,4 +126,13 @@ describe('matchesText', () => {
     }
     assert.equal(matchesText(row, '佐藤'), false);
   });
+});
+
+it('objectiveSummary averages the tasks of each objective', () => {
+  const o = (id: string) => ({ id, unit: '', description: id });
+  const t = (order: number, objectiveId: string | null, solvedRate: number | null, scoreRate: number | null) => ({
+    order, objectiveId, solvedRate, scoreRate,
+  });
+  const rows = objectiveSummary([o('a'), o('b')], [t(0, 'a', 1, 1), t(1, 'a', 0, 0.5), t(2, null, 0, 0)]);
+  assert.deepEqual(rows.map((r) => [r.numbers, r.solvedRate, r.scoreRate]), [[[1, 2], 0.5, 0.75], [[], null, null]]);
 });

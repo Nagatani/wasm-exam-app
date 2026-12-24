@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from '../../lib/router';
 import {
   median,
@@ -10,6 +11,8 @@ import { statusGlyph } from '../../lib/status';
 import type { ExamResults, SubmissionOverallStatus, TaskResultColumn } from '../../types/exam';
 import { Section } from '../layout/Section';
 import { StatStrip } from '../layout/StatStrip';
+import { ObjectiveTable } from './ObjectiveTable';
+import { TaskFailures } from './TaskFailures';
 import { formatDuration } from './format';
 import { NO_VALUE } from '../../lib/noValue';
 
@@ -60,7 +63,18 @@ function verdictText(b: TaskBreakdown): string {
 
 // One task: the verdicts as a stacked bar, and on opening it how many passed
 // each test case — which one trips people up.
-function TaskBreakdownRow({ examId, task, breakdown: b }: { examId: string; task: TaskResultColumn; breakdown: TaskBreakdown }) {
+function TaskBreakdownRow({
+  examId,
+  task,
+  breakdown: b,
+}: {
+  examId: string;
+  task: TaskResultColumn;
+  breakdown: TaskBreakdown;
+}) {
+  // Loaded on opening, and again when the submissions or verdicts changed.
+  const [opened, setOpened] = useState(false);
+  const refreshKey = JSON.stringify([b.counts, b.averageScore]);
   const rate = b.submitted ? Math.round((b.counts.AC / b.submitted) * 100) : 0;
   return (
     <li className="text-xs">
@@ -91,33 +105,12 @@ function TaskBreakdownRow({ examId, task, breakdown: b }: { examId: string; task
         </span>
       </div>
       {b.submitted > 0 && (
-        <details className="mt-1 pl-3">
+        <details className="mt-1 pl-3" onToggle={(e) => e.target === e.currentTarget && setOpened(e.currentTarget.open)}>
           <summary className="cursor-pointer text-muted">
             平均 {b.averageScore!.toFixed(1)} / {task.points} 点 ・ 平均の解答時間{' '}
             {formatDuration(b.averageSeconds === null ? null : Math.round(b.averageSeconds))} ・ テストケース別の通過
           </summary>
-          <ul className="mt-1 space-y-1">
-            {task.testCases.map((tc, i) => (
-              <li key={tc.id} className="flex items-center gap-3">
-                <span className="w-40 shrink-0">
-                  テストケース {i + 1}
-                  <span className="text-muted">{tc.isSample ? '' : '（非公開）'}</span>
-                </span>
-                <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded bg-base">
-                  <span
-                    className="block h-full bg-success"
-                    style={{ width: `${tc.judged ? (tc.passed / tc.judged) * 100 : 0}%` }}
-                  />
-                </span>
-                <span className="w-24 shrink-0 text-right tabular-nums">
-                  {tc.passed} / {tc.judged} 人
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-muted">
-            コンパイルエラーの提出と、採点後に追加したテストケースは数えていません。
-          </p>
+          {opened && <TaskFailures key={refreshKey} examId={examId} taskId={task.id} review />}
           <Link
             to={`/teacher/exams/${examId}/results/review?task=${encodeURIComponent(task.id)}`}
             className="link"
@@ -179,6 +172,21 @@ export function ResultsOverview({ results }: { results: ExamResults }) {
             ))}
           </ul>
         </div>
+        <ObjectiveTable
+          scored
+          objectives={results.objectives}
+          tasks={results.tasks.map((t) => {
+            const b = taskBreakdown(students, t.id);
+            return {
+              order: t.order,
+              objectiveId: t.objectiveId,
+              // Of everyone who handed the exam in: an answer left out counts as 0.
+              solvedRate: submitters.length ? b.counts.AC / submitters.length : null,
+              scoreRate:
+                submitters.length && t.points > 0 ? ((b.averageScore ?? 0) * b.submitted) / submitters.length / t.points : null,
+            };
+          })}
+        />
       </div>
     </Section>
   );

@@ -163,6 +163,12 @@ export interface StudentExamResult {
   // 未保存コードの申告 of that attempt, one per task at most.
   claims: StudentCodeClaim[];
   canClaim: boolean;
+  // What teachers wrote on earlier attempts, the newest first.
+  pastFeedback: {
+    attemptNumber: number;
+    feedback: string | null;
+    items: { kind: 'comment' | 'reply'; taskOrder: number; taskTitle: string; text: string }[];
+  }[];
   perTask: ExamResultPerTask[];
   attemptsUsed: number;
   maxAttempts: number | null;

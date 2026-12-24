@@ -22,7 +22,7 @@ export interface Account {
   isAdmin: boolean;
   // Can't sign in since then.
   disabledAt: string | null;
-  courses: string[];
+  courses: { id: string; name: string }[];
 }
 
 // Accounts by part of a number or name (at most 50).

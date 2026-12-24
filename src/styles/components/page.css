@@ -115,6 +115,18 @@
     color: var(--color-text-muted);
   }
   @media (width >= 48rem) {
+    /* A column's title in up to two lines (SortHeader's `wrap`). */
+    .data-table__title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      min-width: 6rem;
+      max-width: 11rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
     .data-table__pin {
       position: sticky;
       left: var(--pin, 0);

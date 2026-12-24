@@ -173,7 +173,8 @@ describe('finding and renaming accounts', () => {
     expect(await search('%')).toEqual([]);
     expect(await search('')).toEqual([]);
     const [row] = await search('s001');
-    expect(row).toMatchObject({ role: 'STUDENT', courses: ['1組'], disabledAt: null });
+    expect(row).toMatchObject({ role: 'STUDENT', disabledAt: null });
+    expect(row.courses.map((c: { name: string }) => c.name)).toEqual(['1組']);
     expect('passwordHash' in row || 'initialPassword' in row).toBe(false);
     expect((await teacher.get('/api/students/lookup?studentNumber=s002')).body.account.displayName).toBe('佐藤 花子');
     expect((await teacher.get('/api/students/lookup?studentNumber=s00')).status).toBe(404);

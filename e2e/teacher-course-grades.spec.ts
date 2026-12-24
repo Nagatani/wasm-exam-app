@@ -44,9 +44,17 @@ test('the term’s grades of a class, down to one student', async ({ page, playw
   await expect(row('grades01')).toHaveCount(0);
   await page.getByRole('checkbox', { name: '未提出がある生徒だけ' }).uncheck();
 
+  await page.getByRole('checkbox', { name: '正解の少ない演習' }).check();
+  await expect(page.getByText('条件に一致する生徒がいません。')).toBeVisible();
+  await page.getByRole('checkbox', { name: '正解の少ない演習' }).uncheck();
+
   await row('grades01').getByRole('link', { name: 'grades01' }).click();
   await expect(page.getByText('1. 足し算：✓ 正解（1回）')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('student.png') });
+  await page.getByRole('link', { name: '次の生徒 →' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'grades02' })).toBeVisible();
+  await page.getByRole('link', { name: '← 前の生徒' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'grades01' })).toBeVisible();
   await page.getByRole('link', { name: 'E2E 一覧の演習' }).click();
   await expect(page).toHaveURL(/practice-stats\?q=grades01/);
 });

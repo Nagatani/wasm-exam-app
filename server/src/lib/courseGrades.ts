@@ -1,5 +1,5 @@
 import { sql } from './db.ts';
-import type { AttemptStatus, Course, ExamMode, ExamStatus } from './dbTypes.ts';
+import type { AttemptStatus, Course, ExamMode, ExamStatus, SubmissionStatus } from './dbTypes.ts';
 import { notFound } from './http.ts';
 import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { groupBy } from './taskQueries.ts';
@@ -164,7 +164,7 @@ export async function getCourseStudentRecord(
   const row = grades.students.find((s) => s.id === studentId);
   if (!row) throw notFound('このクラスに、この生徒の記録はありません。');
   const ids = grades.items.map((e) => e.id);
-  const [attempts, comments, tasks] = ids.length
+  const [attempts, comments, tasks, results] = ids.length
     ? await Promise.all([
         sql<(Omit<AttemptRow, 'studentId' | 'score'> & { score: number | null; feedback: string | null })[]>`
           SELECT "examId", "attemptNumber", status, score, "submittedAt", feedback FROM exam_attempts
@@ -184,12 +184,30 @@ export async function getCourseStudentRecord(
           LEFT JOIN practice_submissions p ON p."taskId" = t.id AND p."studentId" = ${studentId}
           WHERE e.mode = 'PRACTICE' AND e.id IN ${sql(ids)}
           GROUP BY t.id ORDER BY t."order", t.id`,
+        // The attempt that counts: the latest graded one.
+        sql<{ examId: string; order: number; title: string; points: number; status: SubmissionStatus | null; score: number }[]>`
+          SELECT t."examId", t."order", t.title, t.points, s."overallStatus" AS status, COALESCE(s.score, 0) AS score
+          FROM (
+            SELECT DISTINCT ON ("examId") id, "examId" FROM exam_attempts
+            WHERE "studentId" = ${studentId} AND status = 'SUBMITTED' AND "examId" IN ${sql(ids)}
+            ORDER BY "examId", "attemptNumber" DESC
+          ) a
+          JOIN tasks t ON t."examId" = a."examId"
+          LEFT JOIN submissions s ON s."attemptId" = a.id AND s."taskId" = t.id
+          ORDER BY t."order", t.id`,
       ])
-    : [[], [], []];
+    : [[], [], [], []];
   const strip = <T extends { examId: string }>(list: T[], examId: string) =>
     list.filter((x) => x.examId === examId).map(({ examId: _examId, ...rest }) => rest);
   const { cells, ...student } = row;
+  const at = grades.students.indexOf(row);
+  const neighbour = (i: number) => {
+    const s = grades.students[i];
+    return s ? { id: s.id, displayName: s.displayName } : null;
+  };
   return {
+    previous: neighbour(at - 1),
+    next: neighbour(at + 1),
     course: grades.course,
     student,
     items: grades.items.map((item, i) => ({
@@ -198,6 +216,7 @@ export async function getCourseStudentRecord(
       attempts: strip(attempts, item.id).map((a) => ({ ...a, score: a.status === 'SUBMITTED' ? (a.score ?? 0) : null })),
       comments: strip(comments, item.id),
       tasks: strip(tasks, item.id),
+      results: strip(results, item.id),
     })),
   };
 }

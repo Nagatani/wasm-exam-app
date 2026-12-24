@@ -82,6 +82,16 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   await overview.getByText('テストケース別の通過').first().click();
   await expect(overview.getByText('3 / 3 人')).toBeVisible();
   await expect(overview.getByText('1 / 3 人')).toBeVisible();
+  // … and who failed it, with what they printed.
+  await overview.getByText('WA', { exact: false }).last().scrollIntoViewIfNeeded();
+  await overview.locator('details details summary').first().click();
+  await expect(overview.getByText('期待する出力').first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('failures.png'), fullPage: true });
+  await overview.getByRole('link', { name: '通らなかった提出を見る' }).first().click();
+  await expect(page.getByText('1 / 2 人目')).toBeVisible();
+  await page.getByRole('button', { name: /が通らなかった提出/ }).click();
+  await expect(page.getByText('1 / 3 人目')).toBeVisible();
+  await page.goto(`/teacher/exams/${exam.id}/results`);
   await page.screenshot({ path: test.info().outputPath('results.png'), fullPage: true });
 
   // By verdict; the filter is in the address, so a reload keeps it.

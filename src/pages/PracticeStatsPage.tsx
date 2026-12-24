@@ -14,6 +14,7 @@ import type {
   PracticeStudentRow,
   PracticeStudentTaskCell,
   PracticeSubmissionResults,
+  PracticeTaskStats,
 } from '../types/exam';
 import { TopBar } from '../components/layout/TopBar';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -26,7 +27,7 @@ import { Section } from '../components/layout/Section';
 import { HelpPopover } from '../components/HelpPopover';
 import { StatStrip } from '../components/layout/StatStrip';
 import { isStruggling, STRUGGLE_MIN_SUBMISSIONS, strugglingTaskIds } from '../lib/practiceFollowUp';
-import { matchesText } from '../lib/examResultsView';
+import { matchesText, median } from '../lib/examResultsView';
 import { activityAttention } from '../lib/activityTracker';
 import { useOnChange } from '../hooks/useOnChange';
 import { usePolledData } from '../hooks/usePolledData';
@@ -39,6 +40,9 @@ import { SubmissionDiffDialog } from '../components/SubmissionDiffDialog';
 import { SortHeader } from '../components/examResults/ResultsTableParts';
 import { sortFromParam, sortRows, sortToParam } from '../components/examResults/sorting';
 import { TestCaseResultTable } from '../components/examResults/TestCaseResultTable';
+import { CSV_HINT } from '../lib/csvHint';
+import { TaskFailures } from '../components/examResults/TaskFailures';
+import { ObjectiveTable } from '../components/examResults/ObjectiveTable';
 import { NO_VALUE } from '../lib/noValue';
 import { ErrorText } from '../components/ErrorText';
 import { NUMBER_WIDTH, pinStyle } from '../components/examResults/pinnedColumns';
@@ -83,6 +87,8 @@ function CellButton({
       onClick={onClick}
       aria-expanded={selected}
       title={`提出 ${cell.submissionCount} 回 ・ 最高 ${cell.bestScore ?? 0} 点 ・ 最終 ${formatDateTime(cell.lastSubmittedAt)}${
+        cell.solvedAt ? ` ・ 正解 ${formatDateTime(cell.solvedAt)}` : ''
+      }${
         struggling ? ' ・ つまずき（未正解のまま複数回提出）' : ''
       }`}
       className={`rounded px-1.5 py-0.5 text-xs font-bold ${
@@ -247,6 +253,45 @@ function HistoryPanel({
   );
 }
 
+// One task; opening it shows where those who haven't solved it are stuck.
+function TaskRow({ examId, task: t, attempts }: { examId: string; task: PracticeTaskStats; attempts: number | null }) {
+  const [opened, setOpened] = useState(false);
+  const rate = t.submitterCount === 0 ? 0 : t.solvedCount / t.submitterCount;
+  const unsolved = t.submitterCount - t.solvedCount;
+  return (
+    <li className="text-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="w-48 shrink-0 truncate font-bold" title={t.title}>
+          {t.order + 1}. {t.title}
+        </span>
+        <span className="h-2 flex-1 overflow-hidden rounded bg-base">
+          <span className="block h-full bg-success" style={{ width: `${Math.round(rate * 100)}%` }} />
+        </span>
+        <span className="ml-auto w-44 shrink-0 text-right text-muted">
+          {t.solvedCount} / {t.submitterCount} 人（提出 {t.submissionCount} 回）
+        </span>
+      </div>
+      {t.submitterCount > 0 && (
+        <details className="mt-1 pl-3" onToggle={(e) => e.target === e.currentTarget && setOpened(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-muted">
+            正解までの提出回数の中央値 {attempts ?? NO_VALUE} ・ 未正解 {unsolved}人のつまずき
+          </summary>
+          {unsolved === 0 ? (
+            <p className="mt-1 text-muted">取り組んだ生徒は全員正解しています。</p>
+          ) : (
+            opened && (
+              <>
+                <p className="mt-1 text-muted">まだ正解していない生徒の、最新の提出の結果です。</p>
+                <TaskFailures key={`${t.submissionCount}-${t.solvedCount}`} examId={examId} taskId={t.id} showVerdicts />
+              </>
+            )
+          )}
+        </details>
+      )}
+    </li>
+  );
+}
+
 /**
  * 演習の状況 (/teacher/exams/:examId/practice-stats): the PRACTICE-mode
  * counterpart of ExamResultsPage. Practice has no grade (unlimited
@@ -347,7 +392,7 @@ export function PracticeStatsPage() {
           actions={
             <>
               <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
-              <button type="button" onClick={() => void handleDownload()} disabled={downloading} className="btn">
+              <button type="button" onClick={() => void handleDownload()} disabled={downloading} className="btn" title={CSV_HINT}>
                 {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
               </button>
             </>
@@ -412,24 +457,28 @@ export function PracticeStatsPage() {
           <span className="card__meta">正解した生徒 / 取り組んだ生徒</span>
         </div>
         <ul className="space-y-1.5">
-          {stats.tasks.map((t) => {
-            const rate = t.submitterCount === 0 ? 0 : t.solvedCount / t.submitterCount;
-            return (
-              <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <span className="w-48 shrink-0 truncate font-bold" title={t.title}>
-                  {t.order + 1}. {t.title}
-                </span>
-                <span className="h-2 flex-1 overflow-hidden rounded bg-base">
-                  <span className="block h-full bg-success" style={{ width: `${Math.round(rate * 100)}%` }} />
-                </span>
-                <span className="ml-auto w-44 shrink-0 text-right text-muted">
-                  {t.solvedCount} / {t.submitterCount} 人（提出 {t.submissionCount} 回）
-                </span>
-              </li>
-            );
-          })}
+          {stats.tasks.map((t) => (
+            <TaskRow
+              key={t.id}
+              examId={examId}
+              task={t}
+              attempts={median(enrolled.flatMap((s) => s.tasks.find((c) => c.taskId === t.id)?.attemptsToSolve ?? []))}
+            />
+          ))}
         </ul>
       </section>
+      <div className="mt-3">
+        <ObjectiveTable
+          scored={false}
+          objectives={stats.objectives}
+          tasks={stats.tasks.map((t) => ({
+            order: t.order,
+            objectiveId: t.objectiveId,
+            solvedRate: activeCount ? t.solvedCount / activeCount : null,
+            scoreRate: null,
+          }))}
+        />
+      </div>
       </Section>
 
       <Section title="生徒別の状況">
