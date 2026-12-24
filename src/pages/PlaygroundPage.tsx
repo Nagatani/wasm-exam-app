@@ -27,6 +27,9 @@ import type { Language } from '../types/exam';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { ErrorText } from '../components/ErrorText';
+import { ApiError } from '../api/client';
+import { checkPlayground } from '../api/student';
+import { LoadErrorNotice } from '../components/LoadErrorNotice';
 
 // 自由に試す: write any program in a browser-run language and run it with your
 // own input — no task, no grading, nothing sent to the server. The work stays
@@ -35,7 +38,65 @@ import { ErrorText } from '../components/ErrorText';
 const LANGUAGE_OPTIONS = PLAYGROUND_LANGUAGES.map((l) => [l, LANGUAGE_LABEL[l]] as const);
 const DEFAULT_STATE: PlaygroundState = { language: 'PYTHON', codes: {}, input: '' };
 
+const CHECK_MS = 30_000;
+
+// Closed while the student takes an exam (unless it allows this page), also
+// when it was opened before the start. The work written so far stays stored.
 export function PlaygroundPage() {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [checks, setChecks] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    checkPlayground().then(
+      () => {
+        if (!current) return;
+        setOpen(true);
+        setMessage(null);
+      },
+      (err) => {
+        if (!current) return;
+        // Without an answer an open page stays as it is.
+        if (err instanceof ApiError && err.status === 403) setOpen(false);
+        setMessage(err instanceof ApiError ? err.message : '開けるかどうかを確認できませんでした。');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [checks]);
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible') setChecks((n) => n + 1);
+    };
+    const timer = window.setInterval(check, CHECK_MS);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+
+  if (open) return <Playground />;
+  return (
+    <div className="page">
+      <TopBar breadcrumbs={[{ label: 'ダッシュボード', to: '/' }, { label: '自由に試す' }]} />
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <PageHeader title="自由に試す" />
+        {message ? (
+          <LoadErrorNotice message={message} onRetry={() => setChecks((n) => n + 1)} />
+        ) : (
+          <p className="text-sm text-muted">読み込み中...</p>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Playground() {
   // A coding page: keep the screen from dimming while the student (or
   // teacher) is away from the keyboard — see src/lib/screenWakeLock.ts.
   useScreenWakeLock();

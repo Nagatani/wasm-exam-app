@@ -171,7 +171,8 @@ export async function getExamLive(examId: string, userId: string) {
 }
 
 // While a student takes an exam, their practice submissions and notes and
-// earlier exams' answers stay closed, unless the exam allows them.
+// earlier exams' answers stay closed, and so does 自由に試す (its code is kept in
+// the browser, so the page asks: GET /api/student/playground), unless the exam allows them.
 export async function assertNotTakingExam(userId: string): Promise<void> {
   const taking = await sql<{ id: string; title: string }[]>`
     SELECT a.id, e.title FROM exam_attempts a JOIN exams e ON e.id = a."examId"
@@ -179,7 +180,7 @@ export async function assertNotTakingExam(userId: string): Promise<void> {
       AND e.status = 'PUBLISHED' AND NOT e."practiceDuringExam"`;
   for (const { id, title } of taking) {
     if (await maybeSettleAttempt(id)) continue;
-    throw new HttpError(403, `「${title}」の受験中は、演習や過去の結果を開けません。提出してから開いてください。`);
+    throw new HttpError(403, `「${title}」の受験中は、演習・自由に試す・過去の結果を開けません。提出してから開いてください。`);
   }
 }
 

@@ -339,9 +339,9 @@ export function ExamSettingsTab({
                   onChange={(e) => setExam({ ...exam, practiceDuringExam: e.target.checked })}
                 />
                 <span>
-                  受験中も演習や過去の結果を開けるようにする
+                  受験中も演習・自由に試す・過去の結果を開けるようにする
                   <span className="block text-xs text-muted">
-                    オフのままなら、受験中は演習の問題・提出履歴・メモと、ほかの試験の結果の詳細を開けません。資料の持ち込みを認める試験ではオンにします。
+                    オフのままなら、受験中は演習の問題・提出履歴・メモ、「自由に試す」、ほかの試験の結果の詳細を開けません。資料の持ち込みを認める試験ではオンにします。
                   </span>
                 </span>
               </label>
