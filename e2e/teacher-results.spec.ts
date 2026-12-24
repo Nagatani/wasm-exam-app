@@ -65,6 +65,17 @@ test('the teacher follows, filters and comments on submissions', async ({ page, 
   await expect(row('results01')).toContainText('20');
   await expect(row('results03')).toContainText('未提出');
 
+  // For everyone still answering: a message, and more time.
+  const live = page.getByRole('region', { name: '受験中の生徒への対応' });
+  await live.getByLabel('受験中の画面に出す連絡').fill('残り10分です');
+  await live.getByRole('button', { name: '連絡を送る' }).click();
+  await expect(live.getByRole('list', { name: '送った連絡' })).toContainText('残り10分です');
+  await live.getByRole('button', { name: '受験中の1人を延長する' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '延長する' }).click();
+  await expect(live.getByText('1人の時間を10分延長しました。')).toBeVisible();
+  await expect(row('results04')).toContainText('延長 10分');
+  await expect(row('results01')).not.toContainText('延長');
+
   const overview = page.getByRole('region', { name: '概要' });
   await expect(overview.getByText('3人')).toHaveCount(0);
   await expect(overview.getByText('正答率 33%').first()).toBeVisible();

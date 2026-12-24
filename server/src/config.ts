@@ -45,6 +45,7 @@ const INT_RULES: Record<string, IntRule> = {
   GRADING_RETRY_MS: { min: 1000 },
   GRADING_MAX_RETRIES: { min: 0 },
   GRADING_SWEEP_INTERVAL_SECONDS: { min: 0 },
+  SETTLE_HOLD_SECONDS: { min: 0, max: 3600 },
   SESSION_CLEANUP_INTERVAL_HOURS: { min: 0 },
   LOGIN_MAX_FAILURES: { min: 1 },
   LOGIN_MAX_FAILURES_PER_IP: { min: 1 },
@@ -84,6 +85,9 @@ export const config = {
   // Grading sweeper (lib/gradingSweeper.ts): re-queues stalled GRADING
   // attempts and finalizes expired ones. 0 = off.
   gradingSweepIntervalSeconds: () => i('GRADING_SWEEP_INTERVAL_SECONDS', 60),
+  // How long after a start expired attempts wait before being finalized, for
+  // a teacher to extend them after an outage (lib/attempts.ts). 0 = off.
+  settleHoldSeconds: () => i('SETTLE_HOLD_SECONDS', 300),
 
   // ---- sessions & login ---------------------------------------------------------
   sessionCleanupIntervalHours: () => i('SESSION_CLEANUP_INTERVAL_HOURS', 6),

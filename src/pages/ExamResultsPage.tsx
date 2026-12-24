@@ -28,6 +28,7 @@ import { VerdictFilters } from '../components/examResults/VerdictFilters';
 import { Section } from '../components/layout/Section';
 import { StudentResultRowGroup } from '../components/examResults/StudentResultRowGroup';
 import { useRegradeJob } from '../hooks/useRegradeJob';
+import { ExamLiveTools } from '../components/examResults/ExamLiveTools';
 import { CodeClaims } from '../components/examResults/CodeClaims';
 import { ErrorText } from '../components/ErrorText';
 import { RegradeStatus } from '../components/examResults/RegradeStatus';
@@ -245,6 +246,17 @@ export function ExamResultsPage() {
         <p className="text-muted">生徒が登録されていません。</p>
       ) : (
         <>
+          {results.exam.canEdit && (
+            <ExamLiveTools
+              examId={results.exam.id}
+              taking={results.students.filter((s) => s.state === 'IN_PROGRESS')}
+              shown={isFiltering(filters) ? visibleStudents.filter((s) => s.state === 'IN_PROGRESS') : null}
+              notices={results.notices}
+              heldUntil={results.settlingHeldUntil}
+              onChanged={reload}
+            />
+          )}
+
           <ResultsOverview results={results} />
 
           <ErrorText className="mb-4 text-sm">{claims.error}</ErrorText>
@@ -369,10 +381,10 @@ export function ExamResultsPage() {
                   {visibleStudents.map((student) => (
                     <StudentResultRowGroup
                       key={student.id}
-                      examId={examId!}
+                      exam={results.exam}
                       student={student}
                       tasks={results.tasks}
-                      maxAttempts={results.exam.maxAttempts}
+                      onChanged={() => void reload()}
                       readOnly={!results.exam.canEdit}
                       showTasks={showTasks}
                       feedback={feedback}

@@ -69,6 +69,19 @@ test('exam: a run can be stopped, and the teacher’s changes reach the page whi
   await expect(page.getByText(/残り時間: 1:\d\d:\d\d/)).toBeVisible();
   expect(await page.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue())).toContain('二問目');
 
+  // A task read before it was corrected says so when opened again, and a
+  // message from the results page is shown at once on coming back to the tab.
+  await teacher.patch(`/api/tasks/${taskIds[0]}`, { data: { statementMarkdown: '訂正した一問目' } });
+  expect((await teacher.post(`/api/exams/${exam.id}/notices`, { data: { body: '一問目を直しました' } })).ok()).toBeTruthy();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('一問目を直しました')).toBeVisible();
+  await page.getByRole('button', { name: /^問題 1.*先生が修正しました/ }).click();
+  await expect(page.getByText('訂正した一問目')).toBeVisible();
+  await expect(page.getByText('先生がこの問題を修正しました', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: '次の問題へ →' }).click();
+  await expect(page.getByText('問題 2: 二問目')).toBeVisible();
+  await expect(page.getByText('先生がこの問題を修正しました', { exact: false })).toHaveCount(0);
+
   // The review page: the time left, a link to each task, and the way back to
   // the last one open.
   await page.getByRole('button', { name: '試験を提出する' }).click();

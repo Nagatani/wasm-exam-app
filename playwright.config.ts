@@ -37,6 +37,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
+    // A locator that never matches fails here, not at the whole test's timeout.
+    actionTimeout: 20_000,
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
@@ -80,6 +82,8 @@ export default defineConfig({
       JUDGE_URL: process.env.E2E_JUDGE_URL ?? 'http://localhost:4001',
       ALLOW_SIGNUP: 'true',
       SESSION_CLEANUP_INTERVAL_HOURS: '0',
+      // The specs start a fresh server and check the auto-submit at time-up.
+      SETTLE_HOLD_SECONDS: '0',
       // Run the real CSP (not report-only) so the specs prove the allow-list
       // is enough for Monaco / the JS runner / Pyodide; each spec also fails
       // on any securitypolicyviolation event (see e2e/exam-flow.spec.ts).

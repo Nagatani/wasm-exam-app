@@ -170,6 +170,31 @@ export function setTimeExtension(examId: string, studentId: string, extraMinutes
   );
 }
 
+// この生徒の受付終了 (ISO; null removes it).
+export function setLateAccess(examId: string, studentId: string, closesAt: string | null) {
+  return apiFetch<{ closesAt: string | null }>(`/api/exams/${examId}/students/${studentId}/late-access`, {
+    method: 'PUT',
+    body: JSON.stringify({ closesAt }),
+  });
+}
+
+// More time for those of these students who are taking the exam now.
+export function extendInProgress(examId: string, studentIds: string[], addMinutes: number) {
+  return apiFetch<{ extended: number }>(`/api/exams/${examId}/time-extensions`, {
+    method: 'POST',
+    body: JSON.stringify({ studentIds, addMinutes }),
+  });
+}
+
+// 受験中の連絡.
+export function addExamNotice(examId: string, body: string) {
+  return apiFetch<{ ok: true }>(`/api/exams/${examId}/notices`, { method: 'POST', body: JSON.stringify({ body }) });
+}
+
+export function deleteExamNotice(examId: string, noticeId: string) {
+  return apiFetch<void>(`/api/exams/${examId}/notices/${noticeId}`, { method: 'DELETE' });
+}
+
 // A student's submitted code + per-test-case outcomes for one submitted
 // attempt (teacher review) — the latest unless `attemptNumber` is given.
 export function getSubmissionDetail(examId: string, studentId: string, attemptNumber?: number) {

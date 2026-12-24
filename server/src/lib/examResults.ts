@@ -1,9 +1,17 @@
 import { formatLocalDateTime } from './localDateTime.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
 import { sql } from './db.ts';
-import type { Exam, ExamAttempt, ExamAttemptGrant, ExamTimeExtension, Submission } from './dbTypes.ts';
+import type { Exam, ExamAttempt, Submission } from './dbTypes.ts';
 import { listedStudents } from './audience.ts';
-import { attemptDeadline, settleExpiredAttemptsForExam } from './attempts.ts';
+import {
+  attemptDeadline,
+  examAccommodations,
+  NO_ACCOMMODATION,
+  settleExpiredAttemptsForExam,
+  settlingHeldUntil,
+  studentClosesAt,
+} from './attempts.ts';
+import { examNotices } from './examNotices.ts';
 import { groupBy } from './taskQueries.ts';
 import { attemptActivityTotals } from './activityLog.ts';
 import type * as Api from '../../../shared/apiTypes.js';
@@ -33,11 +41,10 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   // unscoped one against every STUDENT (the pre-course behaviour).
   const students = await listedStudents(sql, exam);
 
-  // Load per-student time extensions once and batch-settle any attempt whose
+  // Load the students' accommodations once and batch-settle any attempt whose
   // time is up, so auto-finalized results appear here rather than as "未提出".
-  const extensions = await sql<ExamTimeExtension[]>`SELECT * FROM exam_time_extensions WHERE "examId" = ${examId}`;
-  const extraByStudent = new Map(extensions.map((e) => [e.studentId, e.extraMinutes]));
-  await settleExpiredAttemptsForExam(exam, extraByStudent);
+  const accommodations = await examAccommodations(examId);
+  await settleExpiredAttemptsForExam(exam, accommodations);
 
   const attempts = await sql<ExamAttempt[]>`
     SELECT * FROM exam_attempts WHERE "examId" = ${examId} AND status = 'SUBMITTED' ORDER BY "attemptNumber" DESC`;
@@ -58,9 +65,6 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       latestByStudent.set(a.studentId, a); // first seen = highest attemptNumber
     }
   }
-
-  const grants = await sql<ExamAttemptGrant[]>`SELECT * FROM exam_attempt_grants WHERE "examId" = ${examId}`;
-  const extraAttemptsByStudent = new Map(grants.map((g) => [g.studentId, g.extraAttempts]));
 
   const attemptIds = [...latestByStudent.values()].map((a) => a.id);
   const submissions = attemptIds.length
@@ -85,7 +89,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     const attempt = latestByStudent.get(student.id) ?? null;
     const openAttempt = openByStudent.get(student.id) ?? null;
     const grading = openAttempt?.status === 'GRADING';
-    const extraMinutes = extraByStudent.get(student.id) ?? 0;
+    const { extraMinutes, extraAttempts, lateClosesAt } = accommodations.get(student.id) ?? NO_ACCOMMODATION;
 
     const results: StudentTaskCell[] = exam.tasks.map((task) => {
       const submission = submissionByStudentTask.get(`${student.id}:${task.id}`);
@@ -137,7 +141,12 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
               deadline:
                 exam.timeLimitMinutes === null
                   ? null
-                  : attemptDeadline(openAttempt.startedAt, exam.timeLimitMinutes, exam.closesAt, extraMinutes),
+                  : attemptDeadline(
+                      openAttempt.startedAt,
+                      exam.timeLimitMinutes,
+                      studentClosesAt(exam.closesAt, lateClosesAt),
+                      extraMinutes,
+                    ),
               draftedTasks: openAttempt.draftedTasks,
               lastSavedAt: openAttempt.lastSavedAt,
             }
@@ -150,7 +159,8 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       attemptCount: (countByStudent.get(student.id) ?? 0) + (grading ? 1 : 0),
       grading,
       extraMinutes,
-      extraAttempts: extraAttemptsByStudent.get(student.id) ?? 0,
+      extraAttempts,
+      lateClosesAt,
       activity: attempt ? (activityByAttempt.get(attempt.id) ?? emptyActivity()) : null,
     };
   });
@@ -162,7 +172,15 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   );
 
   return {
-    exam: { id: exam.id, title: exam.title, maxAttempts: exam.maxAttempts },
+    exam: {
+      id: exam.id,
+      title: exam.title,
+      maxAttempts: exam.maxAttempts,
+      closesAt: exam.closesAt,
+      solutionsReleased: exam.solutionsReleased,
+    },
+    notices: await examNotices(exam.id),
+    settlingHeldUntil: settlingHeldUntil(),
     tasks: exam.tasks.map((t) => ({ ...t, testCases: testCases.get(t.id) ?? [] })),
     students: studentRows,
   };
@@ -242,6 +260,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     ...results.tasks.map((t) => `${t.title}（貼り付け文字数）`),
     '時間延長（分）',
     '追加受験（回）',
+    '個別の受付終了',
     '履修',
     ...ACTIVITY_CSV_HEADER,
   ];
@@ -272,6 +291,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     ...student.results.map((r) => number(r.pastedCharCount)),
     String(student.extraMinutes),
     String(student.extraAttempts),
+    student.lateClosesAt ? formatLocalDateTime(student.lateClosesAt) : '',
     student.enrolled ? '履修中' : '履修外',
     ...activityCsvCells(student.activity),
   ]);

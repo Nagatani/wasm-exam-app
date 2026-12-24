@@ -10,6 +10,8 @@ const AUDIT_ACTIONS = {
   RESULTS_RESET: '差し戻し',
   TIME_EXTENSION: '時間延長',
   EXTRA_ATTEMPTS: '受験回数の追加',
+  LATE_ACCESS: '個別の受付終了',
+  EXAM_NOTICE: '受験中の連絡',
   REGRADE: '再採点',
   CODE_CLAIM: '未保存コードの申告',
   EXAM_STATUS: '公開状態の変更',

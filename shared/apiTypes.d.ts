@@ -72,14 +72,33 @@ export interface StudentResultRow<Time = string> {
   extraMinutes: number;
   // Per-student extra attempts on top of the exam's maxAttempts (0 if none).
   extraAttempts: number;
+  // この生徒の受付終了, later than the exam's (a make-up exam); null = none.
+  lateClosesAt: Time | null;
   // Newest attempt submitted and still being graded on the judge.
   grading: boolean;
   // 操作の記録 of the graded attempt, summed over its tasks; null without one.
   activity: ActivitySummary | null;
 }
 
+// 受験中の連絡: a teacher's message to everyone taking the exam.
+export interface ExamNotice<Time = string> {
+  id: string;
+  body: string;
+  createdAt: Time;
+}
+
 export interface ExamResults<Time = string> {
-  exam: { id: string; title: string; maxAttempts: number | null };
+  exam: {
+    id: string;
+    title: string;
+    maxAttempts: number | null;
+    closesAt: Time | null;
+    solutionsReleased: boolean;
+  };
+  notices: ExamNotice<Time>[];
+  // The server was started a moment ago: attempts past their deadline are
+  // finalized only from then on, so they can still be extended.
+  settlingHeldUntil: Time | null;
   tasks: TaskResultColumn[];
   students: StudentResultRow<Time>[];
 }

@@ -93,6 +93,22 @@ export interface ExamEditor {
   createdAt: Date;
 }
 
+// exam_late_access
+export interface ExamLateAccess {
+  examId: string;
+  studentId: string;
+  closesAt: Date;
+}
+
+// exam_notices
+export interface ExamNoticeRow {
+  id: string;
+  examId: string;
+  body: string;
+  createdById: string | null;
+  createdAt: Date;
+}
+
 // exam_attempt_grants
 export interface ExamAttemptGrant {
   id: string;

@@ -2,6 +2,7 @@ import { recordAudit, type Actor } from './auditLog.ts';
 import { sql } from './db.ts';
 import type { Exam, User } from './dbTypes.ts';
 import { HttpError, notFound } from './http.ts';
+import { formatLocalDateTime } from './localDateTime.ts';
 
 // Per-student adjustments a teacher makes from the results page.
 
@@ -66,6 +67,66 @@ export async function setTimeExtension(actor: Actor, examId: string, studentId: 
       examId,
       userId: studentId,
       detail: `延長 ${before}分 → ${extraMinutes}分`,
+    });
+  });
+}
+
+const MAX_EXTRA_MINUTES = 600;
+
+// After an outage: adds `addMinutes` to the extension of everyone of
+// `studentIds` who is taking the exam right now. Returns how many.
+export async function extendInProgress(actor: Actor, examId: string, studentIds: string[], addMinutes: number) {
+  return sql.begin(async (tx) => {
+    // Locked against being finalized meanwhile.
+    const taking = studentIds.length
+      ? await tx<{ studentId: string }[]>`
+          SELECT "studentId" FROM exam_attempts
+          WHERE "examId" = ${examId} AND status = 'IN_PROGRESS' AND "studentId" IN ${tx(studentIds)}
+          ORDER BY id FOR UPDATE`
+      : [];
+    for (const { studentId } of taking) {
+      const [row] = await tx<{ value: number }[]>`
+        INSERT INTO exam_time_extensions ("examId", "studentId", "extraMinutes")
+        VALUES (${examId}, ${studentId}, ${addMinutes})
+        ON CONFLICT ("examId", "studentId") DO UPDATE
+          SET "extraMinutes" = least(exam_time_extensions."extraMinutes" + EXCLUDED."extraMinutes", ${MAX_EXTRA_MINUTES}::int)
+        RETURNING "extraMinutes" AS value`;
+      await recordAudit(tx, actor, {
+        action: 'TIME_EXTENSION',
+        examId,
+        userId: studentId,
+        detail: `受験中の生徒へまとめて延長 +${addMinutes}分（計 ${row!.value}分）`,
+      });
+    }
+    return taking.length;
+  });
+}
+
+// この生徒の受付終了: lets one student start (and finish) the exam after it
+// closed for the others. null removes it.
+export async function setLateAccess(actor: Actor, examId: string, studentId: string, closesAt: Date | null) {
+  const exam = await requireExamAndStudent(examId, studentId);
+  if (closesAt) {
+    if (!exam.closesAt) throw new HttpError(400, 'この試験には受付終了日時がないため、個別の設定は不要です。');
+    if (closesAt <= exam.closesAt) throw new HttpError(400, '試験の受付終了日時よりも後の日時を指定してください。');
+  }
+  await sql.begin(async (tx) => {
+    const [old] = await tx<{ closesAt: Date }[]>`
+      SELECT "closesAt" FROM exam_late_access WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
+    if ((old?.closesAt.getTime() ?? null) === (closesAt?.getTime() ?? null)) return;
+    if (closesAt) {
+      await tx`
+        INSERT INTO exam_late_access ("examId", "studentId", "closesAt") VALUES (${examId}, ${studentId}, ${closesAt})
+        ON CONFLICT ("examId", "studentId") DO UPDATE SET "closesAt" = EXCLUDED."closesAt"`;
+    } else {
+      await tx`DELETE FROM exam_late_access WHERE "examId" = ${examId} AND "studentId" = ${studentId}`;
+    }
+    const text = (at: Date | null | undefined) => (at ? formatLocalDateTime(at) : 'なし');
+    await recordAudit(tx, actor, {
+      action: 'LATE_ACCESS',
+      examId,
+      userId: studentId,
+      detail: `${text(old?.closesAt)} → ${text(closesAt)}`,
     });
   });
 }

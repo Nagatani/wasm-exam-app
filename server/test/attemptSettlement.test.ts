@@ -61,8 +61,8 @@ describe('settleExpiredAttemptsForExam', () => {
       return true;
     });
 
-    const extraByStudent = new Map([['s2', 45]]);
-    const settledCount = await settleExpiredAttemptsForExam(exam, extraByStudent, 2, now);
+    const accommodations = new Map([['s2', { extraMinutes: 45, extraAttempts: 0, lateClosesAt: null }]]);
+    const settledCount = await settleExpiredAttemptsForExam(exam, accommodations, 2, now);
 
     // exp-1 and exp-3 succeeded; exp-2 failed transiently and was skipped; ext-1 & act-1 untouched.
     expect(settledCount).toBe(2);

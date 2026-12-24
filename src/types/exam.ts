@@ -13,6 +13,7 @@ export type {
   CourseDashboardSummary,
   CourseExamAnalytics,
   CoursePracticeAnalytics,
+  ExamNotice,
   PracticeStats,
   PracticeStudentRow,
   PracticeStudentTaskCell,
