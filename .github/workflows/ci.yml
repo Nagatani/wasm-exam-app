@@ -346,7 +346,10 @@ jobs:
           node scripts/ci/lan-browser.mjs "https://$LAN_IP" "$LAN_ADMIN" "$LAN_ADMIN_PASSWORD"
       - name: Logs on failure
         if: failure()
-        run: scripts/lan.sh compose logs
+        run: |
+          sudo ss -ltnp
+          docker ps -a
+          scripts/lan.sh compose logs
 
   # GitHub's Windows runners have no Linux containers: a stand-in for docker
   # shows what lan.cmd would run.

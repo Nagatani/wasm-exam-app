@@ -120,7 +120,7 @@ create_admin() {
 }
 
 up() {
-  local host="${1:-}" build=(--build)
+  local host="${1:-}"
   docker compose version >/dev/null 2>&1 || fail "Docker（Compose を含む）が必要です。"
   if [ ! -f "$ENV_FILE" ]; then
     [ -n "$host" ] || fail "使い方: $SELF up <このサーバーの IP アドレスかホスト名>"
@@ -130,12 +130,13 @@ up() {
   fi
   set_record_ip
   host="$(env_value LAN_HOST)"
-  if [ "${LAN_NO_BUILD:-}" = 1 ]; then build=(--no-build); fi
+  # Once: a second build could recreate the server that was just started.
+  if [ "${LAN_NO_BUILD:-}" != 1 ]; then compose build; fi
 
-  compose up -d "${build[@]}" db judge server
+  compose up -d --no-build db judge server
   wait_for_server
   create_admin
-  compose up -d "${build[@]}" --wait proxy
+  compose up -d --no-build --wait proxy
 
   echo
   echo "起動しました。"
