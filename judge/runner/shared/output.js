@@ -12,6 +12,14 @@ export const OUTPUT_LIMIT_MESSAGE = `出力が多すぎます（1つのテスト
 
 const encoder = new TextEncoder();
 
+// Characters PostgreSQL can't store, shown as visible ones: a NUL (C's
+// putchar(0)) as ␀, half a surrogate pair (one `s[i]` of an emoji in
+// JavaScript) as �. Applied before judging, so what is compared, stored and
+// shown is the same text everywhere.
+export function storableText(text) {
+  return text.replace(/\0/g, '\u2400').replace(/\p{Surrogate}/gu, '\ufffd');
+}
+
 export function outputBytes(text) {
   return encoder.encode(text).length;
 }
@@ -23,8 +31,9 @@ export function isOutputOverLimit(text) {
   return text.length > OUTPUT_LIMIT_BYTES / 3 && outputBytes(text) > OUTPUT_LIMIT_BYTES;
 }
 
-// Cut an output to the limit (on a UTF-8 boundary) and mark it.
-export function capOutput(text) {
+// An output as storable text, cut to the limit (on a UTF-8 boundary) and marked.
+export function capOutput(output) {
+  const text = storableText(output);
   if (!isOutputOverLimit(text)) return text;
   const bytes = encoder.encode(text);
   let end = OUTPUT_LIMIT_BYTES;

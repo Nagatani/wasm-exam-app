@@ -4,7 +4,7 @@
 // frontend calls these only for the teacher's verification panels and task
 // preview, so what a teacher sees matches what grading decides.
 
-import { isOutputOverLimit } from '../judge/runner/shared/output.js';
+import { isOutputOverLimit, storableText } from '../judge/runner/shared/output.js';
 
 // Strip each line's trailing whitespace and drop trailing blank lines.
 function normalizeLines(s) {
@@ -160,9 +160,11 @@ export function judgeSubmission(
       return { testCaseId: tc.id, isSample: tc.isSample, status: 'WA', actualOutput: '' };
     }
     const timing = outcome.timeMs === undefined ? {} : { timeMs: outcome.timeMs };
+    // The runners cleaned it already; the judge's C and Java output comes raw.
+    const stdout = storableText(outcome.stdout);
     // Output past the shared limit is never compared (the runners already
     // report it as a runtime error; this also covers a client that doesn't).
-    if (outcome.stage === 'success' && isOutputOverLimit(outcome.stdout)) {
+    if (outcome.stage === 'success' && isOutputOverLimit(stdout)) {
       return { testCaseId: tc.id, isSample: tc.isSample, status: 'RE', actualOutput: '', ...timing };
     }
     if (outcome.stage !== 'success') {
@@ -170,18 +172,18 @@ export function judgeSubmission(
         testCaseId: tc.id,
         isSample: tc.isSample,
         status: STAGE_TO_STATUS[outcome.stage],
-        actualOutput: outcome.stdout,
+        actualOutput: stdout,
         ...timing,
         ...(outcome.killed && { killed: true }),
       };
     }
-    const matched = compareOutput(tc.expectedOutput, outcome.stdout, comparison);
-    const hint = matched ? undefined : computeWaHint(tc.expectedOutput, outcome.stdout, comparison);
+    const matched = compareOutput(tc.expectedOutput, stdout, comparison);
+    const hint = matched ? undefined : computeWaHint(tc.expectedOutput, stdout, comparison);
     return {
       testCaseId: tc.id,
       isSample: tc.isSample,
       status: matched ? 'AC' : 'WA',
-      actualOutput: outcome.stdout,
+      actualOutput: stdout,
       hint,
       ...timing,
     };

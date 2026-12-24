@@ -39,6 +39,12 @@ const REVALIDATE = 'public, max-age=0';
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 export function createApp() {
+  // Errors forwarded by the routers go to errorHandler (lib/http.ts) —
+  // HttpError with its status, anything unexpected with a logged 500.
+  return createServer(createRoutes(), errorHandler);
+}
+
+export function createRoutes(): Router {
   const app = new Router();
   const CORS_ORIGIN = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
   // server/src and server/dist (`node src/index.ts` in dev vs. compiled prod) sit at the same
@@ -168,7 +174,5 @@ export function createApp() {
     await sendFile(req, res, indexPath, stat, { cacheControl: NO_CACHE });
   });
 
-  // Errors forwarded by the routers go to errorHandler (lib/http.ts) —
-  // HttpError with its status, anything unexpected with a logged 500.
-  return createServer(app, errorHandler);
+  return app;
 }

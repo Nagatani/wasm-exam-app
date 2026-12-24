@@ -16,6 +16,7 @@
 // slash; HEAD runs the GET route.
 import http from 'node:http';
 import type { User } from './dbTypes.ts';
+import { storableText } from '../../../judge/runner/shared/output.js';
 import { config } from '../config.ts';
 import { HttpError } from './httpError.ts';
 
@@ -122,7 +123,7 @@ function matchRoute(pattern: string[], parts: string[]): Record<string, string> 
     const p = pattern[i];
     if (p.startsWith(':')) {
       try {
-        params[p.slice(1)] = decodeURIComponent(parts[i]);
+        params[p.slice(1)] = storableText(decodeURIComponent(parts[i]));
       } catch {
         throw new HttpError(400, 'リクエストの形式が正しくありません。');
       }
@@ -166,6 +167,16 @@ export class Router {
   }
   delete(path: string, ...handlers: (Handler | Handler[])[]): this {
     return this.route('DELETE', path, handlers);
+  }
+
+  // Every registered route with its full path, mounted routers included
+  // (test/integration/routeContract.test.ts checks them all).
+  routes(prefix = ''): { method: string; path: string }[] {
+    return this.layers.flatMap((layer) => {
+      const at = [prefix, ...(layer.kind === 'use' ? layer.prefix : layer.pattern)].join('/');
+      if (layer.kind === 'route') return [{ method: layer.method, path: at }];
+      return layer.handlers.flatMap((h) => (h instanceof Router ? h.routes(at) : []));
+    });
   }
 
   // Walks the layers for `parts` (the path below this router's mount point);
@@ -226,6 +237,11 @@ function hasBody(req: Request): boolean {
   return req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 0;
 }
 
+// JSON escapes that may stand for text the database can't store: a NUL or a
+// surrogate (raw ones can't occur in UTF-8). Rare, so other bodies skip the walk.
+const UNSTORABLE = /\\u(0000|d[89a-f])/i;
+const storableValue = (_key: string, value: unknown) => (typeof value === 'string' ? storableText(value) : value);
+
 const TOO_LARGE = '送信するデータが大きすぎます。';
 
 // The whole request body, or an HttpError(413) past `limit` bytes. The rest
@@ -277,7 +293,7 @@ export function jsonBody({ limit, types = ['application/json'] }: { limit: numbe
     if (first === undefined) return next();
     if (first !== '{' && first !== '[') throw new HttpError(400, 'リクエストの形式が正しくありません。');
     try {
-      req.body = JSON.parse(text);
+      req.body = JSON.parse(text, UNSTORABLE.test(text) ? storableValue : undefined);
     } catch {
       throw new HttpError(400, 'リクエストの形式が正しくありません。');
     }
@@ -306,7 +322,8 @@ function prepare(req: Request): void {
   const url = new URL(req.url ?? '/', 'http://localhost');
   req.path = url.pathname;
   const query: Record<string, string | string[]> = {};
-  for (const [key, value] of url.searchParams) {
+  for (const [key, raw] of url.searchParams) {
+    const value = storableText(raw);
     const prev = query[key];
     query[key] = prev === undefined ? value : Array.isArray(prev) ? [...prev, value] : [prev, value];
   }

@@ -18,7 +18,7 @@ import {
 } from '../lib/taskPortable.ts';
 import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
-import { assertCourseExists, orderField, pointsField } from '../lib/fields.ts';
+import { assertCourseExists, maxAttemptsField, orderField, pointsField, timeLimitField } from '../lib/fields.ts';
 import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { jsonBody } from '../lib/web.ts';
 import { sendCsv } from '../lib/csv.ts';
@@ -81,22 +81,10 @@ const examInputBaseSchema = z.object({
   // POST (create) schema below enforces that with `.superRefine`; PATCH
   // stays a plain `.partial()` of this base (same as every other field, no
   // cross-field validation there, matching its pre-existing behaviour).
-  timeLimitMinutes: z
-    .number()
-    .int()
-    .positive('制限時間は1分以上で入力してください。')
-    .max(10_080, '制限時間は10080分（7日）以下で入力してください。')
-    .nullable()
-    .optional(),
+  timeLimitMinutes: timeLimitField.nullable().optional(),
   // How many times a student may take this exam. `null` = unlimited; omit to
   // keep the current value (default 1 on create).
-  maxAttempts: z
-    .number()
-    .int()
-    .positive('受験可能回数は1以上で入力してください。')
-    .max(100, '受験可能回数は100以下で入力してください。')
-    .nullable()
-    .optional(),
+  maxAttempts: maxAttemptsField.nullable().optional(),
   // Optional scheduling window. `null` clears; omit to keep.
   opensAt: z.coerce.date().nullable().optional(),
   closesAt: z.coerce.date().nullable().optional(),

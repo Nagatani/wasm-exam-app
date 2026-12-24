@@ -7,6 +7,7 @@ import { prewarmJavaRunner, runJavaOnce, stopJavaRun } from './javaRunner';
 import {
   OUTPUT_LIMIT_MESSAGE,
   capOutput,
+  storableText,
   isOutputOverLimit,
 } from '../../judge/runner/shared/output.js';
 
@@ -176,18 +177,19 @@ async function executeClientSide(
         : r.ok
         ? 'success'
         : 'runtime_error';
+    const stdout = storableText(r.stdout);
     // Output past the shared limit is a runtime error, exactly as on the judge.
-    if (isOutputOverLimit(r.stdout)) {
+    if (isOutputOverLimit(stdout)) {
       outcomes.push({
         testCaseId: id,
         stage: stage === 'success' ? 'runtime_error' : stage,
-        stdout: capOutput(r.stdout),
+        stdout: capOutput(stdout),
         stderr: `${r.stderr ?? ''}${r.stderr ? '\n' : ''}${OUTPUT_LIMIT_MESSAGE}`,
         timeMs,
       });
       return;
     }
-    outcomes.push({ testCaseId: id, stage, stdout: r.stdout, stderr: r.stderr ?? '', timeMs });
+    outcomes.push({ testCaseId: id, stage, stdout, stderr: r.stderr ?? '', timeMs });
   };
 
   if (language === 'C') {
