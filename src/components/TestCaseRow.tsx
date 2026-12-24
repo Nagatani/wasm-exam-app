@@ -39,7 +39,12 @@ function summarizeValue(value: string, maxLen = 40): string {
 
 interface TestCaseRowProps {
   ref?: Ref<TestCaseRowHandle>;
+  // What the server holds; for a new row (`onCreate`) an empty one.
   testCase: TestCase;
+  // A row that exists only on this page: its first save creates it.
+  onCreate?: (values: TestCaseDuplicatePayload) => Promise<TestCase>;
+  // A new row's input to start with (境界値).
+  initialInput?: string;
   onUpdated: (testCase: TestCase) => void;
   onDeleted: (id: string) => void;
   onDuplicate?: (payload: TestCaseDuplicatePayload) => Promise<void> | void;
@@ -66,6 +71,8 @@ interface TestCaseRowProps {
 export function TestCaseRow({
   ref,
   testCase,
+  onCreate,
+  initialInput,
   onUpdated,
   onDeleted,
   onDuplicate,
@@ -78,7 +85,7 @@ export function TestCaseRow({
   focusOnMount = false,
 }: TestCaseRowProps) {
   const idPrefix = useId();
-  const [input, setInput] = useState(testCase.input);
+  const [input, setInput] = useState(initialInput ?? testCase.input);
   const [expectedOutput, setExpectedOutput] = useState(testCase.expectedOutput);
   const [isSample, setIsSample] = useState(testCase.isSample);
   const [timeLimitMs, setTimeLimitMs] = useState(testCase.timeLimitMs);
@@ -118,7 +125,7 @@ export function TestCaseRow({
   useEffect(() => {
     onDirtyChange?.(dirty);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty]);
+  }, [dirty, testCase.id]);
   // Clear this row's dirty flag from the parent's aggregate when the row goes
   // away (e.g. deleted), not just when it becomes clean.
   useEffect(() => {
@@ -131,9 +138,11 @@ export function TestCaseRow({
     setSaving(true);
     setSaveError(null);
     try {
+      const values = { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb };
+      if (onCreate) return await onCreate(values);
       const { testCase: updated } = await updateTestCase(
         testCase.id,
-        changedFields(testCase, { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb }),
+        changedFields(testCase, values),
       );
       onUpdated(updated);
       return updated;
@@ -174,6 +183,10 @@ export function TestCaseRow({
 
   async function handleConfirmDelete() {
     setDeleteConfirmOpen(false);
+    if (onCreate) {
+      onDeleted(testCase.id);
+      return;
+    }
     try {
       await deleteTestCase(testCase.id);
       onDeleted(testCase.id);
@@ -201,7 +214,11 @@ export function TestCaseRow({
         <span className={`badge ${isSample ? 'badge--accent' : 'badge--neutral'}`}>
           {isSample ? 'サンプル' : '非公開'}
         </span>
-        {dirty && <span className="text-xs font-bold text-warning">● 未保存</span>}
+        {dirty ? (
+          <span className="text-xs font-bold text-warning">● 未保存</span>
+        ) : (
+          onCreate && <span className="text-xs text-muted">入力すると保存できます</span>
+        )}
         {collapsed ? (
           <span className="tc-row__summary">
             入力: {summarizeValue(input)} ／ 期待: {summarizeValue(expectedOutput)}
@@ -224,7 +241,13 @@ export function TestCaseRow({
                   },
                 ]
               : []),
-            { label: '削除', danger: true, onSelect: () => setDeleteConfirmOpen(true) },
+            {
+              label: '削除',
+              danger: true,
+              disabled: saving,
+              // Nothing saved is lost with an empty new row.
+              onSelect: () => (onCreate && !dirty ? onDeleted(testCase.id) : setDeleteConfirmOpen(true)),
+            },
           ]}
         />
       </div>

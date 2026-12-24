@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './test';
-import { apiLoginTeacher } from './helpers';
+import { apiLogin, apiLoginTeacher } from './helpers';
 
 // The task editor's everyday work: a new task is clean, several test cases at
 // once, templates that replace, verification details, moving between tasks,
@@ -172,4 +172,88 @@ test("two tabs on one task: the later save doesn't undo the earlier one", async 
   await other.getByLabel(/絞り込み/).fill('同時編集');
   await expect(other.getByRole('cell', { name: '公開状態の変更' })).toBeVisible();
   if (process.env.SHOT_DIR) await other.screenshot({ path: `${process.env.SHOT_DIR}/history.png` });
+});
+
+test('an added test case is saved only once it is filled in', async ({ page }) => {
+  await apiLoginTeacher(page.request);
+  const { exam } = await api(page, 'post', '/api/exams', { title: 'E2E 未保存のケース', mode: 'EXAM', timeLimitMinutes: 30 });
+  const { task } = await api(page, 'post', `/api/exams/${exam.id}/tasks`, { title: '二倍', points: 10, language: 'JS' });
+  await api(page, 'post', `/api/tasks/${task.id}/test-cases`, { input: '1', expectedOutput: '2', isSample: true });
+  await api(page, 'put', `/api/tasks/${task.id}/solutions/JS`, { code: 'print(Number(readline()) * 2);' });
+  const saved = async () =>
+    (await (await page.request.get(`/api/tasks/${task.id}`)).json()).task.testCases.map((t: any) => [t.input, t.expectedOutput]);
+  const row = (n: number) => page.locator('.tc-row').nth(n - 1);
+
+  await page.goto(`/teacher/exams/${exam.id}/tasks/${task.id}`);
+  await page.getByRole('button', { name: '+ テストケースを追加' }).click();
+  await expect(row(2)).toContainText('入力すると保存できます');
+  await expect(row(2).getByLabel('入力（stdin）')).toBeFocused();
+  await expect(page.getByText('未保存の変更があります')).toHaveCount(0); // nothing to lose yet
+  await page.getByRole('button', { name: '境界値チェックリスト' }).click();
+  await page.locator('li', { hasText: '0（ゼロ）' }).getByRole('button', { name: '+ ケース追加' }).click();
+  await page.locator('li', { hasText: '負数' }).getByRole('button', { name: '+ ケース追加' }).click();
+  await page.getByRole('button', { name: '閉じる', exact: true }).click();
+  await expect(page.getByText(/未保存の変更があります： テストケース（2件）/)).toBeVisible();
+  expect(await saved()).toEqual([['1', '2']]);
+
+  // The empty one goes without a question; saving all keeps the order.
+  await row(2).getByRole('button', { name: /その他の操作/ }).click();
+  await page.getByRole('menuitem', { name: '削除' }).click();
+  await expect(page.locator('.tc-row')).toHaveCount(3);
+  await row(2).getByLabel('期待される出力（stdout）').fill('0');
+  await page.getByRole('button', { name: 'すべて保存' }).click();
+  await expect(page.getByText('3件（サンプル 1件）')).toBeVisible();
+  await expect(page.getByText('● 未保存', { exact: true })).toHaveCount(0);
+  expect(await saved()).toEqual([['1', '2'], ['0', '0'], ['-1', '']]);
+
+  // Verifying saves a filled-in row first and runs it too.
+  await page.getByRole('button', { name: '+ テストケースを追加' }).click();
+  await row(4).getByLabel('入力（stdin）').fill('5');
+  await row(4).getByLabel('期待される出力（stdout）').fill('10');
+  await page.getByRole('button', { name: /検証/ }).last().click();
+  await expect.poll(saved).toEqual([['1', '2'], ['0', '0'], ['-1', ''], ['5', '10']]);
+  await expect(row(4).getByText('● 未保存', { exact: true })).toHaveCount(0);
+});
+
+test('a menu in a scrolling table is not cut off, and unpublishing asks first', async ({ page, playwright, baseURL }) => {
+  await apiLoginTeacher(page.request);
+  const { exam } = await api(page, 'post', '/api/exams', { title: 'E2E 非公開の確認', mode: 'EXAM', timeLimitMinutes: 30 });
+  await api(page, 'post', `/api/exams/${exam.id}/tasks`, { title: '一問目', points: 10, language: 'JS' });
+  await api(page, 'patch', `/api/exams/${exam.id}`, { status: 'PUBLISHED' });
+  const student = await playwright.request.newContext({ baseURL });
+  await apiLogin(student, 'withdrawn01');
+  expect((await student.post(`/api/student/exams/${exam.id}/attempts`)).ok()).toBeTruthy();
+
+  // Every item can be clicked where it is drawn, also in a short window.
+  await page.setViewportSize({ width: 900, height: 420 });
+  await page.goto(`/teacher/exams/${exam.id}`);
+  const more = page.getByRole('button', { name: /一問目.*操作/ }).last();
+  await more.scrollIntoViewIfNeeded();
+  await more.click();
+  const items = page.getByRole('menuitem');
+  await expect(items.first()).toBeFocused();
+  for (const item of await items.all()) {
+    await item.scrollIntoViewIfNeeded();
+    expect(
+      await item.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+    ).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(items).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/teacher/exams/${exam.id}/settings`);
+  await page.getByLabel('公開ステータス').selectOption('DRAFT');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('いま 1 人が受験中です');
+  await dialog.getByRole('button', { name: 'キャンセル' }).click();
+  const status = async () => (await (await page.request.get(`/api/exams/${exam.id}`)).json()).exam.status;
+  expect(await status()).toBe('PUBLISHED');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await dialog.getByRole('button', { name: '非公開にする' }).click();
+  await expect.poll(status).toBe('DRAFT');
 });

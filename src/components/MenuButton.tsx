@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { usePopover } from '../hooks/usePopover';
 
 export interface MenuItem {
@@ -9,11 +9,31 @@ export interface MenuItem {
   danger?: boolean;
 }
 
+const GAP_PX = 4;
+const EDGE_PX = 8;
+
+// Beside its button, inside the window: below, or above where there is more room.
+function place(popup: HTMLElement, trigger: HTMLElement, align: 'start' | 'end') {
+  const button = trigger.getBoundingClientRect();
+  popup.style.maxHeight = '';
+  const { width, height } = popup.getBoundingClientRect();
+  const below = window.innerHeight - button.bottom - GAP_PX - EDGE_PX;
+  const above = button.top - GAP_PX - EDGE_PX;
+  const up = height > below && above > below;
+  const shown = Math.min(height, Math.max(up ? above : below, 0));
+  const left = align === 'end' ? button.right - width : button.left;
+  popup.style.maxHeight = `${shown}px`;
+  popup.style.top = `${up ? button.top - GAP_PX - shown : button.bottom + GAP_PX}px`;
+  popup.style.left = `${Math.max(EDGE_PX, Math.min(left, document.documentElement.clientWidth - width - EDGE_PX))}px`;
+}
+
 /**
  * A button that opens a small menu of actions (WAI-ARIA menu button): the
  * "+ 新規作成 ▾" button of a list, or the "…" button of a row that holds
  * its less-used actions. Arrow keys / Home / End move between items, Escape
- * or a click outside closes it and returns focus to the button.
+ * or a click outside closes it and returns focus to the button. The menu is in
+ * the browser's top layer, so a scrolling table around the button doesn't cut
+ * it off.
  */
 export function MenuButton({
   label,
@@ -33,8 +53,23 @@ export function MenuButton({
   const menuRef = useRef<HTMLDivElement>(null);
   const id = useId();
 
+  useLayoutEffect(() => {
+    const popup = menuRef.current;
+    const trigger = triggerRef.current;
+    if (!open || !popup || !trigger) return;
+    popup.showPopover?.();
+    const follow = () => place(popup, trigger, align);
+    follow();
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    return () => {
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('resize', follow);
+    };
+  }, [open, align, triggerRef]);
+
   useEffect(() => {
-    if (open) menuItems()[0]?.focus();
+    if (open) menuItems()[0]?.focus({ preventScroll: true });
   }, [open]);
 
   function menuItems(): HTMLButtonElement[] {
@@ -75,9 +110,10 @@ export function MenuButton({
           ref={menuRef}
           id={id}
           role="menu"
+          popover="manual"
           aria-label={ariaLabel ?? (typeof label === 'string' ? label : undefined)}
           onKeyDown={onMenuKeyDown}
-          className={`menu__popup menu__popup--${align}`}
+          className="menu__popup"
         >
           {items.map((item) => (
             <button

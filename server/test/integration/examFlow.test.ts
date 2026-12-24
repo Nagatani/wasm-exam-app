@@ -772,3 +772,30 @@ describe('judge outage', () => {
     expect(await count('submissions')).toBe(1);
   });
 });
+
+describe('an exam made private while students are answering', () => {
+  it('counts them for the teacher, tells the student why, and goes on when published again', async () => {
+    const { teacher, student, examId, tasks } = await setup();
+    const other = await signup('s002');
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    expect((await teacher.get(`/api/exams/${examId}/deletion-impact`)).body).toMatchObject({ students: 1, answering: 1 });
+
+    await teacher.patch(`/api/exams/${examId}`, { status: 'DRAFT' });
+    const draft = `/api/student/tasks/${tasks[0].id}/draft`;
+    for (const res of [
+      await student.get(`/api/student/tasks/${tasks[0].id}`),
+      await student.put(draft, draftBody('x')),
+      await student.get(`/api/student/exams/${examId}/attempt`),
+      await student.post(`/api/student/exams/${examId}/submit`),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain('非公開');
+    }
+    // To anyone who isn't answering it, it doesn't exist.
+    expect((await other.client.get(`/api/student/exams/${examId}`)).status).toBe(404);
+    expect((await other.client.get(`/api/student/tasks/${tasks[0].id}`)).status).toBe(404);
+
+    await teacher.patch(`/api/exams/${examId}`, { status: 'PUBLISHED' });
+    expect((await student.put(draft, draftBody('x'))).status).toBe(200);
+  });
+});

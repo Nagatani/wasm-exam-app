@@ -21,7 +21,8 @@ import {
 } from '../api/tasks';
 import { getTaskBankTags } from '../api/taskBank';
 import { ApiError } from '../api/client';
-import type { ComparisonMode, Language, TaskDetail } from '../types/exam';
+import type { ComparisonMode, Language, TaskDetail, TestCase } from '../types/exam';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
 import { COMPARISON_MODE_LABEL } from '../lib/compareOutput';
 import {
   ALL_LANGUAGES,
@@ -163,7 +164,13 @@ function TaskEditor() {
   const [savedLanguage, setSavedLanguage] = useState<Language | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [addingTestCase, setAddingTestCase] = useState(false);
+  // Test cases added on this page and not saved yet, shown after the others.
+  const [newCases, setNewCases] = useState<{ blank: TestCase; initialInput?: string }[]>([]);
+  // The React key of a row created here (its `new:` id), so that saving it
+  // keeps the row: folded state, focus and text typed meanwhile.
+  const [rowKeys, setRowKeys] = useState<ReadonlyMap<string, string>>(new Map());
+  const newCaseSeqRef = useRef(0);
+  const createChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const reorderingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -184,7 +191,6 @@ function TaskEditor() {
   const [bulkInsertSnippet, setBulkInsertSnippet] = useState<{ seq: number; text: string } | null>(
     null,
   );
-  const [boundaryBusy, setBoundaryBusy] = useState(false);
   const [boundaryFeedback, setBoundaryFeedback] = useState<string | null>(null);
   const [regradeCount, setRegradeCount] = useState(0);
   const regrade = useRegradeJob(task?.examId, task?.canEdit ?? false, () => setRegradeCount((n) => n + 1));
@@ -209,7 +215,8 @@ function TaskEditor() {
   const testCaseRefs = useRef<Map<string, TestCaseRowHandle>>(new Map());
   const solutionEditorRef = useRef<SolutionEditorHandle | null>(null);
   const images = useStatementImages(task, setTask, statementView);
-  const solutionCheck = useSolutionCheck(task, setTask, dirtyTestCaseIds, testCaseRefs);
+  const newCaseIds = newCases.map((c) => c.blank.id);
+  const solutionCheck = useSolutionCheck(task, setTask, newCaseIds, dirtyTestCaseIds, testCaseRefs);
   const saveAllRef = useRef<() => void>(() => {});
   const [bankTags, setBankTags] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -315,9 +322,9 @@ function TaskEditor() {
     if (basicInfoDirty) {
       jobs.push({ label: '基本情報', run: () => saveBasicInfo() });
     }
-    task.testCases.forEach((tc, i) => {
-      if (!dirtyTestCaseIds.has(tc.id)) return;
-      const handle = testCaseRefs.current.get(tc.id);
+    [...task.testCases.map((tc) => tc.id), ...newCaseIds].forEach((id, i) => {
+      if (!dirtyTestCaseIds.has(id)) return;
+      const handle = testCaseRefs.current.get(id);
       if (handle) {
         jobs.push({ label: `テストケース ${i + 1}`, run: () => handle.save() });
       }
@@ -503,44 +510,47 @@ function TaskEditor() {
     }
   }
 
-  async function handleAddTestCase() {
-    if (!task || addingTestCase) return;
-    setAddingTestCase(true);
-    setTestCaseListError(null);
-    try {
-      const { testCase } = await createTestCase(task.id, {
-        input: '',
-        expectedOutput: '',
-      });
-      setAddedCaseId(testCase.id);
-      setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
-    } catch (err) {
-      setTestCaseListError(err instanceof ApiError ? err.message : 'テストケースの追加に失敗しました。');
-    } finally {
-      setAddingTestCase(false);
-    }
+  // A row on this page only, until its first save: an added case that is still
+  // empty would otherwise be graded with (and could never be passed).
+  function addNewCase(initialInput?: string) {
+    if (!task) return;
+    newCaseSeqRef.current += 1;
+    const id = `new:${newCaseSeqRef.current}`;
+    const blank: TestCase = {
+      id,
+      taskId: task.id,
+      input: '',
+      expectedOutput: '',
+      isSample: false,
+      order: task.testCases.length,
+      timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+    };
+    setNewCases((prev) => [...prev, { blank, initialInput }]);
+    setAddedCaseId(id);
   }
 
-  async function handleQuickAddBoundaryCase(label: string, sampleInput: string) {
-    if (!task || boundaryBusy) return;
-    setBoundaryBusy(true);
-    setBoundaryFeedback(null);
-    try {
-      const { testCase } = await createTestCase(task.id, {
-        input: sampleInput,
-        expectedOutput: '',
-        isSample: false,
-        order: task.testCases.length,
-      });
+  // One after the other: each goes after the last one on the server, so
+  // 「すべて保存」 keeps the order of the rows.
+  function createNewCase(newId: string, values: TestCaseDuplicatePayload): Promise<TestCase> {
+    const created = createChainRef.current.then(async () => {
+      const { testCase } = await createTestCase(taskId!, values);
+      // The same row from here on, with whatever was typed meanwhile.
+      setRowKeys((prev) => new Map(prev).set(testCase.id, newId));
+      setNewCases((prev) => prev.filter((c) => c.blank.id !== newId));
+      handleTestCaseDirtyChange(newId, false);
       setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
-      setBoundaryFeedback(`境界値「${label}」のテストケースを追加しました（期待値は空）。`);
-    } catch (err) {
-      setBoundaryFeedback(
-        err instanceof ApiError ? err.message : '境界値テストケースの追加に失敗しました。',
-      );
-    } finally {
-      setBoundaryBusy(false);
-    }
+      return testCase;
+    });
+    createChainRef.current = created.catch(() => {});
+    return created;
+  }
+
+  function handleQuickAddBoundaryCase(label: string, sampleInput: string) {
+    addNewCase(sampleInput);
+    setBoundaryFeedback(
+      `境界値「${label}」のテストケースを一覧の最後に追加しました（未保存）。期待される出力を入力して保存するか、解答例で検証して実際の出力を期待値にしてください。`,
+    );
   }
 
   // The list as the server has it after a change of several at once.
@@ -705,6 +715,11 @@ function TaskEditor() {
       />
     );
   }
+
+  const caseRows = [
+    ...task.testCases.map((tc) => ({ tc, isNew: false, initialInput: undefined })),
+    ...newCases.map((c) => ({ tc: c.blank, isNew: true, initialInput: c.initialInput })),
+  ];
 
   return (
     <div className="page">
@@ -1339,16 +1354,16 @@ function TaskEditor() {
               テストケース
               <HelpPopover
                 label="テストケースの保存について"
-                text="各テストケースは、行ごとの「このテストケースを保存」で個別に保存されます（基本情報とは別）。上部の「すべて保存」でまとめて保存することもできます。"
+                text="各テストケースは、行ごとの「このテストケースを保存」で個別に保存されます（基本情報とは別）。「+ テストケースを追加」で増やした行は、保存するまで採点に使われません。上部の「すべて保存」でまとめて保存することもできます。"
               />
             </h2>
             <span className="section-header__meta">
               {task.testCases.length}件（サンプル {task.testCases.filter((tc) => tc.isSample).length}件）
+              {newCases.length > 0 && `・まだ保存していない行 ${newCases.length}件`}
             </span>
           </div>
           <div className="section-header__actions">
             <BoundaryChecklistPopover
-              busy={boundaryBusy}
               onAddCase={handleQuickAddBoundaryCase}
               onInsertBulk={handleInsertBoundaryToBulk}
             />
@@ -1357,8 +1372,7 @@ function TaskEditor() {
             </button>
             <button
               type="button"
-              onClick={handleAddTestCase}
-              disabled={addingTestCase}
+              onClick={() => addNewCase()}
               className="btn btn--primary"
             >
               + テストケースを追加
@@ -1410,14 +1424,16 @@ function TaskEditor() {
           />
         )}
 
-        {task.testCases.length > 0 && (
+        {caseRows.length > 0 && (
         <div className="card card--flush card--divided">
-          {task.testCases.map((tc, i) => (
+          {caseRows.map(({ tc, isNew, initialInput }, i) => (
             <div
-              key={tc.id}
-              draggable
+              key={rowKeys.get(tc.id) ?? tc.id}
+              draggable={!isNew}
               onDragStart={() => setTcDragIndex(i)}
-              onDragOver={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                if (!isNew) e.preventDefault();
+              }}
               onDrop={(e) => {
                 e.preventDefault();
                 if (tcDragIndex !== null) reorderTestCases(tcDragIndex, i);
@@ -1432,6 +1448,8 @@ function TaskEditor() {
                   else testCaseRefs.current.delete(tc.id);
                 }}
                 testCase={tc}
+                onCreate={isNew ? (values) => createNewCase(tc.id, values) : undefined}
+                initialInput={initialInput}
                 onUpdated={(updated) =>
                   setTask((prev) =>
                     prev
@@ -1444,6 +1462,11 @@ function TaskEditor() {
                 }
                 onDeleted={(id) => {
                   toggleSelected(id, false);
+                  handleTestCaseDirtyChange(id, false);
+                  if (isNew) {
+                    setNewCases((prev) => prev.filter((c) => c.blank.id !== id));
+                    return;
+                  }
                   setTask((prev) =>
                     prev
                       ? {
@@ -1456,13 +1479,13 @@ function TaskEditor() {
                       : prev,
                   );
                 }}
-                onDuplicate={handleDuplicateTestCase}
+                onDuplicate={isNew ? undefined : handleDuplicateTestCase}
                 onDirtyChange={(dirty) => handleTestCaseDirtyChange(tc.id, dirty)}
                 showLimits={showTestCaseLimits}
                 label={`テストケース ${i + 1}`}
                 defaultCollapsed={foldedCaseIds.has(tc.id)}
-                focusOnMount={tc.id === addedCaseId}
-                leading={
+                focusOnMount={tc.id === addedCaseId && !initialInput}
+                leading={isNew ? undefined : (
                   <>
                   <input
                     type="checkbox"
@@ -1478,8 +1501,8 @@ function TaskEditor() {
                     ⠿
                   </span>
                   </>
-                }
-                reorder={
+                )}
+                reorder={isNew ? undefined : (
                   <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
                     <button
                       type="button"
@@ -1500,7 +1523,7 @@ function TaskEditor() {
                       ▼
                     </button>
                   </span>
-                }
+                )}
               />
             </div>
           ))}
@@ -1518,7 +1541,7 @@ function TaskEditor() {
         starterCode={task.starterCode ?? ''}
         initialCode={aiSolutionOverride ?? findSolution(task, solutionLanguage)}
         initialSavedCode={findSolution(task, solutionLanguage)}
-        canCheck={task.testCases.length > 0}
+        canCheck={task.testCases.length > 0 || newCaseIds.some((id) => dirtyTestCaseIds.has(id))}
         checking={solutionCheck.checking}
         dirtyTestCaseCount={dirtyTestCaseIds.size}
         onRunCheck={(code) => solutionCheck.run(code, solutionLanguage)}

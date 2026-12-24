@@ -2,7 +2,7 @@ import type { StudentExamSummary } from '../../../shared/apiTypes.js';
 import { createHash } from 'node:crypto';
 import { claimsOpen, studentClaims } from './codeClaims.ts';
 import { sql, isUniqueViolation } from './db.ts';
-import type { Exam, ExamAttempt, ExamAttemptGrant, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
+import type { Exam, ExamAttempt, ExamAttemptGrant, ExamMode, ExamStatus, Language, Submission, Task, TaskDraft, TestCase } from './dbTypes.ts';
 import { groupBy, withTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { beginGrading, getGradingQueuePosition } from './grading.ts';
@@ -38,11 +38,23 @@ export function attemptsOf(examId: string, studentId: string): Promise<ExamAttem
     ORDER BY "attemptNumber" DESC`;
 }
 
-// A published timed exam (never a practice set).
-export async function publishedExam(examId: string): Promise<Exam | undefined> {
-  const [exam] = await sql<Exam[]>`
-    SELECT * FROM exams WHERE id = ${examId} AND status = 'PUBLISHED' AND mode = 'EXAM'`;
-  return exam;
+// An exam made private while the caller is answering it: said as such (its
+// code is still in the draft and the browser), not as an exam that never was.
+async function assertNotWithdrawn(exam: Pick<Exam, 'id' | 'status' | 'mode'>, userId: string): Promise<void> {
+  if (exam.status === 'PUBLISHED' || exam.mode !== 'EXAM') return;
+  if ((await latestAttempt(exam.id, userId))?.status !== 'IN_PROGRESS') return;
+  throw new HttpError(
+    403,
+    '先生がこの試験を非公開にしたため、いまは解答の表示・保存・提出ができません。書いたコードはこの画面とブラウザに残っています。画面を閉じずに、先生に確認してください。',
+  );
+}
+
+// A published timed exam (never a practice set). With `userId`, 403 if it was
+// made private during that student's attempt.
+export async function publishedExam(examId: string, userId?: string): Promise<Exam | undefined> {
+  const [exam] = await sql<Exam[]>`SELECT * FROM exams WHERE id = ${examId} AND mode = 'EXAM'`;
+  if (exam && userId) await assertNotWithdrawn(exam, userId);
+  return exam?.status === 'PUBLISHED' ? exam : undefined;
 }
 
 function taskSummaries(examId: string) {
@@ -65,6 +77,7 @@ export async function findStudentExamTask(taskId: string, userId: string) {
       e."editorCompletion"
     FROM tasks t JOIN exams e ON e.id = t."examId"
     WHERE t.id = ${taskId}`;
+  if (row) await assertNotWithdrawn({ id: row.examId, status: row.examStatus as ExamStatus, mode: row.examMode as ExamMode }, userId);
   if (
     !row ||
     row.examStatus !== 'PUBLISHED' ||
@@ -368,7 +381,7 @@ async function classAverageScores(examIds: string[]): Promise<Map<string, number
 // side effect of viewing the exam — so merely opening the dashboard never
 // burns an attempt.
 export async function startAttempt(examId: string, userId: string) {
-  const exam = await publishedExam(examId);
+  const exam = await publishedExam(examId, userId);
   if (!exam || !(await examVisibleTo(exam.courseId, userId))) {
     // Also 404s for a mode:PRACTICE exam (excluded by the query above) —
     // practice-mode exams never have an ExamAttempt, see routes/practice.ts.
@@ -428,7 +441,7 @@ export async function startAttempt(examId: string, userId: string) {
 // Read-only view for a student taking (or about to take) the exam. Never shows
 // a previous attempt's evaluation (decision 2026-09-10).
 export async function getStudentExam(examId: string, userId: string) {
-  const examRow = await publishedExam(examId);
+  const examRow = await publishedExam(examId, userId);
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }
@@ -478,7 +491,7 @@ export async function getStudentExam(examId: string, userId: string) {
 // draft (and its code, to spot unsaved local edits). 404 if there is no in-progress attempt; 409 if the deadline passed and it
 // was auto-finalized as a result of this call.
 export async function getAttemptReview(examId: string, userId: string) {
-  const examRow = await publishedExam(examId);
+  const examRow = await publishedExam(examId, userId);
   if (!examRow) {
     throw notFound('試験が見つかりません。');
   }
@@ -535,7 +548,7 @@ export async function getAttemptReview(examId: string, userId: string) {
 // every drafted task on the judge in the background (lib/grading.ts). The
 // body is ignored — the saved drafts are what gets graded.
 export async function submitAttempt(examId: string, userId: string) {
-  const exam = await publishedExam(examId);
+  const exam = await publishedExam(examId, userId);
   if (!exam) {
     throw notFound('試験が見つかりません。');
   }
@@ -561,7 +574,7 @@ export async function submitAttempt(examId: string, userId: string) {
 
 // Latest SUBMITTED attempt's result — the exam's finished/summary page.
 export async function getStudentResult(examId: string, userId: string) {
-  const examRow = await publishedExam(examId);
+  const examRow = await publishedExam(examId, userId);
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }

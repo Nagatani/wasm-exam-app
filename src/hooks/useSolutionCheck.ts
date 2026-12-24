@@ -19,6 +19,8 @@ import type {
 export function useSolutionCheck(
   task: TaskDetail | null,
   setTask: Dispatch<SetStateAction<TaskDetail | null>>,
+  // Rows not on the server yet, after the task's own.
+  newCaseIds: string[],
   dirtyTestCaseIds: Set<string>,
   testCaseRefs: MutableRefObject<Map<string, TestCaseRowHandle>>,
 ) {
@@ -113,13 +115,9 @@ export function useSolutionCheck(
       // freshly saved rows below).
       let testCasesToRun = task.testCases;
       if (dirtyTestCaseIds.size > 0) {
-        const dirtyEntries = task.testCases
-          .map((tc, i) => ({
-            tc,
-            label: `テストケース ${i + 1}`,
-            handle: testCaseRefs.current.get(tc.id),
-          }))
-          .filter((entry) => dirtyTestCaseIds.has(entry.tc.id) && entry.handle);
+        const dirtyEntries = [...task.testCases.map((tc) => tc.id), ...newCaseIds]
+          .map((id, i) => ({ id, label: `テストケース ${i + 1}`, handle: testCaseRefs.current.get(id) }))
+          .filter((entry) => dirtyTestCaseIds.has(entry.id) && entry.handle);
         const results = await Promise.allSettled(dirtyEntries.map((e) => e.handle!.save()));
         const failedLabels: string[] = [];
         const updatedById = new Map<string, TestCase>();
@@ -137,7 +135,11 @@ export function useSolutionCheck(
           return;
         }
         if (updatedById.size > 0) {
-          testCasesToRun = task.testCases.map((tc) => updatedById.get(tc.id) ?? tc);
+          const known = new Set(task.testCases.map((tc) => tc.id));
+          testCasesToRun = [
+            ...task.testCases.map((tc) => updatedById.get(tc.id) ?? tc),
+            ...[...updatedById.values()].filter((tc) => !known.has(tc.id)),
+          ];
         }
       }
 

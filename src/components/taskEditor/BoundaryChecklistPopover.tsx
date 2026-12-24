@@ -50,11 +50,9 @@ const BOUNDARY_CHECKLIST_ITEMS: readonly BoundaryChecklistItem[] = [
 ];
 
 export function BoundaryChecklistPopover({
-  busy,
   onAddCase,
   onInsertBulk,
 }: {
-  busy: boolean;
   onAddCase: (label: string, sampleInput: string) => void;
   onInsertBulk: (label: string, sampleInput: string) => void;
 }) {
@@ -107,7 +105,6 @@ export function BoundaryChecklistPopover({
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      disabled={busy}
                       onClick={() => onAddCase(item.label, item.sampleInput)}
                       className="btn btn--xs px-1.5"
                     >
