@@ -151,6 +151,7 @@ function bodies(w: World): Record<string, unknown> {
     'PUT /api/courses/:courseId/archived': { archived: false },
     'POST /api/courses/:courseId/copy-exams': { targetCourseId: w.other.id, examIds: [w.exam.examId] },
     'POST /api/courses/:courseId/enrollments': { studentNumbers: ['s001'] },
+    'POST /api/courses/:courseId/assistants': { studentNumber: 's002' },
     'POST /api/announcements': { title: 'A', body: 'B', courseId: w.course.id, startsAt: date, expiresAt: date },
     'PATCH /api/announcements/:id': { title: 'A', body: 'B', courseId: w.course.id, startsAt: date, expiresAt: date },
     'POST /api/students/display-names': { updates: [{ studentNumber: 's002', displayName: 'N' }] },

@@ -45,6 +45,7 @@ import { SortHeader } from '../components/examResults/ResultsTableParts';
 import { sortFromParam, sortRows, sortToParam } from '../components/examResults/sorting';
 import { TestCaseResultTable } from '../components/examResults/TestCaseResultTable';
 import { CSV_HINT } from '../lib/csvHint';
+import { SimilarSubmissions } from '../components/examResults/SimilarSubmissions';
 import { TaskFailures } from '../components/examResults/TaskFailures';
 import { ObjectiveTable } from '../components/examResults/ObjectiveTable';
 import { NO_VALUE } from '../lib/noValue';
@@ -317,6 +318,7 @@ function TaskRow({ examId, task: t, attempts }: { examId: string; task: Practice
               </>
             )
           )}
+          {opened && t.submitterCount > 1 && <SimilarSubmissions examId={examId} taskId={t.id} />}
         </details>
       )}
     </li>

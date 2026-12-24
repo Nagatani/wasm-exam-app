@@ -30,6 +30,7 @@ const AUDIT_ACTIONS = {
   NAME_CHANGED: '氏名の変更',
   COURSE_ARCHIVE: 'クラスのアーカイブ',
   COURSE_DELETED: 'クラスの削除',
+  COURSE_ASSISTANT: 'TA の追加・解除',
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

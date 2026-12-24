@@ -3,12 +3,12 @@ import { useAuth } from '../contexts/useAuth';
 import { useLogout } from '../hooks/useLogout';
 import { Drawer } from './layout/Drawer';
 import { AccountSummary, LogoutButton, NavLinks, ThemeRow } from './layout/drawerParts';
-import { ACCOUNT_NAV, initialOf, MAIN_NAV } from './layout/navigation';
+import { ACCOUNT_NAV, initialOf, mainNav } from './layout/navigation';
 import { useResetRequestCount } from '../hooks/useResetRequestCount';
 
 /**
  * The app's one menu: the avatar at the top right and the drawer it opens
- * from the right, with the signed-in user, the role's pages (MAIN_NAV), the
+ * from the right, with the signed-in user, the role's pages (mainNav), the
  * account links, the theme and logout. Used by TopBar and by the full-height
  * work screens that keep their own compact header (the exam / practice task
  * pages, the teacher's preview and sandbox, the finished page, the forced
@@ -62,7 +62,7 @@ export function UserDrawer({
         <div className="drawer__divider" />
         <p className="drawer__group-label">ページ</p>
         <NavLinks
-          items={MAIN_NAV[profile.role]}
+          items={mainNav(profile)}
           counts={{ '/teacher/admin': resetRequests }}
           label="ページ"
           beforeNavigate={beforeNavigate}

@@ -36,7 +36,7 @@ const ROLE_LABEL: Record<Role, string> = {
   TEACHER: '教員',
 };
 
-export const MAIN_NAV: Record<Role, NavItem[]> = {
+const MAIN_NAV: Record<Role, NavItem[]> = {
   TEACHER: [
     { to: '/teacher', label: 'ダッシュボード', icon: 'home', end: true },
     { to: '/teacher/exams', label: '試験・演習', icon: 'exam' },
@@ -56,6 +56,14 @@ export const MAIN_NAV: Record<Role, NavItem[]> = {
     { to: '/playground', label: '自由に試す', icon: 'code' },
   ],
 };
+
+// After お知らせ, for a TA only (UserProfile.isAssistant).
+const ASSIST_NAV: NavItem = { to: '/student/assist', label: '担当クラス（TA）', icon: 'people' };
+
+export function mainNav(profile: UserProfile): NavItem[] {
+  const items = MAIN_NAV[profile.role];
+  return profile.role === 'STUDENT' && profile.isAssistant ? [...items.slice(0, 5), ASSIST_NAV, ...items.slice(5)] : items;
+}
 
 export const ACCOUNT_NAV: NavItem[] = [
   { to: '/settings', label: '設定', icon: 'settings' },

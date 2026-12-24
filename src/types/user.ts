@@ -11,4 +11,6 @@ export interface UserProfile {
   mustChangePassword: boolean;
   // Administrator: may edit every exam and appoint other administrators.
   isAdmin: boolean;
+  // TA of some course (server/src/lib/assistants.ts).
+  isAssistant: boolean;
 }

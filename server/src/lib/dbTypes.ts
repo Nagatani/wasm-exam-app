@@ -259,6 +259,13 @@ export interface SubmissionFeedback {
   updatedAt: Date;
 }
 
+// course_assistants — TA of a course (lib/assistants.ts)
+export interface CourseAssistant {
+  courseId: string;
+  userId: string;
+  createdAt: Date;
+}
+
 // practice_feedback — a teacher's comment on one practice submission
 export interface PracticeFeedback {
   id: string;
