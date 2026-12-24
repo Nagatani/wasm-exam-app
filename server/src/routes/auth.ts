@@ -2,6 +2,7 @@ import { z } from '../lib/schema.ts';
 import { sql, isUniqueViolation } from '../lib/db.ts';
 import type { User } from '../lib/dbTypes.ts';
 import { config } from '../config.ts';
+import { setDeviceCookie } from '../lib/attemptDevices.ts';
 import { getCookie } from '../lib/cookies.ts';
 import { hashPassword, verifyPassword } from '../lib/password.ts';
 import {
@@ -125,6 +126,7 @@ authRouter.post('/signup', async (req, res) => {
 
   const token = await createSession(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, cookieOptions());
+  setDeviceCookie(req, res);
   res.status(201).json({ user: await profileOf(user) });
 });
 
@@ -171,6 +173,7 @@ authRouter.post('/login', async (req, res) => {
 
   const token = await createSession(user.id);
   res.cookie(SESSION_COOKIE_NAME, token, cookieOptions());
+  setDeviceCookie(req, res);
   res.json({ user: await profileOf(user) });
 });
 

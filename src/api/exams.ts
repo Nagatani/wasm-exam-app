@@ -48,6 +48,7 @@ interface ExamInput {
   isTrial?: boolean;
   editorCompletion?: boolean;
   practiceDuringExam?: boolean;
+  shuffleTasks?: boolean;
   startCode?: string | null;
   // PRACTICE only: 目安の期限.
   dueAt?: string | null;

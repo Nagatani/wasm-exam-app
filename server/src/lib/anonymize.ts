@@ -47,6 +47,8 @@ export async function anonymizeUser(userId: string): Promise<string> {
     await tx`DELETE FROM sessions WHERE "userId" = ${userId}`;
     await tx`DELETE FROM recovery_codes WHERE "userId" = ${userId}`;
     await tx`DELETE FROM password_reset_requests WHERE "userId" = ${userId}`;
+    await tx`
+      DELETE FROM attempt_devices WHERE "attemptId" IN (SELECT id FROM exam_attempts WHERE "studentId" = ${userId})`;
     await tx`DELETE FROM practice_notes WHERE "studentId" = ${userId}`;
 
     // 操作履歴 holds copies of "number name", under earlier names too.

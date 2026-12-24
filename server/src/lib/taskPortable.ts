@@ -98,6 +98,7 @@ const portableExamMetaSchema = z
     // 入力補完; defaulted so a file exported before it existed validates.
     editorCompletion: z.boolean().default(true),
     practiceDuringExam: z.boolean().default(false),
+    shuffleTasks: z.boolean().default(false),
     isTrial: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
@@ -139,6 +140,7 @@ export interface PortableExamSource {
   defaultLanguage: PortableTask['language'];
   editorCompletion: boolean;
   practiceDuringExam: boolean;
+  shuffleTasks: boolean;
   isTrial: boolean;
   objectives: Array<{ id: string; unit: string; description: string }>;
   tasks: Array<{
@@ -184,6 +186,7 @@ export function toPortableExam(src: PortableExamSource): PortableExam {
       defaultLanguage: src.defaultLanguage,
       editorCompletion: src.editorCompletion,
       practiceDuringExam: src.practiceDuringExam,
+      shuffleTasks: src.shuffleTasks,
       isTrial: src.isTrial,
     },
     objectives: src.objectives.map((o) => ({ unit: o.unit, description: o.description })),

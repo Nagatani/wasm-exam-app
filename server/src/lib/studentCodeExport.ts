@@ -2,6 +2,7 @@ import { sql } from './db.ts';
 import type { ExamMode, Language, SubmissionStatus } from './dbTypes.ts';
 import { notFound } from './http.ts';
 import { assertNotTakingExam } from './studentExams.ts';
+import { ordersForStudent } from './taskOrder.ts';
 import { examVisibleTo } from './visibility.ts';
 
 // 自分のコードを保存: what a student wrote in one course, to keep after it is
@@ -14,6 +15,7 @@ interface Row {
   examId: string;
   examTitle: string;
   mode: ExamMode;
+  taskId: string;
   title: string;
   order: number;
   statement: string;
@@ -33,7 +35,7 @@ export async function studentCodeExport(courseId: string | null, userId: string)
     : [];
 
   const rows = await sql<Row[]>`
-    SELECT e.id AS "examId", e.title AS "examTitle", e.mode, t.title, t."order", t."statementMarkdown" AS statement,
+    SELECT e.id AS "examId", e.title AS "examTitle", e.mode, t.id AS "taskId", t.title, t."order", t."statementMarkdown" AS statement,
       s.language, s.code, s.status, s."submittedAt", n.note
     FROM exams e
     JOIN tasks t ON t."examId" = e.id
@@ -46,7 +48,7 @@ export async function studentCodeExport(courseId: string | null, userId: string)
     WHERE e.mode = 'PRACTICE' AND e.status = 'PUBLISHED' AND (e."opensAt" IS NULL OR e."opensAt" <= now())
       AND e."courseId" IS NOT DISTINCT FROM ${courseId} AND (s.code IS NOT NULL OR n.note IS NOT NULL)
     UNION ALL
-    SELECT e.id, e.title, e.mode, t.title, t."order", t."statementMarkdown",
+    SELECT e.id, e.title, e.mode, t.id, t.title, t."order", t."statementMarkdown",
       s.language, s.code, s."overallStatus", a."submittedAt", NULL
     FROM exams e
     JOIN LATERAL (
@@ -59,12 +61,14 @@ export async function studentCodeExport(courseId: string | null, userId: string)
       AND e."courseId" IS NOT DISTINCT FROM ${courseId}
     ORDER BY "examTitle", "examId", "order"`;
 
-  const exams = new Map<string, { title: string; mode: ExamMode; tasks: object[] }>();
+  // Numbered and listed as the student saw them.
+  const orders = await ordersForStudent([...new Set(rows.map((r) => r.examId))], userId);
+  const exams = new Map<string, { title: string; mode: ExamMode; tasks: (Record<string, unknown> & { number: number })[] }>();
   for (const r of rows) {
     const exam = exams.get(r.examId) ?? { title: r.examTitle, mode: r.mode, tasks: [] };
     exams.set(r.examId, exam);
     exam.tasks.push({
-      number: r.order + 1,
+      number: (orders.get(r.taskId) ?? r.order) + 1,
       title: r.title,
       statement: course?.statementsInExport ? r.statement : null,
       language: r.language,
@@ -74,5 +78,6 @@ export async function studentCodeExport(courseId: string | null, userId: string)
       note: r.note,
     });
   }
+  for (const exam of exams.values()) exam.tasks.sort((a, b) => a.number - b.number);
   return { course: course ? { name: course.name, term: course.term } : null, exams: [...exams.values()] };
 }

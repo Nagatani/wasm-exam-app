@@ -4,6 +4,7 @@
 // `sql`.
 import { sql } from '../../src/lib/db.ts';
 import type {
+  AttemptDevice,
   Announcement,
   AuditLog,
   CodeClaim,
@@ -64,6 +65,7 @@ interface Tables {
   practice_notes: PracticeNote;
   practice_feedback: PracticeFeedback;
   activity_logs: ActivityLog;
+  attempt_devices: AttemptDevice;
   submission_feedback: SubmissionFeedback;
   announcements: Announcement;
   audit_logs: AuditLog;

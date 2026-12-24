@@ -18,6 +18,11 @@ export const SIGNAL_LIMITS = {
   // LONG_LEAVE: seconds away in all, and their share of the attempt.
   leaveMinSeconds: 180,
   leaveShare: 0.2,
+  // SEVERAL_DEVICES has none. OTHER_NETWORK / SHARED_DEVICE: from this many
+  // students on, the class as a whole says what is usual.
+  classMinStudents: 5,
+  networkShare: 0.8,
+  sharedDeviceMaxShare: 0.5,
   // LOW_SCORE: share of the full marks.
   lowScoreRate: 0.4,
   // STUCK: runs that weren't AC, or the time on the task against the class's median.
@@ -64,6 +69,21 @@ export const SIGNALS = {
     group: 'CHECK',
     label: '画面を離れていた時間が長い',
     help: `画面を離れていた時間が合計${L.leaveMinSeconds / 60}分以上で、所要時間の${percent(L.leaveShare)}以上`,
+  },
+  SEVERAL_DEVICES: {
+    group: 'CHECK',
+    label: '複数の端末で受験',
+    help: '1回の受験を、2台以上の端末（またはブラウザ）で開いた',
+  },
+  SHARED_DEVICE: {
+    group: 'CHECK',
+    label: 'ほかの生徒と同じ端末',
+    help: `同じ試験をほかの生徒も受けた端末（ブラウザ）を使った（${L.classMinStudents}人以上の試験で${percent(L.sharedDeviceMaxShare)}以上の生徒に当てはまるときは、教室の PC の共用とみて付けません）`,
+  },
+  OTHER_NETWORK: {
+    group: 'CHECK',
+    label: 'ほかの生徒と違う場所からの接続',
+    help: `${L.classMinStudents}人以上が受けた試験で、${percent(L.networkShare)}以上の生徒が同じネットワークから受験しているのに、別のネットワークからも接続した`,
   },
   LOW_SCORE: {
     group: 'SUPPORT',

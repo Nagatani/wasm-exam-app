@@ -172,11 +172,11 @@ erDiagram
 | 操作履歴 | `audit_logs` |
 | クラス・連絡 | `courses`、`enrollments`、`announcements` |
 | 作問 | `exams`、`exam_editors`（共同担当者）、`exam_objectives`（学習のねらい）、`tasks`、`test_cases`、`solutions` |
-| 試験 | `exam_attempts`、`task_drafts`、`submissions`、`submission_feedback`（コメント）、`code_claims`（未保存コードの申告）、`exam_time_extensions`（時間延長）、`exam_attempt_grants`（追加受験）、`exam_late_access`（この生徒の受付終了）、`exam_notices`（受験中の連絡）、`signal_reviews`（気になる点の確認済みとメモ。演習の分も） |
+| 試験 | `exam_attempts`、`task_drafts`、`submissions`、`submission_feedback`（コメント）、`code_claims`（未保存コードの申告）、`exam_time_extensions`（時間延長）、`exam_attempt_grants`（追加受験）、`exam_late_access`（この生徒の受付終了）、`exam_notices`（受験中の連絡）、`attempt_devices`（受験した端末と IP アドレス）、`signal_reviews`（気になる点の確認済みとメモ。演習の分も） |
 | 演習 | `practice_submissions`、`practice_notes`（自分用メモ） |
 | 操作の記録 | `activity_logs` |
 
-個人情報は DB にすべて集まっています（`users` の学籍番号・氏名・初期パスワード、受験と提出の記録）。バックアップの扱いは[運用ガイド](./operations.md#バックアップリストア)を参照してください。
+個人情報は DB にすべて集まっています（`users` の学籍番号・氏名・初期パスワード、受験と提出の記録、受験した端末の IP アドレス）。バックアップの扱いは[運用ガイド](./operations.md#バックアップリストア)を参照してください。
 
 ## 共有しているコード
 

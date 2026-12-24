@@ -16,6 +16,7 @@ import {
   studentClosesAt,
   studentWindow,
 } from './attempts.ts';
+import { orderForStudent, ordersForStudent } from './taskOrder.ts';
 import { examNotices } from './examNotices.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from './visibility.ts';
 import { isRecentlyPublished } from './newMark.ts';
@@ -61,9 +62,11 @@ export async function publishedExam(examId: string, userId?: string): Promise<Ex
   return exam?.status === 'PUBLISHED' ? exam : undefined;
 }
 
-function taskSummaries(examId: string) {
-  return sql<{ id: string; order: number; title: string; points: number }[]>`
-    SELECT id, "order", title, points FROM tasks WHERE "examId" = ${examId} ORDER BY "order", id`;
+// In the student's order (lib/taskOrder.ts).
+async function taskSummaries(exam: Exam, userId: string) {
+  const tasks = await sql<{ id: string; order: number; title: string; points: number }[]>`
+    SELECT id, "order", title, points FROM tasks WHERE "examId" = ${exam.id} ORDER BY "order", id`;
+  return orderForStudent(exam, userId, tasks);
 }
 
 // A task of a published, visible EXAM for the exam-flow task routes (view,
@@ -75,10 +78,10 @@ function taskSummaries(examId: string) {
 // its deadline (+ DRAFT_GRACE_MS) is settled here and counts as ended.
 export async function findStudentExamTask(taskId: string, userId: string) {
   const [row] = await sql<
-    (Task & { examStatus: string; examMode: string; examCourseId: string | null; editorCompletion: boolean })[]
+    (Task & { examStatus: string; examMode: string; examCourseId: string | null; editorCompletion: boolean; shuffleTasks: boolean })[]
   >`
     SELECT t.*, e.status AS "examStatus", e.mode AS "examMode", e."courseId" AS "examCourseId",
-      e."editorCompletion"
+      e."editorCompletion", e."shuffleTasks"
     FROM tasks t JOIN exams e ON e.id = t."examId"
     WHERE t.id = ${taskId}`;
   if (row) await assertNotWithdrawn({ id: row.examId, status: row.examStatus as ExamStatus, mode: row.examMode as ExamMode }, userId);
@@ -90,8 +93,9 @@ export async function findStudentExamTask(taskId: string, userId: string) {
   ) {
     throw notFound('問題が見つかりません。');
   }
-  const { examStatus: _status, examMode: _mode, examCourseId: _courseId, editorCompletion, ...plain } = row;
+  const { examStatus: _status, examMode: _mode, examCourseId: _courseId, editorCompletion, shuffleTasks, ...plain } = row;
   const task = { ...(await withTestCases(sql, [plain]))[0]!, editorCompletion };
+  if (shuffleTasks) task.order = (await ordersForStudent([task.examId], userId)).get(task.id) ?? task.order;
   const attempt = await latestAttempt(task.examId, userId);
   if (
     !attempt ||
@@ -546,7 +550,7 @@ export async function getStudentExam(examId: string, userId: string) {
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }
-  const exam = { ...examRow, tasks: await taskSummaries(examRow.id) };
+  const exam = { ...examRow, tasks: await taskSummaries(examRow, userId) };
 
   const latest = await latestAttempt(exam.id, userId);
   if (latest && latest.status === 'IN_PROGRESS') {
@@ -596,7 +600,11 @@ export async function getAttemptReview(examId: string, userId: string) {
   }
   const exam = {
     ...examRow,
-    tasks: await sql<Task[]>`SELECT * FROM tasks WHERE "examId" = ${examRow.id} ORDER BY "order", id`,
+    tasks: orderForStudent(
+      examRow,
+      userId,
+      await sql<Task[]>`SELECT * FROM tasks WHERE "examId" = ${examRow.id} ORDER BY "order", id`,
+    ),
   };
 
   const latest = await latestAttempt(exam.id, userId);
@@ -678,10 +686,10 @@ export async function submitAttempt(examId: string, userId: string) {
 
 // What teachers wrote on a student's earlier attempts: 講評, the comments and
 // the replies to 申告. No code and no verdicts.
-async function pastFeedback(attempts: ExamAttempt[]) {
+async function pastFeedback(attempts: ExamAttempt[], tasks: { id: string; order: number }[]) {
   if (attempts.length === 0) return [];
-  const rows = await sql<{ attemptId: string; kind: 'comment' | 'reply'; taskOrder: number; taskTitle: string; text: string }[]>`
-    SELECT x.*, t."order" AS "taskOrder", t.title AS "taskTitle" FROM (
+  const rows = await sql<{ attemptId: string; kind: 'comment' | 'reply'; taskId: string; taskTitle: string; text: string }[]>`
+    SELECT x.*, t.title AS "taskTitle" FROM (
       SELECT s."attemptId", s."taskId", 'comment' AS kind, f.comment AS text
       FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
       WHERE s."attemptId" IN ${sql(attempts.map((a) => a.id))}
@@ -689,12 +697,16 @@ async function pastFeedback(attempts: ExamAttempt[]) {
       SELECT "attemptId", "taskId", 'reply', reply FROM code_claims
       WHERE "attemptId" IN ${sql(attempts.map((a) => a.id))} AND status <> 'PENDING' AND reply <> ''
     ) x JOIN tasks t ON t.id = x."taskId"
-    ORDER BY t."order", x.kind`;
+    ORDER BY x.kind`;
+  const orders = new Map(tasks.map((t) => [t.id, t.order]));
   return attempts
     .map((a) => ({
       attemptNumber: a.attemptNumber,
       feedback: a.feedback,
-      items: rows.filter((r) => r.attemptId === a.id).map(({ kind, taskOrder, taskTitle, text }) => ({ kind, taskOrder, taskTitle, text })),
+      items: rows
+        .filter((r) => r.attemptId === a.id)
+        .map(({ kind, taskId, taskTitle, text }) => ({ kind, taskOrder: orders.get(taskId) ?? 0, taskTitle, text }))
+        .sort((x, y) => x.taskOrder - y.taskOrder),
     }))
     .filter((a) => a.feedback || a.items.length > 0);
 }
@@ -705,7 +717,7 @@ export async function getStudentResult(examId: string, userId: string) {
   if (!examRow || !(await examVisibleTo(examRow.courseId, userId))) {
     throw notFound('試験が見つかりません。');
   }
-  const exam = { ...examRow, tasks: await taskSummaries(examRow.id) };
+  const exam = { ...examRow, tasks: await taskSummaries(examRow, userId) };
 
   let all = await attemptsOf(exam.id, userId);
   // Only check deadline settlement when the latest attempt is still IN_PROGRESS
@@ -812,7 +824,7 @@ export async function getStudentResult(examId: string, userId: string) {
     claims,
     canClaim,
     // Like latestScore: nothing of a past attempt while a retake is running.
-    pastFeedback: hasInProgress ? [] : await pastFeedback(all.filter((a) => a.status === 'SUBMITTED' && a !== latestSubmitted)),
+    pastFeedback: hasInProgress ? [] : await pastFeedback(all.filter((a) => a.status === 'SUBMITTED' && a !== latestSubmitted), exam.tasks),
     perTask: exam.tasks.map((t) => {
       const s = subs.find((x) => x.taskId === t.id);
       return {

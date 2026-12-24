@@ -116,6 +116,7 @@ export async function createExamFromPortable(data: PortableExam, userId: string)
       defaultLanguage: meta.defaultLanguage,
       editorCompletion: meta.editorCompletion,
       practiceDuringExam: meta.practiceDuringExam,
+      shuffleTasks: meta.mode === 'EXAM' && meta.shuffleTasks,
       isTrial: meta.mode === 'EXAM' && meta.isTrial,
       courseId: null,
       status: 'DRAFT',
@@ -190,6 +191,7 @@ async function copyOf(
       defaultLanguage: src.defaultLanguage,
       editorCompletion: src.editorCompletion,
       practiceDuringExam: src.practiceDuringExam,
+      shuffleTasks: !asPractice && src.shuffleTasks,
       isTrial: !asPractice && src.isTrial,
       // Still held: the copy is meant to be checked first, too.
       scoresHeld: !asPractice && src.scoresHeld,

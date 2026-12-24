@@ -112,6 +112,8 @@ export interface ExamDetail {
   editorCompletion: boolean;
   // EXAM only: students may open practice tasks and earlier results meanwhile.
   practiceDuringExam: boolean;
+  // EXAM only: each student gets the tasks in an order of their own.
+  shuffleTasks: boolean;
   // 開始の合言葉 (EXAM only); null = none.
   startCode: string | null;
   // PRACTICE only: 目安の期限; submits stay open after it.

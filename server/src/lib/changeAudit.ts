@@ -52,6 +52,7 @@ export async function auditExamChange(tx: Db, user: User, before: Exam, after: E
     closesAt: ['受付終了', time],
     dueAt: ['目安の期限', time],
     practiceDuringExam: ['受験中の演習・自由に試す・過去の結果', (v: boolean) => (v ? '開ける' : '開けない')],
+    shuffleTasks: ['問題の順番', (v: boolean) => (v ? '生徒ごとに変える' : '全員同じ')],
     startCode: ['開始の合言葉'],
   });
   if (before.courseId !== after.courseId) {

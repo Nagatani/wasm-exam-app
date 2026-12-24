@@ -12,6 +12,7 @@ import { datetimeLocalToIso, formatDayTime, toDatetimeLocalValue } from '../../l
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ActivityCompact } from '../ActivityLogView';
 import { NO_VALUE } from '../../lib/noValue';
+import { AttemptDevices } from './AttemptDevices';
 import { SignalBadges, SignalPanel } from '../AttemptSignals';
 import { ErrorText } from '../ErrorText';
 import { NAME_LEFT, NUMBER_WIDTH, pinStyle, TOGGLE_WIDTH } from './pinnedColumns';
@@ -387,6 +388,13 @@ export function StudentResultRowGroup({
               readOnly={readOnly}
               onChanged={onChanged}
             />
+            {student.taskNumbers && (
+              <p className="mb-4 text-xs">
+                <span className="font-bold">この生徒の画面での問題の順番</span>：
+                {student.taskNumbers.map((n, i) => `問題${i + 1}＝${tasks.find((t) => t.order === n - 1)?.title ?? n}`).join('、')}
+              </p>
+            )}
+            <AttemptDevices student={student} />
             <section aria-label={`${student.displayName}の個別対応`} className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
               <div>
                 <p className="field-label field-label--sm">時間延長</p>

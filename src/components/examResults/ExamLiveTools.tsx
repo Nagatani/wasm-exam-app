@@ -18,6 +18,7 @@ export function ExamLiveTools({
   shown,
   notices,
   heldUntil,
+  shuffled,
   onChanged,
 }: {
   examId: string;
@@ -26,6 +27,8 @@ export function ExamLiveTools({
   shown: StudentResultRow[] | null;
   notices: ExamNotice[];
   heldUntil: string | null;
+  // Each student has the tasks in another order.
+  shuffled: boolean;
   onChanged: () => Promise<unknown>;
 }) {
   const [body, setBody] = useState('');
@@ -81,13 +84,18 @@ export function ExamLiveTools({
             maxLength={500}
             rows={2}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="例：問題3の入力例2に誤りがありました。修正しました。"
+            placeholder={`例：${shuffled ? '「合計の計算」' : '問題3'}の入力例2に誤りがありました。修正しました。`}
             className="input min-w-0 flex-1"
           />
           <button type="submit" className="btn" disabled={busy || !body.trim()}>
             連絡を送る
           </button>
         </div>
+        {shuffled && (
+          <p className="mt-1 text-xs text-muted">
+            問題の順番が生徒ごとに違うため、番号ではなくタイトルで伝えてください。
+          </p>
+        )}
       </form>
       {notices.length > 0 && (
         <ul className="mb-4 space-y-1 text-sm" aria-label="送った連絡">

@@ -111,6 +111,8 @@ const examInputBaseSchema = z.object({
   // 入力補完 in the students' code editor (both modes); omit to keep.
   editorCompletion: z.boolean().optional(),
   practiceDuringExam: z.boolean().optional(),
+  // Each student gets the tasks in an order of their own (EXAM only).
+  shuffleTasks: z.boolean().optional(),
   // 目安の期限 (PRACTICE only). `null` clears; omit to keep.
   dueAt: z.coerce.date().nullable().optional(),
   // Keep scores and verdicts from the students until returned (EXAM only).
@@ -195,6 +197,7 @@ examsRouter.post('/', async (req, res) => {
     mode: input.mode ?? 'EXAM',
     editorCompletion: input.editorCompletion,
     practiceDuringExam: input.practiceDuringExam,
+    shuffleTasks: input.shuffleTasks,
     dueAt: input.dueAt,
     scoresHeld: input.scoresHeld,
     startCode: input.startCode,
@@ -443,6 +446,7 @@ const EXAM_FIELD_LABELS: Record<string, string> = {
   isTrial: 'お試し試験',
   editorCompletion: '入力補完',
   practiceDuringExam: '受験中の演習・自由に試す・過去の結果',
+  shuffleTasks: '問題の順番',
   dueAt: '目安の期限',
   scoresHeld: '得点の返却',
   startCode: '開始の合言葉',
@@ -486,6 +490,11 @@ examsRouter.patch('/:examId', async (req, res) => {
     const [current] = await tx<Exam[]>`SELECT * FROM exams WHERE id = ${existing.id} FOR UPDATE`;
     if (!current) throw notFound('試験が見つかりません。');
     await assertNoConflict(tx, current, input, req.body.expected, EXAM_FIELD_LABELS);
+    if (input.shuffleTasks !== undefined && input.shuffleTasks !== current.shuffleTasks) {
+      const [answering] = await tx`
+        SELECT 1 FROM exam_attempts WHERE "examId" = ${current.id} AND status = 'IN_PROGRESS' LIMIT 1`;
+      if (answering) throw new HttpError(409, '受験中の生徒がいるため、問題の順番の設定は変えられません。');
+    }
     const returned =
       (current.scoresHeld && input.scoresHeld === false) || (!current.resultsReleased && input.resultsReleased === true);
     const updated = (await updateById<Exam>(tx, 'exams', current.id, {

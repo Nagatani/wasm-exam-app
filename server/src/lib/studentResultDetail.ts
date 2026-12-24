@@ -3,6 +3,7 @@ import type { Solution, Submission, SubmissionFeedback, Task, TestCase } from '.
 import type { PerTestCaseResult } from './judge.ts';
 import { HttpError, notFound } from './http.ts';
 import { accommodationFor, effectiveMaxAttempts, maybeSettleAttempt, studentWindow } from './attempts.ts';
+import { ordersForStudent } from './taskOrder.ts';
 import { examVisibleTo } from './visibility.ts';
 import { assertNotTakingExam, attemptsOf, canStartAnother, publishedExam } from './studentExams.ts';
 
@@ -79,7 +80,7 @@ export async function getStudentResultTask(examId: string, taskId: string, userI
     attemptNumber: latest.attemptNumber,
     task: {
       id: task.id,
-      order: task.order,
+      order: (await ordersForStudent([exam.id], userId)).get(task.id) ?? task.order,
       title: task.title,
       statementMarkdown: task.statementMarkdown,
       language: task.language,

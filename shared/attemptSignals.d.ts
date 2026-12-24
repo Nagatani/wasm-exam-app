@@ -4,6 +4,9 @@ export type SignalKind =
   | 'PASTE_AFTER_LEAVE'
   | 'UNTYPED_CODE'
   | 'LONG_LEAVE'
+  | 'SEVERAL_DEVICES'
+  | 'SHARED_DEVICE'
+  | 'OTHER_NETWORK'
   | 'LOW_SCORE'
   | 'STUCK'
   | 'COMPILE_ERROR'
@@ -29,6 +32,9 @@ export declare const SIGNAL_LIMITS: {
   untypedShare: number;
   leaveMinSeconds: number;
   leaveShare: number;
+  classMinStudents: number;
+  networkShare: number;
+  sharedDeviceMaxShare: number;
   lowScoreRate: number;
   stuckFailedRuns: number;
   stuckMinSeconds: number;
