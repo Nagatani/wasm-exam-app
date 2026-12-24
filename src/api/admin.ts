@@ -22,6 +22,8 @@ export interface GradingBacklog {
   oldestSubmittedAt: string | null;
   // Waiting too long: the teacher should look.
   delayed: boolean;
+  // Refused by the judge: a teacher has to act.
+  rejected: number;
 }
 
 export interface WaitingAttempt {
@@ -31,7 +33,7 @@ export interface WaitingAttempt {
   studentNumber: string;
   displayName: string;
   submittedAt: string | null;
-  failure: { count: number; message: string; at: string } | null;
+  failure: { count: number; message: string; at: string; rejected: { taskId: string; taskTitle: string } | null } | null;
 }
 
 export interface ServiceHealth {

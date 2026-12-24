@@ -2,7 +2,7 @@ import type { Task, TestCase } from './dbTypes.ts';
 import { sql } from './db.ts';
 import { loadGradingAttempt, saveGradedAttempt, type NewSubmission } from './gradingStore.ts';
 import { judgeSubmission, type JudgeVerdict } from './judge.ts';
-import { isJudgeConfigured, runOnJudge } from './judgeClient.ts';
+import { isJudgeConfigured, JudgeRejectedError, runOnJudge } from './judgeClient.ts';
 import { config } from '../config.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
 import { judgeInputFromContainer } from './judgeInput.ts';
@@ -19,7 +19,10 @@ import { judgeInputFromContainer } from './judgeInput.ts';
 // The queue is in-process (like executionQueue.ts): single server instance.
 // Nothing is lost on a restart or a judge outage: the drafts stay, and
 // GRADING attempts are re-queued at startup and by the sweeper
-// (lib/gradingSweeper.ts) once the judge answers again.
+// (lib/gradingSweeper.ts) once the judge answers again. One the judge refuses
+// (JudgeRejectedError) would be refused every time: it stays GRADING, without
+// retries, until a teacher changes that task, resets the attempt or tries
+// again by hand — never a verdict the student didn't earn.
 
 const BASE_RETRY_DELAY_MS = config.gradingRetryMs();
 const MAX_RETRY_DELAY_MS = Math.max(BASE_RETRY_DELAY_MS, 60_000);
@@ -78,6 +81,20 @@ export async function beginGrading(attemptId: string, submittedAt: Date): Promis
 
 type GradeOutcome = 'done' | 'gone';
 
+// The judge refuses one task's code or test cases as they are (see above).
+class UngradableTaskError extends Error {
+  readonly taskId: string;
+  readonly taskTitle: string;
+  // The database's time before the task was read.
+  readonly readAt: Date;
+  constructor(task: Pick<Task, 'id' | 'title'>, readAt: Date, cause: JudgeRejectedError) {
+    super(cause.message, { cause });
+    this.taskId = task.id;
+    this.taskTitle = task.title;
+    this.readAt = readAt;
+  }
+}
+
 // Memoize per-task verdicts within an attempt's retry cycle so a transient
 // failure on task N does not re-run tasks 1..N-1 on retry. Cleared once the
 // attempt finishes (or exhausts retries / resets).
@@ -130,7 +147,11 @@ export async function gradeAttempt(attemptId: string): Promise<GradeOutcome> {
     if (cached && cached.key === key) {
       verdict = cached.verdict;
     } else {
-      verdict = await gradeCodeOnJudge(task, task.testCases, draft.code);
+      try {
+        verdict = await gradeCodeOnJudge(task, task.testCases, draft.code);
+      } catch (err) {
+        throw err instanceof JudgeRejectedError ? new UngradableTaskError(task, attempt.loadedAt, err) : err;
+      }
       attemptCache.set(task.id, { key, verdict });
     }
     submissionData.push({
@@ -177,11 +198,18 @@ export interface GradingFailure {
   count: number;
   message: string;
   at: Date;
+  // The task the judge refuses: not tried again until it changes.
+  rejected: { taskId: string; taskTitle: string; readAt: Date } | null;
 }
 const failures = new Map<string, GradingFailure>();
 
 export function getGradingFailure(attemptId: string): GradingFailure | null {
   return failures.get(attemptId) ?? null;
+}
+
+/** Attempts the judge refuses to grade (some may be gone by now: 差し戻し). */
+export function rejectedAttemptIds(): string[] {
+  return [...failures].filter(([, f]) => f.rejected).map(([id]) => id);
 }
 
 export interface GradingQueueStats {
@@ -248,7 +276,18 @@ function pump(): void {
           count: (failures.get(id)?.count ?? 0) + 1,
           message: (err instanceof Error ? err.message : String(err)).slice(0, 300),
           at: new Date(),
+          rejected:
+            err instanceof UngradableTaskError
+              ? { taskId: err.taskId, taskTitle: err.taskTitle, readAt: err.readAt }
+              : null,
         });
+        if (err instanceof UngradableTaskError) {
+          console.error(`grading attempt ${id}: the judge refuses task ${err.taskId}; waiting for a teacher:`, err.message);
+          queued.delete(id);
+          retryCountByAttempt.delete(id);
+          taskVerdictCache.delete(id);
+          return;
+        }
         if (tries > MAX_RETRIES) {
           // Not lost: it stays GRADING and the sweeper re-queues it once the
           // judge is healthy again.
@@ -290,15 +329,37 @@ function pump(): void {
 }
 
 // Queue every GRADING attempt not already queued (server restart mid-grading,
-// or one that ran out of retries during a judge outage). Returns how many
-// were newly queued.
-export async function resumePendingGrading(): Promise<number> {
+// or one that ran out of retries during a judge outage). One the judge refused
+// waits until that task's grading settings changed or the task is gone, unless
+// `includeRejected`. Returns how many were newly queued.
+export async function resumePendingGrading({ includeRejected = false } = {}): Promise<number> {
   if (!isJudgeConfigured()) return 0;
   const pending = await sql<{ id: string }[]>`
     SELECT id FROM exam_attempts WHERE status = 'GRADING' ORDER BY "submittedAt"`;
-  const fresh = pending.filter((a) => !queued.has(a.id));
+  const waiting = pending.filter((a) => !queued.has(a.id));
+  const blocked = includeRejected ? new Set<string>() : await stillRejected(waiting.map((a) => a.id));
+  const fresh = waiting.filter((a) => !blocked.has(a.id));
   fresh.forEach((a) => enqueueGrading(a.id));
   return fresh.length;
+}
+
+async function stillRejected(attemptIds: string[]): Promise<Set<string>> {
+  const rejected = attemptIds.flatMap((id) => {
+    const r = failures.get(id)?.rejected;
+    return r ? [{ id, ...r }] : [];
+  });
+  if (rejected.length === 0) return new Set();
+  const tasks = await sql<{ id: string; gradingChangedAt: Date | null }[]>`
+    SELECT id, "gradingChangedAt" FROM tasks WHERE id IN ${sql([...new Set(rejected.map((r) => r.taskId))])}`;
+  const changedAt = new Map(tasks.map((t) => [t.id, t.gradingChangedAt]));
+  return new Set(
+    rejected
+      .filter((r) => {
+        const changed = changedAt.get(r.taskId);
+        return changed !== undefined && (changed === null || changed <= r.readAt);
+      })
+      .map((r) => r.id),
+  );
 }
 
 // 今すぐ採点し直す: every waiting attempt is tried again now, with its full
@@ -313,7 +374,7 @@ export async function retryGradingNow(): Promise<number> {
     order.push(id);
   }
   pump();
-  return waiting.length + (await resumePendingGrading());
+  return waiting.length + (await resumePendingGrading({ includeRejected: true }));
 }
 
 // Tests: resolve once nothing is running or queued (pending retries excluded).

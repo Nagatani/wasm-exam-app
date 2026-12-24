@@ -98,6 +98,10 @@ export class JudgeError extends Error {
   }
 }
 
+// The judge refused the request itself (too large, malformed): the same
+// request gets the same answer however often it is sent.
+export class JudgeRejectedError extends JudgeError {}
+
 export async function runOnJudge(req: JudgeRunRequest): Promise<JudgeRunResponse> {
   const url = config.judgeUrl();
   if (!url) throw new JudgeError('judge_not_configured');
@@ -115,7 +119,8 @@ export async function runOnJudge(req: JudgeRunRequest): Promise<JudgeRunResponse
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new JudgeError(`judge_status_${res.status}: ${text.slice(0, 200)}`);
+    const message = `judge_status_${res.status}: ${text.slice(0, 200)}`;
+    throw res.status === 400 || res.status === 413 ? new JudgeRejectedError(message) : new JudgeError(message);
   }
   // A reply that isn't the judge's JSON (a proxy's error page, a truncated
   // body) is a judge failure like any other, not an unexpected 500.

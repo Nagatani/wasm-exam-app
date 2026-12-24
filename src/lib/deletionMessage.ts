@@ -20,12 +20,15 @@ export function deletionMessage(title: string, impact: DeletionImpact | 'unknown
  * The confirmation for deleting a course. Its exams stay but lose their
  * course, and an exam without one is open to every student.
  */
+export function courseDeletable(course: Pick<CourseDetail, 'exams'> | null): boolean {
+  return course !== null && course.exams.every((e) => e.status !== 'PUBLISHED');
+}
+
 export function courseDeletionMessage(course: Pick<CourseDetail, 'name' | 'exams'> | null): string {
   if (!course) return '';
   const published = course.exams.filter((e) => e.status === 'PUBLISHED').length;
-  const exposed =
-    published > 0
-      ? `【注意】公開中の試験・演習 ${published} 件が、クラスを問わず全生徒に公開されます。公開を続けない場合は、先に非公開にしてください。`
-      : '';
-  return `「${course.name}」を削除します。${exposed}受講者の登録とクラス宛てのお知らせは削除され、試験・演習 ${course.exams.length} 件はクラスの指定が外れて残ります。よろしいですか？`;
+  if (published > 0) {
+    return `「${course.name}」には公開中の試験・演習が ${published} 件あるため、削除できません（削除すると全生徒に公開されてしまいます）。先に非公開にするか、終わったクラスならアーカイブしてください。`;
+  }
+  return `「${course.name}」を削除します。受講者の登録とクラス宛てのお知らせは削除され、試験・演習 ${course.exams.length} 件はクラスの指定が外れて残ります。よろしいですか？`;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { courseDeletionMessage, deletionMessage } from './deletionMessage.ts';
+import { courseDeletable, courseDeletionMessage, deletionMessage } from './deletionMessage.ts';
 
 describe('deletionMessage', () => {
   it('names how much student work goes with it', () => {
@@ -19,13 +19,15 @@ describe('deletionMessage', () => {
 describe('courseDeletionMessage', () => {
   const exam = (status: 'DRAFT' | 'PUBLISHED') => ({ id: status, title: status, status, mode: 'EXAM' as const });
 
-  it('warns that published exams become visible to every student', () => {
-    const text = courseDeletionMessage({ name: '1組', exams: [exam('PUBLISHED'), exam('DRAFT')] });
-    assert.match(text, /公開中の試験・演習 1 件が、クラスを問わず全生徒に公開されます/);
-    assert.match(text, /試験・演習 2 件はクラスの指定が外れて残ります/);
+  it('refuses while an exam is published, and says what to do instead', () => {
+    const course = { name: '1組', exams: [exam('PUBLISHED'), exam('DRAFT')] };
+    assert.equal(courseDeletable(course), false);
+    assert.match(courseDeletionMessage(course), /公開中の試験・演習が 1 件あるため、削除できません/);
   });
 
-  it('doesn’t warn when none is published', () => {
-    assert.doesNotMatch(courseDeletionMessage({ name: '1組', exams: [exam('DRAFT')] }), /注意/);
+  it('says the exams stay when none is published', () => {
+    const course = { name: '1組', exams: [exam('DRAFT')] };
+    assert.equal(courseDeletable(course), true);
+    assert.match(courseDeletionMessage(course), /試験・演習 1 件はクラスの指定が外れて残ります/);
   });
 });

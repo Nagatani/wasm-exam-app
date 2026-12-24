@@ -133,21 +133,25 @@ describe('courses', () => {
     expect((await teacher.post(`/api/courses/${courseId}/enrollments`, { studentNumbers: ['s001'] })).status).toBe(404);
   });
 
-  it('deleting a course makes its course-scoped exams visible to every student', async () => {
+  it('a course with a published exam can’t be deleted: it would become visible to every student', async () => {
     const { client: teacher } = await signupTeacher();
     await signup('s001');
     const { client: outsider } = await signup('s002');
     const courseId: string = (await teacher.post('/api/courses', { name: 'A組' })).body.course.id;
     await teacher.post(`/api/courses/${courseId}/enrollments`, { studentNumbers: ['s001'] });
-    await createExam(teacher, { title: 'A組の試験', courseId });
+    const { examId } = await createExam(teacher, { title: 'A組の試験', courseId });
 
     expect((await outsider.get('/api/student/exams')).body.exams).toEqual([]);
+    const refused = await teacher.delete(`/api/courses/${courseId}`);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain('公開中の試験・演習が 1 件');
+    expect((await one('exams')).courseId).toBe(courseId);
+
+    expect((await teacher.patch(`/api/exams/${examId}`, { status: 'DRAFT' })).status).toBe(200);
     expect((await teacher.delete(`/api/courses/${courseId}`)).status).toBe(204);
-    // onDelete SetNull: the exam survives, unscoped.
+    // onDelete SetNull: the exam survives, unscoped, and still not published.
     expect((await one('exams')).courseId).toBeNull();
-    expect((await outsider.get('/api/student/exams')).body.exams.map((e: { title: string }) => e.title)).toEqual([
-      'A組の試験',
-    ]);
+    expect((await outsider.get('/api/student/exams')).body.exams).toEqual([]);
   });
 
   it('the roster shows a provisioned student’s initial password only to teachers, until the first change', async () => {
