@@ -4,6 +4,7 @@ import { listedStudents } from './audience.ts';
 import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { practiceActivityTotals } from './activityLog.ts';
 import type * as Api from '../../../shared/apiTypes.js';
+import { practiceMarks, SIGNAL_CSV_HEADER, signalCsvCells } from './attemptSignals.ts';
 import { ACTIVITY_CSV_HEADER, activityCsvCells, taskName } from './examResults.ts';
 import { resultObjectives } from './examObjectives.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
@@ -87,6 +88,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
   });
 
   const activityByStudent = await practiceActivityTotals(examId);
+  const marksOf = await practiceMarks([examId]);
   const students: PracticeStudentRow[] = audience.map((u) => {
     const row = exam.tasks.map(
       (t) =>
@@ -116,6 +118,7 @@ export async function getPracticeStats(examId: string): Promise<PracticeStatsRes
       lastSubmittedAt: last ?? null,
       onTimeCount: exam.dueAt ? row.filter((c) => c.solvedAt && c.solvedAt <= exam.dueAt!).length : null,
       activity: activityByStudent.get(u.id) ?? null,
+      ...marksOf(examId, u.id),
     };
   });
 
@@ -148,6 +151,7 @@ export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFile
     ...stats.tasks.map((t) => `${taskName(t)}（正解した日時）`),
     '履修',
     ...ACTIVITY_CSV_HEADER,
+    ...SIGNAL_CSV_HEADER,
   ];
   const rows = stats.students.map((s) => [
     s.studentNumber,
@@ -164,6 +168,7 @@ export function practiceStatsCsv(stats: PracticeStats): { csv: string; asciiFile
     ...s.tasks.map((c) => (c.solvedAt ? formatLocalDateTime(c.solvedAt) : '')),
     s.enrolled ? '履修中' : '履修外',
     ...activityCsvCells(s.activity),
+    ...signalCsvCells(s),
   ]);
   return {
     csv: UTF8_BOM + toCsv([header, ...rows]),

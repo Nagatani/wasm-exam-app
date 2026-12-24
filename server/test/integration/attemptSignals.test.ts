@@ -93,4 +93,70 @@ describe('気になる点', () => {
     expect(again.attemptCount).toBe(2);
     expect(kindsOf(again)).toEqual([]);
   });
+
+  it('is looked into per mark, by an editor, and comes back for another task', async () => {
+    const { teacher, stuck, courseId, examId, taskId } = await setup();
+    await stuck.client.post(`/api/student/exams/${examId}/attempts`);
+    await stuck.client.put(`/api/student/tasks/${taskId}/draft`, { ...draftBody(WRONG), keystrokeCount: 400 });
+    const result = await submitAndGrade(stuck.client, examId);
+    const row = async () =>
+      (await teacher.get(`/api/exams/${examId}/results`)).body.students.find((s: { id: string }) => s.id === stuck.userId);
+    const { gradedAttemptId: attemptId } = await row();
+    const url = `/api/exams/${examId}/students/${stuck.userId}/signal-review`;
+    const counts = async () => (await teacher.get(`/api/courses/${courseId}/grades`)).body.students[2].supportCount;
+    expect(await counts()).toBe(1);
+
+    expect((await teacher.put(url, { attemptId, add: ['LOW_SCORE:'], note: ' 面談した ' })).status).toBe(200);
+    expect((await row()).signals.map((s: { reviewed: boolean }) => s.reviewed)).toEqual([true]);
+    expect((await row()).signalReview).toMatchObject({ note: '面談した' });
+    expect(await counts()).toBe(0);
+    expect((await teacher.get(`/api/exams/${examId}/results/csv`)).text).toContain('得点が低い：0 / 10点,面談した');
+    // Neither a mark nor the note reaches the student or the history's text.
+    expect(JSON.stringify([result, (await stuck.client.get(`/api/student/exams/${examId}/result`)).body])).not.toContain('面談');
+    const logs = (await teacher.get(`/api/admin/audit-logs?examId=${examId}`)).text;
+    expect(logs).toContain('確認済みにした：得点が低い / メモを変更');
+    expect(logs).not.toContain('面談した');
+
+    // Taking all of it back leaves nothing behind.
+    expect((await teacher.put(url, { attemptId, remove: ['LOW_SCORE:'] })).status).toBe(200);
+    expect((await row()).signalReview.note).toBe('面談した');
+    expect((await teacher.put(url, { attemptId, note: '' })).status).toBe(200);
+    expect((await row()).signalReview).toBe(null);
+
+    expect((await teacher.put(url, { attemptId, add: ['NOPE:'] })).status).toBe(400);
+    expect((await teacher.put(url, { attemptId: 'nope', add: [] })).status).toBe(404);
+    // An exam's marks belong to an attempt.
+    expect((await teacher.put(url, { attemptId: null, add: [] })).status).toBe(404);
+    expect((await stuck.client.put(url, { attemptId, add: [] })).status).toBe(403);
+    const other = await signup('t002');
+    await teacher.post('/api/admin/promote-to-teacher', { targetStudentNumber: 't002' });
+    expect((await other.client.put(url, { attemptId, add: [] })).status).toBe(403);
+  });
+
+  it('marks practice sets too', async () => {
+    const { teacher, stuck, typed, courseId } = await setup();
+    const set = await createExam(teacher, { title: '練習', mode: 'PRACTICE', courseId, tasks: [{}, {}] });
+    const submit = (client: Client, task: number, stdout: string) =>
+      client.post(`/api/student/practice/tasks/${set.tasks[task]!.id}/submit`, {
+        code: 'x'.repeat(100),
+        compileFailed: false,
+        outcomes: set.tasks[task]!.testCaseIds.map((testCaseId) => ({ testCaseId, stage: 'success', stdout })),
+      });
+    for (let i = 0; i < 3; i++) await submit(stuck.client, 0, 'x');
+    // Only ran it, never submitted.
+    await typed.client.post(`/api/student/practice/tasks/${set.tasks[1]!.id}/activity`, {
+      events: Array.from({ length: 10 }, () => ({ type: 'RUN', ago: 0, status: 'WA' })),
+    });
+    const rows = async () => (await teacher.get(`/api/exams/${set.examId}/practice-stats`)).body.students;
+    expect((await rows()).map(kindsOf)).toEqual([[], ['STUCK'], ['STUCK'], []]);
+
+    const url = `/api/exams/${set.examId}/students/${stuck.userId}/signal-review`;
+    expect((await teacher.put(url, { attemptId: null, add: [`STUCK:${set.tasks[0]!.id}`] })).status).toBe(200);
+    expect((await rows())[2].signals[0].reviewed).toBe(true);
+    const grades = async () => (await teacher.get(`/api/courses/${courseId}/grades`)).body.students;
+    expect((await grades()).map((s: { supportCount: number }) => s.supportCount)).toEqual([0, 1, 0, 0]);
+    for (let i = 0; i < 3; i++) await submit(stuck.client, 1, 'x');
+    expect((await rows())[2].signals[0].reviewed).toBe(false);
+    expect((await teacher.get(`/api/exams/${set.examId}/practice-stats/csv`)).text).toContain('取り組んだが解けていない：問2（正解しなかった実行 10回）');
+  });
 });

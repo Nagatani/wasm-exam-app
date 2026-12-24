@@ -423,7 +423,7 @@ export function ExamResultsPage() {
                       exam={results.exam}
                       student={student}
                       tasks={results.tasks}
-                      onChanged={() => void reload()}
+                      onChanged={reload}
                       readOnly={!results.exam.canEdit}
                       showTasks={showTasks}
                       feedback={feedback}

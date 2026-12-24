@@ -1,9 +1,11 @@
+import { SIGNAL_LIMITS } from '../../shared/attemptSignals.js';
+
 // "つまずき" in the teacher's 演習の状況 (PracticeStatsPage): a task a student
 // has submitted at least STRUGGLE_MIN_SUBMISSIONS times without ever getting
 // AC. A prompt for the teacher/TA to check in — not a grade, and computed
 // only from data the page already has.
 
-export const STRUGGLE_MIN_SUBMISSIONS = 3;
+export const STRUGGLE_MIN_SUBMISSIONS = SIGNAL_LIMITS.stuckSubmissions;
 
 interface CellLike {
   taskId: string;

@@ -144,6 +144,7 @@ function bodies(w: World): Record<string, unknown> {
     'PUT /api/exams/:examId/submissions/:submissionId/feedback': { comment: 'c' },
     'PUT /api/exams/:examId/practice-stats/submissions/:submissionId/feedback': { comment: 'c' },
     'PUT /api/exams/:examId/attempts/:attemptId/feedback': { comment: 'c' },
+    'PUT /api/exams/:examId/students/:studentId/signal-review': { attemptId: w.attemptId, add: ['LOW_SCORE:'], remove: ['STUCK:x'], note: 'n' },
     'PUT /api/exams/:examId/code-claims/:claimId/decision': { accept: false, reply: 'r' },
     'POST /api/exams/:examId/tasks': { ...taskFields, language: 'JS' },
     'POST /api/courses': { name: 'C', term: 'T' },

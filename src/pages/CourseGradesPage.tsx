@@ -25,6 +25,7 @@ import {
   isLowCell,
   lowFilterFromParam,
   lowFilterToParam,
+  markedSets,
   unsettledReasons,
   type GradeSortKey,
 } from '../lib/courseGradesView';
@@ -189,7 +190,7 @@ export function CourseGradesPage() {
               </span>
               <HelpPopover
                 label="成績一覧の見方"
-                text="試験は、最後に提出して採点が済んだ回の得点率です。演習は、正解した問題の数です。「未提出」は、受験していない試験と、一度も提出していない演習の数です（開始前の試験は数えません）。お試し試験と、クラスを指定していない試験・演習は含みません。履修から外した生徒は、記録があれば「履修外」として最後に並び、平均には入りません。無効にしたアカウントは、記録がある試験・演習だけを平均に数えます。「要確認」「支援」は、成績画面の「気になる点」が付いた試験の数です（目安です。氏名か、試験の「成績を開く」から内容を確かめられます）。総合点は計算しないので、必要ならCSVを表計算ソフトで集計してください。"
+                text="試験は、最後に提出して採点が済んだ回の得点率です。演習は、正解した問題の数です。「未提出」は、受験していない試験と、一度も提出していない演習の数です（開始前の試験は数えません）。お試し試験と、クラスを指定していない試験・演習は含みません。履修から外した生徒は、記録があれば「履修外」として最後に並び、平均には入りません。無効にしたアカウントは、記録がある試験・演習だけを平均に数えます。「要確認」「支援」は、成績画面・演習の状況の「気になる点」が付いて、まだ確認済みにしていない試験・演習の数です（目安です。「演習 2」はそのうち演習の数。氏名を押すと内容を確かめられます）。総合点は計算しないので、必要ならCSVを表計算ソフトで集計してください。"
               />
             </search>
 
@@ -266,11 +267,15 @@ export function CourseGradesPage() {
                         >
                           {s.missingCount}
                         </td>
-                        {[s.checkCount, s.supportCount].map((n, i) => (
-                          <td key={i} className={`px-3 py-2 text-right tabular-nums ${n > 0 ? 'font-bold' : 'text-muted'}`}>
-                            {n}
-                          </td>
-                        ))}
+                        {([['CHECK', s.checkCount], ['SUPPORT', s.supportCount]] as const).map(([group, n]) => {
+                          const sets = markedSets(s, data.items, group);
+                          return (
+                            <td key={group} className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${n > 0 ? 'font-bold' : 'text-muted'}`}>
+                              {n}
+                              {sets > 0 && <span className="ml-1 text-xs font-normal text-muted">（演習 {sets}）</span>}
+                            </td>
+                          );
+                        })}
                         {data.items.map((item, i) => (
                           <td
                             key={item.id}

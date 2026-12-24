@@ -7,6 +7,8 @@ import {
   getPracticeSubmissionResults,
   setPracticeFeedback,
 } from '../api/exams';
+import { SignalBadges, SignalOverview, SignalPanel } from '../components/AttemptSignals';
+import { hasSignal, signalFilterFromParam, signalSortValue } from '../lib/attemptSignalsView';
 import { ActivityCompact, ActivityLogDetail } from '../components/ActivityLogView';
 import { ApiError } from '../api/client';
 import type {
@@ -55,11 +57,12 @@ import { NUMBER_WIDTH, pinStyle } from '../components/examResults/pinnedColumns'
 type RowFilter = 'all' | 'active' | 'inactive' | 'struggling';
 const ROW_FILTERS: RowFilter[] = ['all', 'active', 'inactive', 'struggling'];
 
-const SORT_KEYS = ['studentNumber', 'displayName', 'solvedCount', 'submissionCount', 'lastSubmittedAt', 'activity'] as const;
+const SORT_KEYS = ['studentNumber', 'displayName', 'solvedCount', 'submissionCount', 'lastSubmittedAt', 'activity', 'signals'] as const;
 type PracticeSortKey = (typeof SORT_KEYS)[number];
 const isPracticeSortKey = (key: string): key is PracticeSortKey => (SORT_KEYS as readonly string[]).includes(key);
 
 function practiceSortValue(key: PracticeSortKey, s: PracticeStudentRow): string | number | null {
+  if (key === 'signals') return signalSortValue(s.signals);
   if (key === 'activity') return activityAttention(s.activity);
   if (key === 'lastSubmittedAt') return s.lastSubmittedAt ? Date.parse(s.lastSubmittedAt) : null;
   return s[key];
@@ -368,11 +371,14 @@ export function PracticeStatsPage() {
   const [params, setParams] = useUrlParams();
   const query = params.get('q') ?? '';
   const filter = ROW_FILTERS.find((f) => f === params.get('filter')) ?? 'all';
+  const signal = signalFilterFromParam(params.get('signal'));
   const sort = useMemo(() => sortFromParam(params.get('sort'), isPracticeSortKey), [params]);
   const feedback = useFeedbackDrafts(examId, stats?.exam.canEdit ?? false);
   useUnsavedGuard(feedback.dirty);
   const beforeNavigate = confirmLeaveIfDirty(feedback.dirty);
   const [selected, setSelected] = useState<{ studentId: string; taskId: string } | null>(null);
+  // The student whose 気になる点 are opened.
+  const [signalsOf, setSignalsOf] = useState<string | null>(null);
   const [regradeCount, setRegradeCount] = useState(0);
   const regrade = useRegradeJob(examId, stats?.exam.canEdit ?? false, () => {
     setRegradeCount((n) => n + 1);
@@ -388,10 +394,10 @@ export function PracticeStatsPage() {
       if (filter === 'active' && s.submissionCount === 0) return false;
       if (filter === 'inactive' && s.submissionCount > 0) return false;
       if (filter === 'struggling' && strugglingTaskIds(s.tasks).length === 0) return false;
-      return matchesText(s, query);
+      return hasSignal(s.signals, signal) && matchesText(s, query);
     });
     return sort ? sortRows(shown, (s) => practiceSortValue(sort.key, s), sort.dir) : shown;
-  }, [stats, query, filter, sort]);
+  }, [stats, query, filter, signal, sort]);
 
   function handleSort(key: PracticeSortKey) {
     const first = key === 'studentNumber' || key === 'displayName' ? 'asc' : 'desc';
@@ -543,6 +549,12 @@ export function PracticeStatsPage() {
       </Section>
 
       <Section title="生徒別の状況">
+      <SignalOverview
+        practice
+        students={enrolled}
+        value={signal}
+        onChange={(next) => setParams({ signal: next === 'all' ? '' : next })}
+      />
       <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
         <input
           type="search"
@@ -587,6 +599,7 @@ export function PracticeStatsPage() {
                 </th>
               ))}
               <SortHeader label="最終提出" sortKey="lastSubmittedAt" sort={sort} onSort={handleSort} />
+              <SortHeader label="気になる点" sortKey="signals" sort={sort} onSort={handleSort} />
               <SortHeader label="操作の記録" sortKey="activity" sort={sort} onSort={handleSort} />
             </tr>
           </thead>
@@ -634,13 +647,43 @@ export function PracticeStatsPage() {
                   </td>
                 ))}
                 <td className="whitespace-nowrap px-3 py-2 text-muted">{formatDateTime(s.lastSubmittedAt)}</td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  {s.signals.length > 0 || s.signalReview ? (
+                    <button
+                      type="button"
+                      aria-expanded={signalsOf === s.id}
+                      aria-label={`${s.displayName}の気になる点を${signalsOf === s.id ? '閉じる' : '開く'}`}
+                      onClick={() => setSignalsOf((prev) => (prev === s.id ? null : s.id))}
+                      className="rounded px-1 py-0.5 text-xs hover:bg-raised"
+                    >
+                      {s.signals.length > 0 ? <SignalBadges signals={s.signals} /> : 'メモ'}
+                      {signalsOf === s.id ? '▼' : '▶'}
+                    </button>
+                  ) : (
+                    <span className="text-muted">{NO_VALUE}</span>
+                  )}
+                </td>
                 <td className="whitespace-nowrap px-3 py-2 text-xs">
                   {s.activity ? <ActivityCompact activity={s.activity} /> : <span className="text-muted">{NO_VALUE}</span>}
                 </td>
               </tr>
+              {signalsOf === s.id && (
+                <tr className="border-t border-default bg-base">
+                  <td colSpan={7 + stats.tasks.length} className="p-3">
+                    <SignalPanel
+                      examId={examId}
+                      student={s}
+                      attemptId={null}
+                      feedback={feedback}
+                      readOnly={!stats.exam.canEdit}
+                      onChanged={reload}
+                    />
+                  </td>
+                </tr>
+              )}
               {selected?.studentId === s.id && (
                 <tr className="border-t border-default bg-base">
-                  <td colSpan={6 + stats.tasks.length} className="p-3">
+                  <td colSpan={7 + stats.tasks.length} className="p-3">
                     <HistoryPanel
                       examId={examId}
                       student={s}

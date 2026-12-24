@@ -17,6 +17,7 @@ export type {
   PracticeStats,
   PracticeStudentRow,
   PracticeStudentTaskCell,
+  SignalReview,
   PracticeTaskStats,
   ResultObjective,
   StudentResultRow,

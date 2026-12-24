@@ -12,7 +12,7 @@ import { datetimeLocalToIso, formatDayTime, toDatetimeLocalValue } from '../../l
 import type { FeedbackDrafts } from '../../hooks/useFeedbackDrafts';
 import { ActivityCompact } from '../ActivityLogView';
 import { NO_VALUE } from '../../lib/noValue';
-import { SignalBadges, SignalList } from '../AttemptSignals';
+import { SignalBadges, SignalPanel } from '../AttemptSignals';
 import { ErrorText } from '../ErrorText';
 import { NAME_LEFT, NUMBER_WIDTH, pinStyle, TOGGLE_WIDTH } from './pinnedColumns';
 
@@ -215,7 +215,7 @@ interface StudentResultRowGroupProps {
   student: StudentResultRow;
   tasks: TaskResultColumn[];
   // An accommodation that other parts of the page show was saved.
-  onChanged: () => void;
+  onChanged: () => Promise<void> | void;
   expanded: boolean;
   onToggle: () => void;
   onRevert: () => void;
@@ -281,7 +281,7 @@ export function StudentResultRowGroup({
     return () => clearTimeout(id);
   }, [loadNow, loadDetailRef]);
 
-  const hasUnsaved = [...(detail?.tasks ?? []).map((t) => t.submissionId), ...(detail?.attempts ?? []).map((a) => a.id)].some(
+  const hasUnsaved = [`signals:${student.gradedAttemptId}`, ...(detail?.tasks ?? []).map((t) => t.submissionId), ...(detail?.attempts ?? []).map((a) => a.id)].some(
     (id) => id !== null && id in feedback.drafts,
   );
 
@@ -379,12 +379,14 @@ export function StudentResultRowGroup({
                 {inProgressText(student.inProgress, tasks.length)}
               </p>
             )}
-            {student.signals.length > 0 && (
-              <div className="mb-4">
-                <p className="field-label field-label--sm">気になる点</p>
-                <SignalList signals={student.signals} label={`${student.displayName}の気になる点`} />
-              </div>
-            )}
+            <SignalPanel
+              examId={examId}
+              student={student}
+              attemptId={student.gradedAttemptId}
+              feedback={feedback}
+              readOnly={readOnly}
+              onChanged={onChanged}
+            />
             <section aria-label={`${student.displayName}の個別対応`} className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
               <div>
                 <p className="field-label field-label--sm">時間延長</p>

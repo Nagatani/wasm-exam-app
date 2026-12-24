@@ -9,6 +9,7 @@ import { matchesText, objectiveSummary,
   scoreDistribution,
   taskBreakdown,
 } from './examResultsView.ts';
+import type { SignalKind } from '../../shared/attemptSignals.js';
 import { signalCounts } from './attemptSignalsView.ts';
 import { isSortKey, sortFromParam, sortRows, sortToParam, sortValue } from '../components/examResults/sorting.ts';
 
@@ -42,7 +43,9 @@ const row = (studentNumber: string, over: Partial<StudentResultRow> = {}): Stude
   extraAttempts: 0, lateClosesAt: null,
   grading: false,
   activity: null,
+  gradedAttemptId: null,
   signals: [],
+  signalReview: null,
   ...over,
 });
 
@@ -80,20 +83,23 @@ describe('filterStudents', () => {
   });
 
   it('by a mark of a group or of one kind', () => {
+    const mark = (kind: SignalKind, reviewed = false) => ({ kind, taskIds: [], detail: '', reviewed });
     const marked = [
-      row('m1', { signals: [{ kind: 'LONG_LEAVE', detail: '' }] }),
-      row('m2', { signals: [{ kind: 'LOW_SCORE', detail: '' }, { kind: 'EXTERNAL_PASTE', detail: '' }] }),
+      row('m1', { signals: [mark('LONG_LEAVE')] }),
+      row('m2', { signals: [mark('LOW_SCORE'), mark('EXTERNAL_PASTE')] }),
       row('m3'),
+      row('m4', { signals: [mark('LONG_LEAVE', true), mark('LOW_SCORE')] }),
     ];
     const ids = (query: string) =>
       filterStudents(marked, filtersFromParams(new URLSearchParams(query))).map((r) => r.id);
     assert.deepEqual(ids('signal=CHECK'), ['m1', 'm2']);
-    assert.deepEqual(ids('signal=SUPPORT'), ['m2']);
+    assert.deepEqual(ids('signal=SUPPORT'), ['m2', 'm4']);
     assert.deepEqual(ids('signal=LONG_LEAVE'), ['m1']);
-    assert.deepEqual(ids('signal=bogus'), ['m1', 'm2', 'm3']);
+    assert.deepEqual(ids('signal=REVIEWED'), ['m4']);
+    assert.deepEqual(ids('signal=bogus'), ['m1', 'm2', 'm3', 'm4']);
     assert.equal(isFiltering(filtersFromParams(new URLSearchParams('signal=CHECK'))), true);
     const counts = signalCounts(marked);
-    assert.deepEqual([counts.CHECK, counts.SUPPORT, counts.EXTERNAL_PASTE, counts.STUCK], [2, 1, 1, 0]);
+    assert.deepEqual([counts.CHECK, counts.SUPPORT, counts.EXTERNAL_PASTE, counts.STUCK, counts.REVIEWED], [2, 2, 1, 0, 1]);
   });
 
   it('by number or name', () => {

@@ -90,9 +90,10 @@ export function CourseStudentPage() {
                       ))}
                     </ul>
                   )}
-                  {exam.cell.signals.length > 0 && (
+                  {(exam.cell.signals.length > 0 || exam.cell.signalReview) && (
                     <div className="mt-2">
-                      <SignalList signals={exam.cell.signals} label={`${exam.title}の気になる点`} />
+                      <SignalList signals={exam.cell.signals} review={exam.cell.signalReview} label={`${exam.title}の気になる点`} />
+                      <ReviewNote note={exam.cell.signalReview?.note} />
                     </div>
                   )}
                   {exam.attempts.length > 1 && (
@@ -149,6 +150,12 @@ export function CourseStudentPage() {
                       </li>
                     ))}
                   </ul>
+                  {(set.cell.signals.length > 0 || set.cell.signalReview) && (
+                    <div className="mt-2">
+                      <SignalList signals={set.cell.signals} review={set.cell.signalReview} label={`${set.title}の気になる点`} />
+                      <ReviewNote note={set.cell.signalReview?.note} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -156,6 +163,16 @@ export function CourseStudentPage() {
         </Section>
       </main>
     </div>
+  );
+}
+
+function ReviewNote({ note }: { note: string | undefined }) {
+  if (!note) return null;
+  return (
+    <p className="mt-1 whitespace-pre-wrap text-xs">
+      <span className="text-muted">確認のメモ（教員だけ）：</span>
+      {note}
+    </p>
   );
 }
 

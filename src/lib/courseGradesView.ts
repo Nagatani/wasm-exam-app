@@ -1,4 +1,6 @@
 import type { CourseGradeCell, CourseGradeItem, CourseGradeRow } from '../types/course';
+import type { SignalGroup } from '../../shared/attemptSignals.js';
+import { hasSignal } from './attemptSignalsView.ts';
 import { matchesText } from './examResultsView.ts';
 
 // What 成績一覧 (CourseGradesPage) and a student's record show of a cell.
@@ -64,6 +66,11 @@ export function filterGradeRows(rows: CourseGradeRow[], items: CourseGradeItem[]
       (!f.lowExam || lowCount(r, 'EXAM') >= f.lowExam.count) &&
       (!f.lowPractice || lowCount(r, 'PRACTICE') >= f.lowPractice.count),
   );
+}
+
+/** Of a student's marked items (checkCount / supportCount), how many are practice sets. */
+export function markedSets(row: CourseGradeRow, items: CourseGradeItem[], group: SignalGroup): number {
+  return items.filter((item, i) => item.mode === 'PRACTICE' && hasSignal(row.cells[i].signals, group)).length;
 }
 
 /** Why a cell shows no figure, or what is going on besides it; null = nothing to say. */

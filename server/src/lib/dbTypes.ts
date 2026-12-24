@@ -267,6 +267,20 @@ export interface SubmissionFeedback {
   updatedAt: Date;
 }
 
+// signal_reviews — 気になる点 looked into (lib/signalReviews.ts)
+export interface SignalReviewRow {
+  id: string;
+  examId: string;
+  studentId: string;
+  // null = a practice set.
+  attemptId: string | null;
+  reviewed: string[];
+  note: string;
+  reviewedById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // wrong_answers — 誤答例 of a task (lib/wrongAnswers.ts)
 export interface WrongAnswer {
   id: string;

@@ -11,6 +11,7 @@ export function FeedbackEditor({
   save,
   heading = '生徒へのコメント',
   shownOn = '結果画面',
+  saveLabel = 'コメントを保存',
   placeholder,
   taskId,
   saved: savedComment,
@@ -25,6 +26,7 @@ export function FeedbackEditor({
   heading?: string;
   // Where the student reads it.
   shownOn?: string;
+  saveLabel?: string;
   placeholder: string;
   taskId: string;
   saved: string | null;
@@ -65,7 +67,7 @@ export function FeedbackEditor({
       setFlash(true);
       setTimeout(() => setFlash(false), 2000);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'コメントの保存に失敗しました。');
+      setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
     } finally {
       setSaving(false);
     }
@@ -95,7 +97,7 @@ export function FeedbackEditor({
           disabled={saving || !dirty}
           onClick={() => void handleSave()}
         >
-          {saving ? '保存中...' : 'コメントを保存'}
+          {saving ? '保存中...' : saveLabel}
         </button>
         {used.length > 0 && (
           <select
