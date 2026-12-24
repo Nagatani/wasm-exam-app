@@ -14,3 +14,12 @@ export const COMPARISON_MODE_LABEL: Record<ComparisonMode, string> = {
   FLOAT: '数値を許容誤差付きで比較（空白区切り）',
   IGNORE_CASE: '大文字・小文字を無視（行末空白も無視）',
 };
+
+// For lists.
+export const COMPARISON_MODE_SHORT: Record<ComparisonMode, string> = {
+  EXACT: '完全一致',
+  TRIM_TRAILING_WS: '行末の空白を無視',
+  IGNORE_BLANK_LINES: '空行を無視',
+  FLOAT: '数値の誤差を許容',
+  IGNORE_CASE: '大文字・小文字を無視',
+};

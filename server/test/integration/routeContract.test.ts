@@ -167,6 +167,7 @@ function bodies(w: World): Record<string, unknown> {
     'POST /api/tasks/:taskId/test-cases/bulk-sample': { ids: [task.testCaseIds[1]], isSample: true },
     'POST /api/tasks/:taskId/duplicate': { examId: w.practice.examId },
     'PUT /api/tasks/:taskId/solutions/:language': { code: 'x', expectedCode: 'x' },
+    'PUT /api/tasks/:taskId/wrong-answers': { wrongAnswers: [{ note: 'n', code: 'x' }], expected: [] },
     'POST /api/tasks/:taskId/solution-check-result': {
       code: 'x', comparisonMode: 'EXACT', floatTolerance: 1, cases: [{ id: task.testCaseIds[0], input: '1', expectedOutput: '1', passed: true }],
     },

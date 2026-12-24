@@ -10,6 +10,7 @@
 // If [newPassword] is omitted, a random initial password is generated and
 // printed once.
 import '../lib/loadEnv.ts';
+import { CLI_ACTOR, recordAudit } from '../lib/auditLog.ts';
 import { sql } from '../lib/db.ts';
 import { hashPassword } from '../lib/password.ts';
 import { generateInitialPassword } from '../lib/provisioning.ts';
@@ -55,6 +56,7 @@ async function main() {
     await tx`
       UPDATE password_reset_requests SET status = 'APPROVED', "resolvedAt" = ${new Date()}
       WHERE "userId" = ${user.id} AND status = 'PENDING'`;
+    await recordAudit(tx, CLI_ACTOR, { action: 'PASSWORD_REISSUED', userId: user.id });
   });
 
   console.log(`Password reset for ${user.studentNumber} (${user.role})`);

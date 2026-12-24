@@ -259,6 +259,15 @@ export interface SubmissionFeedback {
   updatedAt: Date;
 }
 
+// wrong_answers — 誤答例 of a task (lib/wrongAnswers.ts)
+export interface WrongAnswer {
+  id: string;
+  taskId: string;
+  order: number;
+  note: string;
+  code: string;
+}
+
 // course_assistants — TA of a course (lib/assistants.ts)
 export interface CourseAssistant {
   courseId: string;

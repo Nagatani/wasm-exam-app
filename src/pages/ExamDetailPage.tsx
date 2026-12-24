@@ -10,10 +10,10 @@ import {
   updateExam,
   type PublishIssue,
 } from '../api/exams';
-import { createTask, deleteTask, duplicateTask, getTaskDeletionImpact, updateTask } from '../api/tasks';
+import { createNextTask, deleteTask, duplicateTask, getTaskDeletionImpact, updateTask } from '../api/tasks';
 import { listCourses } from '../api/courses';
 import { ApiError } from '../api/client';
-import { ALL_LANGUAGES, LANGUAGE_LABEL, LANGUAGE_TEMPLATE } from '../lib/language';
+import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../lib/language';
 import type { ExamDetail, ExamMode, ExamStatus, Language, TaskSummary } from '../types/exam';
 import type { CourseSummary } from '../types/course';
 import { TopBar } from '../components/layout/TopBar';
@@ -40,6 +40,9 @@ import { MenuButton } from '../components/MenuButton';
 import { MoreIcon } from '../components/layout/icons';
 import { ObjectivesSection } from '../components/examDetail/ObjectivesSection';
 import { CopyTaskDialog } from '../components/examDetail/CopyTaskDialog';
+import { COMPARISON_MODE_SHORT } from '../lib/compareOutput';
+import { PublishDialog } from '../components/examDetail/PublishDialog';
+import { GradingSettingsDialog, type GradingSettings } from '../components/examDetail/GradingSettingsDialog';
 import { DistributePointsDialog } from '../components/examDetail/DistributePointsDialog';
 import { TaskPointsInput } from '../components/examDetail/TaskPointsInput';
 import { ScaffoldDialog } from '../components/examDetail/ScaffoldDialog';
@@ -77,6 +80,17 @@ function examFormKey(e: ExamDetail): string {
   });
 }
 
+// A task's grading settings that aren't the default ones, for its row.
+function gradingNotes(task: TaskSummary, practice: boolean): string[] {
+  return [
+    task.comparisonMode === 'FLOAT'
+      ? `誤差 ${task.floatTolerance}`
+      : task.comparisonMode !== 'EXACT' && COMPARISON_MODE_SHORT[task.comparisonMode],
+    task.allowPartialCredit && '部分点あり',
+    practice && task.aiHintEnabled && 'AIヒント',
+  ].filter((note) => note !== false);
+}
+
 export type ExamDetailSection = 'tasks' | 'settings';
 
 // One component for an exam's 問題 tab (/teacher/exams/:examId) and its 設定
@@ -106,6 +120,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const [taskToDelete, setTaskToDelete] = useState<TaskSummary | null>(null);
   const [taskToCopy, setTaskToCopy] = useState<TaskSummary | null>(null);
   const [distributing, setDistributing] = useState(false);
+  const [gradingOpen, setGradingOpen] = useState(false);
   // What the last action on the list did.
   const [listNotice, setListNotice] = useState<ReactNode>(null);
   // examFormKey of the exam as the server holds it ('' until loaded).
@@ -164,10 +179,10 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    // Publishing is never blocked, only confirmed when it may be a slip.
+    // Publishing is never blocked, only confirmed with what it means.
     const publishing = exam?.status === 'PUBLISHED' && saved?.status !== 'PUBLISHED';
     const withdrawing = exam?.mode === 'EXAM' && exam.status === 'DRAFT' && saved?.status === 'PUBLISHED';
-    if (publishing && (errorCount > 0 || !exam.courseId)) setPublishConfirmOpen(true);
+    if (publishing) setPublishConfirmOpen(true);
     else if (withdrawing) void askWithdraw(exam.id);
     else void handleSave();
   }
@@ -280,12 +295,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     setAddingTask(true);
     setError(null);
     try {
-      const { task } = await createTask(exam.id, {
-        title: `問題${exam.tasks.length + 1}`,
-        language: exam.defaultLanguage,
-        starterCode: LANGUAGE_TEMPLATE[exam.defaultLanguage],
-        points: exam.tasks.at(-1)?.points || 10,
-      });
+      const { task } = await createNextTask(exam.id, exam.tasks.length + 1, exam.defaultLanguage, exam.tasks.at(-1));
       navigate(`/teacher/exams/${exam.id}/tasks/${task.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '問題の追加に失敗しました。');
@@ -304,6 +314,20 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     } finally {
       setDuplicatingId(null);
     }
+  }
+
+  // 採点設定をまとめて変更: only the tasks that differ.
+  async function saveGradingSettings(settings: GradingSettings) {
+    const keys = Object.keys(settings) as (keyof GradingSettings)[];
+    const targets = (exam?.tasks ?? []).filter((t) => keys.some((k) => t[k] !== settings[k]));
+    setError(null);
+    const results = await Promise.allSettled(
+      targets.map((t) => updateTask(t.id, { ...settings, expected: Object.fromEntries(keys.map((k) => [k, t[k]])) })),
+    );
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) setError(failed.reason instanceof ApiError ? failed.reason.message : '採点設定の保存に失敗しました。');
+    else setListNotice(targets.length > 0 ? `${targets.length} 問の採点設定を変更しました。` : 'すべての問題が、すでにその設定です。');
+    await reloadTasksQuietly();
   }
 
   // Shown at once, saved one PATCH per changed task; what failed goes back.
@@ -541,6 +565,12 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                               disabled: exam.tasks.length === 0,
                               onSelect: () => setDistributing(true),
                             },
+                            {
+                              label: '採点設定をまとめて変更',
+                              description: '比較方法・部分点などを、全問題で同じにします',
+                              disabled: exam.tasks.length === 0,
+                              onSelect: () => setGradingOpen(true),
+                            },
                           ]),
                       {
                         label: exporting ? 'エクスポート中...' : '試験をJSONエクスポート',
@@ -654,7 +684,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                             {task.order + 1}. {task.title}
                           </span>
                           <span className="list-row__meta">
-                            {LANGUAGE_LABEL[task.language]} ・ テスト {task._count.testCases} 件
+                            {LANGUAGE_LABEL[task.language]} ・ テスト {task._count.testCases} 件（サンプル {task._count.samples}）
+                            {gradingNotes(task, (saved?.mode ?? exam.mode) === 'PRACTICE').map((note) => ` ・ ${note}`)}
                             {readOnly && ` ・ ${task.points}点`}
                             {(() => {
                               const index = exam.objectives.findIndex((o) => o.id === task.objectiveId);
@@ -1130,24 +1161,19 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
           onCancel={() => setDeleteConfirmOpen(false)}
         />
 
-        <ConfirmDialog
-          open={publishConfirmOpen}
-          tone="primary"
-          title={exam.mode === 'PRACTICE' ? '演習を公開' : '試験を公開'}
-          message={[
-            errorCount > 0 && `公開前チェックに要修正（⚠）が ${errorCount} 件残っています。`,
-            !exam.courseId && 'クラスを指定していないため、すべての生徒に公開されます。',
-            'このまま公開しますか？',
-          ]
-            .filter(Boolean)
-            .join('')}
-          confirmLabel="公開する"
-          onConfirm={() => {
-            setPublishConfirmOpen(false);
-            void handleSave();
-          }}
-          onCancel={() => setPublishConfirmOpen(false)}
-        />
+        {publishConfirmOpen && (
+          <PublishDialog
+            exam={exam}
+            course={courses.find((c) => c.id === exam.courseId)}
+            errorCount={errorCount}
+            warningCount={warningCount}
+            onConfirm={() => {
+              setPublishConfirmOpen(false);
+              void handleSave();
+            }}
+            onCancel={() => setPublishConfirmOpen(false)}
+          />
+        )}
 
         <ConfirmDialog
           open={withdrawAnswering !== null}
@@ -1190,6 +1216,18 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                 </>,
               );
               setTaskToCopy(null);
+            }}
+          />
+        )}
+
+        {gradingOpen && (
+          <GradingSettingsDialog
+            count={exam.tasks.length}
+            practice={(saved?.mode ?? exam.mode) === 'PRACTICE'}
+            onClose={() => setGradingOpen(false)}
+            onApply={(settings) => {
+              setGradingOpen(false);
+              void saveGradingSettings(settings);
             }}
           />
         )}

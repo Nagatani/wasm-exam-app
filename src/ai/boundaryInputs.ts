@@ -54,3 +54,38 @@ export function boundaryInputs(solutionCode: string, inputs: readonly string[], 
   }
   return out;
 }
+
+const INTEGERS_ONLY = /^\s*-?\d+(?:\s+-?\d+)*\s*$/;
+
+/**
+ * 解答例から境界値を提案 (no AI): boundaryInputs() for single integers; for
+ * inputs of several, the first such input with one of its integers replaced by
+ * a boundary. A leading count (N, then N values or N lines) is left alone, and
+ * of the values it counts only the first is replaced.
+ */
+export function boundaryCandidates(solutionCode: string, inputs: readonly string[], max = 12): string[] {
+  if (inputs.every((s) => INTEGER_INPUT.test(s.trim()))) return boundaryInputs(solutionCode, inputs, max);
+  const base = inputs.find((s) => INTEGERS_ONLY.test(s) && !INTEGER_INPUT.test(s.trim()));
+  if (base === undefined) return [];
+  const tokens = [...base.matchAll(/-?\d+/g)];
+  const count = Number(tokens[0]![0]);
+  const lines = base.trim().split(/\r?\n/);
+  const counted = INTEGER_INPUT.test(lines[0]!.trim()) && (tokens.length - 1 === count || lines.length - 1 === count);
+  const places = counted ? tokens.slice(1, 2) : tokens;
+  const allowNegative = inputs.some((s) => /(^|\s)-\d/.test(s));
+  const existing = new Set(inputs.map((s) => s.trim()));
+  const out: string[] = [];
+  for (const c of comparisonConstants(solutionCode)) {
+    for (const place of places) {
+      for (const v of [c - 1, c, c + 1]) {
+        if (!allowNegative && v < 0) continue;
+        const input = base.slice(0, place.index) + String(v) + base.slice(place.index + place[0].length);
+        if (existing.has(input.trim())) continue;
+        existing.add(input.trim());
+        out.push(input);
+        if (out.length >= max) return out;
+      }
+    }
+  }
+  return out;
+}

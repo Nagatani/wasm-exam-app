@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boundaryInputs, comparisonConstants } from './boundaryInputs.ts';
+import { boundaryCandidates, boundaryInputs, comparisonConstants } from './boundaryInputs.ts';
 
 // The draft seen in the dev check: inputs 20 / 10 / 30 / 1 never probe 19 / 21.
 const PY = `n = int(input())
@@ -40,4 +40,18 @@ test('nothing for multi-value inputs, empty inputs, or no comparisons', () => {
 test('at most `max` inputs', () => {
   const code = 'if (n < 10 || n > 20 || n == 30 || n == 40) {}';
   assert.equal(boundaryInputs(code, ['5'], 4).length, 4);
+});
+
+test('candidates for several integers replace one place at a time', () => {
+  const code = 'if a >= 5: pass';
+  assert.deepEqual(boundaryCandidates(code, ['3 8\n']), ['4 8\n', '5 8\n', '6 8\n', '3 4\n', '3 5\n', '3 6\n']);
+  assert.deepEqual(boundaryCandidates(code, ['7']), ['4', '5', '6']);
+});
+
+test('candidates leave a leading count alone and skip what cannot be varied', () => {
+  const code = 'if x > 0: pass';
+  assert.deepEqual(boundaryCandidates(code, ['3\n1 2 3']), ['3\n0 2 3']);
+  assert.deepEqual(boundaryCandidates(code, ['2\n5 6\n7 8']), ['2\n0 6\n7 8', '2\n1 6\n7 8']);
+  assert.deepEqual(boundaryCandidates(code, ['abc 3']), []);
+  assert.equal(boundaryCandidates('x > 1 or x > 9 or x > 20', ['1 2 3'], 5).length, 5);
 });

@@ -52,6 +52,7 @@ export function portableTaskContent(t: PortableTask, order: number): TaskContent
     solutionAfterSolved: t.solutionAfterSolved,
     testCases: t.testCases,
     solutions: t.solutions,
+    wrongAnswers: t.wrongAnswers,
   };
 }
 

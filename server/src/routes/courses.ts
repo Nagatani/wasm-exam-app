@@ -217,7 +217,13 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
 });
 
 coursesRouter.delete('/:courseId/enrollments/:userId', async (req, res) => {
-  await sql`DELETE FROM enrollments WHERE "courseId" = ${req.params.courseId} AND "userId" = ${req.params.userId}`;
+  const { courseId, userId } = req.params;
+  await sql.begin(async (tx) => {
+    const removed = await tx`DELETE FROM enrollments WHERE "courseId" = ${courseId} AND "userId" = ${userId}`;
+    if (removed.count === 0) return;
+    const [course] = await tx<Course[]>`SELECT * FROM courses WHERE id = ${courseId}`;
+    await recordAudit(tx, req.user!, { action: 'COURSE_UNENROLL', userId, detail: `「${course?.name ?? ''}」` });
+  });
   res.status(204).end();
 });
 

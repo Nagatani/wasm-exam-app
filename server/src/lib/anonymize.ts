@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { recordAudit } from './auditLog.ts';
+import { CLI_ACTOR, recordAudit } from './auditLog.ts';
 import { sql } from './db.ts';
 import type { User } from './dbTypes.ts';
 import { HttpError, notFound } from './http.ts';
@@ -59,7 +59,7 @@ export async function anonymizeUser(userId: string): Promise<string> {
     await tx`
       UPDATE audit_logs SET detail = ${`変更前: ${label}`}
       WHERE action = 'EXAM_CREATOR' AND starts_with(detail, ${`変更前: ${prefix}`})`;
-    await recordAudit(tx, { id: null, studentNumber: 'CLI', displayName: 'サーバーの管理コマンド' }, {
+    await recordAudit(tx, CLI_ACTOR, {
       action: 'ACCOUNT_ANONYMIZED',
       userId,
     });

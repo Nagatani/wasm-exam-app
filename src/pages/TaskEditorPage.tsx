@@ -12,6 +12,7 @@ import {
   updateTask,
   deleteTask,
   getTaskDeletionImpact,
+  createNextTask,
   createTestCase,
   bulkCreateTestCases,
   bulkDeleteTestCases,
@@ -51,6 +52,10 @@ import { changedFields } from '../lib/changedFields';
 import { changedOrders, moveItem } from '../lib/reorder';
 import { type BulkTestCase } from '../lib/bulkTestCases';
 import { TASK_TEMPLATES, type TaskTemplate } from '../lib/taskTemplates';
+import { boundaryCandidates } from '../ai/boundaryInputs';
+import { verifyInputsWithSolution } from '../ai/aiAssistVerify';
+import { BoundarySuggestDialog } from '../components/taskEditor/BoundarySuggestDialog';
+import { WrongAnswersEditor, type WrongAnswersHandle } from '../components/taskEditor/WrongAnswersEditor';
 import { BoundaryChecklistPopover } from '../components/taskEditor/BoundaryChecklistPopover';
 import { BulkTestCasePanel } from '../components/taskEditor/BulkTestCasePanel';
 import { SolutionCheckPanel } from '../components/taskEditor/SolutionCheckPanel';
@@ -214,6 +219,10 @@ function TaskEditor() {
   // notice a missed "保存" click on a section they've scrolled away from.
   const [dirtyTestCaseIds, setDirtyTestCaseIds] = useState<Set<string>>(new Set());
   const [solutionDirty, setSolutionDirty] = useState(false);
+  const [wrongDirty, setWrongDirty] = useState(false);
+  const wrongAnswersRef = useRef<WrongAnswersHandle | null>(null);
+  // Inputs 解答例から境界値を提案 offers; null = closed.
+  const [boundarySuggestions, setBoundarySuggestions] = useState<string[] | null>(null);
   const [savingAll, setSavingAll] = useState(false);
   const [saveAllError, setSaveAllError] = useState<string | null>(null);
   const [saveAllFlash, setSaveAllFlash] = useState(false);
@@ -337,6 +346,10 @@ function TaskEditor() {
     if (solutionDirty && solutionEditorRef.current) {
       const handle = solutionEditorRef.current;
       jobs.push({ label: '解答例コード', run: () => handle.save() });
+    }
+    if (wrongDirty && wrongAnswersRef.current) {
+      const handle = wrongAnswersRef.current;
+      jobs.push({ label: '誤答例', run: () => handle.save() });
     }
     if (jobs.length === 0) return;
 
@@ -558,6 +571,52 @@ function TaskEditor() {
     );
   }
 
+  // 解答例から境界値を提案: from the solution as it is in its editor.
+  function openBoundarySuggestions() {
+    if (!task) return;
+    const code = solutionEditorRef.current?.getCode() ?? '';
+    const suggestions = boundaryCandidates(code, task.testCases.map((tc) => tc.input));
+    setBoundaryFeedback(
+      suggestions.length > 0
+        ? null
+        : code.trim() === ''
+          ? '境界値を提案するには、先に解答例コードを書いてください。'
+          : '提案できる境界値がありません。整数だけの入力のテストケースが1件以上あり、解答例に「x >= 10」のような数との比較があるときに提案します。',
+    );
+    if (suggestions.length > 0) setBoundarySuggestions(suggestions);
+  }
+
+  async function addBoundaryCases(inputs: string[]) {
+    if (!task) return;
+    const { verified, excludedCount, unverifiedJava, unverifiedReason } = await verifyInputsWithSolution(
+      { taskId: task.id, language: solutionLanguage },
+      solutionEditorRef.current?.getCode() ?? '',
+      inputs,
+    );
+    if (unverifiedJava) throw new Error(unverifiedReason ?? '解答例を実行できませんでした。');
+    if (verified.length === 0) throw new Error('解答例が、選んだどの入力でも正常に終わりませんでした。');
+    await handleAddAiTestCases(verified);
+    setBoundarySuggestions(null);
+    setBoundaryFeedback(
+      `境界値のテストケースを ${verified.length} 件追加しました。${excludedCount > 0 ? `解答例がエラーになった ${excludedCount} 件は追加していません。` : ''}`,
+    );
+  }
+
+  const [addTaskError, setAddTaskError] = useState<string | null>(null);
+  const addingTaskRef = useRef(false);
+  async function handleAddNextTask() {
+    if (!task || addingTaskRef.current || !(await confirmLeaveIfDirty(anyDirty)())) return;
+    addingTaskRef.current = true;
+    try {
+      const { task: created } = await createNextTask(task.examId, (task.siblings?.length ?? 1) + 1, solutionLanguage, task);
+      navigate(`/teacher/exams/${examId}/tasks/${created.id}`);
+    } catch (err) {
+      setAddTaskError(err instanceof ApiError ? err.message : '問題の追加に失敗しました。');
+    } finally {
+      addingTaskRef.current = false;
+    }
+  }
+
   // The list as the server has it after a change of several at once.
   function adoptTestCases(testCases: TaskDetail['testCases']) {
     setTask((prev) => (prev ? { ...prev, testCases } : prev));
@@ -641,7 +700,7 @@ function TaskEditor() {
     setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
   }
 
-  async function handleBulkImport(cases: BulkTestCase[]) {
+  async function handleBulkImport(cases: BulkTestCase[], mode: CaseMode) {
     if (!task) return;
     if (cases.length === 0) {
       setBulkError('テストケースを読み取れませんでした。書式を確認してください。');
@@ -650,7 +709,11 @@ function TaskEditor() {
     setBulkBusy(true);
     setBulkError(null);
     try {
-      const { testCases } = await bulkCreateTestCases(task.id, cases);
+      const { testCases } = await bulkCreateTestCases(task.id, cases, mode === 'replace');
+      if (mode === 'replace') {
+        solutionCheck.close();
+        setSelectedCaseIds(new Set());
+      }
       setTask((prev) => (prev ? { ...prev, testCases } : prev));
       setShowBulk(false);
     } catch (err) {
@@ -686,7 +749,7 @@ function TaskEditor() {
   // with fixed limits equal to the browser's (judge/runner/shared/limits.js),
   // in the browser preview and on the judge alike.
   const showTestCaseLimits = task ? task.language === 'JAVA' : false;
-  const anyDirty = basicInfoDirty || dirtyTestCaseIds.size > 0 || solutionDirty;
+  const anyDirty = basicInfoDirty || dirtyTestCaseIds.size > 0 || solutionDirty || wrongDirty;
   const readOnly = task ? !task.canEdit : false;
   // AI hints are shown only on the practice task page (PracticeTaskPage); an
   // EXAM task's setting would never reach a student, so it can't be changed
@@ -702,6 +765,7 @@ function TaskEditor() {
   if (basicInfoDirty) unsavedSections.push('基本情報');
   if (dirtyTestCaseIds.size > 0) unsavedSections.push(`テストケース（${dirtyTestCaseIds.size}件）`);
   if (solutionDirty) unsavedSections.push('解答例コード');
+  if (wrongDirty) unsavedSections.push('誤答例');
 
   if (loading) {
     return <PageSkeleton />;
@@ -761,8 +825,10 @@ function TaskEditor() {
             taskId={task.id}
             path={(id) => `/teacher/exams/${examId}/tasks/${id}`}
             beforeNavigate={confirmLeaveIfDirty(anyDirty)}
+            onAdd={readOnly ? undefined : () => void handleAddNextTask()}
           />
         </PageHeader>
+        <ErrorText className="mb-3 text-sm">{addTaskError}</ErrorText>
 
       {/* This page has 3 independently-saved sections (below); this banner is
           the one place that shows every unsaved one at once, so a save click
@@ -1385,6 +1451,9 @@ function TaskEditor() {
               onAddCase={handleQuickAddBoundaryCase}
               onInsertBulk={handleInsertBoundaryToBulk}
             />
+            <button type="button" onClick={openBoundarySuggestions} className="btn">
+              解答例から境界値を提案
+            </button>
             <button type="button" onClick={() => setShowBulk((v) => !v)} className="btn">
               {showBulk ? '一括追加を閉じる' : '一括追加'}
             </button>
@@ -1590,9 +1659,24 @@ function TaskEditor() {
           applyingBulk={solutionCheck.applyingBulk}
           staleIds={solutionCheck.staleIds}
           previewCheck={solutionCheck.previewCheck}
+          weakTests={solutionCheck.weakTests}
           onApply={solutionCheck.applyActual}
           onApplyBulk={solutionCheck.applyBulk}
           onDismiss={solutionCheck.close}
+        />
+      )}
+      <WrongAnswersEditor
+        ref={wrongAnswersRef}
+        taskId={task.id}
+        saved={task.wrongAnswers}
+        onSaved={(wrongAnswers) => setTask((prev) => (prev ? { ...prev, wrongAnswers } : prev))}
+        onDirtyChange={setWrongDirty}
+      />
+      {boundarySuggestions && (
+        <BoundarySuggestDialog
+          inputs={boundarySuggestions}
+          onAdd={addBoundaryCases}
+          onClose={() => setBoundarySuggestions(null)}
         />
       )}
       </fieldset>

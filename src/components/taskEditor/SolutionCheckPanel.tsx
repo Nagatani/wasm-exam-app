@@ -1,3 +1,4 @@
+import type { WeakTestFinding } from '../../lib/weakTests';
 import { SampleDiff } from '../SampleDiff';
 
 export type SolutionCheckStatus = 'match' | 'mismatch' | 'error' | 'tle' | 'mle' | 'missing';
@@ -30,6 +31,7 @@ export function SolutionCheckPanel({
   applyingBulk,
   staleIds = [],
   previewCheck,
+  weakTests,
   onApply,
   onApplyBulk,
   onDismiss,
@@ -40,6 +42,8 @@ export function SolutionCheckPanel({
   // Rows whose test case input changed after the check ran.
   staleIds?: string[];
   previewCheck?: PreviewCheck | null;
+  // What the starter and the 誤答例 got.
+  weakTests?: WeakTestFinding[] | 'running' | null;
   onApply: (testCaseId: string, actual: string) => void;
   onApplyBulk: (targets: { testCaseId: string; actual: string }[]) => void;
   onDismiss: () => void;
@@ -93,6 +97,17 @@ export function SolutionCheckPanel({
               ? 'すべてのテストケースで期待される出力と一致しました。'
               : `${mismatchCount} 件が期待される出力と一致していません。解答例が正しいことを確認できたら、「実際の出力を期待値にする」で期待される出力を上書きできます。`}
           </p>
+          {weakTests === 'running' && <p className="mb-2 text-xs text-muted">初期コードと誤答例を確かめています...</p>}
+          {Array.isArray(weakTests) && weakTests.length > 0 && (
+            <ul className="mb-3 space-y-1 text-xs">
+              {weakTests.map((f) => (
+                <li key={f.message} className={f.ok ? 'text-success' : 'callout callout--warning px-2 py-1'}>
+                  {f.ok ? '✓ ' : '△ '}
+                  {f.message}
+                </li>
+              ))}
+            </ul>
+          )}
           {previewCheck && <PreviewCheckNote check={previewCheck} rows={rows} />}
           {(mismatchTargets.length > 0 || emptyExpectedTargets.length > 0) && (
             <div className="mb-3 flex flex-wrap gap-2">

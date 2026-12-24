@@ -3,6 +3,7 @@ import { getVerificationBundle, type VerificationBundleTask } from '../api/exams
 import { ApiError } from '../api/client';
 import type { Language } from '../types/exam';
 import { judgeSubmission } from '../../shared/judging.js';
+import { runWeakTests } from './runWeakTests';
 import { previewDifference } from '../lib/javaPreviewCheck';
 import { isServerExec } from '../lib/language';
 import { runClientSide } from '../runner/clientRunner';
@@ -24,7 +25,7 @@ export interface BatchVerifyRow {
   total: number;
   maxTimeMs: number | null;
   detail?: string;
-  // Java: the student's 実行 differs from this result.
+  // Java: the student's 実行 differs from this result; the starter or a 誤答例 gets points.
   warning?: string;
 }
 
@@ -175,6 +176,10 @@ export function useBatchVerify() {
               setVerifyProgress({ current: idx + 1, total: tasks.length, title: `${task.title}（生徒の「実行」の環境）` });
             }
             warning = await previewWarning(task, task.solutionCode, run.outcomes);
+          }
+          if (active()) {
+            const weak = (await runWeakTests(task.id, task.language, task)).filter((f) => !f.ok);
+            if (weak.length > 0) warning = [warning, ...weak.map((f) => f.message)].filter(Boolean).join(' ');
           }
           addRow({
             taskId: task.id,

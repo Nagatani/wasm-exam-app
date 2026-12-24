@@ -2,10 +2,10 @@
 // modules need at once. Related rows come from a second query and are joined
 // here (not with json_agg: a timestamp inside JSON loses its time zone).
 import type { Db } from './db.ts';
-import type { Solution, Task, TestCase } from './dbTypes.ts';
+import type { Solution, Task, TestCase, WrongAnswer } from './dbTypes.ts';
 
 export type TaskWithTestCases = Task & { testCases: TestCase[] };
-export type TaskWithChildren = TaskWithTestCases & { solutions: Solution[] };
+export type TaskWithChildren = TaskWithTestCases & { solutions: Solution[]; wrongAnswers: WrongAnswer[] };
 
 // Rows grouped by a key, keeping their order.
 export function groupBy<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
@@ -28,14 +28,17 @@ export async function withTestCases(db: Db, tasks: Task[]): Promise<TaskWithTest
   return tasks.map((t) => ({ ...t, testCases: byTask.get(t.id) ?? [] }));
 }
 
-// …and their solutions too.
+// …and their solutions and 誤答例 too.
 export async function withChildren(db: Db, tasks: Task[]): Promise<TaskWithChildren[]> {
   if (tasks.length === 0) return [];
   const withCases = await withTestCases(db, tasks);
   const solutions = await db<Solution[]>`
     SELECT * FROM solutions WHERE "taskId" IN ${db(tasks.map((t) => t.id))} ORDER BY language`;
+  const wrongAnswers = await db<WrongAnswer[]>`
+    SELECT * FROM wrong_answers WHERE "taskId" IN ${db(tasks.map((t) => t.id))} ORDER BY "order", id`;
   const byTask = groupBy(solutions, (s) => s.taskId);
-  return withCases.map((t) => ({ ...t, solutions: byTask.get(t.id) ?? [] }));
+  const wrongByTask = groupBy(wrongAnswers, (w) => w.taskId);
+  return withCases.map((t) => ({ ...t, solutions: byTask.get(t.id) ?? [], wrongAnswers: wrongByTask.get(t.id) ?? [] }));
 }
 
 // An exam's tasks in "order".
@@ -92,6 +95,7 @@ export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveI
   objectiveId?: string | null;
   testCases: Omit<TestCase, 'id' | 'taskId'>[];
   solutions: Pick<Solution, 'language' | 'code'>[];
+  wrongAnswers: Pick<WrongAnswer, 'note' | 'code'>[];
 };
 
 // The copyable content of a loaded task.
@@ -121,13 +125,14 @@ export function taskContent(task: TaskWithChildren): TaskContent {
       memoryLimitMb: tc.memoryLimitMb,
     })),
     solutions: task.solutions.map((s) => ({ language: s.language, code: s.code })),
+    wrongAnswers: task.wrongAnswers.map(({ note, code }) => ({ note, code })),
   };
 }
 
 // Inserts a task with its test cases and solutions into `examId`. Run it in
 // a transaction (`db` = the transaction) so a failure leaves nothing behind.
 export async function insertTask(db: Db, examId: string, content: TaskContent): Promise<TaskWithChildren> {
-  const { testCases, solutions, objectiveId, ...fields } = content;
+  const { testCases, solutions, wrongAnswers, objectiveId, ...fields } = content;
   const [task] = await db<Task[]>`
     INSERT INTO tasks ${db({ ...fields, objectiveId: objectiveId ?? null, examId })} RETURNING *`;
   const taskId = task!.id;
@@ -137,10 +142,15 @@ export async function insertTask(db: Db, examId: string, content: TaskContent): 
   const insertedSolutions = solutions.length
     ? await db<Solution[]>`INSERT INTO solutions ${db(solutions.map((s) => ({ ...s, taskId })))} RETURNING *`
     : [];
+  const insertedWrong = wrongAnswers.length
+    ? await db<WrongAnswer[]>`
+        INSERT INTO wrong_answers ${db(wrongAnswers.map((w, order) => ({ ...w, order, taskId })))} RETURNING *`
+    : [];
   return {
     ...task!,
     testCases: [...insertedCases].sort((a, b) => a.order - b.order),
     solutions: [...insertedSolutions],
+    wrongAnswers: [...insertedWrong],
   };
 }
 
