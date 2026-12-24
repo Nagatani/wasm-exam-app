@@ -50,7 +50,7 @@ export function computeJudgeTimeoutMs(
     }, 0);
   } else {
     testsBudgetMs = req.tests.length * (RUN_TIME_LIMIT_MS[lang] + PER_TEST_OVERHEAD_MS);
-    if (lang === 'C' && req.tests.length > 0) perTestMs = RUN_TIME_LIMIT_MS.C + PER_TEST_OVERHEAD_MS;
+    if (req.tests.length > 0) perTestMs = RUN_TIME_LIMIT_MS[lang] + PER_TEST_OVERHEAD_MS;
   }
   testsBudgetMs += JUDGE_MAX_KILLED_RERUNS * perTestMs;
   const startupMs = lang === 'JAVA' || lang === 'C' ? JUDGE_COMPILE_TIMEOUT_MS : JUDGE_NODE_RUNNER_BASE_MS;

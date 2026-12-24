@@ -1,9 +1,12 @@
 // Judge-side runner for JS / TS / Python. Judge.java writes one request as
-// JSON to stdin and reads one response from stdout:
+// JSON to stdin and reads one JSON object per line from stdout:
 //   request:  { language: 'JS'|'TS'|'PYTHON', code, tests: [{ id, stdin }] }
-//   response: { compile: { ok, stderr }, results: [{ id, stdout, stderr,
-//               exitCode, timedOut, oom, timeMs }] }
-// (the same shape Judge.java returns for Java/C). Everything that decides a
+//   response: { compile: { ok, stderr } }
+//             { id, stdout, stderr, exitCode, timedOut, oom, timeMs }  per test
+// Each test's line is written as soon as it is done: a program can take this
+// whole process down (V8 aborts it when a Map outgrows the heap; the container
+// may run out of memory), and Judge.java then knows which test did and goes on
+// with the next in a new process. Everything that decides a
 // program's outcome — stdin helpers, output formatting, TS transform, the
 // Python exec template, the per-test time limit, and the worker lifecycle
 // (fresh worker per JS test; one reused Pyodide worker, recreated after a
@@ -23,8 +26,12 @@ const JS_WORKER_HEAP_MB = 256;
 const MAX_STREAM_CHARS = 64 * 1024;
 
 const request = JSON.parse(await readStdin());
-const response = await handle(request);
-process.stdout.write(JSON.stringify(response));
+await handle(request);
+
+// Synchronous (stdout is a pipe), so a line is out before the next test runs.
+function reply(line) {
+  process.stdout.write(`${JSON.stringify(line)}\n`);
+}
 
 async function readStdin() {
   let data = '';
@@ -42,9 +49,9 @@ async function runJs(language, code, tests) {
   // Loaded only for JS/TS (~20ms of CPU a Python request doesn't need).
   const { transform } = await import('sucrase');
   const prepared = prepareJsSource(code, language, transform);
-  if (!prepared.ok) return { compile: { ok: false, stderr: prepared.error }, results: [] };
+  reply({ compile: { ok: prepared.ok, stderr: prepared.ok ? '' : prepared.error } });
+  if (!prepared.ok) return;
   const limit = RUN_TIME_LIMIT_MS[language];
-  const results = [];
   for (const test of tests) {
     const started = performance.now();
     const outcome = await new Promise((resolve) => {
@@ -66,9 +73,8 @@ async function runJs(language, code, tests) {
         resolve({ ok: false, stdout: '', stderr: String(err?.message ?? err), timedOut: false });
       });
     });
-    results.push(toResult(test.id, outcome, started));
+    reply(toResult(test.id, outcome, started));
   }
-  return { compile: { ok: true, stderr: '' }, results };
 }
 
 async function runPython(code, tests) {
@@ -117,20 +123,19 @@ async function runPython(code, tests) {
     if (check.timedOut || check.fatal) {
       throw new Error(`Pyodide failed to load: ${check.error ?? 'timeout'}`);
     }
-    if (!check.ok) return { compile: { ok: false, stderr: check.error }, results: [] };
+    reply({ compile: { ok: check.ok, stderr: check.ok ? '' : check.error } });
+    if (!check.ok) return;
 
-    const results = [];
     for (const test of tests) {
       const started = performance.now();
-      const reply = await call({ op: 'run', source: code, stdin: test.stdin }, RUN_TIME_LIMIT_MS.PYTHON);
-      const outcome = reply.timedOut
+      const answer = await call({ op: 'run', source: code, stdin: test.stdin }, RUN_TIME_LIMIT_MS.PYTHON);
+      const outcome = answer.timedOut
         ? { ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true }
-        : reply.fatal
-          ? { ok: false, stdout: '', stderr: reply.error, timedOut: false }
-          : { ...reply, timedOut: false };
-      results.push(toResult(test.id, outcome, started));
+        : answer.fatal
+          ? { ok: false, stdout: '', stderr: answer.error, timedOut: false }
+          : { ...answer, timedOut: false };
+      reply(toResult(test.id, outcome, started));
     }
-    return { compile: { ok: true, stderr: '' }, results };
   } finally {
     reset();
   }

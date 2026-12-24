@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { checkPythonSyntax, PYTHON_ENV, runPythonProgram } from '../../judge/runner/shared/pyodideProgram.js';
+import { checkPythonSyntax, limitPythonMemory, PYTHON_ENV, runPythonProgram } from '../../judge/runner/shared/pyodideProgram.js';
 // Pyodide (CPython -> WASM) running in a Web Worker. One worker is reused
 // across the test cases of a run (Pyodide loads once, ~10MB from the CDN on
 // first use); pyRunner.ts terminate()s and recreates it on timeout so an
@@ -14,6 +14,7 @@ import { checkPythonSyntax, PYTHON_ENV, runPythonProgram } from '../../judge/run
 // build bundles it away).
 
 let pyodidePromise = null;
+limitPythonMemory();
 function getPyodide(baseUrl) {
   if (!pyodidePromise) {
     pyodidePromise = import(/* @vite-ignore */ `${baseUrl}pyodide.mjs`).then(({ loadPyodide }) =>

@@ -39,6 +39,11 @@ export function effectiveMaxAttempts(maxAttempts: number | null, extraAttempts: 
   return maxAttempts === null ? null : maxAttempts + extraAttempts;
 }
 
+// The last save, which the student's page sends as the time runs out, arrives
+// a moment after the deadline. Nothing else may close the attempt before it: a
+// teacher's results page refreshing, the sweeper and another tab all come by.
+export const DRAFT_GRACE_MS = 10_000;
+
 // Auto-finalize an attempt whose time is up but which the student never
 // submitted (decision 2026-09-10: "自動確定して評価"): it is locked as GRADING
 // (submittedAt = the deadline) and every drafted task — any language — is
@@ -47,9 +52,10 @@ export function effectiveMaxAttempts(maxAttempts: number | null, extraAttempts: 
 // it settled (i.e. is no longer in progress). Only minimal attempt + exam
 // deadline fields are read, never tasks/test cases/drafts. Concurrency-safe:
 // beginGrading's status flip is a single guarded UPDATE.
-// `graceMs` delays the settle past the deadline (the draft save the client
-// sends at time-up may arrive a moment late).
-export async function maybeSettleAttempt(attemptId: string, graceMs = 0): Promise<boolean> {
+// It waits DRAFT_GRACE_MS past the deadline, except when the student's own page
+// asks to be done (`graceMs` 0: the review page after its last save, the final
+// submit).
+export async function maybeSettleAttempt(attemptId: string, graceMs = DRAFT_GRACE_MS): Promise<boolean> {
   const [attempt] = await sql<
     { id: string; examId: string; studentId: string; status: string; startedAt: Date; timeLimitMinutes: number | null; closesAt: Date | null }[]
   >`
@@ -95,7 +101,7 @@ export async function settleExpiredAttemptsForExam(
       exam.closesAt,
       extraByStudent.get(a.studentId) ?? 0,
     );
-    if (now >= deadline.getTime()) {
+    if (now >= deadline.getTime() + DRAFT_GRACE_MS) {
       expired.push({ id: a.id, deadline });
     }
   }

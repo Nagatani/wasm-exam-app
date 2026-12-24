@@ -78,8 +78,6 @@ studentRouter.get('/tasks/:taskId', async (req, res) => {
   });
 });
 
-const DRAFT_GRACE_MS = 10_000;
-
 const draftSchema = z.object({
   code: codeField,
   keystrokeCount: z.number().int().nonnegative(),
@@ -93,8 +91,9 @@ studentRouter.put('/tasks/:taskId/draft', async (req, res) => {
   const userId = req.user!.id;
   const { expectedCode, ...input } = parseRequest(draftSchema, req.body);
 
-  // The save the client sends at time-up may arrive just after the deadline.
-  const { task, attempt } = await findStudentExamTask(req.params.taskId, userId, DRAFT_GRACE_MS);
+  // The save the client sends at time-up may arrive just after the deadline
+  // (lib/attempts.ts DRAFT_GRACE_MS).
+  const { task, attempt } = await findStudentExamTask(req.params.taskId, userId);
   const { draft, conflict } = await saveDraft(attempt.id, task.id, input, expectedCode);
   if (conflict) {
     const { code, updatedAt, keystrokeCount, pasteCount, pastedCharCount, timeSpentSeconds } = draft;

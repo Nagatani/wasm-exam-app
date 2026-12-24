@@ -56,8 +56,8 @@ function taskSummaries(examId: string) {
 // through routes/practice.ts); 409 without an in-progress attempt, so the
 // statement and the test inputs aren't readable (or runnable) before the
 // exam opens, before starting, or after the attempt ended. An attempt past
-// its deadline (+ `graceMs`) is settled here and counts as ended.
-export async function findStudentExamTask(taskId: string, userId: string, graceMs = 0) {
+// its deadline (+ DRAFT_GRACE_MS) is settled here and counts as ended.
+export async function findStudentExamTask(taskId: string, userId: string) {
   const [row] = await sql<
     (Task & { examStatus: string; examMode: string; examCourseId: string | null; editorCompletion: boolean })[]
   >`
@@ -79,7 +79,7 @@ export async function findStudentExamTask(taskId: string, userId: string, graceM
   if (
     !attempt ||
     attempt.status !== 'IN_PROGRESS' ||
-    (await maybeSettleAttempt(attempt.id, graceMs))
+    (await maybeSettleAttempt(attempt.id))
   ) {
     throw new HttpError(409, '進行中の受験がありません。試験を開始してください。');
   }
@@ -491,7 +491,7 @@ export async function getAttemptReview(examId: string, userId: string) {
   if (!latest || latest.status !== 'IN_PROGRESS') {
     throw notFound('進行中の受験がありません。');
   }
-  if (await maybeSettleAttempt(latest.id)) {
+  if (await maybeSettleAttempt(latest.id, 0)) {
     throw new HttpError(409, '制限時間が終了したため、受験は自動的に提出されました。');
   }
 
@@ -546,7 +546,7 @@ export async function submitAttempt(examId: string, userId: string) {
   }
   // Past the deadline the attempt is finalized at the deadline (submit time =
   // the deadline, not this late click).
-  if (await maybeSettleAttempt(latest.id)) {
+  if (await maybeSettleAttempt(latest.id, 0)) {
     throw new HttpError(409, '制限時間を過ぎたため、締切の時点で自動的に提出しました。');
   }
 

@@ -157,6 +157,54 @@ describe('a program killed from outside', () => {
   });
 });
 
+describe('a program that takes too much memory or prints control characters', () => {
+  const tests = ['a', 'x', 'b'].map((stdin) => ({ id: stdin, stdin, timeLimitMs: 2000, memoryLimitMb: 128 }));
+
+  it('JS: a Map that outgrows the heap fails its own test only', async () => {
+    const code = `if (readline() === 'x') { const m = new Map(); let i = 0; while (true) m.set(i++, i); }
+print('ok');`;
+    const { results } = await runOnJudge({ language: 'JS', code, tests });
+    expect(results.map((r) => [r.id, r.exitCode === 0, r.stdout.trim()])).toEqual([
+      ['a', true, 'ok'],
+      ['x', false, ''],
+      ['b', true, 'ok'],
+    ]);
+  });
+
+  it('Python: an endless list is a MemoryError (MLE), before the container runs out', async () => {
+    const code = `if input() == 'x':
+    a = []
+    while True:
+        a.append(len(a))
+print('ok')`;
+    const { results } = await runOnJudge({ language: 'PYTHON', code, tests });
+    expect(results.map((r) => [r.id, r.oom, r.stdout.trim()])).toEqual([
+      ['a', false, 'ok'],
+      ['x', true, ''],
+      ['b', false, 'ok'],
+    ]);
+    expect(results[1].stderr).toContain('MemoryError');
+  });
+
+  it('60,000 control characters per test come back whole (six bytes each in JSON)', async () => {
+    const { results } = await runOnJudge({ language: 'JS', code: "print('\\x07'.repeat(60000));", tests });
+    expect(results.map((r) => r.stdout.trimEnd().length)).toEqual([60_000, 60_000, 60_000]);
+  });
+});
+
+describe('C: long double', () => {
+  it('scanf / printf with %Lf work as in the browser', async () => {
+    const code = `#include <stdio.h>
+int main(void) { long double x; scanf("%Lf", &x); printf("%.3Lf\\n", x * 2); return 0; }`;
+    const { results } = await runOnJudge({
+      language: 'C',
+      code,
+      tests: [{ id: 'a', stdin: '1.25', timeLimitMs: 2000, memoryLimitMb: 128 }],
+    });
+    expect(results[0]).toMatchObject({ exitCode: 0, stdout: '2.500\n' });
+  });
+});
+
 describe('Java: final submit and auto-finalize', () => {
   it('final submit compiles and runs the saved draft server-side', async () => {
     const { student, studentId, examId, tasks } = await javaSetup({

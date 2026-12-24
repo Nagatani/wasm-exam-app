@@ -429,8 +429,7 @@ export function StudentTaskPage() {
       // Not chosen in time: the server's draft is graded, and this screen's
       // code stays in the browser for a 申告 from the result page.
       if (conflictRef.current && backupKey) writeBackup(backupKey, code);
-      // Extended just now, without a save that would have told us? Only asked
-      // after the save: this request finalizes an attempt that is really over.
+      // Extended just now, without a save that would have told us?
       const state = await giveUp(getStudentExam(examId).catch(() => null));
       if (state?.attempt) applyDeadline(state.attempt.deadline, state.serverNow);
       if (serverDeadlineRef.current !== known && state?.attempt) {
