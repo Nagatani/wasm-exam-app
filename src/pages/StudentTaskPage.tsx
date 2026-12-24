@@ -90,7 +90,7 @@ export function StudentTaskPage() {
 
   const [task, setTask] = useState<StudentTask | null>(null);
   // 操作の記録 of the loaded task (hooks/useActivityLog.ts).
-  const { onEditorCopy } = useActivityLog(task ? `/api/student/tasks/${task.id}/activity` : null);
+  const { onEditorCopy, onRun } = useActivityLog(task ? `/api/student/tasks/${task.id}/activity` : null);
   const [examTasks, setExamTasks] = useState<StudentTaskSummary[]>([]);
   const [deadline, setDeadline] = useState<number | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
@@ -499,7 +499,9 @@ export function StudentTaskPage() {
         return verdict;
       }),
     );
-    if (report) recordLastRun(task.id, report.verdict.overallStatus);
+    if (!report) return;
+    recordLastRun(task.id, report.verdict.overallStatus);
+    onRun(report.verdict.overallStatus);
   }
 
   function recordLastRun(id: string, status: JudgeVerdict['overallStatus']) {

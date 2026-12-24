@@ -69,7 +69,7 @@ export function PracticeSetPage() {
         <DueLabel dueAt={exam.dueAt} done={exam.tasks.every((t) => t.progress === 'solved')} now={now} />
         {exam.description && <p className="mb-4 whitespace-pre-wrap text-muted">{exam.description}</p>}
         <p className="mb-3 text-xs text-muted">
-          問題に取り組んでいる間のコピー・貼り付け・画面から離れた操作（ほかのタブやアプリへの切り替え）の回数と時刻が記録され、先生が確認できます。
+          問題に取り組んでいる間の「実行」・コピー・貼り付け・画面から離れた操作（ほかのタブやアプリへの切り替え）の回数と時刻が記録され、先生が確認できます。
         </p>
 
         <ul className="card card--flush card--divided">

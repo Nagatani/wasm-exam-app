@@ -9,6 +9,7 @@ import { matchesText, objectiveSummary,
   scoreDistribution,
   taskBreakdown,
 } from './examResultsView.ts';
+import { signalCounts } from './attemptSignalsView.ts';
 import { isSortKey, sortFromParam, sortRows, sortToParam, sortValue } from '../components/examResults/sorting.ts';
 
 const cell = (taskId: string, status: StudentTaskCell['status'], over: Partial<StudentTaskCell> = {}): StudentTaskCell => ({
@@ -41,6 +42,7 @@ const row = (studentNumber: string, over: Partial<StudentResultRow> = {}): Stude
   extraAttempts: 0, lateClosesAt: null,
   grading: false,
   activity: null,
+  signals: [],
   ...over,
 });
 
@@ -75,6 +77,23 @@ describe('filterStudents', () => {
   it('without a comment: the same submission must meet both conditions', () => {
     assert.deepEqual(filter('uncommented=1'), ['s1', 's2']);
     assert.deepEqual(filter('uncommented=1&verdict=WA'), []);
+  });
+
+  it('by a mark of a group or of one kind', () => {
+    const marked = [
+      row('m1', { signals: [{ kind: 'LONG_LEAVE', detail: '' }] }),
+      row('m2', { signals: [{ kind: 'LOW_SCORE', detail: '' }, { kind: 'EXTERNAL_PASTE', detail: '' }] }),
+      row('m3'),
+    ];
+    const ids = (query: string) =>
+      filterStudents(marked, filtersFromParams(new URLSearchParams(query))).map((r) => r.id);
+    assert.deepEqual(ids('signal=CHECK'), ['m1', 'm2']);
+    assert.deepEqual(ids('signal=SUPPORT'), ['m2']);
+    assert.deepEqual(ids('signal=LONG_LEAVE'), ['m1']);
+    assert.deepEqual(ids('signal=bogus'), ['m1', 'm2', 'm3']);
+    assert.equal(isFiltering(filtersFromParams(new URLSearchParams('signal=CHECK'))), true);
+    const counts = signalCounts(marked);
+    assert.deepEqual([counts.CHECK, counts.SUPPORT, counts.EXTERNAL_PASTE, counts.STUCK], [2, 1, 1, 0]);
   });
 
   it('by number or name', () => {

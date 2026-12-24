@@ -106,6 +106,9 @@ describe('teacher summary', () => {
     externalPastedChars: 0,
     leaveCount: 0,
     leaveSeconds: 0,
+    runCount: 0,
+    failedRunCount: 0,
+    pasteAfterLeaveCount: 0,
   };
 
   it('lists the notable items first and leaves zeros out', () => {
@@ -123,6 +126,9 @@ describe('teacher summary', () => {
       { text: 'エディタ内のコピー・切り取り 2回', notable: false },
     ]);
     assert.deepEqual(activitySummaryParts(zero), []);
+    assert.deepEqual(activitySummaryParts({ ...zero, runCount: 5, failedRunCount: 4 }), [
+      { text: '実行 5回（うち正解以外 4回）', notable: false },
+    ]);
   });
 
   it('sorts by the notable counts', () => {

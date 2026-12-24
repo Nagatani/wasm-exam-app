@@ -1,6 +1,8 @@
 import { sql } from './db.ts';
 import type { AttemptStatus, Course, ExamMode, ExamStatus, SubmissionStatus } from './dbTypes.ts';
 import { notFound } from './http.ts';
+import { SIGNALS, type SignalGroup } from '../../../shared/attemptSignals.js';
+import { latestAttemptSignals } from './attemptSignals.ts';
 import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { groupBy } from './taskQueries.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
@@ -31,6 +33,7 @@ interface ItemRow {
 }
 
 interface AttemptRow {
+  id: string;
   examId: string;
   studentId: string;
   attemptNumber: number;
@@ -38,6 +41,9 @@ interface AttemptRow {
   score: number;
   submittedAt: Date | null;
 }
+
+const markedCount = (cells: Cell[], group: SignalGroup) =>
+  cells.filter((c) => c.signals.some((s) => SIGNALS[s.kind].group === group)).length;
 
 const percent1 = (value: number) => Math.round(value * 1000) / 10;
 
@@ -66,7 +72,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
     ORDER BY COALESCE(e."opensAt", e."publishedAt", e."createdAt"), e.id`;
   const ids = exams.map((e) => e.id);
 
-  const [students, attempts, practice] = await Promise.all([
+  const [students, attempts, practice, signals] = await Promise.all([
     sql<{ id: string; studentNumber: string; displayName: string; enrolled: boolean; disabled: boolean }[]>`
       SELECT * FROM (
         SELECT u.id, u."studentNumber", u."displayName", u."disabledAt" IS NOT NULL AS disabled,
@@ -75,7 +81,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
       ) s ORDER BY enrolled DESC, "studentNumber"`,
     ids.length
       ? sql<AttemptRow[]>`
-          SELECT "examId", "studentId", "attemptNumber", status, COALESCE(score, 0) AS score, "submittedAt"
+          SELECT id, "examId", "studentId", "attemptNumber", status, COALESCE(score, 0) AS score, "submittedAt"
           FROM exam_attempts WHERE "examId" IN ${sql(ids)} ORDER BY "attemptNumber"`
       : [],
     ids.length
@@ -92,6 +98,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
           ) p JOIN tasks t ON t.id = p."taskId" JOIN exams e ON e.id = t."examId"
           GROUP BY t."examId", p."studentId"`
       : [],
+    latestAttemptSignals(exams.filter((e) => e.mode === 'EXAM').map((e) => e.id)),
   ]);
 
   const key = (examId: string, studentId: string) => `${examId}:${studentId}`;
@@ -109,6 +116,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
         solvedOnTime: exam.dueAt ? (work?.onTime ?? 0) : null,
         submissionCount: work?.submissions ?? 0,
         lastSubmittedAt: work?.last ?? null,
+        signals: [],
       };
     }
     const taken = attemptsOf.get(key(exam.id, studentId)) ?? [];
@@ -120,6 +128,7 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
       solvedOnTime: null,
       submissionCount: taken.filter((a) => a.status !== 'IN_PROGRESS').length,
       lastSubmittedAt: graded?.submittedAt ?? null,
+      signals: (graded && signals.get(graded.id)) ?? [],
     };
   };
 
@@ -135,6 +144,8 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
         disabled: s.disabled,
         // What came after someone left isn't missing.
         missingCount: s.disabled ? 0 : cells.filter((c, i) => c.state === 'NOT_STARTED' && !exams[i].notYetOpen).length,
+        checkCount: markedCount(cells, 'CHECK'),
+        supportCount: markedCount(cells, 'SUPPORT'),
         cells,
       };
     });
@@ -170,7 +181,7 @@ export async function getCourseStudentRecord(
   const ids = grades.items.map((e) => e.id);
   const [attempts, comments, tasks, results] = ids.length
     ? await Promise.all([
-        sql<(Omit<AttemptRow, 'studentId' | 'score'> & { score: number | null; feedback: string | null })[]>`
+        sql<(Omit<AttemptRow, 'id' | 'studentId' | 'score'> & { score: number | null; feedback: string | null })[]>`
           SELECT "examId", "attemptNumber", status, score, "submittedAt", feedback FROM exam_attempts
           WHERE "studentId" = ${studentId} AND "examId" IN ${sql(ids)} ORDER BY "attemptNumber"`,
         sql<{ examId: string; attemptNumber: number; taskOrder: number; taskTitle: string; comment: string }[]>`
@@ -245,6 +256,8 @@ export function courseGradesCsv(grades: CourseGrades): { csv: string; asciiFilen
         ? [`${e.title}（得点）`, `${e.title}（満点）`, `${e.title}（得点率・%）`, `${e.title}（状況）`]
         : [`${e.title}（正解数）`, ...(e.dueAt ? [`${e.title}（期限内の正解数）`] : []), `${e.title}（問題数）`, `${e.title}（提出回数）`],
     ),
+    '要確認の試験の数',
+    '支援の試験の数',
   ];
   const rows = grades.students.map((s) => [
     s.studentNumber,
@@ -264,6 +277,8 @@ export function courseGradesCsv(grades: CourseGrades): { csv: string; asciiFilen
         STATE_LABEL[c.state],
       ];
     }),
+    String(s.checkCount),
+    String(s.supportCount),
   ]);
   return {
     csv: UTF8_BOM + toCsv([header, ...rows]),

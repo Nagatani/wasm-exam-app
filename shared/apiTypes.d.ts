@@ -4,6 +4,7 @@
 // `Time` is how a date and time is held: a `Date` on the server
 // (`StudentResultRow<Date>`), the ISO string JSON turns it into on the
 // frontend (the default).
+import type { AttemptSignal } from './attemptSignals.js';
 import type { Language, OverallStatus } from './judging.js';
 
 // Where a student's newest attempt stands.
@@ -18,6 +19,11 @@ export interface ActivitySummary {
   externalPastedChars: number;
   leaveCount: number;
   leaveSeconds: number;
+  // 実行 on the task page (自由入力で実行 isn't one), and those that weren't AC.
+  runCount: number;
+  failedRunCount: number;
+  // Pastes from outside right after coming back to the page.
+  pasteAfterLeaveCount: number;
   // Older events whose time was let go (the counts still include them).
   droppedEvents: number;
 }
@@ -107,6 +113,8 @@ export interface StudentResultRow<Time = string> {
   grading: boolean;
   // 操作の記録 of the graded attempt, summed over its tasks; null without one.
   activity: ActivitySummary | null;
+  // 気になる点 of the graded attempt (shared/attemptSignals.js); empty without one.
+  signals: AttemptSignal[];
 }
 
 // 受験中の連絡: a teacher's message to everyone taking the exam.
@@ -221,6 +229,8 @@ export interface CourseGradeCell<Time = string> {
   solvedOnTime: number | null;
   submissionCount: number;
   lastSubmittedAt: Time | null;
+  // 気になる点 of the graded attempt (exams).
+  signals: AttemptSignal[];
 }
 
 export interface CourseGradeRow<Time = string> {
@@ -233,6 +243,9 @@ export interface CourseGradeRow<Time = string> {
   disabled: boolean;
   // Exams not taken and practice sets without a submission.
   missingCount: number;
+  // Exams with a 要確認 / 支援 mark.
+  checkCount: number;
+  supportCount: number;
   // One per item, in the items' order.
   cells: CourseGradeCell<Time>[];
 }

@@ -1,4 +1,5 @@
 import { cellNote, cellRate } from '../../lib/courseGradesView';
+import { SignalBadges } from '../AttemptSignals';
 import type { CourseGradeCell, CourseGradeItem } from '../../types/course';
 
 /** One student's figure for one exam (rate and points) or practice set (solved tasks). */
@@ -24,6 +25,11 @@ export function GradeCell({ item, cell }: { item: CourseGradeItem; cell: CourseG
             </span>
           </>
         ))}
+      {cell.signals.length > 0 && (
+        <span className="ml-1">
+          <SignalBadges signals={cell.signals} />
+        </span>
+      )}
       {note && <span className={`text-xs text-muted ${rate === null ? '' : 'ml-1'}`}>{note}</span>}
     </>
   );

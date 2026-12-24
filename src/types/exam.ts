@@ -407,13 +407,14 @@ export interface PracticeHistory {
 }
 
 // 操作の記録 (server/src/lib/activityLog.ts, src/lib/activityTracker.ts).
-export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE';
+export type ActivityEventType = 'COPY' | 'CUT' | 'PAGE_COPY' | 'PASTE_INTERNAL' | 'PASTE_EXTERNAL' | 'LEAVE' | 'RUN';
 
 export interface ActivityEvent {
   at: string;
   type: ActivityEventType;
   chars?: number;
   seconds?: number;
+  status?: SubmissionOverallStatus;
 }
 
 export interface TaskActivity extends Api.ActivitySummary {

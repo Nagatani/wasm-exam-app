@@ -30,6 +30,7 @@ import { StudentResultRowGroup } from '../components/examResults/StudentResultRo
 import { useRegradeJob } from '../hooks/useRegradeJob';
 import { ExamLiveTools } from '../components/examResults/ExamLiveTools';
 import { CodeClaims } from '../components/examResults/CodeClaims';
+import { SignalOverview } from '../components/AttemptSignals';
 import { ErrorText } from '../components/ErrorText';
 import { RegradeStatus } from '../components/examResults/RegradeStatus';
 import { MenuButton } from '../components/MenuButton';
@@ -312,6 +313,11 @@ export function ExamResultsPage() {
               </GuardedLink>
             }
           >
+          <SignalOverview
+            students={results.students.filter((s) => s.enrolled)}
+            value={filters.signal}
+            onChange={(signal) => setParams({ signal: signal === 'all' ? '' : signal, student: '' })}
+          />
           <search aria-label="受験者の検索と絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
             <input
               type="search"
@@ -401,6 +407,7 @@ export function ExamResultsPage() {
                       個別対応
                     </th>
                     <SortHeader label="所要時間" sortKey="elapsedSeconds" align="end" sort={sort} onSort={handleSort} />
+                    <SortHeader label="気になる点" sortKey="signals" sort={sort} onSort={handleSort} />
                     <SortHeader label="操作の記録" sortKey="activity" sort={sort} onSort={handleSort} />
                     <SortHeader
                       label="最終提出日時"

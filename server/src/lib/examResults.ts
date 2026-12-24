@@ -13,7 +13,8 @@ import {
 } from './attempts.ts';
 import { examNotices } from './examNotices.ts';
 import { resultObjectives } from './examObjectives.ts';
-import { attemptActivityTotals } from './activityLog.ts';
+import { attemptActivityTotals, EMPTY_SUMMARY } from './activityLog.ts';
+import { latestAttemptSignals, SIGNAL_CSV_HEADER, signalsText } from './attemptSignals.ts';
 import type * as Api from '../../../shared/apiTypes.js';
 
 // The rows as they are here, with `Date`s (JSON makes strings of them).
@@ -80,6 +81,7 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
     : [];
   const commentedIds = new Set(commented.map((f) => f.submissionId));
   const activityByAttempt = await attemptActivityTotals(attemptIds);
+  const signalsByAttempt = await latestAttemptSignals([examId]);
   const submissionByStudentTask = new Map<string, (typeof submissions)[number]>();
   for (const s of submissions) {
     submissionByStudentTask.set(`${s.studentId}:${s.taskId}`, s);
@@ -161,7 +163,8 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
       extraMinutes,
       extraAttempts,
       lateClosesAt,
-      activity: attempt ? (activityByAttempt.get(attempt.id) ?? emptyActivity()) : null,
+      activity: attempt ? (activityByAttempt.get(attempt.id) ?? EMPTY_SUMMARY) : null,
+      signals: (attempt && signalsByAttempt.get(attempt.id)) ?? [],
     };
   });
 
@@ -183,20 +186,6 @@ export async function getExamResults(examId: string): Promise<ExamResults | null
   };
 }
 
-function emptyActivity(): Api.ActivitySummary {
-  return {
-    copyCount: 0,
-    cutCount: 0,
-    pageCopyCount: 0,
-    internalPasteCount: 0,
-    externalPasteCount: 0,
-    externalPastedChars: 0,
-    leaveCount: 0,
-    leaveSeconds: 0,
-    droppedEvents: 0,
-  };
-}
-
 // Numbered: two tasks may have the same title.
 export const taskName = (t: { order: number; title: string }) => `${t.order + 1}. ${t.title}`;
 
@@ -208,6 +197,9 @@ export const ACTIVITY_CSV_HEADER = [
   '外部からの貼り付け文字数',
   '画面を離れた回数',
   '画面を離れた時間（秒）',
+  '実行回数',
+  '正解しなかった実行回数',
+  '画面に戻った直後の貼り付け回数',
 ];
 
 // The results CSV (GET /api/exams/:examId/results/csv): the summary columns
@@ -237,6 +229,7 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     '個別の受付終了',
     '履修',
     ...ACTIVITY_CSV_HEADER,
+    ...SIGNAL_CSV_HEADER,
   ];
 
   const totalPoints = results.tasks.reduce((sum, t) => sum + t.points, 0);
@@ -268,6 +261,8 @@ export function examResultsCsv(results: ExamResults): { csv: string; asciiFilena
     student.lateClosesAt ? formatLocalDateTime(student.lateClosesAt) : '',
     student.enrolled ? '履修中' : '履修外',
     ...activityCsvCells(student.activity),
+    signalsText(student.signals, 'CHECK'),
+    signalsText(student.signals, 'SUPPORT'),
   ]);
 
   return {
@@ -285,7 +280,7 @@ const ATTEMPT_STATE_LABEL: Record<Api.AttemptState, string> = {
 };
 
 export function activityCsvCells(a: Api.ActivitySummary | null): string[] {
-  if (!a) return ['', '', '', '', '', '', ''];
+  if (!a) return ACTIVITY_CSV_HEADER.map(() => '');
   return [
     a.copyCount + a.cutCount,
     a.pageCopyCount,
@@ -294,5 +289,8 @@ export function activityCsvCells(a: Api.ActivitySummary | null): string[] {
     a.externalPastedChars,
     a.leaveCount,
     a.leaveSeconds,
+    a.runCount,
+    a.failedRunCount,
+    a.pasteAfterLeaveCount,
   ].map(String);
 }

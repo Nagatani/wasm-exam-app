@@ -1,5 +1,6 @@
 import { getCourseStudentRecord } from '../api/courses';
 import { GradeCell } from '../components/courseGrades/GradeCell';
+import { SignalList } from '../components/AttemptSignals';
 import { PageError } from '../components/layout/PageError';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Section } from '../components/layout/Section';
@@ -88,6 +89,11 @@ export function CourseStudentPage() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {exam.cell.signals.length > 0 && (
+                    <div className="mt-2">
+                      <SignalList signals={exam.cell.signals} label={`${exam.title}の気になる点`} />
+                    </div>
                   )}
                   {exam.attempts.length > 1 && (
                     <p className="mt-1 text-xs text-muted">

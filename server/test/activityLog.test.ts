@@ -4,6 +4,7 @@ import {
   activityBatchSchema,
   appendEvents,
   countEvent,
+  countPastesAfterLeave,
   toStoredEvent,
 } from '../src/lib/activityLog.ts';
 import type { ActivityEvent } from '../src/lib/dbTypes.ts';
@@ -17,6 +18,8 @@ const zero = () => ({
   externalPastedChars: 0,
   leaveCount: 0,
   leaveSeconds: 0,
+  runCount: 0,
+  failedRunCount: 0,
 });
 
 describe('activityBatchSchema', () => {
@@ -48,6 +51,8 @@ describe('countEvent', () => {
     countEvent(c, { type: 'PASTE_EXTERNAL', ago: 0, chars: 40 });
     countEvent(c, { type: 'PASTE_EXTERNAL', ago: 0, chars: 2 });
     countEvent(c, { type: 'LEAVE', ago: 0, seconds: 12 });
+    countEvent(c, { type: 'RUN', ago: 0, status: 'AC' });
+    countEvent(c, { type: 'RUN', ago: 0, status: 'CE' });
     expect(c).toEqual({
       copyCount: 1,
       cutCount: 1,
@@ -57,7 +62,26 @@ describe('countEvent', () => {
       externalPastedChars: 42,
       leaveCount: 1,
       leaveSeconds: 12,
+      runCount: 2,
+      failedRunCount: 1,
     });
+  });
+});
+
+describe('countPastesAfterLeave', () => {
+  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 19, 10) + seconds * 1000).toISOString();
+  const leave: ActivityEvent = { at: at(0), type: 'LEAVE', seconds: 40 };
+  const paste = (seconds: number, chars = 100): ActivityEvent => ({ at: at(seconds), type: 'PASTE_EXTERNAL', chars });
+
+  it('counts a paste of some length soon after coming back, in the same report or a later one', () => {
+    expect(countPastesAfterLeave([leave], [paste(45)])).toBe(1);
+    expect(countPastesAfterLeave([], [leave, paste(45), paste(50)])).toBe(2);
+  });
+
+  it('not a short one, a late one, one before coming back, or one copied in the page', () => {
+    expect(countPastesAfterLeave([leave], [paste(45, 29), paste(101), paste(20)])).toBe(0);
+    expect(countPastesAfterLeave([leave], [{ ...paste(45), type: 'PASTE_INTERNAL' }])).toBe(0);
+    expect(countPastesAfterLeave([], [paste(45)])).toBe(0);
   });
 });
 

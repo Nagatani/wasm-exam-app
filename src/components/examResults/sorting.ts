@@ -11,6 +11,7 @@ export type SortKey =
   | 'elapsedSeconds'
   | 'lastSubmittedAt'
   | 'activity'
+  | 'signals'
   | `task:${string}`;
 export type SortState = { key: SortKey; dir: 'asc' | 'desc' };
 
@@ -37,6 +38,8 @@ export function sortValue(key: SortKey, r: StudentResultRow): string | number | 
       return r.lastSubmittedAt ? Date.parse(r.lastSubmittedAt) : null;
     case 'activity':
       return activityAttention(r.activity);
+    case 'signals':
+      return r.lastSubmittedAt ? r.signals.length : null;
     default:
       return null;
   }
