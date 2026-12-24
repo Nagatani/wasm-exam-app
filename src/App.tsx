@@ -11,6 +11,7 @@ import { PageSkeleton } from './components/Skeleton';
 import { CrashPage } from './components/CrashNotice';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useLocation } from './lib/routerContext';
+import { EditConflictDialog } from './components/EditConflictDialog';
 import { LeaveConfirmDialog } from './components/LeaveConfirmDialog';
 
 // Route-level code splitting: only the login/signup/password pages and the
@@ -86,6 +87,7 @@ function App() {
       <BrowserRouter>
         <AuthProvider>
           <LeaveConfirmDialog />
+          <EditConflictDialog />
           <PageErrorBoundary>
           <Suspense fallback={<PageSkeleton />}>
           <Routes>

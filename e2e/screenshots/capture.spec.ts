@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type PlaywrightWorkerArgs } from '@playwright/test';
 
 // Generates documentation screenshots into `docs/images/` whenever the UI
 // changes. Run via: `npm run docs:screenshots`.
@@ -50,7 +50,7 @@ async function apiPatch(request: APIRequestContext, url: string, data: unknown) 
   return text ? JSON.parse(text) : null;
 }
 
-async function seedDemoData(baseURL: string, playwright: typeof import('@playwright/test')): Promise<SeededIds> {
+async function seedDemoData(baseURL: string, playwright: PlaywrightWorkerArgs['playwright']): Promise<SeededIds> {
   const teacherApi = await playwright.request.newContext({ baseURL });
 
   // 1. First signup becomes TEACHER automatically.

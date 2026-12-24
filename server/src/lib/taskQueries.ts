@@ -91,9 +91,13 @@ export async function closeTestCaseOrderGaps(db: Db, taskId: string): Promise<vo
 // but the ids and the exam. `objectiveId` names a row of the *target* exam:
 // `taskContent()` never carries it over, a copier that keeps the 学習のねらい
 // maps it explicitly (same exam, or a whole-exam copy).
-export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveId' | 'gradingChangedAt'> & {
+export type TaskContent = Omit<
+  Task,
+  'id' | 'examId' | 'createdAt' | 'objectiveId' | 'gradingChangedAt' | 'updatedById' | 'originId'
+> & {
   objectiveId?: string | null;
-  testCases: Omit<TestCase, 'id' | 'taskId'>[];
+  originId?: string | null;
+  testCases: Omit<TestCase, 'id' | 'taskId' | 'updatedById'>[];
   solutions: Pick<Solution, 'language' | 'code'>[];
   wrongAnswers: Pick<WrongAnswer, 'note' | 'code'>[];
 };
@@ -101,6 +105,7 @@ export type TaskContent = Omit<Task, 'id' | 'examId' | 'createdAt' | 'objectiveI
 // The copyable content of a loaded task.
 export function taskContent(task: TaskWithChildren): TaskContent {
   return {
+    originId: task.originId ?? task.id,
     order: task.order,
     title: task.title,
     statementMarkdown: task.statementMarkdown,
@@ -132,9 +137,9 @@ export function taskContent(task: TaskWithChildren): TaskContent {
 // Inserts a task with its test cases and solutions into `examId`. Run it in
 // a transaction (`db` = the transaction) so a failure leaves nothing behind.
 export async function insertTask(db: Db, examId: string, content: TaskContent): Promise<TaskWithChildren> {
-  const { testCases, solutions, wrongAnswers, objectiveId, ...fields } = content;
+  const { testCases, solutions, wrongAnswers, objectiveId, originId, ...fields } = content;
   const [task] = await db<Task[]>`
-    INSERT INTO tasks ${db({ ...fields, objectiveId: objectiveId ?? null, examId })} RETURNING *`;
+    INSERT INTO tasks ${db({ ...fields, objectiveId: objectiveId ?? null, originId: originId ?? null, examId })} RETURNING *`;
   const taskId = task!.id;
   const insertedCases = testCases.length
     ? await db<TestCase[]>`INSERT INTO test_cases ${db(testCases.map((tc) => ({ ...tc, taskId })))} RETURNING *`

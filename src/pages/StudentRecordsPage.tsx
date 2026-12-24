@@ -3,6 +3,7 @@ import { TopBar } from '../components/layout/TopBar';
 import { PageHeader } from '../components/layout/PageHeader';
 import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { SkeletonRows } from '../components/Skeleton';
+import { SaveMyCode } from '../components/student/SaveMyCode';
 import { AttemptHistory, CourseRecord, StudySummary } from '../components/student/StudyRecord';
 import { useStudentOverview } from '../hooks/useStudentOverview';
 import { studentKpi } from '../lib/studentRecord';
@@ -12,6 +13,11 @@ import { studentKpi } from '../lib/studentRecord';
 export function StudentRecordsPage() {
   const { exams, practiceExams, loading, practiceLoaded, error, practiceError, reload } = useStudentOverview();
   const kpi = useMemo(() => studentKpi(exams, practiceExams), [exams, practiceExams]);
+  // One entry per course; the exams for every student come last.
+  const courses = useMemo(() => {
+    const names = new Map([...exams, ...practiceExams].map((e) => [e.courseId, e.courseName ?? '共通の試験・演習']));
+    return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => Number(a.id === null) - Number(b.id === null));
+  }, [exams, practiceExams]);
   const ready = !loading && practiceLoaded;
   return (
     <div className="page">
@@ -51,6 +57,16 @@ export function StudentRecordsPage() {
               </div>
               <AttemptHistory exams={exams} />
             </section>
+            {courses.length > 0 && (
+              <section className="page-section" aria-labelledby="save-code-heading">
+                <div className="section-header">
+                  <h2 id="save-code-heading" className="section-header__title">
+                    自分のコードを保存
+                  </h2>
+                </div>
+                <SaveMyCode courses={courses} />
+              </section>
+            )}
           </>
         )}
       </main>

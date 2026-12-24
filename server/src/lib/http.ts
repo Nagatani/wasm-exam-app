@@ -8,18 +8,6 @@ export { HttpError };
 // reach errorHandler (the server's error handler, see app.ts): lib/web.ts's
 // Router forwards them, so one failing request never takes the process down.
 
-// Someone else (or another tab) saved these fields after this editor was
-// opened: the later save must not silently undo theirs.
-export function assertNoConflict(columns: string[], labels: Record<string, string> = {}): void {
-  if (columns.length === 0) return;
-  const names = [...new Set(columns.map((c) => labels[c]).filter(Boolean))];
-  throw new HttpError(
-    409,
-    `開いたあとに、ほかの画面または担当者が先に変更しています${names.length > 0 ? `（${names.join('、')}）` : ''}。` +
-      '上書きしないよう、保存しませんでした。編集中の内容を控えてから、ページを開き直してください。',
-  );
-}
-
 export const notFound = (message: string) => new HttpError(404, message);
 
 // A request body (or query) checked against its schema: the parsed value, or
@@ -68,7 +56,7 @@ export const errorHandler: ErrorHandler = (err, req, res) => {
     return;
   }
   if (err instanceof HttpError) {
-    res.status(err.status).json({ error: err.message });
+    res.status(err.status).json({ ...err.body, error: err.message });
     return;
   }
   console.error(`[error] ${req.method} ${req.path}:`, err);

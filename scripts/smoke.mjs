@@ -47,11 +47,15 @@ console.log(`smoke test: ${base}\n`);
 
 await section('サーバー', async () => {
   const live = await get('/health');
+  // The Date header counts whole seconds.
+  const clockOff = Math.round(Math.abs(Date.now() - Date.parse(live.headers.get('date') ?? '')) / 1000);
+  check(!(clockOff > 5), 'サーバーの時計が、確認している端末と合っている', `${clockOff} 秒の差（試験の開始・終了がずれます。NTP を確認してください）`);
   check(live.ok, 'プロセスが応答する（/health）', `HTTP ${live.status}`);
   const res = await get('/api/health');
   const body = await res.json().catch(() => ({}));
   check(body.db === 'ok', 'DB に接続できる', `db=${body.db}`);
   check(body.judge === 'ok', 'judge に接続できる（試験の採点・Java の実行）', `judge=${body.judge}`);
+  check(Math.abs(body.dbClockOffsetMs ?? 0) <= 2000, 'DB の時計がサーバーと合っている', `${body.dbClockOffsetMs} ミリ秒の差（NTP を確認してください）`);
   // An empty login: refused by the app itself (400, JSON) whatever its size.
   const large = await get('/api/auth/login', {
     method: 'POST',

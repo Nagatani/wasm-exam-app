@@ -6,6 +6,7 @@ import { LANGUAGE_LABEL, MONACO_LANGUAGE } from '../../lib/language';
 import { CodeEditor } from '../CodeEditor';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { RestoreBackupBanner } from '../RestoreBackupBanner';
+import { askEditConflict } from '../../lib/editConflict';
 import { useCodeBackup } from '../../hooks/useCodeBackup';
 import { ErrorText } from '../ErrorText';
 
@@ -81,17 +82,26 @@ export function SolutionEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function saveSolution() {
-    if (!dirty) return;
+  async function saveSolution(expected = savedCode) {
+    if (code === expected) return;
     setSaving(true);
     setSaveError(null);
     try {
-      await upsertSolution(taskId, language, code, savedCode);
+      await upsertSolution(taskId, language, code, expected);
       setSavedCode(code);
       onSaved?.(language, code);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
+      const answer = await askEditConflict(err, { code });
+      if (answer) {
+        const theirs = String(answer.current.code ?? '');
+        setSavedCode(theirs);
+        if (answer.choice === 'mine') return await saveSolution(theirs);
+        setCode(theirs);
+        onSaved?.(language, theirs);
+        return;
+      }
       setSaveError(err instanceof ApiError ? err.message : '解答例の保存に失敗しました。');
       throw err;
     } finally {
@@ -100,7 +110,7 @@ export function SolutionEditor({
   }
 
   useImperativeHandle(ref, () => ({
-    save: saveSolution,
+    save: () => saveSolution(),
     getCode: () => code,
   }));
 

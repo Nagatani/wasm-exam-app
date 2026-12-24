@@ -206,3 +206,11 @@ describe('exportCasesToCsv and exportCasesToJson', () => {
     assert.deepEqual(parseJsonCases(json), sampleCases);
   });
 });
+
+it('spaces after a separator and blank lines before a case are ignored', () => {
+  assert.deepEqual(parseBulkCases('1\n--- \n2\n=== \t\n\n@sample\n3\n---\n4\n===\n\n\n5'), [
+    { input: '1', expectedOutput: '2', isSample: false },
+    { input: '3', expectedOutput: '4', isSample: true },
+    { input: '5', expectedOutput: '', isSample: false },
+  ]);
+});

@@ -3,6 +3,8 @@ import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
 import { getTask, checkSolution } from '../api/tasks';
 import { ApiError } from '../api/client';
+import { CustomInputRunner } from '../components/CustomInputRunner';
+import { TaskLimits } from '../components/TaskLimits';
 import { SampleCaseList } from '../components/SampleCaseList';
 import { MarkdownBody } from '../components/MarkdownBody';
 import { TaskSiblingNav } from '../components/taskEditor/TaskSiblingNav';
@@ -61,8 +63,13 @@ export function TaskPreviewPage() {
   const { loadCount, retryNow, loadFailed, cancelRetry } = useLoadRetry();
 
   const run = useCodeRun(taskId ?? '');
+  const [customInput, setCustomInput] = useState('');
+  const [customRunning, setCustomRunning] = useState(false);
+  const [customFocusSignal, setCustomFocusSignal] = useState(0);
 
   useOnChange(taskId, () => {
+    setCustomInput('');
+    setCustomFocusSignal(0);
     setLoading(true);
     setError(null);
   });
@@ -122,7 +129,7 @@ export function TaskPreviewPage() {
   // Ctrl/Cmd+Enter in the editor, registered once on mount: it calls through
   // this ref to always see the latest state.
   const runActionRef = useLatestRef(() => {
-    if (run.running || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
+    if (run.running || customRunning || !task || !RUNNABLE_LANGUAGES.includes(task.language)) return;
     void handleRun();
   });
   const handleCmdEnter = useCallback(() => runActionRef.current(), [runActionRef]);
@@ -145,6 +152,7 @@ export function TaskPreviewPage() {
     );
   }
 
+  const solution = task.solutions?.find((s) => s.language === task.language)?.code ?? '';
   const sampleTestCases = task.testCases.filter((tc) => tc.isSample);
   const languageRunnable = RUNNABLE_LANGUAGES.includes(task.language);
 
@@ -200,12 +208,24 @@ export function TaskPreviewPage() {
           className="card task-col-left flex flex-col overflow-y-auto"
         >
           <h2 className="mb-2 text-sm font-bold text-muted">問題文</h2>
+          <TaskLimits language={task.language} points={task.points} />
           <div className="markdown-body mb-4 text-sm">
             <MarkdownBody headingOffset={2}>{task.statementMarkdown}</MarkdownBody>
           </div>
 
           <h2 className="mb-2 text-sm font-bold text-muted">サンプルテストケース</h2>
-          <SampleCaseList samples={sampleTestCases} />
+          <SampleCaseList
+            samples={sampleTestCases}
+            onTryInput={
+              languageRunnable
+                ? (input) => {
+                    taskLayout.showPanel('right');
+                    setCustomInput(input);
+                    setCustomFocusSignal((n) => n + 1);
+                  }
+                : undefined
+            }
+          />
         </div>
 
         {taskLayout.panels.left && (
@@ -228,6 +248,19 @@ export function TaskPreviewPage() {
             </div>
             <div className="flex items-center gap-2">
               <span className="hidden text-xs text-muted lg:inline">Ctrl / ⌘ + Enter で実行</span>
+              {solution !== '' && (
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={run.running}
+                  onClick={() => {
+                    setCode(code === solution ? (task.starterCode ?? '') : solution);
+                    run.clearMarkers();
+                  }}
+                >
+                  {code === solution ? '初期コードに戻す' : '解答例を入れる'}
+                </button>
+              )}
               <TaskColumnToggles panels={taskLayout.panels} onToggle={taskLayout.togglePanel} />
             </div>
           </div>
@@ -268,9 +301,9 @@ export function TaskPreviewPage() {
               label="▶ 実行（プレビュー）"
               run={run}
               onRun={() => void handleRun()}
-              disabled={run.running || !languageRunnable}
+              disabled={run.running || customRunning || !languageRunnable}
             />
-            {isServerExec(task.language) && !run.running && (
+            {isServerExec(task.language) && !run.running && !customRunning && (
               <button
                 type="button"
                 className="btn btn--lg flex-1 px-3 text-sm"
@@ -312,6 +345,21 @@ export function TaskPreviewPage() {
           {run.verdict && run.verdict.overallStatus !== 'CE' && (
             <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="テストケースごとの結果" />}>
               <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
+            </ErrorBoundary>
+          )}
+
+          {languageRunnable && (
+            <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="自由入力で実行" />}>
+              <CustomInputRunner
+                key={task.id}
+                language={task.language}
+                code={code}
+                input={customInput}
+                onInputChange={setCustomInput}
+                disabled={run.running}
+                onBusyChange={setCustomRunning}
+                focusSignal={customFocusSignal}
+              />
             </ErrorBoundary>
           )}
         </div>

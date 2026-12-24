@@ -184,12 +184,13 @@ function CourseForm({
 }: {
   label: string;
   submitLabel: string;
-  initial?: { name: string; term: string | null };
-  onSubmit: (input: { name: string; term: string | null }) => Promise<void>;
+  initial?: { name: string; term: string | null; statementsInExport: boolean };
+  onSubmit: (input: { name: string; term: string | null; statementsInExport: boolean }) => Promise<void>;
   onCancel?: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [term, setTerm] = useState(initial?.term ?? '');
+  const [statementsInExport, setStatementsInExport] = useState(initial?.statementsInExport ?? false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -198,7 +199,7 @@ function CourseForm({
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit({ name, term: term.trim() || null });
+      await onSubmit({ name, term: term.trim() || null, statementsInExport });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
       setSubmitting(false);
@@ -231,6 +232,20 @@ function CourseForm({
         aria-invalid={Boolean(error)}
         aria-describedby={error ? 'create-course-error' : undefined}
       />
+      <label className="mb-3 flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={statementsInExport}
+          onChange={(e) => setStatementsInExport(e.target.checked)}
+        />
+        <span>
+          生徒が「自分のコードを保存」するとき、問題文も含める
+          <span className="block text-xs text-muted">
+            同じ問題を翌年度も使うなら、オフのままにしてください（コードと問題名だけになります）。
+          </span>
+        </span>
+      </label>
       {error && (
         <p id="create-course-error" role="alert" className="mb-3 text-sm text-danger">
           {error}
@@ -726,7 +741,7 @@ function CourseRosterPanel({
       <ConfirmDialog
         open={archiveConfirmOpen}
         title="クラスをアーカイブ"
-        message={`「${detail?.name ?? ''}」と、その試験・演習 ${detail?.exams.length ?? 0} 件・お知らせを、一覧と集計、受講者の画面から外します。受講者は、このクラスの試験の結果や演習の履歴も見られなくなります。何も削除されず、教員は成績を見られます。いつでも元に戻せます。`}
+        message={`「${detail?.name ?? ''}」と、その試験・演習 ${detail?.exams.length ?? 0} 件・お知らせを、一覧と集計、受講者の画面から外します。受講者は、このクラスの試験の結果や演習の履歴も見られなくなります。先に、「成績・受験記録」の「自分のコードを保存」を案内してください。何も削除されず、教員は成績を見られます。いつでも元に戻せます。`}
         confirmLabel="アーカイブする"
         tone="primary"
         onConfirm={() => {

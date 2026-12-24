@@ -8,14 +8,15 @@
 import '../lib/loadEnv.ts';
 import { parseArgs } from 'node:util';
 import { sql } from '../lib/db.ts';
+import { startOfLocalDay } from '../lib/localDateTime.ts';
 import { pruneOldData, tableSizes } from '../lib/pruneData.ts';
 
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)}MB`;
 
 async function main() {
   const { values } = parseArgs({ options: { before: { type: 'string' }, apply: { type: 'boolean', default: false } } });
-  const before = /^\d{4}-\d{2}-\d{2}$/.test(values.before ?? '') ? new Date(`${values.before}T00:00:00`) : null;
-  if (!before || Number.isNaN(before.getTime())) {
+  const before = startOfLocalDay(values.before ?? '');
+  if (!before) {
     throw new Error('この日より前のデータを対象にする日付を --before=YYYY-MM-DD で指定してください。');
   }
   if (before.getTime() > Date.now()) throw new Error('--before に未来の日付は指定できません。');

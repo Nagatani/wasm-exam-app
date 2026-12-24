@@ -2,6 +2,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode
 import { NumberInput } from './NumberInput';
 import { updateTestCase, deleteTestCase } from '../api/tasks';
 import { ApiError } from '../api/client';
+import { askEditConflict } from '../lib/editConflict';
 import { changedFields } from '../lib/changedFields';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MenuButton } from './MenuButton';
@@ -133,20 +134,33 @@ export function TestCaseRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function saveRow(): Promise<TestCase | null> {
-    if (!dirty) return null;
+  // `saved`: what the server is taken to hold; `values`: what to save.
+  async function saveRow(
+    saved = testCase,
+    values = { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb },
+  ): Promise<TestCase | null> {
+    if (saved === testCase && !dirty) return null;
     setSaving(true);
     setSaveError(null);
     try {
-      const values = { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb };
       if (onCreate) return await onCreate(values);
       const { testCase: updated } = await updateTestCase(
         testCase.id,
-        changedFields(testCase, values),
+        changedFields(saved, values),
       );
       onUpdated(updated);
       return updated;
     } catch (err) {
+      const answer = await askEditConflict(err, values);
+      if (answer) {
+        const kept = answer.choice === 'theirs' ? { ...values, ...(answer.current as Partial<typeof values>) } : values;
+        setInput(kept.input);
+        setExpectedOutput(kept.expectedOutput);
+        setIsSample(kept.isSample);
+        setTimeLimitMs(kept.timeLimitMs);
+        setMemoryLimitMb(kept.memoryLimitMb);
+        return await saveRow({ ...saved, ...(answer.current as Partial<TestCase>) }, kept);
+      }
       setSaveError(err instanceof ApiError ? err.message : '保存に失敗しました。');
       throw err;
     } finally {
@@ -155,7 +169,7 @@ export function TestCaseRow({
   }
 
   useImperativeHandle(ref, () => ({
-    save: saveRow,
+    save: () => saveRow(),
   }));
 
   function handleSave() {

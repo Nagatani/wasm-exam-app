@@ -17,6 +17,8 @@ export interface Health {
   // part of `ok`: everything may be up again by now, and one attempt that
   // can't be graded must not look like an outage.
   grading: 'ok' | 'delayed' | 'unknown';
+  // The database's clock minus this server's; null when it didn't answer.
+  dbClockOffsetMs: number | null;
 }
 
 const CACHE_MS = 5_000;
@@ -43,6 +45,16 @@ export function checkDb(): Promise<'ok' | 'error'> {
   );
 }
 
+function checkDbClock(): Promise<number | null> {
+  const before = Date.now();
+  return withinDbTimeout<number | null>(
+    sql<{ ms: number }[]>`SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`.then(([row]) =>
+      Math.round(row!.ms - (before + Date.now()) / 2),
+    ),
+    null,
+  );
+}
+
 function checkGrading(): Promise<Health['grading']> {
   return withinDbTimeout<Health['grading']>(
     getGradingBacklog().then((b) => (b.delayed ? 'delayed' : 'ok')),
@@ -51,8 +63,13 @@ function checkGrading(): Promise<Health['grading']> {
 }
 
 async function probe(): Promise<Health> {
-  const [db, judge, grading] = await Promise.all([checkDb(), checkJudgeHealth(), checkGrading()]);
-  return { ok: db === 'ok' && judge === 'ok', db, judge, grading };
+  const [db, judge, grading, dbClockOffsetMs] = await Promise.all([
+    checkDb(),
+    checkJudgeHealth(),
+    checkGrading(),
+    checkDbClock(),
+  ]);
+  return { ok: db === 'ok' && judge === 'ok', db, judge, grading, dbClockOffsetMs };
 }
 
 export function getHealth(now = Date.now()): Promise<Health> {

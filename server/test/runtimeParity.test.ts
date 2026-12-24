@@ -53,6 +53,15 @@ describe('browser ↔ judge runtime parity', () => {
     expect(read('judge/runner/pyWorker.mjs')).toContain("from './shared/pyodideProgram.js'");
   });
 
+  it('development, CI and the images run the same Node release', () => {
+    const version = read('.node-version').trim();
+    for (const file of ['server/Dockerfile', 'judge/Dockerfile']) {
+      const used = [...read(file).matchAll(/^FROM node:([\d.]+)/gm)].map((m) => m[1]);
+      expect(used.length).toBeGreaterThan(0);
+      expect([...new Set(used)]).toEqual([version]);
+    }
+  });
+
   // The column defaults are checked against these by test/integration/schema.test.ts.
   it("Java's per-test limits: each default lies within its range", () => {
     for (const r of [JAVA_TIME_LIMIT_MS, JAVA_MEMORY_LIMIT_MB]) {

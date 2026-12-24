@@ -66,7 +66,7 @@ async function insertExamRows(
   values: Omit<
     Exam,
     | 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'dueAt' | 'publishedAt'
-    | 'resultsReleased' | 'solutionsReleased' | 'scoresHeld' | 'returnedAt' | 'startCode'
+    | 'resultsReleased' | 'solutionsReleased' | 'scoresHeld' | 'returnedAt' | 'startCode' | 'updatedById'
   > & { createdAt?: Date; scoresHeld?: boolean },
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],

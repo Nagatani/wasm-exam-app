@@ -34,7 +34,7 @@ describe('GET /api/health', () => {
   it('is public and reports DB + judge', async () => {
     const res = await new Client().get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true, db: 'ok', judge: 'ok', grading: 'ok' });
+    expect(res.body).toEqual({ ok: true, db: 'ok', judge: 'ok', grading: 'ok', dbClockOffsetMs: expect.any(Number) });
   });
 
   it('answers 503 while the judge is down', async () => {
@@ -42,7 +42,7 @@ describe('GET /api/health', () => {
     clearHealthCache();
     const res = await new Client().get('/api/health');
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ ok: false, db: 'ok', judge: 'error', grading: 'ok' });
+    expect(res.body).toEqual({ ok: false, db: 'ok', judge: 'error', grading: 'ok', dbClockOffsetMs: expect.any(Number) });
   });
 });
 
@@ -235,7 +235,7 @@ describe('without a judge', () => {
     expect((await student.post(`/api/student/exams/${examId}/submit`)).status).toBe(202);
     expect((await one('exam_attempts', { studentId })).status).toBe('GRADING');
     expect(await count('task_drafts')).toBe(1);
-    expect((await new Client().get('/api/health')).body).toEqual({ ok: false, db: 'ok', judge: 'disabled', grading: 'ok' });
+    expect((await new Client().get('/api/health')).body).toEqual({ ok: false, db: 'ok', judge: 'disabled', grading: 'ok', dbClockOffsetMs: expect.any(Number) });
   });
 
   it('browser-run practice submits still work', async () => {

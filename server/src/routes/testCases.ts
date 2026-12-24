@@ -1,9 +1,10 @@
 import { z } from '../lib/schema.ts';
-import { conflictingColumns, sql, updateById } from '../lib/db.ts';
+import { sql, updateById } from '../lib/db.ts';
 import { closeTestCaseOrderGaps } from '../lib/taskQueries.ts';
 import type { TestCase } from '../lib/dbTypes.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
-import { assertNoConflict, createRouter, notFound, parseRequest } from '../lib/http.ts';
+import { assertNoConflict } from '../lib/editConflict.ts';
+import { createRouter, notFound, parseRequest } from '../lib/http.ts';
 import { auditTaskChange, auditTestCaseCount } from '../lib/changeAudit.ts';
 import { assertCanEditTestCase } from '../lib/examAccess.ts';
 import { orderField } from '../lib/fields.ts';
@@ -44,9 +45,12 @@ testCasesRouter.patch('/:testCaseId', async (req, res) => {
   const testCase = await sql.begin(async (tx) => {
     const [current] = await tx<TestCase[]>`SELECT * FROM test_cases WHERE id = ${req.params.testCaseId} FOR UPDATE`;
     if (current) {
-      assertNoConflict(conflictingColumns({ ...current }, input, req.body.expected), FIELD_LABELS);
+      await assertNoConflict(tx, current, input, req.body.expected, FIELD_LABELS);
     }
-    const updated = await updateById<TestCase>(tx, 'test_cases', req.params.testCaseId, input);
+    const updated = await updateById<TestCase>(tx, 'test_cases', req.params.testCaseId, {
+      ...input,
+      updatedById: req.user!.id,
+    });
     if (current && updated) {
       const changed = (Object.keys(FIELD_LABELS) as (keyof typeof FIELD_LABELS)[]).filter((k) => current[k] !== updated[k]);
       await auditTaskChange(

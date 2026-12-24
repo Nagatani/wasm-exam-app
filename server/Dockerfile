@@ -40,8 +40,9 @@ ENV VITE_API_BASE_URL=""
 # server's /runtimes (filled by the `runtimes` stage below) instead of public
 # CDNs. See docs/operations.md.
 ARG SELF_HOST_RUNTIMES=0
+# `npm run build` without the type check of e2e/, which isn't copied here.
 RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runtimes; fi \
- && npm run build
+ && npx tsc -b tsconfig.app.json tsconfig.node.json && npx vite build
 
 # ---- 2. server build --------------------------------------------------------
 FROM node:26.15.1-alpine AS server-build

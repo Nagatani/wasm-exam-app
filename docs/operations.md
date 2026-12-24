@@ -135,6 +135,10 @@ npm start
 - judge を別の場所で動かしている場合は `npm run deploy -- --no-judge` で judge の手順を省きます。CPU を増やす場合は「採点の処理能力」を参照してください。
 - フロントエンドのビルド設定はリポジトリの `.env.production` にあります（`VITE_API_BASE_URL` が空なので、API 呼び出しが同一オリジンの相対パス `/api/...` になり、どのホスト名で配信しても同じビルドが動きます）。このファイルは編集せず、サーバーごとの設定（`VITE_RUNTIMES_BASE_URL` など）は `.env.production.local`（Git 管理外）に書いてください。
 
+### 時刻合わせ
+
+試験の開始・終了と持ち時間は、サーバーの時計で決まります。サーバーと DB のホストの両方で NTP（`timedatectl` の `System clock synchronized: yes` など）が有効か確認してください。ずれがあると、管理者メニューの「サービス状態」と `npm run smoke` が知らせます。
+
 ## アップグレード
 
 授業や試験の直前は避け、次の順で行います。
@@ -285,7 +289,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - **サンドボックスはコンテナ自体**です。`cap_drop: ALL`・`read_only`・tmpfs の作業領域（`noexec`）・`pids_limit`・`mem_limit`・`cpus`・`no-new-privileges`・非 root ユーザーで動かし、生徒のコードはホストでは一切実行しません。
 - **プログラムの隔離**：コンテナの中では、judge 本体も生徒のプログラムも同じユーザーで動きます（ユーザーを分けるには、上で外した権限が必要なため）。その代わり、プログラムとコンパイラは `judge/sandbox.c` を通して起動し、ほかのプロセスの停止・読み書き、自分の作業フォルダ以外への書き込み、ほかの採点のファイルの読み取り、IP 通信をカーネルの機能（seccomp と Landlock）で禁止します。メモリが足りないときは、judge 本体より先にプログラムが止められます。起動時のログに `sandbox: seccomp, landlock=N` と出ます。**Landlock には Linux 5.13 以降が必要**です。`landlock=0` と警告が出る環境では、ファイルとメモリの読み取りの禁止が効かないので、カーネルを更新してください。seccomp が使えない環境では judge は起動しません。
 - **残ったプロセスの停止**：プログラムが終わるたびに、実行中の採点に属さないプロセス（Java から起動して残したプロセスなど）をすべて止めます。止めたときは judge のログに `killed N leftover process(es)` と出ます。
-- **イメージの中身**：JDK 25（Java）、clang 16 + wasi-libc（C）、Node 22 + `judge/runner/`（JS/TS/Python。Pyodide と sucrase はブラウザと同じ版に固定）。Python はビルド時に作る Pyodide のメモリスナップショットから提出ごとに新しいインタープリタを復元します（生徒のコードを動かす前の状態なので、提出どうしが影響し合うことはありません）。
+- **イメージの中身**：JDK 25（Java）、clang 16 + wasi-libc（C）、Node 26 + `judge/runner/`（JS/TS/Python。Pyodide と sucrase はブラウザと同じ版に固定）。Python はビルド時に作る Pyodide のメモリスナップショットから提出ごとに新しいインタープリタを復元します（生徒のコードを動かす前の状態なので、提出どうしが影響し合うことはありません）。
 - `judge/`（`judge/runner/shared/` を含む）を変更したら、judge イメージの再ビルドが必要です。
 
 ### 接続・確認
@@ -294,7 +298,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 |---|---|---|
 | 到達方法 | ホストの `127.0.0.1:4001`（外部には非公開）。`JUDGE_URL=http://localhost:4001` | 内部ネットワークの `http://judge:8080`（`JUDGE_URL` は compose が設定） |
 | ログ | `docker compose logs -f judge` | `docker compose -f docker-compose.prod.yml logs -f judge` |
-| ヘルスチェック | `curl http://localhost:4001/health` | `docker compose -f docker-compose.prod.yml ps`（judge・server とも Docker の healthcheck 付き。server は judge が healthy になってから起動） |
+| ヘルスチェック | `curl http://localhost:4001/health` | `docker compose -f docker-compose.prod.yml ps`（judge・server とも Docker の healthcheck 付き。server は judge の起動後に始まりますが、judge が壊れていても起動します） |
 
 教員画面の右上のアイコン（メニュー）→「管理者メニュー」の「サービス状態」でも DB と judge の状態を確認できます。
 
@@ -347,7 +351,7 @@ judge は生徒のコードをコンパイル・実行するサンドボック�
 - 問題1問（テストケース5件）あたりの judge の CPU 消費の目安：C 約0.1秒、JS/TS 約0.12秒、Java 約0.2秒、Python 約0.45秒。
 - **数十人〜100人規模なら既定（2コア）でも1分前後で全員の採点が終わります**。早く結果を返したい場合は、サーバーのコア数に余裕があれば judge に多く割り当ててください（例：8コアのサーバーなら4〜6コア）。
 - 変更方法（構成A）：`JUDGE_CPUS=4 JUDGE_MAX_CONCURRENT=4 JUDGE_MEM_LIMIT=2g docker compose up -d judge` とし、`server/.env` の `JUDGE_CONCURRENCY=4` に揃えてサーバーを再起動。構成B：同じ変数を `docker compose -f docker-compose.prod.yml` の実行時（シェルまたは `.env`）に指定すれば、server 側も自動で揃います。
-- メモリの目安は同時実行1つあたり最大 300MB 程度（Python。Java はヒープ上限 128MB と JVM 自体のぶんで 250MB 程度）。judge 自身も 300MB ほど使うため、`JUDGE_MEM_LIMIT` は「同時実行数 × 0.4GB」程度にしてください（既定の同時2・1GB はこの範囲です）。足りないと、コンテナのメモリ不足で別の生徒の実行が強制終了されることがあります。judge はその実行を1回の採点につき2回までやり直し、それでも止められたときだけ RE にして、提出の詳細に「環境による強制終了の可能性」と表示します。judge のログの `a program was killed (137)` が増えていたら、`JUDGE_MEM_LIMIT` を増やすか同時実行数を減らし、該当する提出を再採点してください。
+- メモリの目安は同時実行1つあたり最大 300MB 程度（Python。Java はヒープ上限 128MB と JVM 自体のぶんで 250MB 程度）。judge 自身も 300MB ほど使うため、`JUDGE_MEM_LIMIT` は「同時実行数 × 0.3GB ＋ 0.4GB」以上にしてください（同時2なら 1GB＝既定、同時4なら 1.6GB。余裕があれば多めに）。足りないと、コンテナのメモリ不足で別の生徒の実行が強制終了されることがあります。judge はその実行を1回の採点につき2回までやり直し、それでも止められたときだけ RE にして、提出の詳細に「環境による強制終了の可能性」と表示します。judge のログの `a program was killed (137)` が増えていたら、`JUDGE_MEM_LIMIT` を増やすか同時実行数を減らし、該当する提出を再採点してください。
 - 採点が混んでいる間も、Java の演習の提出・教員の解答例検証は優先処理されて約0.5秒で返ります（生徒の「実行」はブラウザ内なので採点の混雑に影響されません）。
 - 自分の環境で測る場合は `server/scripts/loadtest-grading.ts`（使い方はファイル冒頭）を使ってください。
 
@@ -442,7 +446,7 @@ docker exec wasm-exam-app-db-1 psql -U wasm_exam -d wasm_exam \
 - この平文保存が許容できない場合は、一括作成時の応答でのみ初期パスワードを返し、列を持たない方式に変更してください。
 - 配布用の用紙は印刷後に適切に管理・破棄してください。
 - **パスワードを忘れた場合**：
-  - **セルフサービス（リカバリーコード）**：設定画面（`/settings`）で事前に発行した使い捨てリカバリーコード（5個、SHA-256 ハッシュ保存）を使い、ログイン画面の「パスワードを忘れた場合」（`/forgot-password`）から自分で再設定できます（生徒・教員とも利用可）。
+  - **セルフサービス（リカバリーコード）**：設定画面（`/settings`）で事前に発行した使い捨てリカバリーコード（5個、SHA-256 ハッシュ保存）を使い、ログイン画面の「パスワードを忘れた場合」（`/forgot-password`）から自分で再設定できます（生徒・教員とも利用可）。この画面は、最初にリカバリーコードを控えているかどうかを尋ね、答えに応じて再設定か申請に進みます。
   - **生徒からの申請 → 教員承認**：リカバリーコードがない生徒は `/forgot-password` から再発行申請を送信でき、教員が メニュー →「管理者メニュー」→「アカウント対応」の「パスワード再発行申請」からワンクリック承認できます（または受講者一覧／管理者メニューの「アカウントを探す」から直接再発行）。いずれも新しい初期パスワードが発行され、既存セッションはすべて失効し、ログイン制限も解除されます。
   - **教員アカウントの管理者救済（CLI）**：リカバリーコードも紛失した教員アカウントは、サーバー側で `npm --prefix server run reset-password -- <学籍番号> [新パスワード]` を実行して復旧できます（パスワード省略時はランダム生成。既存セッションはすべて失効）。コンテナ構成（構成B）では `docker compose -f docker-compose.prod.yml exec server node server/dist/cli/resetPassword.js <学籍番号> [新パスワード]` です。
 - **自分でパスワードを変更すると**、変更した画面以外のセッション（ほかの PC・ブラウザ）はすべてログアウトされます。
@@ -465,10 +469,10 @@ npm --prefix server run anonymize-users -- --file=卒業生.csv            # 1�
 npm --prefix server run anonymize-users -- --file=卒業生.csv --apply    # 消去する（元に戻せません）
 ```
 
-構成Bでは `docker compose -f docker-compose.prod.yml exec server node server/dist/cli/anonymizeUsers.js s001 s002 --apply` です。
+構成Bでは `docker compose -f docker-compose.prod.yml exec server node server/dist/cli/anonymizeUsers.js s001 s002 --apply` です。一覧のファイルはコンテナの中から見えないので、標準入力で渡します（`docker compose -f docker-compose.prod.yml exec -T server node server/dist/cli/anonymizeUsers.js --file=- < 卒業生.csv`）。
 
 - 学籍番号は `deleted-…` に、氏名は「（消去済み）」に変わり、ログイン情報と本人用の演習メモは消えます。操作履歴に写してある学籍番号と氏名も置き換えます。
-- **提出・申告されたコード、申告の説明、教員のコメントの本文は変えません**。コードのコメントなどに本人が氏名を書いていると残ります。
+- **提出・申告されたコード、申告の説明、教員のコメントの本文は変えません**。コードのコメントなどに本人が氏名を書いていると残ります。対象の表示と消去の後に、学籍番号か氏名を含む行の件数を、表と列ごとに出します。
 - 消去前のバックアップには残っています。`BACKUP_RETENTION_DAYS`（既定30日）で消えるのを待つか、別に保管した分も含めて削除してください。消去前のバックアップを復元したときは、もう一度実行してください。
 
 ### 学籍番号の大文字と小文字
@@ -561,12 +565,14 @@ npm --prefix server run prune-data -- --before=2026-04-01 --apply   # 整理す�
 docker compose -f docker-compose.prod.yml exec server node server/dist/cli/pruneData.js --before=2026-04-01
 ```
 
+日付の境目は `DISPLAY_TIME_ZONE`（既定は日本時間）の 0:00 です。
+
 | 整理するもの | 残るもの |
 |---|---|
 | 操作の記録の、時刻つきの一覧 | 種類ごとの回数・文字数・離席時間の合計 |
 | 正解したテストの出力（試験・演習の提出） | 提出したコード、判定、得点、不正解だったテストの出力 |
 | 採点済みの受験の下書き | 提出したコード（下書きと同じ内容） |
-| 処理済みのパスワード再発行申請、表示期限の過ぎたお知らせ | 操作履歴 |
+| 処理済みのパスワード再発行申請、表示期限の過ぎたお知らせ | 操作履歴、教員のコメントと講評、生徒の演習メモ、未保存コードの申告（申告されたコードと、差し替える前のコード） |
 
 アカウント・提出したコード・成績は、このコマンドでは消えません。試験を削除すると、その試験の提出と成績は消えます。
 

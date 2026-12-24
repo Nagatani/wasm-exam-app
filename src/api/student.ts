@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from './client';
+import type { CodeExport } from '../lib/codeExport';
 import type { ExamNotice } from '../types/exam';
 import type {
   JudgeOutcome,
@@ -145,4 +146,8 @@ export function sendCodeClaim(
 
 export function getStudentResultTask(examId: string, taskId: string) {
   return apiFetch<StudentResultTask>(`/api/student/exams/${examId}/result/tasks/${taskId}`);
+}
+
+export function getMyCode(courseId: string | null) {
+  return apiFetch<CodeExport>(`/api/student/my-code${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ''}`);
 }

@@ -4,7 +4,11 @@ export { expect };
 
 /** What went wrong on a page that no assertion would notice. */
 export function watchPage(page: Page, problems: string[]) {
-  page.on('pageerror', (err) => problems.push(`uncaught error on ${page.url()}: ${err.message}`));
+  page.on('pageerror', (err) => {
+    // Monaco's own way to drop work the next edit or a closed editor made pointless.
+    if (err.message === 'Canceled' && /\/vs\//.test(err.stack ?? '')) return;
+    problems.push(`uncaught error on ${page.url()}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`);
+  });
   page.on('console', (msg) => {
     // A failed request is judged by its status below; specs cut connections on purpose.
     if (msg.type() !== 'error' || msg.text().startsWith('Failed to load resource')) return;

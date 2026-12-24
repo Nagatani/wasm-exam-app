@@ -32,7 +32,7 @@ async function author(page: Page, title: string, kind: 'EXAM' | 'PRACTICE') {
   await form.locator('select').filter({ hasText: 'JavaScript' }).selectOption('JS');
   await form.locator('select').filter({ hasText: COURSE }).selectOption({ label: COURSE });
   await form.getByRole('button', { name: /作成/ }).click();
-  await page.getByRole('link', { name: title }).first().click();
+  // The new exam's 問題 tab opens by itself.
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
 
   await page.getByRole('button', { name: /問題を追加/ }).first().click();

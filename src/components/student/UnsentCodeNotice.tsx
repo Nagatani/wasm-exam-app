@@ -1,3 +1,4 @@
+import { saveTextFile } from '../../lib/saveTextFile';
 import { useState } from 'react';
 import { rememberAppCopy } from '../../hooks/useActivityLog';
 import { clearBackup, examBackupKey, readBackup, type LocalBackup } from '../../lib/localBackup';
@@ -56,15 +57,6 @@ export function UnsentCodeNotice({
     }
   }
 
-  function save(name: string, backup: LocalBackup) {
-    const url = URL.createObjectURL(new Blob([backup.code], { type: 'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   return (
     <>
       {claims.length > 0 && (
@@ -114,7 +106,7 @@ export function UnsentCodeNotice({
                   <button
                     type="button"
                     className="btn btn--sm"
-                    onClick={() => save(`mondai-${task.order + 1}.txt`, backup)}
+                    onClick={() => saveTextFile(`mondai-${task.order + 1}.txt`, backup.code)}
                   >
                     ファイルに保存
                   </button>

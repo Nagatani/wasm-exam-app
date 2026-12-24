@@ -39,6 +39,8 @@ export interface WaitingAttempt {
 export interface ServiceHealth {
   db: 'ok' | 'error';
   judge: 'ok' | 'error' | 'disabled';
+  dbClockOffsetMs?: number | null;
+  serverNow?: string;
   metrics?: {
     execution: ExecutionQueueMetrics;
     grading: GradingQueueMetrics;

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
+import { remainingMentions } from '../../src/lib/anonymize.ts';
 import { sql } from '../../src/lib/db.ts';
 import { PRUNED_OUTPUT, pruneOldData, tableSizes } from '../../src/lib/pruneData.ts';
 import { deleteUploads, unusedUploads } from '../../src/lib/unusedUploads.ts';
@@ -223,5 +224,39 @@ describe('thinning out old data', () => {
     expect([log.copyCount, log.droppedEvents, log.events]).toEqual([1, 1, []]);
     expect((await student.get(`/api/student/exams/${exam.examId}/result`)).status).toBe(200);
     expect((await tableSizes()).some((t) => t.table === 'submissions' && t.bytes > 0)).toBe(true);
+  });
+});
+
+describe('what is left after erasing a person', () => {
+  it('counts the rows whose code or comments name them, whatever the case and spacing', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student, userId } = await signup('s001');
+    const target = { id: userId, studentNumber: 's001', displayName: '山田 太郎' };
+    const exam = await createExam(teacher, { title: '試験' });
+    await student.post(`/api/student/exams/${exam.examId}/attempts`);
+    const taskId = exam.tasks[0]!.id;
+    await student.put(`/api/student/tasks/${taskId}/draft`, draftBody('// S001 山田太郎'));
+    expect(await remainingMentions([target])).toEqual([{ column: 'task_drafts.code', rows: 1 }]);
+    await submitAndGrade(student, exam.examId);
+    expect((await remainingMentions([target])).map((m) => m.column)).toContain('submissions.code');
+    expect(await remainingMentions([{ ...target, studentNumber: 'zzz', displayName: '' }])).toEqual([]);
+  });
+});
+
+describe('an image that cannot be stored', () => {
+  it('says why, and leaves no file', async () => {
+    const { client: teacher } = await signupTeacher();
+    const files = async () => (await fs.readdir(UPLOADS_DIR)).length;
+    await fs.mkdir(UPLOADS_DIR, { recursive: true });
+    const before = await files();
+    await fs.chmod(UPLOADS_DIR, 0o555);
+    try {
+      const res = await teacher.upload('/api/uploads', PNG, 'image/png');
+      expect(res.status).toBe(500);
+      expect(res.body.error).toContain('書き込めません');
+    } finally {
+      await fs.chmod(UPLOADS_DIR, 0o755);
+    }
+    expect(await files()).toBe(before);
   });
 });

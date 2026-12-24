@@ -515,11 +515,13 @@ export async function startAttempt(examId: string, userId: string, startCode?: s
   // Only a new attempt asks for it; resuming one returned above.
   assertStartCode(exam, userId, startCode);
 
+  // startedAt by this server's clock, not the database's: the deadline is
+  // compared with this one, so a difference would change everyone's time.
   const nextNumber = all.reduce((max, a) => Math.max(max, a.attemptNumber), 0) + 1;
   try {
     const [created] = await sql<{ id: string }[]>`
-      INSERT INTO exam_attempts ("examId", "studentId", "attemptNumber", status)
-      VALUES (${exam.id}, ${userId}, ${nextNumber}, 'IN_PROGRESS')
+      INSERT INTO exam_attempts ("examId", "studentId", "attemptNumber", status, "startedAt")
+      VALUES (${exam.id}, ${userId}, ${nextNumber}, 'IN_PROGRESS', ${new Date()})
       RETURNING id`;
     return { created: true, attempt: await attemptView(created!.id) };
   } catch (err) {

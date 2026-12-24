@@ -54,6 +54,8 @@ export interface CourseDetail {
   term: string | null;
   createdAt: string;
   archivedAt: string | null;
+  // The students' 自分のコードを保存 has the statements, too.
+  statementsInExport: boolean;
   students: CourseStudent[];
   // TA: may see the course's progress (server/src/lib/assistants.ts).
   assistants: { id: string; studentNumber: string; displayName: string }[];

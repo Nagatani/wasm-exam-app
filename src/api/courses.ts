@@ -5,14 +5,14 @@ export function listCourses() {
   return apiFetch<{ courses: CourseSummary[] }>('/api/courses');
 }
 
-export function createCourse(input: { name: string; term?: string | null }) {
+export function createCourse(input: { name: string; term?: string | null; statementsInExport?: boolean }) {
   return apiFetch<{ course: { id: string } }>('/api/courses', {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export function updateCourse(courseId: string, input: { name: string; term: string | null }) {
+export function updateCourse(courseId: string, input: { name: string; term: string | null; statementsInExport?: boolean }) {
   return apiFetch<{ course: { id: string } }>(`/api/courses/${courseId}`, {
     method: 'PATCH',
     body: JSON.stringify(input),

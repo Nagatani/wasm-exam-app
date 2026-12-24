@@ -50,6 +50,7 @@ export function TeacherExamList({
   const [actionError, setActionError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showSampleForm, setShowSampleForm] = useState(false);
+  const [duplicated, setDuplicated] = useState<{ id: string; title: string } | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
@@ -89,8 +90,10 @@ export function TeacherExamList({
   async function handleDuplicate(examId: string, asPractice = false) {
     setDuplicatingId(examId);
     setActionError(null);
+    setDuplicated(null);
     try {
-      await duplicateExam(examId, { asPractice });
+      const { exam } = await duplicateExam(examId, { asPractice });
+      setDuplicated(exam);
       await onChanged();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : '試験の複製に失敗しました。');
@@ -165,7 +168,7 @@ export function TeacherExamList({
               },
               {
                 label: 'サンプルから作成',
-                description: '問題・テスト・解答例がそろった3問のサンプル',
+                description: '問題・テスト・解答例がそろったサンプル試験・演習',
                 onSelect: () => openForm('sample'),
               },
               {
@@ -182,15 +185,17 @@ export function TeacherExamList({
       {showSampleForm && <CreateSampleForm onCancel={() => setShowSampleForm(false)} />}
 
       {showCreateForm && (
-        <CreateExamForm
-          onCancel={() => setShowCreateForm(false)}
-          onCreated={() => {
-            setShowCreateForm(false);
-            void onChanged();
-          }}
-        />
+        <CreateExamForm onCancel={() => setShowCreateForm(false)} />
       )}
 
+      {duplicated && (
+        <p role="status" className="mb-2 text-sm font-bold text-success">
+          「{duplicated.title}」を非公開（下書き）で複製しました。
+          <Link to={`/teacher/exams/${duplicated.id}`} className="link">
+            開く
+          </Link>
+        </p>
+      )}
       {importMsg && (
         <p role="status" className="mb-2 text-sm font-bold text-success">
           {importMsg}

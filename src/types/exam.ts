@@ -213,6 +213,7 @@ export interface TaskDetail {
   // Its exam's mode (GET /api/tasks/:taskId only): AI hints are offered only
   // in PRACTICE, so the editor disables that setting for an EXAM task.
   examMode?: ExamMode;
+  examPublished?: boolean;
   // Its exam's 入力補完 setting (GET /api/tasks/:taskId only): the task
   // preview's editor follows it.
   examEditorCompletion?: boolean;
@@ -246,6 +247,8 @@ export interface TaskBankEntry {
     practiceStudents: number;
     practiceSolvedStudents: number;
   };
+  // Older copies of the same task, newest first (e.g. last year's).
+  pastVersions: Pick<TaskBankEntry, 'id' | 'title' | 'examTitle' | 'ownerName' | 'createdAt' | 'stats'>[];
 }
 
 export type TaskBankScope = 'all' | 'editable' | 'mine' | 'public';

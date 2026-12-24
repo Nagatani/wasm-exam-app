@@ -225,6 +225,7 @@ describe('teacher dashboard', () => {
         gradingCount: 0,
         avgScore: 10,
         avgRate: 100,
+        targetedCount: 2,
         submissionRate: 50,
       }),
     ]);

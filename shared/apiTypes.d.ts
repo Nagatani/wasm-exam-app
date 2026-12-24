@@ -279,6 +279,8 @@ export interface CourseExamAnalytics {
   gradingCount: number;
   avgScore: number | null;
   avgRate: number | null;
+  // The students the rate is of: enabled ones, and disabled ones with records.
+  targetedCount: number;
   submissionRate: number;
 }
 
@@ -289,6 +291,7 @@ export interface CoursePracticeAnalytics {
   totalPoints: number;
   activeStudentCount: number;
   completedStudentCount: number;
+  targetedCount: number;
   avgProgressRate: number;
   totalSubmissions: number;
 }

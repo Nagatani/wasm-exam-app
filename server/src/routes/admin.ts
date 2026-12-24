@@ -20,12 +20,14 @@ export const adminRouter = createRouter();
 // Quick liveness and operational metrics of the backing services, for the
 // teacher admin dashboard.
 adminRouter.get('/service-health', requireAuth, requireRole('TEACHER'), async (_req, res) => {
-  const { db, judge } = await getHealth();
+  const { db, judge, dbClockOffsetMs } = await getHealth();
   const [backlog, waitingAttempts] =
     db === 'ok' ? await Promise.all([getGradingBacklog(), listWaitingAttempts()]) : [null, []];
   res.json({
     db,
     judge,
+    dbClockOffsetMs,
+    serverNow: new Date(),
     metrics: {
       execution: getExecutionQueueStats(),
       grading: getGradingQueueStats(),

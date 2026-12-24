@@ -19,6 +19,8 @@ coursesRouter.use(requireAuth, requireRole('TEACHER'));
 const courseInputSchema = z.object({
   name: z.string().trim().min(1, 'クラス名は必須です。').max(100, 'クラス名は100文字以内で入力してください。'),
   term: z.string().trim().max(100, '学期は100文字以内で入力してください。').nullable().optional(),
+  // 自分のコードを保存 has the task statements, too.
+  statementsInExport: z.boolean().optional(),
 });
 
 coursesRouter.get('/', async (_req, res) => {
@@ -33,8 +35,8 @@ coursesRouter.get('/', async (_req, res) => {
 coursesRouter.post('/', async (req, res) => {
   const input = parseRequest(courseInputSchema, req.body);
   const [course] = await sql<Course[]>`
-    INSERT INTO courses (name, term, "createdById")
-    VALUES (${input.name}, ${input.term ?? null}, ${req.user!.id})
+    INSERT INTO courses (name, term, "createdById", "statementsInExport")
+    VALUES (${input.name}, ${input.term ?? null}, ${req.user!.id}, ${input.statementsInExport ?? false})
     RETURNING *`;
   res.status(201).json({ course });
 });
@@ -67,6 +69,7 @@ coursesRouter.get('/:courseId', async (req, res) => {
       term: course.term,
       createdAt: course.createdAt,
       archivedAt: course.archivedAt,
+      statementsInExport: course.statementsInExport,
       students,
       assistants: await courseAssistants(course.id),
       exams,
