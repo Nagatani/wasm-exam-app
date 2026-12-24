@@ -53,9 +53,10 @@ export function getExamLive(examId: string) {
 
 // Begin a new attempt, or resume the in-progress one. Explicit — visiting the
 // exam never burns an attempt.
-export function startAttempt(examId: string) {
+export function startAttempt(examId: string, startCode?: string) {
   return apiFetch<{ attempt: StudentAttempt }>(`/api/student/exams/${examId}/attempts`, {
     method: 'POST',
+    body: JSON.stringify({ startCode }),
   });
 }
 

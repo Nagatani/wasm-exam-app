@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useAuth } from '../../contexts/useAuth';
+import { hasNewReturn, readReturnedSeen } from '../../lib/returnedSeen';
 import { Link } from '../../lib/router';
 import { ProgressBar } from '../DashboardCharts';
 import { SegmentedControl } from '../SegmentedControl';
@@ -37,6 +40,8 @@ export function PracticeSetList({
   filter: PracticeFilter;
 }) {
   const now = useNow(60_000);
+  const { profile } = useAuth();
+  const [seen] = useState(() => (profile ? readReturnedSeen(profile.id) : {}));
   if (practiceExams.length === 0) {
     return <EmptyState message="現在利用できる演習セットはありません。" />;
   }
@@ -63,6 +68,9 @@ export function PracticeSetList({
                     </span>
                   )}
                   {exam.isNew && <span className="badge badge--highlight ml-2 text-xs">新着</span>}
+                  {hasNewReturn({ id: exam.id, returnedAt: exam.commentedAt }, seen) && (
+                    <span className="badge badge--success badge--solid ml-2 text-xs">コメントあり</span>
+                  )}
                 </p>
                 {exam.description && <p className="whitespace-pre-wrap text-sm text-muted">{exam.description}</p>}
                 <p className="text-sm text-muted">

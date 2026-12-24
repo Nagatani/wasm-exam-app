@@ -73,6 +73,7 @@ function examFormKey(e: ExamDetail): string {
     practiceDuringExam: e.practiceDuringExam,
     dueAt: e.dueAt,
     scoresHeld: e.scoresHeld,
+    startCode: e.startCode,
   });
 }
 
@@ -208,6 +209,7 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
         practiceDuringExam: exam.mode === 'EXAM' && exam.practiceDuringExam,
         dueAt: exam.mode === 'PRACTICE' ? exam.dueAt : null,
         scoresHeld: exam.mode === 'EXAM' && exam.scoresHeld,
+        startCode: (exam.mode === 'EXAM' && exam.startCode?.trim()) || null,
       }));
       setSavedSnapshot(examFormKey({ ...sent, ...updated }));
       // Edits typed while the save was in flight stay (and stay unsaved).
@@ -831,6 +833,22 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
                           </label>
                         </div>
                       </div>
+                    </div>
+                  )}
+                  {exam.mode === 'EXAM' && (
+                    <div className="mt-3">
+                      <label className="mb-1 flex items-center text-sm text-muted" htmlFor="start-code">
+                        開始の合言葉（任意）
+                        <HelpPopover text="設定すると、生徒が受験を始めるときに入力を求めます。教室で伝えて一斉に始めるときに使います。大文字・小文字と全角・半角は区別しません。受験を再開するときは求めません。合言葉は教室の外にも伝えられるので、出席や会場の証明にはなりません。続けて5回間違えると、1分間入力できなくなります。受験中に変えても、始めている生徒には影響しません。" />
+                      </label>
+                      <input
+                        id="start-code"
+                        className="input w-64"
+                        maxLength={50}
+                        autoComplete="off"
+                        value={exam.startCode ?? ''}
+                        onChange={(e) => setExam({ ...exam, startCode: e.target.value || null })}
+                      />
                     </div>
                   )}
                   {exam.mode === 'EXAM' && (

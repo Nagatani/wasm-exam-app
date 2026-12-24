@@ -33,6 +33,7 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
   const [seen] = useState(() => (profile ? readReturnedSeen(profile.id) : {}));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [confirmStart, setConfirmStart] = useState<StudentExamSummary | null>(null);
   // For the countdowns; ticks once a minute (they show minutes at most).
   const now = useNow(60_000);
@@ -65,13 +66,19 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
     }
   }
 
-  async function handleStartNew(examId: string) {
+  async function handleStartNew(examId: string, startCode: string) {
     setBusyId(examId);
     setError(null);
     try {
-      await startAttempt(examId);
+      setStartError(null);
+      await startAttempt(examId, startCode);
       await enterFirstTask(examId);
     } catch (err) {
+      // A wrong 合言葉: another try in the same dialog.
+      if (confirmStart?.needsStartCode && err instanceof ApiError && [403, 429].includes(err.status)) {
+        setStartError(err.message);
+        return;
+      }
       setError(err instanceof ApiError ? err.message : '試験の開始に失敗しました。');
       setConfirmStart(null);
     } finally {
@@ -195,7 +202,10 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
                   <div className="flex flex-col items-end gap-1">
                     <button
                       type="button"
-                      onClick={() => setConfirmStart(exam)}
+                      onClick={() => {
+                        setStartError(null);
+                        setConfirmStart(exam);
+                      }}
                       disabled={busy || blockedByRuntime}
                       title={
                         blockedByRuntime
@@ -231,7 +241,8 @@ export function StudentExamList({ exams, ready }: { exams: StudentExamSummary[];
       <StartExamDialog
         exam={confirmStart}
         starting={confirmStart !== null && busyId === confirmStart.id}
-        onStart={() => confirmStart && void handleStartNew(confirmStart.id)}
+        error={startError}
+        onStart={(startCode) => confirmStart && void handleStartNew(confirmStart.id, startCode)}
         onCancel={() => setConfirmStart(null)}
       />
     </>

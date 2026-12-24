@@ -29,8 +29,10 @@ import type {
   CourseSummary,
   EnrollResult,
 } from '../types/course';
+import { credentialCards, credentialList } from '../lib/credentialSheet';
 import { readRoster } from '../lib/roster';
 import { RosterField } from '../components/accounts/RosterField';
+import { IssuedPasswordDialog, type IssuedPassword } from '../components/accounts/IssuedPasswordDialog';
 import { NameDifferences } from '../components/accounts/NameDifferences';
 import { RenameAccountDialog } from '../components/accounts/RenameAccountDialog';
 import { ErrorText } from '../components/ErrorText';
@@ -38,34 +40,14 @@ import { CopyExamsDialog } from '../components/teacher/CopyExamsDialog';
 import { useNavigate, useParams } from '../lib/routerContext';
 
 const POPUP_BLOCKED_MESSAGE =
-  '印刷用のウィンドウを開けませんでした（ポップアップがブロックされています）。「初期パスワード一覧を印刷」から開くか、このサイトのポップアップを許可してください。';
+  '印刷用のウィンドウを開けませんでした（ポップアップがブロックされています）。「…」の「初期パスワードのカードを印刷」から開くか、このサイトのポップアップを許可してください。';
 
-// Open a print-friendly window listing credential slips. False when the
-// browser blocked the window (the caller says so).
-function printCredentials(
-  courseName: string,
-  rows: { studentNumber: string; displayName: string; initialPassword: string }[],
-): boolean {
+// Opens a window with `html` and prints it. False when the browser blocked it
+// (the caller says so).
+function printPage(html: string): boolean {
   const w = window.open('', '_blank');
   if (!w) return false;
-  const esc = (s: string) =>
-    s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  const body = rows
-    .map(
-      (r) => `<tr><th scope="row">${esc(r.studentNumber)}</th><td>${esc(r.displayName)}</td><td class="pw">${esc(
-        r.initialPassword,
-      )}</td></tr>`,
-    )
-    .join('');
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>初期パスワード一覧</title>
-<style>body{font-family:sans-serif;padding:24px}h1{font-size:16px}table{border-collapse:collapse;width:100%}
-th,td{border:1px solid #999;padding:6px 10px;text-align:left;font-size:13px}tbody th{font-weight:normal}.pw{font-family:monospace}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-p{font-size:12px;color:#555}</style></head><body>
-<h1>${esc(courseName)} — 初期パスワード一覧</h1>
-<p>初回ログイン後、生徒は必ずパスワードを変更してください。変更するとこの初期パスワードは無効になります。</p>
-<table><caption class="sr-only">${esc(courseName)}の初期パスワード一覧</caption><thead><tr><th scope="col">学籍番号</th><th scope="col">氏名</th><th scope="col">初期パスワード</th></tr></thead><tbody>${body}</tbody></table>
-</body></html>`);
+  w.document.write(html);
   w.document.close();
   w.focus();
   w.print();
@@ -301,6 +283,7 @@ function CourseRosterPanel({
   const [resetTarget, setResetTarget] = useState<CourseStudent | null>(null);
   const [logoutTarget, setLogoutTarget] = useState<CourseStudent | null>(null);
   const [removeTarget, setRemoveTarget] = useState<CourseStudent | null>(null);
+  const [issued, setIssued] = useState<IssuedPassword | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<CourseStudent | null>(null);
   const [editing, setEditing] = useState(false);
@@ -351,7 +334,7 @@ function CourseRosterPanel({
       setAcctText('');
       await load();
       onChanged();
-      if (result.created.length > 0 && !printCredentials(detail?.name ?? 'クラス', result.created)) {
+      if (result.created.length > 0 && !printPage(credentialCards(detail?.name ?? 'クラス', window.location.origin, result.created))) {
         setError(POPUP_BLOCKED_MESSAGE);
       }
     } catch (err) {
@@ -361,7 +344,7 @@ function CourseRosterPanel({
     }
   }
 
-  function handlePrintAll() {
+  function handlePrintAll(kind: 'cards' | 'list') {
     const rows = (detail?.students ?? [])
       .filter((s): s is CourseStudent & { initialPassword: string } => s.initialPassword !== null)
       .map((s) => ({
@@ -371,7 +354,9 @@ function CourseRosterPanel({
       }));
     if (rows.length === 0) return;
     setError(null);
-    if (!printCredentials(detail?.name ?? 'クラス', rows)) setError(POPUP_BLOCKED_MESSAGE);
+    const course = detail?.name ?? 'クラス';
+    const html = kind === 'cards' ? credentialCards(course, window.location.origin, rows) : credentialList(course, rows);
+    if (!printPage(html)) setError(POPUP_BLOCKED_MESSAGE);
   }
 
   async function handleRemove(userId: string) {
@@ -404,11 +389,8 @@ function CourseRosterPanel({
     setError(null);
     setResetNotice(null);
     try {
-      await resetStudentPassword(student.studentNumber);
+      setIssued(await resetStudentPassword(student.studentNumber));
       await load();
-      setResetNotice(
-        `${student.studentNumber} ${student.displayName} のパスワードを再発行しました。新しい初期パスワードを本人に伝えてください。`,
-      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'パスワードの再発行に失敗しました。');
     }
@@ -441,16 +423,20 @@ function CourseRosterPanel({
 
   return (
     <section aria-label={detail ? `${detail.name}の詳細` : 'クラスの詳細'}>
-      {error && (
-        <p id={`course-roster-error-${courseId}`} role="alert" className="mb-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {resetNotice && (
-        <p role="status" aria-live="polite" className="mb-2 text-sm text-success">
-          {resetNotice}
-        </p>
-      )}
+      {/* Stays in view: the row it is about may be far down the list. */}
+      <div className="sticky-notice">
+        {error && (
+          <p id={`course-roster-error-${courseId}`} role="alert" className="callout callout--danger mb-2 p-2 text-sm">
+            {error}
+          </p>
+        )}
+        {resetNotice && (
+          <p role="status" aria-live="polite" className="callout callout--success mb-2 p-2 text-sm">
+            {resetNotice}
+          </p>
+        )}
+      </div>
+      {issued && <IssuedPasswordDialog issued={issued} onClose={() => setIssued(null)} />}
       {detail === null ? (
         <p className="text-sm text-muted">読み込み中...</p>
       ) : (
@@ -482,10 +468,16 @@ function CourseRosterPanel({
                 items={[
                   { label: '名前・学期を編集', onSelect: () => setEditing(true) },
                   {
-                    label: '初期パスワード一覧を印刷',
-                    description: 'まだパスワードを変更していない生徒の初期パスワードを印刷します',
+                    label: '初期パスワードのカードを印刷',
+                    description: '1人1枚に切り分けて配る用紙です（パスワードを変更していない生徒の分）',
                     disabled: !hasInitialPasswords,
-                    onSelect: handlePrintAll,
+                    onSelect: () => handlePrintAll('cards'),
+                  },
+                  {
+                    label: '初期パスワード一覧を印刷',
+                    description: '教員の控えです（パスワードを変更していない生徒の分）',
+                    disabled: !hasInitialPasswords,
+                    onSelect: () => handlePrintAll('list'),
                   },
                   {
                     label: '試験・演習を別のクラスへ複製',
@@ -542,7 +534,7 @@ function CourseRosterPanel({
                 <>
                   <RosterField
                     label="学籍番号,氏名（1行に1人・CSV可）"
-                    help="登録済みの学籍番号のアカウントは作り直さず、このクラスに登録します。作成後、初期パスワード一覧が印刷用に開きます。"
+                    help="登録済みの学籍番号のアカウントは作り直さず、このクラスに登録します。作成後、1人ずつ切り分けて配れる初期パスワードのカードが印刷用に開きます。"
                     placeholder={'s2600001,山田 太郎\ns2600002,佐藤 花子'}
                     value={acctText}
                     onChange={setAcctText}

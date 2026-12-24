@@ -10,6 +10,8 @@ import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts'
 import { isRecentlyPublished } from '../lib/newMark.ts';
 import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
 import { assertNotTakingExam } from '../lib/studentExams.ts';
+import { hasExplanation, practiceExplanation } from '../lib/practiceExplanation.ts';
+import { practiceComments } from '../lib/practiceFeedback.ts';
 import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
@@ -57,6 +59,15 @@ practiceRouter.get('/exams', async (req, res) => {
           SELECT "taskId", "currentStatus" AS "overallStatus", "submittedAt" FROM practice_submissions
           WHERE "studentId" = ${userId} AND "taskId" IN ${sql(taskIds)}`
       : [];
+
+  const commented = new Map(
+    (
+      await sql<{ examId: string; at: Date }[]>`
+        SELECT t."examId", max(f."updatedAt") AS at FROM practice_feedback f
+          JOIN practice_submissions p ON p.id = f."practiceSubmissionId" JOIN tasks t ON t.id = p."taskId"
+        WHERE p."studentId" = ${userId} GROUP BY t."examId"`
+    ).map((r) => [r.examId, r.at]),
+  );
 
   const taskToExam = new Map<string, string>();
   for (const exam of exams) {
@@ -117,6 +128,8 @@ practiceRouter.get('/exams', async (req, res) => {
       isNew: !subCountByExam.get(exam.id) && isRecentlyPublished(exam.publishedAt, exam.opensAt),
       // 目安の期限: submits stay open after it.
       dueAt: exam.dueAt,
+      // When a teacher last commented on a submission of theirs (返却あり).
+      commentedAt: commented.get(exam.id) ?? null,
     })),
   });
 });
@@ -181,13 +194,27 @@ practiceRouter.get('/exams/:examId', async (req, res) => {
     else if (!progressByTask.has(s.taskId)) progressByTask.set(s.taskId, 'attempted');
   }
 
+  const comments = new Map(
+    (
+      await sql<{ taskId: string; count: number; at: Date }[]>`
+        SELECT p."taskId", count(*)::int AS count, max(f."updatedAt") AS at FROM practice_feedback f
+          JOIN practice_submissions p ON p.id = f."practiceSubmissionId" JOIN tasks t ON t.id = p."taskId"
+        WHERE p."studentId" = ${userId} AND t."examId" = ${exam.id} GROUP BY p."taskId"`
+    ).map((r) => [r.taskId, r]),
+  );
+
   res.json({
     exam: {
       id: exam.id,
       title: exam.title,
       description: exam.description,
       dueAt: exam.dueAt,
-      tasks: exam.tasks.map((t) => ({ ...t, progress: progressByTask.get(t.id) ?? 'none' })),
+      commentedAt: comments.size > 0 ? new Date(Math.max(...[...comments.values()].map((c) => c.at.getTime()))) : null,
+      tasks: exam.tasks.map((t) => ({
+        ...t,
+        progress: progressByTask.get(t.id) ?? 'none',
+        commentCount: comments.get(t.id)?.count ?? 0,
+      })),
       totalPoints: exam.tasks.reduce((sum, t) => sum + t.points, 0),
     },
   });
@@ -219,6 +246,8 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
       aiHintMaxStage: task.aiHintMaxStage,
       // 入力補完 in the editor (the practice set's setting).
       editorCompletion: task.editorCompletion,
+      // Something to read once it is solved (GET …/explanation).
+      hasExplanation: await hasExplanation(task),
       // Hidden (non-sample) test cases expose only `input` — same redaction
       // rule as the exam flow (server/src/routes/student.ts).
       testCases: task.testCases.map((tc) => ({
@@ -311,6 +340,13 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
   });
 });
 
+// The teacher's explanation, after the caller solved it.
+practiceRouter.get('/tasks/:taskId/explanation', async (req, res) => {
+  const task = await loadPracticeTask(req.params.taskId, req.user!.id);
+  if (!task) throw notFound('問題が見つかりません。');
+  res.json(await practiceExplanation(task, req.user!.id));
+});
+
 // The caller's own note on this task (practice_notes; nobody else reads it).
 practiceRouter.get('/tasks/:taskId/note', async (req, res) => {
   const userId = req.user!.id;
@@ -365,5 +401,7 @@ practiceRouter.get('/tasks/:taskId/submissions', async (req, res) => {
   res.json({
     hasMore: submissions.length > HISTORY_PAGE_SIZE,
     submissions: submissions.slice(0, HISTORY_PAGE_SIZE),
+    // Teachers' comments, whichever page the submission is on.
+    comments: await practiceComments(task.id, userId),
   });
 });

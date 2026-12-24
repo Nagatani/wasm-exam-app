@@ -6,6 +6,7 @@ import { MarkdownBody } from '../components/MarkdownBody';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SubmissionDiffDialog } from '../components/SubmissionDiffDialog';
+import { PracticeExplanation } from '../components/PracticeExplanation';
 import { PracticeNotePanel } from '../components/PracticeNotePanel';
 import { writePracticeResume } from '../lib/practiceResume';
 import { UserDrawer } from '../components/UserDrawer';
@@ -49,7 +50,7 @@ import { practiceBackupKey } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
 import { statusLabel, statusName, statusTextColor } from '../lib/status';
-import type { PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
+import type { PracticeComment, PracticeSubmissionSummary, PracticeTask, PracticeTaskSummary } from '../types/practice';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
 import { useOnChange } from '../hooks/useOnChange';
@@ -103,6 +104,7 @@ export function PracticeTaskPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   // null: not loaded yet, or the load failed (`submissionsFailed`).
   const [loadedSubmissions, setLoadedSubmissions] = useState<PracticeSubmissionSummary[] | null>(null);
+  const [comments, setComments] = useState<PracticeComment[]>([]);
   const [submissionsFailed, setSubmissionsFailed] = useState(false);
   // Older submissions than those loaded exist.
   const [moreSubmissions, setMoreSubmissions] = useState(false);
@@ -132,8 +134,9 @@ export function PracticeTaskPage() {
   const loadSubmissions = useCallback(
     (id: string) => {
       getPracticeTaskSubmissions(id)
-        .then(({ submissions, hasMore }) => {
+        .then(({ submissions, hasMore, comments }) => {
           if (currentTaskIdRef.current !== id) return;
+          setComments(comments);
           setMoreSubmissions(hasMore);
           setLoadedSubmissions(submissions);
           setSubmissionsFailed(false);
@@ -167,6 +170,7 @@ export function PracticeTaskPage() {
     setLoading(true);
     setCustomInput('');
     setLoadedSubmissions(null);
+    setComments([]);
     setSubmissionsFailed(false);
     setDiffIndex(null);
     setSolvedBySubmit(false);
@@ -478,6 +482,22 @@ export function PracticeTaskPage() {
             onTryInput={customRunAvailable ? tryInCustomRunner : undefined}
           />
 
+          {comments.length > 0 && (
+            <section aria-labelledby="practice-comments">
+              <h2 id="practice-comments" className="mb-2 mt-4 text-sm font-bold text-muted">
+                先生からのコメント
+              </h2>
+              <ul className="space-y-2">
+                {comments.map((c) => (
+                  <li key={c.submissionId} className="callout callout--accent p-2 text-sm">
+                    <p className="text-xs text-muted">{formatDateTime(c.submittedAt)} の提出へ</p>
+                    <p className="whitespace-pre-wrap">{c.comment}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <h2 className="mb-2 mt-4 text-sm font-bold text-muted">提出履歴</h2>
           {submissionsFailed && (
             <LoadErrorNotice message="提出履歴を取得できませんでした。" onRetry={() => loadSubmissions(task.id)} />
@@ -659,6 +679,10 @@ export function PracticeTaskPage() {
                 </>
               )}
             </div>
+          )}
+
+          {task.hasExplanation && examTasks.some((t) => t.id === task.id && t.progress === 'solved') && (
+            <PracticeExplanation key={task.id} taskId={task.id} />
           )}
 
           <div

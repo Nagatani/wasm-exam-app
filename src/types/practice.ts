@@ -24,6 +24,8 @@ export interface PracticeExamSummary {
   isNew: boolean;
   // 目安の期限: submits stay open after it.
   dueAt: string | null;
+  // When a teacher last commented on one of the student's submissions.
+  commentedAt: string | null;
 }
 
 export type PracticeTaskProgress = 'solved' | 'attempted' | 'none';
@@ -37,6 +39,8 @@ export interface PracticeTaskSummary {
   // The viewing student's own progress: solved = any AC submission,
   // attempted = submitted but never AC.
   progress: PracticeTaskProgress;
+  // Teachers' comments on the student's submissions.
+  commentCount: number;
 }
 
 export interface PracticeExamDetail {
@@ -44,6 +48,7 @@ export interface PracticeExamDetail {
   title: string;
   description: string | null;
   dueAt: string | null;
+  commentedAt: string | null;
   tasks: PracticeTaskSummary[];
   totalPoints: number;
 }
@@ -63,7 +68,20 @@ export interface PracticeTask {
   aiHintMaxStage: number;
   // 入力補完 in the editor (the practice set's setting).
   editorCompletion: boolean;
+  // A teacher's explanation can be read once it is solved.
+  hasExplanation: boolean;
   testCases: StudentTestCase[];
+}
+
+export interface PracticeExplanationContent {
+  explanationMarkdown: string;
+  solution: { language: Language; code: string } | null;
+}
+
+export interface PracticeComment {
+  submissionId: string;
+  submittedAt: string;
+  comment: string;
 }
 
 export interface PracticeSubmissionSummary {

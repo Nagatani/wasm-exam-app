@@ -18,6 +18,7 @@ import type {
   ExamObjective,
   ExamTimeExtension,
   PasswordResetRequest,
+  PracticeFeedback,
   PracticeNote,
   ActivityLog,
   PracticeSubmission,
@@ -57,6 +58,7 @@ interface Tables {
   submissions: Submission;
   practice_submissions: PracticeSubmission;
   practice_notes: PracticeNote;
+  practice_feedback: PracticeFeedback;
   activity_logs: ActivityLog;
   submission_feedback: SubmissionFeedback;
   announcements: Announcement;

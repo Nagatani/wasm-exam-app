@@ -2,7 +2,9 @@ import { apiFetch, LONG_TIMEOUT_MS } from './client';
 import type { JudgeOutcome, JudgeVerdict } from '../types/student';
 import type {
   PracticeExamDetail,
+  PracticeComment,
   PracticeExamSummary,
+  PracticeExplanationContent,
   PracticeNote,
   PracticeReviewTask,
   PracticeSubmissionSummary,
@@ -55,9 +57,14 @@ export function submitPracticeTask(taskId: string, input: RunInput) {
 
 // Latest first, a page at a time.
 export function getPracticeTaskSubmissions(taskId: string, offset = 0) {
-  return apiFetch<{ submissions: PracticeSubmissionSummary[]; hasMore: boolean }>(
+  return apiFetch<{ submissions: PracticeSubmissionSummary[]; hasMore: boolean; comments: PracticeComment[] }>(
     `/api/student/practice/tasks/${taskId}/submissions?offset=${offset}`,
   );
+}
+
+// The teacher's explanation; 403 until the task is solved.
+export function getPracticeExplanation(taskId: string) {
+  return apiFetch<PracticeExplanationContent>(`/api/student/practice/tasks/${taskId}/explanation`);
 }
 
 // 復習リスト: tasks submitted but never AC, latest first.

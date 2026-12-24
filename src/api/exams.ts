@@ -46,6 +46,7 @@ interface ExamInput {
   isTrial?: boolean;
   editorCompletion?: boolean;
   practiceDuringExam?: boolean;
+  startCode?: string | null;
   // PRACTICE only: 目安の期限.
   dueAt?: string | null;
   // EXAM only.
@@ -221,6 +222,14 @@ export function setSubmissionFeedback(examId: string, submissionId: string, comm
     method: 'PUT',
     body: JSON.stringify({ comment }),
   });
+}
+
+// The same on one practice submission.
+export function setPracticeFeedback(examId: string, submissionId: string, comment: string) {
+  return apiFetch<{ feedback: string | null }>(
+    `/api/exams/${examId}/practice-stats/submissions/${submissionId}/feedback`,
+    { method: 'PUT', body: JSON.stringify({ comment }) },
+  );
 }
 
 // 講評: the comment on a whole attempt (empty removes it).

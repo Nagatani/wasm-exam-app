@@ -24,6 +24,7 @@ import { assertNoConflict, createRouter, HttpError, notFound, parseRequest } fro
 import { jsonBody } from '../lib/web.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { acceptClaim, listClaims, pendingClaims, rejectClaim } from '../lib/codeClaims.ts';
+import { practiceComments, setPracticeFeedback } from '../lib/practiceFeedback.ts';
 import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from '../lib/portableImages.ts';
 import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
 import { transferExams } from '../lib/examTransfer.ts';
@@ -110,6 +111,8 @@ const examInputBaseSchema = z.object({
   dueAt: z.coerce.date().nullable().optional(),
   // Keep scores and verdicts from the students until returned (EXAM only).
   scoresHeld: z.boolean().optional(),
+  // 開始の合言葉 (EXAM only; lib/startCode.ts). `null` = none; omit to keep.
+  startCode: z.string().trim().min(1).max(50, '合言葉は50文字以内で入力してください。').nullable().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
@@ -188,6 +191,7 @@ examsRouter.post('/', async (req, res) => {
     practiceDuringExam: input.practiceDuringExam,
     dueAt: input.dueAt,
     scoresHeld: input.scoresHeld,
+    startCode: input.startCode,
     createdById: req.user!.id,
   });
   const [exam] = await sql<Exam[]>`INSERT INTO exams ${sql(values)} RETURNING *`;
@@ -211,13 +215,17 @@ examsRouter.post('/import', importBody, async (req, res) => {
   const { exam: meta, tasks, images = [] } = parsed.data;
   const { rewrite, missing } = await storeImages(images, [
     meta.description ?? '',
-    ...tasks.map((t) => t.statementMarkdown),
+    ...tasks.flatMap((t) => [t.statementMarkdown, t.explanationMarkdown]),
   ]);
   const exam = await createExamFromPortable(
     {
       ...parsed.data,
       exam: { ...meta, description: meta.description && rewrite(meta.description) },
-      tasks: tasks.map((t) => ({ ...t, statementMarkdown: rewrite(t.statementMarkdown) })),
+      tasks: tasks.map((t) => ({
+        ...t,
+        statementMarkdown: rewrite(t.statementMarkdown),
+        explanationMarkdown: rewrite(t.explanationMarkdown),
+      })),
     },
     req.user!.id,
   );
@@ -250,7 +258,7 @@ examsRouter.get('/:examId/export', async (req, res) => {
   const exam = await examWithTasks(req.params.examId);
   const payload = {
     ...toPortableExam(exam),
-    images: await embeddedImages([exam.description ?? '', ...exam.tasks.map((t) => t.statementMarkdown)]),
+    images: await embeddedImages([exam.description ?? '', ...exam.tasks.flatMap((t) => [t.statementMarkdown, t.explanationMarkdown])]),
   };
   const safeName = exam.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'exam';
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -425,6 +433,7 @@ const EXAM_FIELD_LABELS: Record<string, string> = {
   practiceDuringExam: '受験中の演習・過去の結果',
   dueAt: '目安の期限',
   scoresHeld: '得点の返却',
+  startCode: '開始の合言葉',
 };
 
 examsRouter.patch('/:examId', async (req, res) => {
@@ -580,7 +589,12 @@ examsRouter.get('/:examId/practice-stats/students/:studentId/tasks/:taskId', asy
     ORDER BY "submittedAt" DESC`;
   // 操作の記録 of this student on this task (lib/activityLog.ts).
   const activity = await practiceTaskActivity(studentId, taskId);
-  res.json({ task: { id: task.id, title: task.title, points: task.points }, submissions, activity });
+  const comments = new Map((await practiceComments(taskId, studentId)).map((c) => [c.submissionId, c.comment]));
+  res.json({
+    task: { id: task.id, title: task.title, points: task.points },
+    submissions: submissions.map((s) => ({ ...s, feedback: comments.get(s.id) ?? null })),
+    activity,
+  });
 });
 
 // Per-student extra attempts ("もう1回受けさせる", lib/studentAccommodations.ts).
@@ -681,6 +695,10 @@ examsRouter.get('/:examId/feedback-comments', async (req, res) => {
       SELECT s."taskId", f.comment FROM submission_feedback f JOIN submissions s ON s.id = f."submissionId"
       WHERE s."examId" = ${req.params.examId}
       UNION ALL
+      SELECT p."taskId", f.comment FROM practice_feedback f
+        JOIN practice_submissions p ON p.id = f."practiceSubmissionId" JOIN tasks t ON t.id = p."taskId"
+      WHERE t."examId" = ${req.params.examId}
+      UNION ALL
       SELECT '', feedback FROM exam_attempts WHERE "examId" = ${req.params.examId} AND feedback IS NOT NULL
     ) c GROUP BY "taskId", comment ORDER BY count DESC, comment LIMIT 200`;
   res.json({ comments });
@@ -697,6 +715,14 @@ examsRouter.put('/:examId/submissions/:submissionId/feedback', async (req, res) 
   const { comment } = parseRequest(feedbackSchema, req.body);
   const feedback = await setSubmissionFeedback(req.params.examId, req.params.submissionId, comment, req.user!.id);
   res.json({ feedback });
+});
+
+// The same for a practice submission, shown on the student's practice task page.
+examsRouter.put('/:examId/practice-stats/submissions/:submissionId/feedback', async (req, res) => {
+  await assertCanEditExam(req.user!, req.params.examId);
+  const { comment } = parseRequest(feedbackSchema, req.body);
+  const { examId, submissionId } = req.params;
+  res.json({ feedback: await setPracticeFeedback(examId, submissionId, comment, req.user!.id) });
 });
 
 // 講評: the same for a whole attempt.
@@ -770,14 +796,20 @@ examsRouter.post('/:examId/tasks/import', importBody, async (req, res) => {
   }
 
   const { tasks, images = [] } = parsed.data;
-  const { rewrite, missing } = await storeImages(images, tasks.map((t) => t.statementMarkdown));
+  const { rewrite, missing } = await storeImages(images, tasks.flatMap((t) => [t.statementMarkdown, t.explanationMarkdown]));
   // All or nothing: a task failing mid-way must not leave the earlier ones.
   const created = await sql.begin(async (tx) => {
     const base = await nextTaskOrder(tx, examId);
     const out = [];
     for (const [i, t] of tasks.entries()) {
       const content = portableTaskContent(t, base + i);
-      out.push(await insertTask(tx, examId, { ...content, statementMarkdown: rewrite(t.statementMarkdown) }));
+      out.push(
+        await insertTask(tx, examId, {
+          ...content,
+          statementMarkdown: rewrite(t.statementMarkdown),
+          explanationMarkdown: rewrite(t.explanationMarkdown),
+        }),
+      );
     }
     return out;
   });

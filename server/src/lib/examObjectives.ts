@@ -154,6 +154,8 @@ export async function scaffoldObjectives(examId: string, input: ScaffoldInput) {
           tags: t.tags,
           aiHintEnabled: false,
           aiHintMaxStage: 2,
+          explanationMarkdown: '',
+          solutionAfterSolved: false,
           objectiveId: objective!.id,
           testCases: [],
           solutions: [],

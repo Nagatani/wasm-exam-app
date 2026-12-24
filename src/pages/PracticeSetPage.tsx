@@ -9,6 +9,8 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { PageSkeleton } from '../components/Skeleton';
 import { LANGUAGE_LABEL } from '../lib/language';
 import type { PracticeExamDetail } from '../types/practice';
+import { useAuth } from '../contexts/useAuth';
+import { markReturnedSeen } from '../lib/returnedSeen';
 import { useNow } from '../hooks/useNow';
 import { DueLabel } from '../components/student/PracticeSetList';
 import { useOnChange } from '../hooks/useOnChange';
@@ -22,15 +24,19 @@ export function PracticeSetPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const now = useNow(60_000);
+  const profileId = useAuth().profile?.id;
 
   useOnChange(examId, () => setLoading(true));
   useEffect(() => {
     if (!examId) return;
     getPracticeExam(examId)
-      .then(({ exam }) => setExam(exam))
+      .then(({ exam }) => {
+        setExam(exam);
+        if (profileId && exam.commentedAt) markReturnedSeen(profileId, exam.id, exam.commentedAt);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : '演習セットの取得に失敗しました。'))
       .finally(() => setLoading(false));
-  }, [examId]);
+  }, [examId, profileId]);
 
   if (loading) {
     return <PageSkeleton />;
@@ -77,6 +83,7 @@ export function PracticeSetPage() {
                   {task.order + 1}. {task.title}
                 </span>
                 <span className="flex items-center gap-3 text-sm text-muted">
+                  {task.commentCount > 0 && <span className="text-accent">💬 先生からのコメント {task.commentCount}件</span>}
                   {task.progress === 'solved' ? (
                     <span className="font-bold text-success">✓ 正解済み</span>
                   ) : task.progress === 'attempted' ? (

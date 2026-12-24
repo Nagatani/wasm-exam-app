@@ -60,6 +60,7 @@ import { codeClass, inputClass } from '../components/taskEditor/styles';
 import { useStatementImages } from '../hooks/useStatementImages';
 import { useRegradeJob } from '../hooks/useRegradeJob';
 import { RegradeStatus } from '../components/examResults/RegradeStatus';
+import { ExplanationFields } from '../components/taskEditor/ExplanationFields';
 import { TagInput } from '../components/TagInput';
 import { TaskUsageNotice } from '../components/TaskUsageNotice';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
@@ -115,6 +116,8 @@ type TaskFormFields = Pick<
   | 'isPublic'
   | 'aiHintEnabled'
   | 'aiHintMaxStage'
+  | 'explanationMarkdown'
+  | 'solutionAfterSolved'
   | 'objectiveId'
 >;
 
@@ -135,6 +138,8 @@ function taskFormKey(t: TaskDetail): string {
     isPublic: t.isPublic,
     aiHintEnabled: t.aiHintEnabled,
     aiHintMaxStage: t.aiHintMaxStage,
+    explanationMarkdown: t.explanationMarkdown,
+    solutionAfterSolved: t.solutionAfterSolved,
     objectiveId: t.objectiveId,
   });
 }
@@ -1098,6 +1103,13 @@ function TaskEditor() {
             onCmdS={() => saveAllRef.current()}
           />
         </div>
+
+        <ExplanationFields
+          explanation={task.explanationMarkdown}
+          showSolution={task.solutionAfterSolved}
+          practice={task.examMode === 'PRACTICE'}
+          onChange={(patch) => setTask((prev) => prev && { ...prev, ...patch })}
+        />
 
         </div>
 

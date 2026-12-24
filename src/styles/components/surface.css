@@ -101,4 +101,11 @@
   .badge--neutral {
     --tone: var(--color-text-muted);
   }
+
+  /* The result of an action on a row far down a long list. */
+  .sticky-notice {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 20;
+  }
 }

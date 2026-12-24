@@ -7,6 +7,7 @@ import { PORTABLE_EXAM_SCHEMA, PORTABLE_TASK_FORMAT } from './taskPortable.ts';
 const FIELD_LABEL: Record<string, string> = {
   title: 'タイトル（title）',
   statementMarkdown: '問題文（statementMarkdown）',
+  explanationMarkdown: '解説（explanationMarkdown）',
   language: '言語（language）',
   starterCode: '初期コード（starterCode）',
   points: '配点（points）',

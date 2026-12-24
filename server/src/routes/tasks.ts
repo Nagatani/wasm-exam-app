@@ -61,6 +61,9 @@ const taskUpdateSchema = z.object({
   // How many of the 3 fixed hint stages are exposed, only meaningful when
   // aiHintEnabled.
   aiHintMaxStage: z.number().int().min(1).max(3).optional(),
+  // For students who solved it (PRACTICE; lib/practiceExplanation.ts).
+  explanationMarkdown: z.string().max(100_000).optional(),
+  solutionAfterSolved: z.boolean().optional(),
   // 学習のねらい (an exam_objectives row of the task's exam); null clears.
   objectiveId: z.string().nullable().optional(),
 });
@@ -80,6 +83,8 @@ const TASK_FIELD_LABELS: Record<string, string> = {
   aiHintEnabled: 'AIヒント',
   aiHintMaxStage: 'AIヒント',
   objectiveId: '学習のねらい',
+  explanationMarkdown: '正解後の解説',
+  solutionAfterSolved: '正解後の解答例',
 };
 
 const testCaseInputSchema = z.object({
@@ -150,7 +155,7 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
 
   const payload = {
     format: PORTABLE_TASK_FORMAT,
-    images: await embeddedImages([task.statementMarkdown]),
+    images: await embeddedImages([task.statementMarkdown, task.explanationMarkdown]),
     tasks: [
       {
         title: task.title,
@@ -164,6 +169,8 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
         tags: task.tags,
         aiHintEnabled: task.aiHintEnabled,
         aiHintMaxStage: task.aiHintMaxStage,
+        explanationMarkdown: task.explanationMarkdown,
+        solutionAfterSolved: task.solutionAfterSolved,
         testCases: task.testCases.map((tc) => ({
           input: tc.input,
           expectedOutput: tc.expectedOutput,

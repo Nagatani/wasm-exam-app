@@ -26,6 +26,7 @@ export async function unusedUploads(days: number): Promise<{ total: number; unus
   // Read after the files, so a text saved meanwhile counts.
   const texts = await sql<{ text: string }[]>`
     SELECT "statementMarkdown" AS text FROM tasks WHERE strpos("statementMarkdown", '/uploads/') > 0
+    UNION ALL SELECT "explanationMarkdown" FROM tasks WHERE strpos("explanationMarkdown", '/uploads/') > 0
     UNION ALL SELECT description FROM exams WHERE strpos(description, '/uploads/') > 0
     UNION ALL SELECT body FROM announcements WHERE strpos(body, '/uploads/') > 0`;
   const used = new Set(texts.flatMap(({ text }) => [...text.matchAll(/\/uploads\/([\w-]+\.\w+)/g)].map((m) => m[1]!)));
