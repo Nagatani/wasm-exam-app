@@ -122,6 +122,8 @@ studentsRouter.post('/set-disabled', async (req, res) => {
       for (const userId of ids) await recordAudit(tx, req.user!, { action, userId });
       if (!input.disabled) return;
       await tx`UPDATE sessions SET revoked = true WHERE "userId" IN ${tx(ids)} AND NOT revoked`;
+      // Nobody needs the slip any more; an account enabled again gets a new one.
+      await tx`UPDATE users SET "initialPassword" = NULL WHERE id IN ${tx(ids)}`;
       await tx`
         UPDATE password_reset_requests
         SET status = 'REJECTED', "resolvedAt" = ${new Date()}, "resolvedById" = ${req.user!.id}

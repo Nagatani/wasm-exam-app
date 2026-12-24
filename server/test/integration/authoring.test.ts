@@ -553,6 +553,7 @@ describe('exam settings update (PATCH)', () => {
     expect((await one('exams', { id: exam.examId })).mode).toBe('EXAM');
 
     const practice = await createExam(teacher, { mode: 'PRACTICE' });
+    await student.post(`/api/student/exams/${exam.examId}/submit`);
     await student.post(`/api/student/practice/tasks/${practice.tasks[0].id}/submit`, {
       code: 'x',
       compileFailed: false,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { logOut } from '../api/auth';
 import { useAuth } from '../contexts/useAuth';
 import { useNavigate } from '../lib/routerContext';
+import { clearActivityQueues, flushActivity } from './useActivityLog';
 import { clearBackups } from '../lib/localBackup';
 import { clearPlaygrounds } from '../lib/playground';
 
@@ -25,7 +26,10 @@ export function useLogout(beforeNavigate?: () => Promise<boolean>) {
     clearBackups();
     clearPlaygrounds();
     try {
+      // At most a moment: a dead connection must not hold up the logout.
+      await Promise.race([flushActivity(), new Promise((resolve) => setTimeout(resolve, 2_000))]);
       await logOut();
+      clearActivityQueues();
     } catch {
       // The session is still valid on the server: say so instead of looking
       // logged out (on a shared PC the next person would inherit it).

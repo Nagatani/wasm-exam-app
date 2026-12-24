@@ -169,6 +169,19 @@ export async function getExamLive(examId: string, userId: string) {
   };
 }
 
+// While a student takes an exam, their practice submissions and notes and
+// earlier exams' answers stay closed, unless the exam allows them.
+export async function assertNotTakingExam(userId: string): Promise<void> {
+  const taking = await sql<{ id: string; title: string }[]>`
+    SELECT a.id, e.title FROM exam_attempts a JOIN exams e ON e.id = a."examId"
+    WHERE a."studentId" = ${userId} AND a.status = 'IN_PROGRESS'
+      AND e.status = 'PUBLISHED' AND NOT e."practiceDuringExam"`;
+  for (const { id, title } of taking) {
+    if (await maybeSettleAttempt(id)) continue;
+    throw new HttpError(403, `「${title}」の受験中は、演習や過去の結果を開けません。提出してから開いてください。`);
+  }
+}
+
 // How long after an attempt ended its task page may still report 操作の記録
 // (the report sent when the page is left can arrive after the submit).
 const ACTIVITY_GRACE_MS = 2 * 60 * 1000;
@@ -379,6 +392,7 @@ export async function listStudentExams(
         isNew: list.length === 0 && isRecentlyPublished(exam.publishedAt, now),
         // お試し試験: graded, but not counted in the dashboard's averages.
         isTrial: exam.isTrial,
+        practiceDuringExam: exam.practiceDuringExam,
         // When the score shown was submitted (the score chart's order).
         latestSubmittedAt: hasInProgress || grading ? null : (latestSubmitted?.submittedAt ?? null),
         // The class's average score, only once results are released and at

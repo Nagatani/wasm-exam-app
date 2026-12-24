@@ -114,12 +114,24 @@ public final class Judge {
   private static final String SANDBOX = "/app/bin/sandbox";
   private static final Path WORK_ROOT = Path.of(System.getenv().getOrDefault("JUDGE_WORK", "/work"));
 
+  // The jobs share WORK_ROOT (a small tmpfs): one that fills it would make
+  // another's compile fail, which must never look like that student's error.
+  // A job's program may write this much; watchWorkSpace() stops it beyond.
+  private static final long MIN_JOB_BYTES = 8L * 1024 * 1024;
+  private static final long MAX_JOB_BYTES = 64L * 1024 * 1024;
+  private static final long LOW_SPACE_BYTES = 8L * 1024 * 1024;
+  private static final int COMPILE_TRIES = 3;
+  private static final Map<Path, Process> RUNNING_PROGRAMS = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final Set<Path> OVER_QUOTA = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  private static volatile long lowSpaceAt = 0;
+
   private Judge() {}
 
   public static void main(String[] args) throws IOException, InterruptedException {
     Files.createDirectories(WORK_ROOT);
     SHARED = loadSharedLimits();
     String sandbox = checkSandbox();
+    watchWorkSpace();
     HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", PORT), 0);
     server.setExecutor(Executors.newFixedThreadPool(Math.max(4, MAX_CONCURRENT_RUNS + 2)));
     server.createContext("/health", ex -> writeJson(ex, 200, "{\"ok\":true}"));
@@ -315,7 +327,7 @@ public final class Judge {
         Files.writeString(mainC, req.code);
         Path binary = jobDir.resolve("main.wasm");
 
-        CompileInfo compile = compileC(mainC, binary, srcDir);
+        CompileInfo compile = compileWithSpace(() -> compileC(mainC, binary, srcDir));
         if (!compile.ok) {
           return new RunResponse(compile, List.of());
         }
@@ -333,7 +345,7 @@ public final class Judge {
       Path mainJava = srcDir.resolve("Main.java");
       Files.writeString(mainJava, req.code);
 
-      CompileInfo compile = compileJava(mainJava, classesDir);
+      CompileInfo compile = compileWithSpace(() -> compileJava(mainJava, classesDir));
       if (!compile.ok) {
         return new RunResponse(compile, List.of());
       }
@@ -345,7 +357,87 @@ public final class Judge {
       }
       return new RunResponse(compile, outcomes);
     } finally {
+      OVER_QUOTA.remove(jobDir);
       deleteRecursively(jobDir);
+    }
+  }
+
+  private interface Compile {
+    CompileInfo run() throws IOException, InterruptedException;
+  }
+
+  // A failure while the work area is full is another job's doing: compile
+  // again, then give up with a 500 (grading retries later), never a CE.
+  private static CompileInfo compileWithSpace(Compile compile) throws IOException, InterruptedException {
+    for (int tries = 1; ; tries++) {
+      long startedAt = System.nanoTime();
+      CompileInfo info = compile.run();
+      if (info.ok || (lowSpaceAt < startedAt && !lowOnSpace())) return info;
+      if (tries == COMPILE_TRIES) throw new IllegalStateException("the work area is full");
+      Thread.sleep(500);
+    }
+  }
+
+  private static boolean lowOnSpace() throws IOException {
+    return Files.getFileStore(WORK_ROOT).getUsableSpace() < LOW_SPACE_BYTES;
+  }
+
+  private static void watchWorkSpace() throws IOException {
+    var store = Files.getFileStore(WORK_ROOT);
+    long total = store.getTotalSpace();
+    long quota = Math.max(MIN_JOB_BYTES, Math.min(MAX_JOB_BYTES, total / (MAX_CONCURRENT_RUNS + 1)));
+    Thread watcher = new Thread(() -> {
+      while (true) {
+        try {
+          Thread.sleep(100);
+          long usable = store.getUsableSpace();
+          if (usable < LOW_SPACE_BYTES) lowSpaceAt = System.nanoTime();
+          if (RUNNING_PROGRAMS.isEmpty() || total - usable < quota) continue;
+          for (var e : RUNNING_PROGRAMS.entrySet()) {
+            if (sizeOf(e.getKey()) < quota) continue;
+            OVER_QUOTA.add(e.getKey());
+            e.getValue().descendants().forEach(ProcessHandle::destroyForcibly);
+            e.getValue().destroyForcibly();
+          }
+        } catch (InterruptedException e) {
+          return;
+        } catch (Exception e) {
+          System.err.println("watching the work area failed: " + e);
+        }
+      }
+    }, "work-space");
+    watcher.setDaemon(true);
+    watcher.start();
+  }
+
+  private static long sizeOf(Path dir) {
+    long[] size = {0};
+    try {
+      Files.walkFileTree(dir, new java.nio.file.SimpleFileVisitor<Path>() {
+        @Override
+        public java.nio.file.FileVisitResult visitFile(Path f, java.nio.file.attribute.BasicFileAttributes a) {
+          size[0] += a.size();
+          return java.nio.file.FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public java.nio.file.FileVisitResult visitFileFailed(Path f, IOException e) {
+          return java.nio.file.FileVisitResult.CONTINUE; // deleted meanwhile
+        }
+      });
+    } catch (IOException ignored) {
+      // the job ended
+    }
+    return size[0];
+  }
+
+  // What a program wrote is gone before the next test case, as in the browser.
+  private static void removeWritten(Path jobDir) {
+    Set<String> kept = Set.of("src", "classes", "main.wasm");
+    try (var files = Files.list(jobDir)) {
+      files.filter(p -> !kept.contains(p.getFileName().toString())).toList().forEach(Judge::deleteRecursively);
+    } catch (IOException ignored) {
+      // best effort
     }
   }
 
@@ -513,6 +605,12 @@ public final class Judge {
       // fault of the runner itself.
       if (r.exitCode < 128) throw new IllegalStateException("runner failed (" + r.exitCode + "): " + r.stderr);
 
+      if (OVER_QUOTA.remove(jobDir)) {
+        results.add(tooManyFiles(tests.get(results.size()).id, r.sinceLastReplyMs));
+        removeWritten(jobDir);
+        if (results.size() == tests.size()) return new RunResponse(r.compile, results);
+        continue;
+      }
       boolean aborted = r.exitCode == 134;
       System.err.println("the " + language + " runner ended with " + r.exitCode + " during a test; reruns left for this request: " + reruns);
       if (!aborted && reruns > 0) {
@@ -540,6 +638,7 @@ public final class Judge {
     pb.environment().put("LANG", "ja_JP.UTF-8");
     pb.environment().put("TZ", "Asia/Tokyo");
     Process process = startJobProcess(pb);
+    RUNNING_PROGRAMS.put(jobDir, process);
     try {
       byte[] input = serializeNodeRunRequest(new NodeRunRequest(language, code, tests))
           .getBytes(StandardCharsets.UTF_8);
@@ -573,6 +672,7 @@ public final class Judge {
       replies.stderr = errDrainer.text();
       return replies;
     } finally {
+      RUNNING_PROGRAMS.remove(jobDir);
       finishJobProcess(process);
     }
   }
@@ -673,6 +773,8 @@ public final class Judge {
       throws IOException, InterruptedException {
     while (true) {
       TestOutcome o = runOne(jobDir, language, artifact, test);
+      removeWritten(jobDir);
+      if (OVER_QUOTA.remove(jobDir)) return tooManyFiles(test.id, o.timeMs);
       boolean killed = o.exitCode != null && o.exitCode == 137 && !o.timedOut && !o.oom;
       if (!killed) return o;
       System.err.println("a program was killed (137), " + KILLED_RUNS.incrementAndGet()
@@ -681,6 +783,10 @@ public final class Judge {
       reruns[0]--;
       Thread.sleep(500);
     }
+  }
+
+  private static TestOutcome tooManyFiles(String testId, long timeMs) {
+    return new TestOutcome(testId, "", "大きすぎるファイルを作ったため、プログラムが強制終了しました。", 137, false, false, timeMs);
   }
 
   private static TestOutcome runOne(Path jobDir, String language, Path artifact, TestSpec test)
@@ -734,6 +840,7 @@ public final class Judge {
     pb.environment().put("LANG", "C.UTF-8");
 
     Process process = startJobProcess(pb);
+    RUNNING_PROGRAMS.put(jobDir, process);
     try {
       long startedNanos = System.nanoTime();
 
@@ -782,6 +889,7 @@ public final class Judge {
 
       return new TestOutcome(test.id, stdout, stderr, exitCode, timedOut, oom, timeMs);
     } finally {
+      RUNNING_PROGRAMS.remove(jobDir);
       finishJobProcess(process);
     }
   }

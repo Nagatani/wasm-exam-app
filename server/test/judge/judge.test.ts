@@ -479,6 +479,40 @@ describe('server-side grading (all languages, browser-equal runtimes)', () => {
 // as the same user in the one judge container). The judge kills such
 // leftovers once the job process ends, so they can't run on into another
 // student's grading.
+describe('files a program writes', () => {
+  const run = (code: string, ids: string[]) =>
+    runOnJudge({ language: 'JAVA', code, tests: ids.map((id) => ({ id, stdin: '', timeLimitMs: 10_000, memoryLimitMb: 128 })) });
+
+  it('are gone before the next test case', async () => {
+    const { results } = await run(
+      `import java.nio.file.*;
+void main() throws Exception {
+  IO.println(Files.exists(Path.of("left.txt")));
+  Files.writeString(Path.of("left.txt"), "x");
+}`,
+      ['a', 'b'],
+    );
+    expect(results.map((r) => r.stdout.trim())).toEqual(['false', 'false']);
+  });
+
+  it('too many of them end the program, and nobody else’s compile fails meanwhile', async () => {
+    const filling = run(
+      `import java.nio.file.*;
+void main() throws Exception {
+  byte[] b = new byte[8 << 20];
+  for (int i = 0; ; i++) { try { Files.write(Path.of("f" + i), b); } catch (java.io.IOException e) { Thread.sleep(5); } }
+}`,
+      ['a', 'b', 'c'],
+    );
+    const others = [];
+    for (let i = 0; i < 6; i++) others.push(await run('void main() { IO.println("ok"); }', ['x']));
+    expect(others.map((o) => [o.compile.stderr, o.results[0]?.stdout.trim()])).toEqual(others.map(() => ['', 'ok']));
+    const { results } = await filling;
+    expect(results.map((r) => [r.exitCode, r.timedOut])).toEqual([[137, false], [137, false], [137, false]]);
+    expect(results[0]!.stderr).toContain('大きすぎるファイル');
+  });
+});
+
 describe('processes a program leaves behind', () => {
   const JAVA_LEAVES_SLEEP = `void main() throws Exception {
   new ProcessBuilder("sleep", "300").start();

@@ -44,6 +44,7 @@ interface ExamInput {
   solutionsReleased?: boolean;
   isTrial?: boolean;
   editorCompletion?: boolean;
+  practiceDuringExam?: boolean;
 }
 
 export function getTeacherDashboard() {

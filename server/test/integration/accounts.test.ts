@@ -82,6 +82,9 @@ describe('upper and lower case in a list of numbers', () => {
     expect((await teacher.post('/api/students/display-names', { updates: [{ studentNumber: 'S001', displayName: '山田' }] })).body.updated).toBe(1);
     const disabled = await teacher.post('/api/students/set-disabled', { studentNumbers: ['S001', 'C003'], disabled: true });
     expect(disabled.body).toEqual({ changed: 1, notFound: ['C003'] });
+    // Its slip isn't kept.
+    await teacher.post('/api/students/set-disabled', { studentNumbers: ['b002'], disabled: true });
+    expect((await one('users', { studentNumber: 'B002' })).initialPassword).toBe(null);
     expect((await one('users', { studentNumber: 's001' })).displayName).toBe('山田');
   });
 });

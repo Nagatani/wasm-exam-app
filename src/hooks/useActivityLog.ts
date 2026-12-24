@@ -33,6 +33,11 @@ export function rememberAppCopy(text: string): void {
 const queues = new Map<string, PendingActivityEvent[]>();
 const sending = new Set<string>();
 
+/** On logout: the next person's session must not send them. */
+export function clearActivityQueues(): void {
+  queues.clear();
+}
+
 function push(endpoint: string, event: PendingActivityEvent): void {
   queues.set(endpoint, enqueue(queues.get(endpoint) ?? [], event));
 }
@@ -51,7 +56,9 @@ async function flush(endpoint: string, keepalive = false): Promise<void> {
       body: JSON.stringify({ events: report }),
       keepalive,
     });
-    // 4xx: the attempt is over or the task is gone — nothing to retry.
+    // 401: logged out meanwhile; the same student logs in again over the page.
+    if (res.status === 401) throw new Error('401');
+    // Other 4xx: the attempt is over or the task is gone — nothing to retry.
     if (res.status >= 500) throw new Error(String(res.status));
   } catch {
     // Network or server failure: put them back in front for the next try.
@@ -61,6 +68,11 @@ async function flush(endpoint: string, keepalive = false): Promise<void> {
     sending.delete(endpoint);
   }
   if ((queues.get(endpoint) ?? []).length > 0 && !keepalive) await flush(endpoint);
+}
+
+/** Sends what is still queued (best effort). */
+export async function flushActivity(): Promise<void> {
+  await Promise.all([...queues.keys()].map((endpoint) => flush(endpoint)));
 }
 
 function flushAll(keepalive: boolean): void {
