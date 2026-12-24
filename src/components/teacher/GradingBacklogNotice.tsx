@@ -5,7 +5,7 @@ import { Link } from '../../lib/router';
 
 const REFRESH_MS = 60_000;
 
-/** On the teacher's dashboard, only while an attempt waits too long to be graded. */
+/** On the teacher's dashboard, only while an attempt waits too long to be graded, or can't be. */
 export function GradingBacklogNotice() {
   const [state, setState] = useState<{ backlog: GradingBacklog; at: number } | null>(null);
 
@@ -19,7 +19,18 @@ export function GradingBacklogNotice() {
     return () => clearInterval(id);
   }, []);
 
-  if (!state?.backlog.delayed || !state.backlog.oldestSubmittedAt) return null;
+  if (!state) return null;
+  if (state.backlog.rejected > 0) {
+    return (
+      <p role="alert" className="callout callout--danger mb-4 text-sm text-danger">
+        採点できない提出が{state.backlog.rejected}件あります。自動では解決しないため、教員の対応が必要です。{' '}
+        <Link to="/teacher/admin" className="link">
+          理由と対応を確認する
+        </Link>
+      </p>
+    );
+  }
+  if (!state.backlog.delayed || !state.backlog.oldestSubmittedAt) return null;
   const waited = formatRemaining(state.at - new Date(state.backlog.oldestSubmittedAt).getTime());
   return (
     <p role="alert" className="callout callout--danger mb-4 text-sm text-danger">

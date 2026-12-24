@@ -111,10 +111,21 @@ coursesRouter.post('/:courseId/copy-exams', async (req, res) => {
 
 coursesRouter.delete('/:courseId', async (req, res) => {
   // Enrollments cascade; exams keep existing but lose their course scoping
-  // (ON DELETE SET NULL), reverting to "visible to every student".
+  // (ON DELETE SET NULL), which means "visible to every student" — so a
+  // published one refuses the deletion.
   await sql.begin(async (tx) => {
-    const [course] = await tx<Course[]>`DELETE FROM courses WHERE id = ${req.params.courseId} RETURNING *`;
+    const [course] = await tx<Course[]>`SELECT * FROM courses WHERE id = ${req.params.courseId} FOR UPDATE`;
     if (!course) throw notFound('クラスが見つかりません。');
+    // Locked, so none is published between this check and the deletion.
+    const exams = await tx<{ status: string }[]>`SELECT status FROM exams WHERE "courseId" = ${course.id} FOR UPDATE`;
+    const published = exams.filter((e) => e.status === 'PUBLISHED').length;
+    if (published > 0) {
+      throw new HttpError(
+        409,
+        `公開中の試験・演習が ${published} 件あるため、クラスを削除できません（削除すると全生徒に公開されてしまいます）。先に非公開にするか、終わったクラスならアーカイブしてください。`,
+      );
+    }
+    await tx`DELETE FROM courses WHERE id = ${course.id}`;
     await recordAudit(tx, req.user!, { action: 'COURSE_DELETED', detail: `「${course.name}」` });
   });
   res.status(204).end();

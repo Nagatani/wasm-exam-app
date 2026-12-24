@@ -7,7 +7,7 @@ import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { taskWithTestCases, type TaskWithTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
 import { judgeInputFromContainer } from './judgeInput.ts';
-import { runOnJudge } from './judgeClient.ts';
+import { JudgeRejectedError, runOnJudge } from './judgeClient.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
 import { judgeSubmission } from './judge.ts';
 import { computeRetryDelayMs } from './grading.ts';
@@ -158,7 +158,7 @@ async function withRetries<T>(work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (err) {
-      if (attempt >= MAX_TRIES) throw err;
+      if (attempt >= MAX_TRIES || err instanceof JudgeRejectedError) throw err;
       await new Promise((resolve) => setTimeout(resolve, computeRetryDelayMs(attempt - 1)));
     }
   }
