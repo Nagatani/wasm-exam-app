@@ -418,7 +418,8 @@ tasksRouter.post('/:taskId/test-cases/bulk-sample', async (req, res) => {
   res.json({ testCases: await testCasesOf(sql, taskId) });
 });
 
-// Re-grade every exam submission of this task against its current test cases
+// Re-grade this task's submissions (every exam one; of a practice task, those
+// lib/practiceRegrade.ts picks) against its current test cases
 // and settings, in the background (lib/regrade.ts; its progress:
 // GET /api/exams/:examId/regrade). Needs a judge.
 tasksRouter.post('/:taskId/regrade', async (req, res) => {

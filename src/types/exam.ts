@@ -287,6 +287,8 @@ export interface PracticeHistoryEntry {
   overallStatus: SubmissionOverallStatus;
   score: number;
   submittedAt: string;
+  // The verdict when submitted, if a regrade changed it.
+  beforeRegrade: { status: SubmissionOverallStatus; score: number } | null;
 }
 
 export interface RegradeOutcome {

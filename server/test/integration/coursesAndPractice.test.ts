@@ -8,6 +8,7 @@ import {
   fakeJudge,
   fakeProgram,
   outcomes,
+  regradeAndWait,
   resetDb,
   signup,
   signupTeacher,
@@ -220,6 +221,54 @@ describe('practice mode', () => {
       expect(res.status, path).toBe(200);
       expect(leaks(res.text), path).toBe(false);
     }
+  });
+
+  it('a regrade keeps the original verdict and counts the new one, both ways', async () => {
+    const { teacher, student, studentId, practice } = await setup();
+    const t = practice.tasks[0];
+    const submit = (code: string, stdout: string) =>
+      student.post(`/api/student/practice/tasks/${t.id}/submit`, {
+        code,
+        compileFailed: false,
+        outcomes: t.testCaseIds.map((testCaseId) => ({ testCaseId, stage: 'success', stdout })),
+      });
+    const progress = async () =>
+      (await student.get(`/api/student/practice/exams/${practice.examId}`)).body.exam.tasks[0].progress;
+    const stats = async () => (await teacher.get(`/api/exams/${practice.examId}/practice-stats`)).body;
+    const regrade = () => regradeAndWait(teacher, `/api/exams/${practice.examId}/regrade`, practice.examId, { scope: 'stale' });
+
+    // Prints 4 / 40: wrong until the expected outputs are corrected to that.
+    await submit(fakeProgram({ out: ['old', 'old'] }), 'x');
+    await submit(fakeProgram({ out: ['4', '40'] }), 'x');
+    expect((await stats()).tasks[0].staleCount).toBe(0);
+    await teacher.patch(`/api/test-cases/${t.testCaseIds[0]}`, { expectedOutput: '4' });
+    await teacher.patch(`/api/test-cases/${t.testCaseIds[1]}`, { expectedOutput: '40' });
+    // Only the latest one is worth running again.
+    expect((await stats()).tasks[0].staleCount).toBe(1);
+    expect((await teacher.get(`/api/tasks/${t.id}/usage`)).body.stale).toBe(1);
+    expect(await progress()).toBe('attempted');
+
+    const job = await regrade();
+    expect(job).toMatchObject({ total: 1, regraded: 1, failures: [] });
+    expect(job.changes[0]).toMatchObject({ studentId, attemptNumber: null, from: { status: 'WA' }, to: { status: 'AC' } });
+    expect(await progress()).toBe('solved');
+    expect((await student.get('/api/student/practice/review')).body.tasks).toEqual([]);
+    const after = await stats();
+    expect(after.tasks[0]).toMatchObject({ solvedCount: 1, staleCount: 0 });
+    expect(after.exam.canEdit).toBe(true);
+    const { submissions } = (await student.get(`/api/student/practice/tasks/${t.id}/submissions`)).body;
+    expect(submissions[0]).toMatchObject({ overallStatus: 'AC', beforeRegrade: { status: 'WA', score: 0 } });
+    expect(submissions[1]).toMatchObject({ overallStatus: 'WA', beforeRegrade: null });
+    const [stored] = await sql`SELECT * FROM practice_submissions WHERE id = ${submissions[0].id}`;
+    expect(stored).toMatchObject({ overallStatus: 'WA', regradedStatus: 'AC', currentStatus: 'AC' });
+
+    // The other way: a later wrong try, then the AC stops being one.
+    await submit(fakeProgram({ out: ['no', 'no'] }), 'x');
+    await teacher.patch(`/api/test-cases/${t.testCaseIds[0]}`, { expectedOutput: '5' });
+    expect(await progress()).toBe('solved');
+    expect(await regrade()).toMatchObject({ total: 2 });
+    expect(await progress()).toBe('attempted');
+    expect((await student.get('/api/student/practice/review')).body.tasks.length).toBe(1);
   });
 
   it('a draft practice set and a course-scoped one are hidden from outsiders', async () => {

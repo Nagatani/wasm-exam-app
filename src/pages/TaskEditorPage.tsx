@@ -1298,7 +1298,11 @@ function TaskEditor() {
       <ConfirmDialog
         open={regradeConfirmOpen}
         title="既存の提出を再採点"
-        message="この問題の既存の提出をすべて、保存済みのテストケース・比較設定・配点で再採点します。提出の判定・得点が上書きされます。よろしいですか？"
+        message={
+          task.examMode === 'PRACTICE'
+            ? 'この問題について、生徒ごとの最新の提出と正解した提出を、保存済みのテストケース・比較設定・配点で再採点します。生徒の「正解済み」は新しい判定になり、提出したときの判定も履歴に残ります。よろしいですか？'
+            : 'この問題の既存の提出をすべて、保存済みのテストケース・比較設定・配点で再採点します。提出の判定・得点が上書きされます。よろしいですか？'
+        }
         confirmLabel="再採点する"
         onConfirm={() => {
           setRegradeConfirmOpen(false);
@@ -1366,11 +1370,8 @@ function TaskEditor() {
               items={[
                 {
                   label: regrade.busy ? '再採点中...' : '既存の提出を再採点',
-                  description:
-                    task.examMode === 'PRACTICE'
-                      ? '演習の提出は対象外です（生徒がもう一度提出すると、今の設定で判定されます）'
-                      : '現在のテストケース・比較設定で、この問題の既存の提出を judge で採点し直します',
-                  disabled: regrade.busy || task.examMode === 'PRACTICE',
+                  description: '現在のテストケース・比較設定で、この問題の既存の提出を judge で採点し直します',
+                  disabled: regrade.busy,
                   onSelect: () => setRegradeConfirmOpen(true),
                 },
               ]}

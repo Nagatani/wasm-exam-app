@@ -1,6 +1,6 @@
 import { z } from '../lib/schema.ts';
 import { sql } from '../lib/db.ts';
-import type { Exam, Language, PracticeSubmission, SubmissionStatus, Task } from '../lib/dbTypes.ts';
+import type { Exam, Language, SubmissionStatus, Task } from '../lib/dbTypes.ts';
 import { groupBy, withTestCases } from '../lib/taskQueries.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import { resultsToStore, runAndJudge } from '../lib/execution.ts';
@@ -8,6 +8,7 @@ import { codeField } from '../lib/judgeLimits.ts';
 import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility.ts';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { isRecentlyPublished } from '../lib/newMark.ts';
+import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
 import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
 
 // Practice mode (ExamMode.PRACTICE): untimed, unlimited-retry learning
@@ -47,7 +48,7 @@ practiceRouter.get('/exams', async (req, res) => {
   const submissions =
     taskIds.length > 0
       ? await sql<{ taskId: string; overallStatus: SubmissionStatus; submittedAt: Date }[]>`
-          SELECT "taskId", "overallStatus", "submittedAt" FROM practice_submissions
+          SELECT "taskId", "currentStatus" AS "overallStatus", "submittedAt" FROM practice_submissions
           WHERE "studentId" = ${userId} AND "taskId" IN ${sql(taskIds)}`
       : [];
 
@@ -133,13 +134,13 @@ practiceRouter.get('/review', async (req, res) => {
     SELECT t.id AS "taskId", t.title AS "taskTitle", t."order" AS "taskOrder",
            e.id AS "examId", e.title AS "examTitle", e."courseId",
            count(*)::int AS "submissionCount", max(s."submittedAt") AS "lastSubmittedAt",
-           (array_agg(s."overallStatus" ORDER BY s."submittedAt" DESC))[1] AS "lastStatus"
+           (array_agg(s."currentStatus" ORDER BY s."submittedAt" DESC))[1] AS "lastStatus"
     FROM practice_submissions s
     JOIN tasks t ON t.id = s."taskId"
     JOIN exams e ON e.id = t."examId"
     WHERE s."studentId" = ${userId} AND e.status = 'PUBLISHED' AND e.mode = 'PRACTICE'
     GROUP BY t.id, e.id
-    HAVING NOT bool_or(s."overallStatus" = 'AC')
+    HAVING NOT bool_or(s."currentStatus" = 'AC')
     ORDER BY max(s."submittedAt") DESC`;
   res.json({
     tasks: rows
@@ -164,7 +165,7 @@ practiceRouter.get('/exams/:examId', async (req, res) => {
   // The student's own progress per task (✓ in the task navigation and the
   // practice-set list): solved once any submission was AC.
   const submissions = await sql<{ taskId: string; overallStatus: SubmissionStatus }[]>`
-    SELECT s."taskId", s."overallStatus" FROM practice_submissions s JOIN tasks t ON t.id = s."taskId"
+    SELECT s."taskId", s."currentStatus" AS "overallStatus" FROM practice_submissions s JOIN tasks t ON t.id = s."taskId"
     WHERE s."studentId" = ${userId} AND t."examId" = ${exam.id}`;
   const progressByTask = new Map<string, 'solved' | 'attempted'>();
   for (const s of submissions) {
@@ -353,20 +354,13 @@ practiceRouter.get('/tasks/:taskId/submissions', async (req, res) => {
 
   const offset = Number(req.query.offset ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0) throw new HttpError(400, 'offset の指定が不正です。');
-  const submissions = await sql<Omit<PracticeSubmission, 'results'>[]>`
-    SELECT id, language, code, "overallStatus", score, "submittedAt" FROM practice_submissions
+  const submissions = await sql<PracticeHistoryRow[]>`
+    SELECT ${historyColumns(sql)} FROM practice_submissions
     WHERE "taskId" = ${task.id} AND "studentId" = ${userId}
     ORDER BY "submittedAt" DESC, id LIMIT ${HISTORY_PAGE_SIZE + 1} OFFSET ${offset}`;
 
   res.json({
     hasMore: submissions.length > HISTORY_PAGE_SIZE,
-    submissions: submissions.slice(0, HISTORY_PAGE_SIZE).map((s) => ({
-      id: s.id,
-      language: s.language,
-      code: s.code,
-      overallStatus: s.overallStatus,
-      score: s.score,
-      submittedAt: s.submittedAt,
-    })),
+    submissions: submissions.slice(0, HISTORY_PAGE_SIZE),
   });
 });

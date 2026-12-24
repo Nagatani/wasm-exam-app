@@ -70,6 +70,8 @@ export interface PracticeSubmissionSummary {
   overallStatus: OverallStatus;
   score: number;
   submittedAt: string;
+  // The verdict when submitted, if a teacher's regrade changed it.
+  beforeRegrade: { status: OverallStatus; score: number } | null;
 }
 
 export interface PracticeSubmitResult {

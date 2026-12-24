@@ -13,21 +13,24 @@ export interface PruneCount {
 }
 
 // Rows holding a passed test's output longer than what replaces it.
-const hasPassedOutput = (db: Db) => db`EXISTS (
-  SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(results) WHEN 'array' THEN results ELSE '[]' END) r
+const hasPassedOutput = (db: Db, column = 'results') => db`EXISTS (
+  SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(${db(column)}) WHEN 'array' THEN ${db(column)} ELSE '[]' END) r
   WHERE r->>'status' = 'AC' AND length(r->>'actualOutput') > ${PRUNED_OUTPUT.length})`;
 
-const withoutPassedOutput = (db: Db) => db`(
+// The column without them; unchanged when it has none.
+const withoutPassedOutput = (db: Db, column = 'results') => db`CASE WHEN ${hasPassedOutput(db, column)} THEN (
   SELECT jsonb_agg(
     CASE WHEN r->>'status' = 'AC' AND length(r->>'actualOutput') > ${PRUNED_OUTPUT.length}
       THEN jsonb_set(r, '{actualOutput}', to_jsonb(${PRUNED_OUTPUT}::text)) ELSE r END ORDER BY n)
-  FROM jsonb_array_elements(results) WITH ORDINALITY AS e(r, n))`;
+  FROM jsonb_array_elements(${db(column)}) WITH ORDINALITY AS e(r, n)) ELSE ${db(column)} END`;
 
 /** Counts what is older than `before`; with `apply`, removes it, all or nothing. */
 export async function pruneOldData(before: Date, apply: boolean): Promise<PruneCount[]> {
   return sql.begin(async (tx) => {
     const oldEvents = tx`"updatedAt" < ${before} AND events <> '[]'::jsonb`;
     const oldOutputs = tx`"submittedAt" < ${before} AND ${hasPassedOutput(tx)}`;
+    const oldPracticeOutputs = tx`"submittedAt" < ${before}
+      AND (${hasPassedOutput(tx)} OR ${hasPassedOutput(tx, 'regradedResults')})`;
     // A graded attempt's drafts: the submissions hold the same code.
     const oldDrafts = tx`EXISTS (
       SELECT 1 FROM exam_attempts a JOIN submissions s ON s."attemptId" = a.id
@@ -45,12 +48,21 @@ export async function pruneOldData(before: Date, apply: boolean): Promise<PruneC
           UPDATE activity_logs
           SET "droppedEvents" = "droppedEvents" + jsonb_array_length(events), events = '[]'::jsonb WHERE ${oldEvents}`,
       },
-      ...(['practice_submissions', 'submissions'] as const).map((table) => ({
-        label: `${table === 'submissions' ? '試験' : '演習'}の提出のうち、正解したテストの出力（コード・判定・得点は残ります）`,
-        table,
+      {
+        label: '演習の提出のうち、正解したテストの出力（コード・判定・得点は残ります）',
+        table: 'practice_submissions',
+        where: oldPracticeOutputs,
+        run: () => tx`
+          UPDATE practice_submissions
+          SET results = ${withoutPassedOutput(tx)}, "regradedResults" = ${withoutPassedOutput(tx, 'regradedResults')}
+          WHERE ${oldPracticeOutputs}`,
+      },
+      {
+        label: '試験の提出のうち、正解したテストの出力（コード・判定・得点は残ります）',
+        table: 'submissions',
         where: oldOutputs,
-        run: () => tx`UPDATE ${tx(table)} SET results = ${withoutPassedOutput(tx)} WHERE ${oldOutputs}`,
-      })),
+        run: () => tx`UPDATE submissions SET results = ${withoutPassedOutput(tx)} WHERE ${oldOutputs}`,
+      },
       {
         label: '採点済みの受験の下書き（提出したコードは残ります）',
         table: 'task_drafts',

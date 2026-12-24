@@ -94,6 +94,8 @@ export interface PracticeTaskStats {
   submissionCount: number;
   submitterCount: number;
   solvedCount: number;
+  // Submissions a regrade would run again because the settings changed.
+  staleCount: number;
 }
 
 export interface PracticeStudentTaskCell<Time = string> {
@@ -122,7 +124,8 @@ export interface PracticeStudentRow<Time = string> {
 }
 
 export interface PracticeStats<Time = string> {
-  exam: { id: string; title: string; courseId: string | null };
+  // canEdit is set by the route.
+  exam: { id: string; title: string; courseId: string | null; canEdit?: boolean };
   tasks: PracticeTaskStats[];
   students: PracticeStudentRow<Time>[];
 }

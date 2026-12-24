@@ -35,6 +35,7 @@ import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent
 import { deleteExam, examDeletionImpact } from '../lib/deletion.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail, setSubmissionFeedback } from '../lib/submissionDetail.ts';
+import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
 import { getRegradeJob, startRegrade } from '../lib/regrade.ts';
 import { isJudgeConfigured } from '../lib/judgeClient.ts';
 import { resetStudentResults, setExtraAttempts, setTimeExtension } from '../lib/studentAccommodations.ts';
@@ -526,7 +527,9 @@ async function practiceStatsOf(examId: string): Promise<PracticeStats> {
 
 // 演習の状況: activity overview of a PRACTICE-mode exam (lib/practiceStats).
 examsRouter.get('/:examId/practice-stats', async (req, res) => {
-  res.json(await practiceStatsOf(req.params.examId));
+  const stats = await practiceStatsOf(req.params.examId);
+  const access = await examAccess(req.user!, req.params.examId);
+  res.json({ ...stats, exam: { ...stats.exam, canEdit: access?.canEdit ?? false } });
 });
 
 examsRouter.get('/:examId/practice-stats/csv', async (req, res) => {
@@ -538,7 +541,7 @@ examsRouter.get('/:examId/practice-stats/csv', async (req, res) => {
 examsRouter.get('/:examId/practice-stats/submissions/:submissionId', async (req, res) => {
   const { examId, submissionId } = req.params;
   const [submission] = await sql<Pick<PracticeSubmission, 'taskId' | 'results'>[]>`
-    SELECT p."taskId", p.results FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
+    SELECT p."taskId", COALESCE(p."regradedResults", p.results) AS results FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
     WHERE p.id = ${submissionId} AND t."examId" = ${examId}`;
   if (!submission) throw notFound('提出が見つかりません。');
   const testCases = await sql`
@@ -558,8 +561,8 @@ examsRouter.get('/:examId/practice-stats/students/:studentId/tasks/:taskId', asy
     res.status(404).json({ error: '問題が見つかりません。' });
     return;
   }
-  const submissions = await sql<Pick<PracticeSubmission, 'id' | 'language' | 'code' | 'overallStatus' | 'score' | 'submittedAt'>[]>`
-    SELECT id, language, code, "overallStatus", score, "submittedAt" FROM practice_submissions
+  const submissions = await sql<PracticeHistoryRow[]>`
+    SELECT ${historyColumns(sql)} FROM practice_submissions
     WHERE "taskId" = ${taskId} AND "studentId" = ${studentId}
     ORDER BY "submittedAt" DESC`;
   // 操作の記録 of this student on this task (lib/activityLog.ts).
@@ -598,7 +601,7 @@ examsRouter.get('/:examId/students/:studentId/submission-detail', async (req, re
   res.json(await getSubmissionDetail(examId, studentId, req.query.attempt));
 });
 
-// Regrades the exam's submissions in the background (lib/regrade.ts): all of
+// Regrades the exam's or practice set's submissions in the background (lib/regrade.ts): all of
 // them, or only those graded before their task's settings changed.
 const regradeSchema = z.object({ scope: z.enum(['all', 'stale']).default('stale') });
 

@@ -337,5 +337,13 @@ export interface PracticeSubmission {
   overallStatus: SubmissionStatus;
   score: number;
   submittedAt: Date;
+  // A regrade's verdict beside the original one (lib/regrade.ts).
+  regradedStatus: SubmissionStatus | null;
+  regradedScore: number | null;
+  regradedResults: unknown;
+  regradedAt: Date | null;
+  // Generated: the regraded values, else the original ones.
+  currentStatus: SubmissionStatus;
+  currentScore: number;
 }
 

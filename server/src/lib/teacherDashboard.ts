@@ -82,7 +82,7 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
           SELECT t."examId", p."studentId", sum(p.submissions)::int AS submissions,
             (count(*) FILTER (WHERE p.solved))::int AS solved
           FROM (
-            SELECT "taskId", "studentId", count(*) AS submissions, bool_or("overallStatus" = 'AC') AS solved
+            SELECT "taskId", "studentId", count(*) AS submissions, bool_or("currentStatus" = 'AC') AS solved
             FROM practice_submissions GROUP BY "taskId", "studentId"
           ) p JOIN tasks t ON t.id = p."taskId"
           WHERE t."examId" IN ${sql(practiceIds)}

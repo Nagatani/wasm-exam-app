@@ -67,7 +67,7 @@ async function usageStats(taskIds: string[]): Promise<Map<string, TaskUsageStats
       FROM submissions WHERE "taskId" IN ${sql(taskIds)} GROUP BY "taskId"`,
     sql<{ taskId: string; students: number; solved: number }[]>`
       SELECT "taskId", count(DISTINCT "studentId")::int AS students,
-        (count(DISTINCT "studentId") FILTER (WHERE "overallStatus" = 'AC'))::int AS solved
+        (count(DISTINCT "studentId") FILTER (WHERE "currentStatus" = 'AC'))::int AS solved
       FROM practice_submissions WHERE "taskId" IN ${sql(taskIds)} GROUP BY "taskId"`,
   ]);
   for (const row of exam) {
