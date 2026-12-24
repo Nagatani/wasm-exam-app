@@ -7,23 +7,10 @@ import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
 import { NumberInput } from '../components/NumberInput';
 import { useNavigate, useParams } from '../lib/routerContext';
 import { MarkdownBody } from '../components/MarkdownBody';
-import {
-  getTask,
-  updateTask,
-  deleteTask,
-  getTaskDeletionImpact,
-  createNextTask,
-  createTestCase,
-  bulkCreateTestCases,
-  bulkDeleteTestCases,
-  bulkSetSample,
-  updateTestCase,
-  exportTask,
-} from '../api/tasks';
+import { getTask, deleteTask, getTaskDeletionImpact, createNextTask, bulkCreateTestCases, exportTask } from '../api/tasks';
 import { getTaskBankTags } from '../api/taskBank';
 import { ApiError } from '../api/client';
-import type { ComparisonMode, Language, TaskDetail, TestCase } from '../types/exam';
-import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
+import type { ComparisonMode, Language, TaskDetail } from '../types/exam';
 import { COMPARISON_MODE_LABEL } from '../lib/compareOutput';
 import {
   ALL_LANGUAGES,
@@ -34,11 +21,6 @@ import {
 } from '../lib/language';
 import type { AiAssistApplyDraft } from '../components/AiAssistPanel';
 import { isAiAssistEnabled, onAiAssistSettingsChanged } from '../ai/aiAssistSettings';
-import {
-  TestCaseRow,
-  type TestCaseDuplicatePayload,
-  type TestCaseRowHandle,
-} from '../components/TestCaseRow';
 import { CodeEditor } from '../components/CodeEditor';
 import { TopBar } from '../components/layout/TopBar';
 import { PageError } from '../components/layout/PageError';
@@ -48,9 +30,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { HelpPopover } from '../components/HelpPopover';
 import { PageSkeleton } from '../components/Skeleton';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
-import { changedFields } from '../lib/changedFields';
-import { changedOrders, moveItem } from '../lib/reorder';
-import { type BulkTestCase } from '../lib/bulkTestCases';
 import { TASK_TEMPLATES, type TaskTemplate } from '../lib/taskTemplates';
 import { boundaryCandidates } from '../ai/boundaryInputs';
 import { verifyInputsWithSolution } from '../ai/aiAssistVerify';
@@ -70,7 +49,6 @@ import { TagInput } from '../components/TagInput';
 import { TaskUsageNotice } from '../components/TaskUsageNotice';
 import { useSolutionCheck } from '../hooks/useSolutionCheck';
 import { CaseModeChoice, type CaseMode } from '../components/taskEditor/CaseModeChoice';
-import { TestCaseSelectionBar } from '../components/taskEditor/TestCaseSelectionBar';
 import { TaskSiblingNav } from '../components/taskEditor/TaskSiblingNav';
 import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { useAuth } from '../contexts/useAuth';
@@ -79,13 +57,14 @@ import { taskEditorBackupKey } from '../lib/localBackup';
 import { objectiveLabel } from '../lib/learningUnits';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../shared/scaffold.js';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
-import { useLatestRef } from '../hooks/useLatestRef';
 import { deletionMessage } from '../lib/deletionMessage';
-import { askEditConflict } from '../lib/editConflict';
 import { useOnChange } from '../hooks/useOnChange';
 import { ErrorText } from '../components/ErrorText';
 import { CrashPanel } from '../components/CrashNotice';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { useTaskBasicInfo } from '../hooks/useTaskBasicInfo';
+import { useTestCaseList } from '../hooks/useTestCaseList';
+import { TestCaseRows } from '../components/taskEditor/TestCaseRows';
 
 // Lazy: AiAssistPanel pulls in @mlc-ai/web-llm (several MB) via ../ai/
 // aiAssist — only worth fetching once we already know AI作問サポート is
@@ -108,50 +87,6 @@ const AI_HINT_MAX_STAGE_HELP_TEXT =
   'ヒント3（見直す場所）: コードの中で見直す場所を示します。実際のモデルで確認したところ原因に触れることが多かったため、新しい問題はヒント2までの公開が既定です。\n\n' +
   'ヒント2・3も原因や直し方は書かないよう指示していますが、AIモデルは指示に完全には従いません（ヒント2も約3割は直し方まで述べました）。';
 
-type TaskFormFields = Pick<
-  TaskDetail,
-  | 'title'
-  | 'points'
-  | 'statementMarkdown'
-  | 'language'
-  | 'starterCode'
-  | 'comparisonMode'
-  | 'floatTolerance'
-  | 'allowPartialCredit'
-  | 'tags'
-  | 'isPublic'
-  | 'aiHintEnabled'
-  | 'aiHintMaxStage'
-  | 'explanationMarkdown'
-  | 'solutionAfterSolved'
-  | 'objectiveId'
->;
-
-// The subset of task fields the main form's "保存" persists — used to detect
-// unsaved edits (test cases and the reference solution save independently via
-// their own buttons, so they're deliberately excluded here).
-function taskFormKey(t: TaskDetail): string {
-  return JSON.stringify({
-    title: t.title,
-    points: t.points,
-    statementMarkdown: t.statementMarkdown,
-    language: t.language,
-    starterCode: t.starterCode ?? '',
-    comparisonMode: t.comparisonMode,
-    floatTolerance: t.floatTolerance,
-    allowPartialCredit: t.allowPartialCredit,
-    tags: t.tags,
-    isPublic: t.isPublic,
-    aiHintEnabled: t.aiHintEnabled,
-    aiHintMaxStage: t.aiHintMaxStage,
-    explanationMarkdown: t.explanationMarkdown,
-    solutionAfterSolved: t.solutionAfterSolved,
-    objectiveId: t.objectiveId,
-  });
-}
-
-const COLLAPSE_TEST_CASES_ABOVE = 5;
-
 // Another task of the exam (前の問題 / 次の問題) starts from nothing: no
 // solution, check result or message of the previous one.
 export function TaskEditorPage() {
@@ -167,58 +102,22 @@ function TaskEditor() {
   const navigate = useNavigate();
   const { profile } = useAuth();
   const [task, setTask] = useState<TaskDetail | null>(null);
-  // The task as last rendered, for code after an await (saveBasicInfo).
-  const taskRef = useLatestRef(task);
-  // The language as saved on the server. The solution editor and its check
-  // follow this one, not the form's (possibly unsaved) language: a solution
-  // saved under an unsaved language would belong to no task language.
-  const [savedLanguage, setSavedLanguage] = useState<Language | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // Test cases added on this page and not saved yet, shown after the others.
-  const [newCases, setNewCases] = useState<{ blank: TestCase; initialInput?: string }[]>([]);
-  // The React key of a row created here (its `new:` id), so that saving it
-  // keeps the row: folded state, focus and text typed meanwhile.
-  const [rowKeys, setRowKeys] = useState<ReadonlyMap<string, string>>(new Map());
-  const newCaseSeqRef = useRef(0);
-  const createChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  const reorderingRef = useRef(false);
-  const [saving, setSaving] = useState(false);
-  const [savedFlash, setSavedFlash] = useState(false);
+  const basicInfo = useTaskBasicInfo(task, setTask, setError);
+  const { savedSnapshot, savedLanguage, saving, savedFlash, dirty: basicInfoDirty, loaded: basicInfoLoaded } = basicInfo;
+  const saveBasicInfo = () => basicInfo.save(solutionCheck.recordAfterSave);
+  const cases = useTestCaseList(task, setTask);
+  const { newCaseIds, dirtyIds: dirtyTestCaseIds, loaded: casesLoaded } = cases;
   const [statementView, setStatementView] = useState<'edit' | 'split' | 'preview'>('edit');
-  // The one currently-mounted statement <textarea> (edit or split mode are
-  // mutually exclusive with each other and with preview) — used to insert an
-  // uploaded image's Markdown at the cursor rather than always at the end.
-  // "解答例でテストケースを検証" results — one row per test case, or an error /
-  // compile-failure message.
-  // Snapshot (taskFormKey) of the last server-persisted state of the main
-  // form, so an "unsaved changes" hint can be shown while the current fields
-  // differ from it.
-  const [savedSnapshot, setSavedSnapshot] = useState('');
-  const basicInfoDirty = task ? taskFormKey(task) !== savedSnapshot : false;
-  const [showBulk, setShowBulk] = useState(false);
-  const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkInsertSnippet, setBulkInsertSnippet] = useState<{ seq: number; text: string } | null>(
-    null,
-  );
   const [boundaryFeedback, setBoundaryFeedback] = useState<string | null>(null);
   const [regradeCount, setRegradeCount] = useState(0);
   const regrade = useRegradeJob(task?.examId, task?.canEdit ?? false, () => setRegradeCount((n) => n + 1));
   const [regradeConfirmOpen, setRegradeConfirmOpen] = useState(false);
-  const [tcDragIndex, setTcDragIndex] = useState<number | null>(null);
-  // A task loaded with many test cases shows those folded to one line each;
-  // cases added afterwards open expanded, one added by hand with the focus.
-  const [foldedCaseIds, setFoldedCaseIds] = useState<ReadonlySet<string>>(new Set());
-  const [addedCaseId, setAddedCaseId] = useState<string | null>(null);
-  const [selectedCaseIds, setSelectedCaseIds] = useState<ReadonlySet<string>>(new Set());
-  const [bulkEditing, setBulkEditing] = useState(false);
-  const [testCaseListError, setTestCaseListError] = useState<string | null>(null);
   // This page has three independently-saved sections (basic info / each test
   // case row / the reference solution) — each aggregated here so one banner
   // can show every unsaved section at once instead of leaving the teacher to
   // notice a missed "保存" click on a section they've scrolled away from.
-  const [dirtyTestCaseIds, setDirtyTestCaseIds] = useState<Set<string>>(new Set());
   const [solutionDirty, setSolutionDirty] = useState(false);
   const [wrongDirty, setWrongDirty] = useState(false);
   const wrongAnswersRef = useRef<WrongAnswersHandle | null>(null);
@@ -227,11 +126,9 @@ function TaskEditor() {
   const [savingAll, setSavingAll] = useState(false);
   const [saveAllError, setSaveAllError] = useState<string | null>(null);
   const [saveAllFlash, setSaveAllFlash] = useState(false);
-  const testCaseRefs = useRef<Map<string, TestCaseRowHandle>>(new Map());
   const solutionEditorRef = useRef<SolutionEditorHandle | null>(null);
   const images = useStatementImages(task, setTask, statementView);
-  const newCaseIds = newCases.map((c) => c.blank.id);
-  const solutionCheck = useSolutionCheck(task, setTask, newCaseIds, dirtyTestCaseIds, testCaseRefs);
+  const solutionCheck = useSolutionCheck(task, setTask, newCaseIds, dirtyTestCaseIds, cases.refs);
   const saveAllRef = useRef<() => void>(() => {});
   const [bankTags, setBankTags] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -269,70 +166,18 @@ function TaskEditor() {
       });
   }, []);
 
-  function handleTestCaseDirtyChange(id: string, dirty: boolean) {
-    setDirtyTestCaseIds((prev) => {
-      if (dirty === prev.has(id)) return prev;
-      const next = new Set(prev);
-      if (dirty) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
   useOnChange(taskId, () => setLoading(true));
   useEffect(() => {
     if (!taskId) return;
     getTask(taskId)
       .then(({ task }) => {
-        setSavedSnapshot(taskFormKey(task));
-        setSavedLanguage(task.language);
-        if (task.testCases.length > COLLAPSE_TEST_CASES_ABOVE) {
-          setFoldedCaseIds(new Set(task.testCases.map((tc) => tc.id)));
-        }
+        basicInfoLoaded(task);
+        casesLoaded(task);
         setTask(task);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。'))
       .finally(() => setLoading(false));
-  }, [taskId]);
-
-  async function saveBasicInfo(sent = task, baseline = savedSnapshot): Promise<void> {
-    if (!sent) return;
-    const sentKey = taskFormKey(sent);
-    setSaving(true);
-    setError(null);
-    try {
-      const { task: updated } = await updateTask(
-        sent.id,
-        changedFields<TaskFormFields>(JSON.parse(baseline), JSON.parse(sentKey)),
-      );
-      // What the server now holds is what was sent (as it answered it).
-      setSavedSnapshot(taskFormKey({ ...sent, ...updated }));
-      setSavedLanguage(updated.language);
-      solutionCheck.recordAfterSave();
-      // Edits typed while the save was in flight stay (and stay 未保存);
-      // only an untouched form takes the server's answer.
-      const current = taskRef.current;
-      if (current && taskFormKey(current) === sentKey) {
-        setTask((prev) => (prev ? { ...prev, ...updated, testCases: prev.testCases } : prev));
-      }
-      setSavedFlash(true);
-      setTimeout(() => setSavedFlash(false), 2000);
-    } catch (err) {
-      const answer = await askEditConflict(err, JSON.parse(sentKey));
-      if (answer) {
-        const theirs = answer.current as Partial<TaskDetail>;
-        const nextBaseline = taskFormKey({ ...JSON.parse(baseline), ...theirs });
-        setSavedSnapshot(nextBaseline);
-        if (answer.choice === 'mine') return await saveBasicInfo(sent, nextBaseline);
-        setTask((prev) => (prev ? { ...prev, ...theirs } : prev));
-        return await saveBasicInfo({ ...sent, ...theirs }, nextBaseline);
-      }
-      setError(err instanceof ApiError ? err.message : '保存に失敗しました。');
-      throw err;
-    } finally {
-      setSaving(false);
-    }
-  }
+  }, [taskId, basicInfoLoaded, casesLoaded]);
 
   function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -348,7 +193,7 @@ function TaskEditor() {
     }
     [...task.testCases.map((tc) => tc.id), ...newCaseIds].forEach((id, i) => {
       if (!dirtyTestCaseIds.has(id)) return;
-      const handle = testCaseRefs.current.get(id);
+      const handle = cases.refs.current.get(id);
       if (handle) {
         jobs.push({ label: `テストケース ${i + 1}`, run: () => handle.save() });
       }
@@ -541,47 +386,16 @@ function TaskEditor() {
     }
   }
 
-  // A row on this page only, until its first save: an added case that is still
-  // empty would otherwise be graded with (and could never be passed).
-  function addNewCase(initialInput?: string) {
-    if (!task) return;
-    newCaseSeqRef.current += 1;
-    const id = `new:${newCaseSeqRef.current}`;
-    const blank: TestCase = {
-      id,
-      taskId: task.id,
-      input: '',
-      expectedOutput: '',
-      isSample: false,
-      order: task.testCases.length,
-      timeLimitMs: JAVA_TIME_LIMIT_MS.default,
-      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
-    };
-    setNewCases((prev) => [...prev, { blank, initialInput }]);
-    setAddedCaseId(id);
-  }
-
-  // One after the other: each goes after the last one on the server, so
-  // 「すべて保存」 keeps the order of the rows.
-  function createNewCase(newId: string, values: TestCaseDuplicatePayload): Promise<TestCase> {
-    const created = createChainRef.current.then(async () => {
-      const { testCase } = await createTestCase(taskId!, values);
-      // The same row from here on, with whatever was typed meanwhile.
-      setRowKeys((prev) => new Map(prev).set(testCase.id, newId));
-      setNewCases((prev) => prev.filter((c) => c.blank.id !== newId));
-      handleTestCaseDirtyChange(newId, false);
-      setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
-      return testCase;
-    });
-    createChainRef.current = created.catch(() => {});
-    return created;
-  }
-
   function handleQuickAddBoundaryCase(label: string, sampleInput: string) {
-    addNewCase(sampleInput);
+    cases.add(sampleInput);
     setBoundaryFeedback(
       `境界値「${label}」のテストケースを一覧の最後に追加しました（未保存）。期待される出力を入力して保存するか、解答例で検証して実際の出力を期待値にしてください。`,
     );
+  }
+
+  function handleInsertBoundaryToBulk(label: string, sampleInput: string) {
+    cases.insertIntoBulk(sampleInput);
+    setBoundaryFeedback(`境界値「${label}」を一括追加欄に挿入しました。`);
   }
 
   // 解答例から境界値を提案: from the solution as it is in its editor.
@@ -631,122 +445,10 @@ function TaskEditor() {
     }
   }
 
-  // The list as the server has it after a change of several at once.
-  function adoptTestCases(testCases: TaskDetail['testCases']) {
-    setTask((prev) => (prev ? { ...prev, testCases } : prev));
-  }
-
-  async function changeSelected(change: (taskId: string, ids: string[]) => Promise<{ testCases: TaskDetail['testCases'] }>) {
-    if (!task || bulkEditing) return;
-    setBulkEditing(true);
-    setTestCaseListError(null);
-    try {
-      const { testCases } = await change(task.id, [...selectedCaseIds]);
-      adoptTestCases(testCases);
-      setSelectedCaseIds(new Set());
-    } catch (err) {
-      setTestCaseListError(err instanceof ApiError ? err.message : '選択したテストケースを変更できませんでした。');
-    } finally {
-      setBulkEditing(false);
-    }
-  }
-
-  function toggleSelected(id: string, selected: boolean) {
-    setSelectedCaseIds((prev) => {
-      const next = new Set(prev);
-      if (selected) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
-  function handleInsertBoundaryToBulk(label: string, sampleInput: string) {
-    setShowBulk(true);
-    setBulkInsertSnippet((prev) => ({ seq: (prev?.seq ?? 0) + 1, text: sampleInput }));
-    setBoundaryFeedback(`境界値「${label}」を一括追加欄に挿入しました。`);
-  }
-
-  // Drag-and-drop / ▲▼ reordering for the test case list — same pattern as
-  // ExamDetailPage's task reordering (see reorder.ts): update on-screen
-  // order immediately, persist only the rows that actually moved, and
-  // reload from the server if any of those PATCHes fail.
-  async function reorderTestCases(from: number, to: number) {
-    // One reorder at a time: a second one computed from the not-yet-saved
-    // order could interleave its PATCHes with the first's.
-    if (!task || reorderingRef.current) return;
-    const reordered = moveItem(task.testCases, from, to);
-    if (reordered === task.testCases) return;
-    reorderingRef.current = true;
-    setTask((prev) => (prev ? { ...prev, testCases: reordered.map((tc, i) => ({ ...tc, order: i })) } : prev));
-    setTestCaseListError(null);
-    try {
-      await Promise.all(
-        changedOrders(reordered).map(({ item, order }) => updateTestCase(item.id, { order })),
-      );
-    } catch (err) {
-      setTestCaseListError(
-        err instanceof ApiError ? err.message : '並び替えの保存に失敗しました。',
-      );
-      // Re-read only the test case list: a full reload would throw away
-      // unsaved edits in the basic-info form.
-      try {
-        const { task: fresh } = await getTask(task.id);
-        setTask((prev) => (prev ? { ...prev, testCases: fresh.testCases } : prev));
-      } catch {
-        // The error above already tells the teacher to check the order.
-      }
-    } finally {
-      reorderingRef.current = false;
-    }
-  }
-
-  async function handleDuplicateTestCase(payload: TestCaseDuplicatePayload) {
-    if (!task) return;
-    const { testCase } = await createTestCase(task.id, {
-      input: payload.input,
-      expectedOutput: payload.expectedOutput,
-      isSample: payload.isSample,
-      order: task.testCases.length,
-      timeLimitMs: payload.timeLimitMs,
-      memoryLimitMb: payload.memoryLimitMb,
-    });
-    setAddedCaseId(testCase.id);
-    setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));
-  }
-
-  async function handleBulkImport(cases: BulkTestCase[], mode: CaseMode) {
-    if (!task) return;
-    if (cases.length === 0) {
-      setBulkError('テストケースを読み取れませんでした。書式を確認してください。');
-      return;
-    }
-    setBulkBusy(true);
-    setBulkError(null);
-    try {
-      const { testCases } = await bulkCreateTestCases(task.id, cases, mode === 'replace');
-      if (mode === 'replace') {
-        solutionCheck.close();
-        setSelectedCaseIds(new Set());
-      }
-      setTask((prev) => (prev ? { ...prev, testCases } : prev));
-      setShowBulk(false);
-    } catch (err) {
-      setBulkError(err instanceof ApiError ? err.message : '一括追加に失敗しました。');
-    } finally {
-      setBulkBusy(false);
-    }
-  }
-
   // Unsaved edits of the form survive a crashed or reloaded tab.
   const backupKey = (part: string) =>
     task?.canEdit && profile ? taskEditorBackupKey(profile.id, task.id, part) : null;
-  // Only the edited fields, so restoring them on a task changed meanwhile
-  // doesn't bring back old values of the others.
-  const formEdits =
-    task && basicInfoDirty
-      ? JSON.stringify({ ...changedFields<TaskFormFields>(JSON.parse(savedSnapshot), JSON.parse(taskFormKey(task))), expected: undefined })
-      : '{}';
-  const formBackup = useCodeBackup(backupKey('form'), formEdits, basicInfoDirty);
+  const formBackup = useCodeBackup(backupKey('form'), basicInfo.edits, basicInfoDirty);
   function restoreForm() {
     const stored = formBackup.restore();
     if (stored === null) return;
@@ -800,11 +502,6 @@ function TaskEditor() {
   }
 
   const openPreview = () => navigate(`/teacher/tasks/${task.id}/preview`);
-
-  const caseRows = [
-    ...task.testCases.map((tc) => ({ tc, isNew: false, initialInput: undefined })),
-    ...newCases.map((c) => ({ tc: c.blank, isNew: true, initialInput: c.initialInput })),
-  ];
 
   return (
     <div className="page">
@@ -1481,7 +1178,7 @@ function TaskEditor() {
             </h2>
             <span className="section-header__meta">
               {task.testCases.length}件（サンプル {task.testCases.filter((tc) => tc.isSample).length}件）
-              {newCases.length > 0 && `・まだ保存していない行 ${newCases.length}件`}
+              {newCaseIds.length > 0 && `・まだ保存していない行 ${newCaseIds.length}件`}
             </span>
           </div>
           <div className="section-header__actions">
@@ -1492,12 +1189,12 @@ function TaskEditor() {
             <button type="button" onClick={openBoundarySuggestions} className="btn">
               解答例から境界値を提案
             </button>
-            <button type="button" onClick={() => setShowBulk((v) => !v)} className="btn">
-              {showBulk ? '一括追加を閉じる' : '一括追加'}
+            <button type="button" onClick={() => cases.setBulkOpen((v) => !v)} className="btn">
+              {cases.bulk.open ? '一括追加を閉じる' : '一括追加'}
             </button>
             <button
               type="button"
-              onClick={() => addNewCase()}
+              onClick={() => cases.add()}
               className="btn btn--primary"
             >
               + テストケースを追加
@@ -1522,146 +1219,23 @@ function TaskEditor() {
             {boundaryFeedback}
           </p>
         )}
-        {testCaseListError && (
-          <p className="mb-2 text-sm text-danger">{testCaseListError}</p>
+        {cases.error && (
+          <p className="mb-2 text-sm text-danger">{cases.error}</p>
         )}
 
-        {showBulk && (
+        {cases.bulk.open && (
           <BulkTestCasePanel
-            busy={bulkBusy}
-            error={bulkError}
+            busy={cases.bulk.busy}
+            error={cases.bulk.error}
             existingCases={task.testCases}
             taskTitle={task.title}
             withLimits={showTestCaseLimits}
-            insertSnippet={bulkInsertSnippet}
-            onImport={handleBulkImport}
+            insertSnippet={cases.bulk.snippet}
+            onImport={(added, mode) => cases.importCases(added, mode, solutionCheck.close)}
           />
         )}
 
-        {task.testCases.length > 0 && !readOnly && (
-          <TestCaseSelectionBar
-            total={task.testCases.length}
-            selected={selectedCaseIds.size}
-            busy={bulkEditing}
-            onSelectAll={(all) => setSelectedCaseIds(new Set(all ? task.testCases.map((tc) => tc.id) : []))}
-            onSetSample={(isSample) => void changeSelected((id, ids) => bulkSetSample(id, ids, isSample))}
-            onDelete={() => void changeSelected(bulkDeleteTestCases)}
-          />
-        )}
-
-        {caseRows.length > 0 && (
-        <div className="card card--flush card--divided">
-          {caseRows.map(({ tc, isNew, initialInput }, i) => (
-            <div
-              key={rowKeys.get(tc.id) ?? tc.id}
-              data-case-row
-              onDragOver={(e) => {
-                if (!isNew && tcDragIndex !== null) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                if (tcDragIndex === null) return;
-                e.preventDefault();
-                void reorderTestCases(tcDragIndex, i);
-                setTcDragIndex(null);
-              }}
-              className={tcDragIndex === i ? 'opacity-50' : ''}
-            >
-              <TestCaseRow
-                ref={(handle) => {
-                  if (handle) testCaseRefs.current.set(tc.id, handle);
-                  else testCaseRefs.current.delete(tc.id);
-                }}
-                testCase={tc}
-                onCreate={isNew ? (values) => createNewCase(tc.id, values) : undefined}
-                initialInput={initialInput}
-                onUpdated={(updated) =>
-                  setTask((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          testCases: prev.testCases.map((t) => (t.id === updated.id ? updated : t)),
-                        }
-                      : prev,
-                  )
-                }
-                onDeleted={(id) => {
-                  toggleSelected(id, false);
-                  handleTestCaseDirtyChange(id, false);
-                  if (isNew) {
-                    setNewCases((prev) => prev.filter((c) => c.blank.id !== id));
-                    return;
-                  }
-                  setTask((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          // Renumbered like the server does.
-                          testCases: prev.testCases
-                            .filter((t) => t.id !== id)
-                            .map((t, order) => ({ ...t, order })),
-                        }
-                      : prev,
-                  );
-                }}
-                onDuplicate={isNew ? undefined : handleDuplicateTestCase}
-                onDirtyChange={(dirty) => handleTestCaseDirtyChange(tc.id, dirty)}
-                showLimits={showTestCaseLimits}
-                label={`テストケース ${i + 1}`}
-                defaultCollapsed={foldedCaseIds.has(tc.id)}
-                focusOnMount={tc.id === addedCaseId && !initialInput}
-                leading={isNew ? undefined : (
-                  <>
-                  <input
-                    type="checkbox"
-                    aria-label={`テストケース ${i + 1} を選択`}
-                    checked={selectedCaseIds.has(tc.id)}
-                    onChange={(e) => toggleSelected(tc.id, e.target.checked)}
-                  />
-                  <span
-                    aria-hidden="true"
-                    // Only the handle: dragging text selected in a field
-                    // must not move the row.
-                    draggable={!readOnly}
-                    onDragStart={(e) => {
-                      const row = e.currentTarget.closest('[data-case-row]');
-                      if (row) e.dataTransfer.setDragImage(row, 0, 0);
-                      setTcDragIndex(i);
-                    }}
-                    onDragEnd={() => setTcDragIndex(null)}
-                    className="cursor-grab select-none text-xs text-muted active:cursor-grabbing"
-                    title="ドラッグして並び替え"
-                  >
-                    ⠿
-                  </span>
-                  </>
-                )}
-                reorder={isNew ? undefined : (
-                  <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
-                    <button
-                      type="button"
-                      onClick={() => reorderTestCases(i, i - 1)}
-                      disabled={i === 0}
-                      aria-label={`テストケース ${i + 1} を上に移動`}
-                      className="icon-btn"
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => reorderTestCases(i, i + 1)}
-                      disabled={i === task.testCases.length - 1}
-                      aria-label={`テストケース ${i + 1} を下に移動`}
-                      className="icon-btn"
-                    >
-                      ▼
-                    </button>
-                  </span>
-                )}
-              />
-            </div>
-          ))}
-        </div>
-        )}
+        <TestCaseRows task={task} list={cases} readOnly={readOnly} showLimits={showTestCaseLimits} />
       </section>
 
       <SolutionEditor
