@@ -1,0 +1,4 @@
+# LF everywhere, also in a clone on Windows: the shell scripts are copied into
+# Linux images as they are, and a CR breaks them.
+* text=auto eol=lf
+*.cmd text eol=crlf

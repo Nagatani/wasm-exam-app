@@ -8,11 +8,15 @@
 #   scripts/lan.sh backup [dir] | restore <file.dump>
 #   scripts/lan.sh compose …                      any docker compose command
 #
+# On Windows: scripts\lan.cmd, which runs this in a container.
+#
 # Unattended first start: LAN_ADMIN=<number> LAN_ADMIN_PASSWORD=<password>.
 # LAN_NO_BUILD=1 uses images loaded with `docker load`.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ENV_FILE=.env.lan
+# What the messages tell the user to run (scripts/lan-cli sets it for Windows).
+SELF="${LAN_COMMAND:-scripts/lan.sh}"
 
 fail() {
   echo "$*" >&2
@@ -25,7 +29,7 @@ env_value() {
   sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1
 }
 need_setup() {
-  [ -f "$ENV_FILE" ] || fail "まだ構築されていません。scripts/lan.sh up <IPアドレスかホスト名> を実行してください。"
+  [ -f "$ENV_FILE" ] || fail "まだ構築されていません。$SELF up <IPアドレスかホスト名> を実行してください。"
 }
 
 valid_host() {
@@ -98,7 +102,7 @@ create_admin() {
     echo
     read -r -s -p "パスワード（もう一度）: " again
     echo
-    [ "$password" = "$again" ] || fail "パスワードが一致しません。scripts/lan.sh up をもう一度実行してください。"
+    [ "$password" = "$again" ] || fail "パスワードが一致しません。$SELF up をもう一度実行してください。"
   fi
   # Through stdin: arguments would show in the process list.
   printf '%s\n%s\n' "$number" "$password" | compose exec -T server node -e "
@@ -111,27 +115,28 @@ create_admin() {
       if (r.ok) return;
       console.error((await r.json()).error);
       process.exit(1);
-    });" || fail "管理者を登録できませんでした。scripts/lan.sh up をもう一度実行してください。"
+    });" || fail "管理者を登録できませんでした。$SELF up をもう一度実行してください。"
   echo "管理者を登録しました：$number"
 }
 
 up() {
-  local host="${1:-}" build=(--build)
+  local host="${1:-}"
   docker compose version >/dev/null 2>&1 || fail "Docker（Compose を含む）が必要です。"
   if [ ! -f "$ENV_FILE" ]; then
-    [ -n "$host" ] || fail "使い方: scripts/lan.sh up <このサーバーの IP アドレスかホスト名>"
+    [ -n "$host" ] || fail "使い方: $SELF up <このサーバーの IP アドレスかホスト名>"
     create_env "$host"
   elif [ -n "$host" ] && [ "$host" != "$(env_value LAN_HOST)" ]; then
     fail "この環境は $(env_value LAN_HOST) 用です。変える手順は docs/network-setup.md の「URL を変える」にあります。"
   fi
   set_record_ip
   host="$(env_value LAN_HOST)"
-  if [ "${LAN_NO_BUILD:-}" = 1 ]; then build=(--no-build); fi
+  # Once: a second build could recreate the server that was just started.
+  if [ "${LAN_NO_BUILD:-}" != 1 ]; then compose build; fi
 
-  compose up -d "${build[@]}" db judge server
+  compose up -d --no-build db judge server
   wait_for_server
   create_admin
-  compose up -d "${build[@]}" --wait proxy
+  compose up -d --no-build --wait proxy
 
   echo
   echo "起動しました。"
@@ -158,7 +163,7 @@ case "$command" in
   backup) need_setup && backup_env server/scripts/backup-db-docker.sh "$@" ;;
   restore)
     need_setup
-    [ -f "${1:-}" ] || fail "使い方: scripts/lan.sh restore <バックアップ.dump>"
+    [ -f "${1:-}" ] || fail "使い方: $SELF restore <バックアップ.dump>"
     # `stop`, not `down`: the images are restored through the container.
     compose stop server
     backup_env server/scripts/restore-db-docker.sh "$1" || {
@@ -168,5 +173,5 @@ case "$command" in
     compose start server
     wait_for_server
     ;;
-  *) sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;;
+  *) sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;;
 esac
