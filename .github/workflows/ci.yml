@@ -295,7 +295,11 @@ jobs:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: echo "LAN_IP=$(hostname -I | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      # One address: the runner's own outbound proxy listens on 127.0.0.2:443.
+      - run: |
+          ip=$(hostname -I | cut -d' ' -f1)
+          echo "LAN_IP=$ip" >> "$GITHUB_ENV"
+          echo "LAN_BIND_ADDRESS=$ip" >> "$GITHUB_ENV"
       - run: scripts/lan.sh up "$LAN_IP" && grep -qx RECORD_CLIENT_IP=true .env.lan
       - name: The certificate from the page is enough for the smoke test
         run: |
@@ -327,7 +331,7 @@ jobs:
       - name: The same through the container for Windows
         run: |
           docker build -q -t wasm-exam-lan-cli:1 scripts/lan-cli
-          lan() { docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD wasm-exam-lan-cli:1 "$@"; }
+          lan() { docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD -e LAN_BIND_ADDRESS wasm-exam-lan-cli:1 "$@"; }
           lan status
           lan backup
           dump=$(ls server/backups/wasm-exam-*[0-9].dump)

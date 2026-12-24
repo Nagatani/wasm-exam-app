@@ -39,7 +39,7 @@ if defined ARGS set "ARGS=%ARGS:\=/%"
 rem The messages are UTF-8.
 for /f "tokens=2 delims=:" %%p in ('chcp') do set "CODEPAGE=%%p"
 chcp 65001 >nul
-%DOCKER% run --rm %TTY% -v /var/run/docker.sock:/var/run/docker.sock -v "%CD%:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD -e LAN_NO_BUILD -e BACKUP_RETENTION_DAYS %IMAGE% %ARGS%
+%DOCKER% run --rm %TTY% -v /var/run/docker.sock:/var/run/docker.sock -v "%CD%:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD -e LAN_NO_BUILD -e LAN_BIND_ADDRESS -e BACKUP_RETENTION_DAYS %IMAGE% %ARGS%
 set "RESULT=%ERRORLEVEL%"
 chcp %CODEPAGE% >nul
 popd
