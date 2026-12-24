@@ -67,6 +67,7 @@ npm run docker:prod
 | [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 教員向け（機能リファレンス）：試験・問題・テストケースの作り方、成績の確認、演習モード、AI機能 |
 | [`docs/languages.md`](./docs/languages.md) | 言語ごとの実行環境・入出力の書き方・制限、採点のルール |
 | [`docs/operations.md`](./docs/operations.md) | 本番の構築・設定・運用（judge、セキュリティ、アカウント、バックアップ、トラブル対応） |
+| [`docs/network-setup.md`](./docs/network-setup.md) | 公開方法ごとの設定（インターネット、学内 LAN、VPN など）：URL、DB の接続先、証明書、ファイアウォール |
 | [`docs/architecture.md`](./docs/architecture.md) | 全体の仕組み：構成要素、採点の流れ、信頼の境界、権限、データ |
 | [`docs/development.md`](./docs/development.md) | 開発者向け：ディレクトリ構成、コマンド、自動テスト、CI、依存の更新 |
 | [`docs/frontend-css.md`](./docs/frontend-css.md) | 開発者向け：フロントエンドの CSS 設計（デザイントークン、レイヤー、コンポーネント、補助クラス） |
