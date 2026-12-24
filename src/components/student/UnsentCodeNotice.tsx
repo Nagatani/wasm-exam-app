@@ -90,55 +90,55 @@ export function UnsentCodeNotice({
         </section>
       )}
       {unsent.length > 0 && (
-    <section aria-labelledby="unsent-heading" className="callout callout--warning mb-6 space-y-3 text-sm">
-      <h2 id="unsent-heading" className="font-bold text-warning">
-        提出に含まれていないコードが、このブラウザに残っています
-      </h2>
-      <p className="text-xs">
-        サーバーに保存できないまま受験が終わったコードです。採点されるのは、最後に保存できた下書きです。{canClaim ? '「先生に申告する」で送ると、先生が採用するかどうかを決めます。' : '必要なら、コピーかファイルに保存して先生に相談してください。'}ブラウザに残ったコードは、24時間後、またはログアウトすると消えます。
-      </p>
-      <ul className="space-y-2">
-        {unsent.map(({ task, backup }) => (
-          <li key={task.id} className="well p-2">
-            <details>
-              <summary className="cursor-pointer font-bold">
-                問題 {task.order + 1}: {task.title}
-                <span className="ml-2 text-xs font-normal text-muted">{formatDateTime(new Date(backup.savedAt).toISOString())} 時点</span>
-              </summary>
-              <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-xs">{backup.code}</pre>
-            </details>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button type="button" className="btn btn--sm" onClick={() => void copy(task.id, backup)}>
-                コピー
-              </button>
-              <button
-                type="button"
-                className="btn btn--sm"
-                onClick={() => save(`mondai-${task.order + 1}.txt`, backup)}
-              >
-                ファイルに保存
-              </button>
-              <button
-                type="button"
-                className="btn btn--outline btn--sm font-normal"
-                onClick={() => {
-                  clearBackup(examBackupKey(userId, attemptId, task.id));
-                  setDismissed((prev) => [...prev, task.id]);
-                }}
-              >
-                消す
-              </button>
-              <span role="status" className="text-xs text-success">
-                {copiedId === task.id ? 'コピーしました' : ''}
-              </span>
-            </div>
-            {canClaim && (
-              <ClaimForm examId={examId} attemptId={attemptId} task={task} backup={backup} onClaimed={onClaimed} />
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+        <section aria-labelledby="unsent-heading" className="callout callout--warning mb-6 space-y-3 text-sm">
+          <h2 id="unsent-heading" className="font-bold text-warning">
+            提出に含まれていないコードが、このブラウザに残っています
+          </h2>
+          <p className="text-xs">
+            サーバーに保存できないまま受験が終わったコードです。採点されるのは、最後に保存できた下書きです。{canClaim ? '「先生に申告する」で送ると、先生が採用するかどうかを決めます。' : '必要なら、コピーかファイルに保存して先生に相談してください。'}ブラウザに残ったコードは、24時間後、またはログアウトすると消えます。
+          </p>
+          <ul className="space-y-2">
+            {unsent.map(({ task, backup }) => (
+              <li key={task.id} className="well p-2">
+                <details>
+                  <summary className="cursor-pointer font-bold">
+                    問題 {task.order + 1}: {task.title}
+                    <span className="ml-2 text-xs font-normal text-muted">{formatDateTime(new Date(backup.savedAt).toISOString())} 時点</span>
+                  </summary>
+                  <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-xs">{backup.code}</pre>
+                </details>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button type="button" className="btn btn--sm" onClick={() => void copy(task.id, backup)}>
+                    コピー
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => save(`mondai-${task.order + 1}.txt`, backup)}
+                  >
+                    ファイルに保存
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--outline btn--sm font-normal"
+                    onClick={() => {
+                      clearBackup(examBackupKey(userId, attemptId, task.id));
+                      setDismissed((prev) => [...prev, task.id]);
+                    }}
+                  >
+                    消す
+                  </button>
+                  <span role="status" className="text-xs text-success">
+                    {copiedId === task.id ? 'コピーしました' : ''}
+                  </span>
+                </div>
+                {canClaim && (
+                  <ClaimForm examId={examId} attemptId={attemptId} task={task} backup={backup} onClaimed={onClaimed} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
