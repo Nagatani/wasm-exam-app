@@ -10,7 +10,8 @@ import {
 // registers — a new one is covered (or missed here, which fails) by itself:
 //  1. without a session it is a 401, with a student's a 403, unless listed;
 //  2. no input makes it a 500: each field of a valid body, each path
-//     parameter and query value is replaced by awkward ones in turn.
+//     parameter and query value is replaced by awkward ones in turn;
+//  3. nor do simultaneous requests, or a deletion in between.
 
 before(startServer);
 after(stopServer);
@@ -273,5 +274,33 @@ describe('every API route', () => {
     console.log(`route contract: ${routes.length} routes, ${requests} requests`);
     expect([...failed.values()]).toEqual([]);
     expect(await sql`SELECT 1 AS ok`).toHaveLength(1);
+  });
+
+  // Two teachers, a double click, a deletion in another tab: the loser gets an
+  // answer it can show, never a 500.
+  it('answers simultaneous requests, and a deletion in between, without a 500', async () => {
+    const failed = new Set<string>();
+    const writes = routes.filter((r) => r.method !== 'GET' && !['POST /api/auth/logout', 'POST /api/admin/self-test'].includes(name(r)));
+    for (const r of writes) {
+      const w = await setup();
+      const body = bodies(w)[name(r)];
+      const p = params(w, r.path);
+      const client = r.path.startsWith('/api/student/tasks') || r.path.endsWith('/submit') && !r.path.includes('practice')
+        ? w.student2 : forStudents(r.path) ? w.student : w.teacher;
+      const send = async () => {
+        const { status, text } = await call(client, r.method, fill(r.path, p), body);
+        if (status >= 500) failed.add(`${name(r)} → ${status} ${text.slice(0, 80)}`);
+      };
+      await Promise.all([send(), send(), send(), send()]);
+      // What the route works on goes away while it runs.
+      const parents = [
+        /:(examId|taskId|submissionId|attemptId|claimId|testCaseId)/.test(r.path) && `/api/exams/${p.examId}`,
+        /:(taskId|testCaseId|claimId)/.test(r.path) && `/api/tasks/${p.taskId}`,
+        /:courseId|courses|students\/bulk|announcements/.test(r.path) && `/api/courses/${p.courseId}`,
+      ].filter((x) => typeof x === 'string');
+      for (const parent of parents.reverse()) await Promise.all([send(), call(w.teacher, 'DELETE', parent), send(), send()]);
+      await waitForGradingIdle();
+    }
+    expect([...failed]).toEqual([]);
   });
 });

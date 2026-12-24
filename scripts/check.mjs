@@ -62,6 +62,11 @@ function browserGroups() {
   return [shared, ...groups];
 }
 
+const integrationHalves = () => {
+  const files = readdirSync(path.join(root, 'server/test/integration')).filter((f) => f.endsWith('.test.ts'));
+  return [0, 1].map((n) => files.filter((_, i) => i % 2 === n).map((f) => `test/integration/${f}`));
+};
+
 if (!quick) {
   const db = await capture('docker', ['compose', 'ps', '--status', 'running', '--services']);
   if (!db.stdout.split('\n').includes('db') || !(await judgeHealthy())) {
@@ -86,7 +91,11 @@ if (ok && !quick) {
   if (ok) {
     await phase('結合テストとブラウザの検査', [
       // Each suite has its own database; the integration tests don't use the judge.
-      ['server-integration', 'npm run test:integration'],
+      ...integrationHalves().map((files, i) => [
+        `server-integration-${i + 1}`,
+        `npm --prefix server run test:integration -- ${files.join(' ')}`,
+        { TEST_DATABASE_URL: `postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_check${i + 1}_test` },
+      ]),
       ['server-judge', 'npm run test:judge'],
       ...browserGroups().map((group, i) => [
         `e2e-${i + 1}`,

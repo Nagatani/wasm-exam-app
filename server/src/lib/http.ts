@@ -53,6 +53,11 @@ export function isDbUnavailable(err: unknown): boolean {
   return err instanceof Error && DB_UNAVAILABLE_CODES.has(String((err as { code?: unknown }).code));
 }
 
+// A row refers to one that is gone (23503): the exam, task or class was
+// deleted between the request's checks and its write.
+export const DELETED_MEANWHILE_MESSAGE =
+  '対象のデータが、ほかの画面または担当者によって削除されたため、保存できませんでした。ページを開き直してください。';
+
 export const errorHandler: ErrorHandler = (err, req, res) => {
   // The client already went away (e.g. a run canceled while it waited for
   // the judge) or a response is under way: nothing useful can be sent.
@@ -69,6 +74,10 @@ export const errorHandler: ErrorHandler = (err, req, res) => {
   console.error(`[error] ${req.method} ${req.path}:`, err);
   if (isDbUnavailable(err)) {
     res.status(503).json({ error: DB_UNAVAILABLE_MESSAGE });
+    return;
+  }
+  if (err instanceof Error && (err as { code?: unknown }).code === '23503') {
+    res.status(409).json({ error: DELETED_MEANWHILE_MESSAGE });
     return;
   }
   res.status(500).json({ error: INTERNAL_ERROR_MESSAGE });
