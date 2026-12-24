@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSubmissionDetail } from '../api/exams';
 import { getTask } from '../api/tasks';
 import {
+  pickBalanced,
   sanitizeSubmissionForMisconception,
   type AnonymizedFailureSample,
   type AnonymizedStatusCounts,
@@ -28,6 +29,7 @@ const MAX_FETCHED_NON_AC_STUDENTS = 12;
 export interface AiMisconceptionPanelProps {
   examId: string;
   tasks: TaskResultColumn[];
+  // Those who took it: nobody absent counts as 未提出.
   students: StudentResultRow[];
 }
 
@@ -112,12 +114,12 @@ export function AiMisconceptionPanel({
     try {
       // Collect up to MAX_FETCHED_NON_AC_STUDENTS non-AC submitters for this task
       // and strip all personal identifiers before anything reaches the model.
-      const nonAcStudents = students
-        .filter((s) => {
-          const cell = s.results.find((r) => r.taskId === task.id);
-          return cell?.status != null && cell.status !== 'AC';
-        })
-        .slice(0, MAX_FETCHED_NON_AC_STUDENTS);
+      const statusOf = (s: StudentResultRow) => s.results.find((r) => r.taskId === task.id)?.status ?? '';
+      const nonAcStudents = pickBalanced(
+        students.filter((s) => statusOf(s) !== '' && statusOf(s) !== 'AC'),
+        statusOf,
+        MAX_FETCHED_NON_AC_STUDENTS,
+      );
 
       const samples: AnonymizedFailureSample[] = [];
       let detectedLanguage: Language | undefined;

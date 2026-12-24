@@ -66,9 +66,10 @@ function practiceSortValue(key: PracticeSortKey, s: PracticeStudentRow): string 
 }
 
 // Every 30s while the class is on it (someone submitted in the last hour).
-function refreshInterval(stats: PracticeStats): number | null {
+// While students work, else rarely: enough to notice the first submission.
+function refreshInterval(stats: PracticeStats): number {
   const hourAgo = Date.now() - 60 * 60_000;
-  return stats.students.some((s) => s.lastSubmittedAt && Date.parse(s.lastSubmittedAt) > hourAgo) ? 30_000 : null;
+  return stats.students.some((s) => s.lastSubmittedAt && Date.parse(s.lastSubmittedAt) > hourAgo) ? 30_000 : 180_000;
 }
 
 // One student × task cell: solved ✓ / tried-but-not-solved ✗ (with count) / untouched.
@@ -144,6 +145,7 @@ function HistoryPanel({
   examId,
   student,
   taskId,
+  version,
   feedback,
   readOnly,
   onClose,
@@ -151,6 +153,8 @@ function HistoryPanel({
   examId: string;
   student: PracticeStudentRow;
   taskId: string;
+  // Changes when the cell has other submissions or verdicts than before.
+  version: string;
   feedback: FeedbackDrafts;
   readOnly: boolean;
   onClose: () => void;
@@ -160,11 +164,14 @@ function HistoryPanel({
   const [openId, setOpenId] = useState<string | null>(null);
   // The submission compared with the one before it.
   const [diffIndex, setDiffIndex] = useState<number | null>(null);
+  // Shown data isn't replaced under the reader: a newer version is offered.
+  const [shownVersion, setShownVersion] = useState(version);
 
   useOnChange(`${examId}/${student.id}/${taskId}`, () => {
     setHistory(null);
     setError(null);
     setDiffIndex(null);
+    setShownVersion(version);
   });
   useEffect(() => {
     // A quick click on another cell: the slower answer for the previous one
@@ -182,7 +189,7 @@ function HistoryPanel({
     return () => {
       cancelled = true;
     };
-  }, [examId, student.id, taskId]);
+  }, [examId, student.id, taskId, shownVersion]);
 
   return (
     <section className="rounded-lg border border-accent-soft bg-surface p-4" aria-label="提出履歴">
@@ -200,6 +207,18 @@ function HistoryPanel({
           ✕
         </button>
       </div>
+      {version !== shownVersion && (
+        <button
+          type="button"
+          className="btn btn--sm mb-2"
+          onClick={() => {
+            setDiffIndex(null);
+            setShownVersion(version);
+          }}
+        >
+          新しい提出・結果があります。読み込む
+        </button>
+      )}
       <ErrorText className="text-sm">{error}</ErrorText>
       {!history && !error && <p className="text-sm text-muted">読み込み中...</p>}
       {history && (
@@ -354,7 +373,11 @@ export function PracticeStatsPage() {
   useUnsavedGuard(feedback.dirty);
   const beforeNavigate = confirmLeaveIfDirty(feedback.dirty);
   const [selected, setSelected] = useState<{ studentId: string; taskId: string } | null>(null);
-  const regrade = useRegradeJob(examId, stats?.exam.canEdit ?? false, () => void reload());
+  const [regradeCount, setRegradeCount] = useState(0);
+  const regrade = useRegradeJob(examId, stats?.exam.canEdit ?? false, () => {
+    setRegradeCount((n) => n + 1);
+    void reload();
+  });
   const [confirmRegrade, setConfirmRegrade] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -622,6 +645,7 @@ export function PracticeStatsPage() {
                       examId={examId}
                       student={s}
                       taskId={selected.taskId}
+                      version={`${s.tasks.find((t) => t.taskId === selected.taskId)?.submissionCount}|${regradeCount}`}
                       feedback={feedback}
                       readOnly={!stats.exam.canEdit}
                       onClose={() => setSelected(null)}

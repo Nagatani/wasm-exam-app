@@ -157,8 +157,8 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
 
         const avgScore = submittedCount > 0 ? Math.round((scoreSum / submittedCount) * 10) / 10 : null;
         const avgRate =
-          avgScore !== null && totalPoints > 0
-            ? Math.round((avgScore / totalPoints) * 1000) / 10
+          submittedCount > 0 && totalPoints > 0
+            ? Math.round((scoreSum / submittedCount / totalPoints) * 1000) / 10
             : null;
         const targeted = audienceSize(targetStudents, (id) => Boolean(submittedMap?.has(id) || gradingSet?.has(id)));
         const submissionRate = targeted > 0 ? Math.round((submittedCount / targeted) * 1000) / 10 : 0;
@@ -172,6 +172,7 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
           gradingCount,
           avgScore,
           avgRate,
+          targetedCount: targeted,
           submissionRate,
         };
       });
@@ -202,6 +203,7 @@ export async function getTeacherDashboard(): Promise<TeacherDashboardSummary> {
           totalPoints,
           activeStudentCount,
           completedStudentCount,
+          targetedCount: targeted,
           avgProgressRate,
           totalSubmissions,
         };

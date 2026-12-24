@@ -412,6 +412,8 @@ export interface PracticeSubmission {
   overallStatus: SubmissionStatus;
   score: number;
   submittedAt: Date;
+  // When the settings it was judged with were read; null on older rows.
+  gradedAt: Date | null;
   // A regrade's verdict beside the original one (lib/regrade.ts).
   regradedStatus: SubmissionStatus | null;
   regradedScore: number | null;

@@ -119,7 +119,7 @@ export function ClassOverview({ dashboard, wide = false }: { dashboard: TeacherD
                   ? `${ex.avgRate}%（平均 ${ex.avgScore}/${ex.totalPoints}点）`
                   : '提出者なし',
               secondaryValue: ex.submissionRate,
-              secondaryLabel: `${ex.submissionRate}%（${ex.submittedCount}/${selectedCourse.studentCount}人${ex.gradingCount > 0 ? `・採点中 ${ex.gradingCount}人` : ''}）`,
+              secondaryLabel: `${ex.submissionRate}%（${ex.submittedCount}/${ex.targetedCount}人${ex.gradingCount > 0 ? `・採点中 ${ex.gradingCount}人` : ''}）`,
               href: `/teacher/exams/${ex.id}/results`,
               statusBadge: ex.gradingCount > 0 ? `採点中 ${ex.gradingCount}` : undefined,
             }))}
@@ -154,7 +154,7 @@ export function ClassOverview({ dashboard, wide = false }: { dashboard: TeacherD
                     size="sm"
                   />
                   <p className="mt-1.5 text-xs text-muted">
-                    取り組み {p.activeStudentCount}/{selectedCourse.studentCount}人 ・ 全問正解{' '}
+                    取り組み {p.activeStudentCount}/{p.targetedCount}人 ・ 全問正解{' '}
                     {p.completedStudentCount}人 ・ 提出 {p.totalSubmissions}回
                   </p>
                 </li>

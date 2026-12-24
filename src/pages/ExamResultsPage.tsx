@@ -298,7 +298,7 @@ export function ExamResultsPage() {
               <AiMisconceptionPanel
                 examId={examId!}
                 tasks={results.tasks}
-                students={results.students}
+                students={results.students.filter((s) => s.enrolled && s.lastSubmittedAt !== null)}
               />
             </Suspense>
           </ErrorBoundary>

@@ -175,7 +175,7 @@ npm run docs:screenshots
 | `deploy-containers` | 運用構成B を起動して同じ確認。judge が外部に接続できないこと、コンテナを作り直しても画像の保存先とアカウントが残ることも確認 |
 | `e2e` | 4つに分けて同時に実行する `e2e-part` の結果のまとめ。`e2e-part` は judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
 
-このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、`server-newest-postgres` 以外の5つのジョブの成功が必要です。
+このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージに GitHub が成功を求めるのは、`frontend`・`server`・`judge`・`docker`・`e2e` の5つです（ブランチ保護の設定）。`deploy-host`・`deploy-containers`・`server-newest-postgres` は必須ではないので、失敗していないかをマージの前に見てください。
 
 ## 依存の更新
 

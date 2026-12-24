@@ -98,8 +98,8 @@ services:
       # published port — keep this in sync if you ever rename the service
       # above. Anything set for JUDGE_URL in server/.env.prod.docker is
       # overridden by this. One judge; scale it with JUDGE_CPUS /
-      # JUDGE_MAX_CONCURRENT (rule of thumb: JUDGE_MEM_LIMIT ≈ 0.4g per
-      # concurrent run + 0.5g).
+      # JUDGE_MAX_CONCURRENT (rule of thumb: JUDGE_MEM_LIMIT ≈ 0.3g per
+      # concurrent run + 0.4g).
       JUDGE_URL: http://judge:8080
       # Same value as the judge's JUDGE_MAX_CONCURRENT — always in step.
       JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-${JUDGE_MAX_CONCURRENT:-2}}

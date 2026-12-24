@@ -66,3 +66,35 @@ export async function anonymizeUser(userId: string): Promise<string> {
   });
   return studentNumber;
 }
+
+// Where people write freely; none of it is changed.
+const FREE_TEXT: Record<string, string[]> = {
+  submissions: ['code'],
+  practice_submissions: ['code'],
+  task_drafts: ['code'],
+  submission_feedback: ['comment'],
+  practice_feedback: ['comment'],
+  exam_attempts: ['feedback'],
+  code_claims: ['code', 'note', 'reply', 'original'],
+  exam_notices: ['body'],
+  announcements: ['body'],
+};
+
+/** How many rows of each free text still hold one of these numbers or names. */
+export async function remainingMentions(targets: AnonymizeTarget[]): Promise<{ column: string; rows: number }[]> {
+  const words = targets
+    .flatMap((t) => [t.studentNumber, t.displayName, t.displayName.replace(/\s+/g, '')])
+    .filter((w) => w !== '' && w !== ANONYMOUS_NAME)
+    .map((w) => w.toLowerCase());
+  if (words.length === 0) return [];
+  const found: { column: string; rows: number }[] = [];
+  for (const [table, columns] of Object.entries(FREE_TEXT)) {
+    for (const column of columns) {
+      const [{ rows }] = await sql<{ rows: number }[]>`
+        SELECT count(*)::int AS rows FROM ${sql(table)} t
+        WHERE EXISTS (SELECT 1 FROM unnest(${words}::text[]) w WHERE position(w IN lower(t.${sql(column)}::text)) > 0)`;
+      if (rows > 0) found.push({ column: `${table}.${column}`, rows });
+    }
+  }
+  return found;
+}

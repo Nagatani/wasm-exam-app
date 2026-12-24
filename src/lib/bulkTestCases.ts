@@ -48,21 +48,22 @@ function limitsOf(time: unknown, memory: unknown): Pick<BulkTestCase, 'timeLimit
   };
 }
 
-// Bulk import format: cases separated by a line that is exactly `===`; within
-// a case, input and expected are separated by the first line that is exactly
+// Bulk import format: cases separated by a line `===`; within
+// a case, input and expected are separated by the first line
 // `---` (either side may be empty); a first line of exactly `@sample` marks
 // the case as a sample. Line endings are normalized to \n first (a file
 // saved on Windows would otherwise keep \r inside every value).
 export function parseBulkCases(text: string): BulkTestCase[] {
   const blocks: string[][] = [[]];
   for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-    if (line === '===') blocks.push([]);
+    if (line.trimEnd() === '===') blocks.push([]);
     else blocks[blocks.length - 1].push(line);
   }
   return blocks
     .map((lines) => {
-      // Trailing whitespace (incl. blank lines) of a case is dropped.
-      const end = lines.join('\n').replace(/\s+$/, '');
+      // Blank lines before a case, and whitespace after it, are dropped.
+      const start = lines.findIndex((l) => l.trim() !== '');
+      const end = lines.slice(Math.max(start, 0)).join('\n').replace(/\s+$/, '');
       return end === '' ? null : end.split('\n');
     })
     .filter((lines): lines is string[] => lines !== null)
@@ -73,7 +74,7 @@ export function parseBulkCases(text: string): BulkTestCase[] {
         isSample = true;
         body = body.slice(1);
       }
-      const sep = body.indexOf('---');
+      const sep = body.findIndex((l) => l.trimEnd() === '---');
       if (sep === -1) return { input: body.join('\n'), expectedOutput: '', isSample };
       return {
         input: body.slice(0, sep).join('\n'),

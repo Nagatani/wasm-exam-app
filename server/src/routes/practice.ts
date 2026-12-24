@@ -310,6 +310,8 @@ const submitCodeSchema = z.object({ code: codeField });
 
 practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
   const userId = req.user!.id;
+  // Before the task is read: an edit while the judge runs makes this stale.
+  const [{ now: gradedAt }] = await sql<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
   const task = await loadPracticeTask(req.params.taskId, userId);
   if (!task) {
     res.status(404).json({ error: '問題が見つかりません。' });
@@ -329,6 +331,7 @@ practiceRouter.post('/tasks/:taskId/submit', async (req, res) => {
       results: resultsToStore(verdict.results) as never,
       overallStatus: verdict.overallStatus,
       score: verdict.score,
+      gradedAt,
     })}
     RETURNING "submittedAt"`;
 

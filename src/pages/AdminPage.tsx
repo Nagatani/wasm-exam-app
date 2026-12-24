@@ -134,6 +134,8 @@ function GradingBacklogPanel({ health, onRetried }: { health: ServiceHealth; onR
 function ServiceStatus() {
   const [health, setHealth] = useState<ServiceHealth | null>(null);
   const [failed, setFailed] = useState(false);
+  // This device's clock minus the server's.
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
@@ -142,6 +144,7 @@ function ServiceStatus() {
         .then((h) => {
           setHealth(h);
           setFailed(false);
+          if (h.serverNow) setClockOffsetMs(Date.now() - Date.parse(h.serverNow));
         })
         .catch(() => setFailed(true));
     tick();
@@ -172,6 +175,17 @@ function ServiceStatus() {
           {word[health.judge] ?? health.judge}
         </span>
       </div>
+
+      {Math.abs(health.dbClockOffsetMs ?? 0) > 2_000 && (
+        <p role="alert" className="callout callout--warning px-3 py-2">
+          サーバーと DB の時計が {Math.round(Math.abs(health.dbClockOffsetMs!) / 1000)} 秒ずれています。両方の時刻合わせ（NTP）を確認してください。
+        </p>
+      )}
+      {Math.abs(clockOffsetMs) > 10_000 && (
+        <p role="alert" className="callout callout--warning px-3 py-2">
+          サーバーとこの PC の時計が {Math.round(Math.abs(clockOffsetMs) / 1000)} 秒ずれています。試験の開始と終了はサーバーの時計で決まります。どちらが正しいか確認してください。
+        </p>
+      )}
 
       <GradingBacklogPanel health={health} onRetried={() => setReloads((n) => n + 1)} />
 

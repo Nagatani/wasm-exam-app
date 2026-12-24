@@ -268,3 +268,18 @@ export function buildMisconceptionUserPrompt(
       ),
   );
 }
+
+/** Up to `max` of `items`, taken from each kind in turn — not all of the commonest, or of the first students. */
+export function pickBalanced<T>(items: readonly T[], kindOf: (item: T) => string, max: number): T[] {
+  const byKind = new Map<string, T[]>();
+  for (const item of items) {
+    const kind = kindOf(item);
+    byKind.set(kind, [...(byKind.get(kind) ?? []), item]);
+  }
+  const kinds = [...byKind.values()];
+  const picked: T[] = [];
+  for (let i = 0; picked.length < max && kinds.some((k) => i < k.length); i++) {
+    for (const kind of kinds) if (i < kind.length && picked.length < max) picked.push(kind[i]!);
+  }
+  return picked;
+}

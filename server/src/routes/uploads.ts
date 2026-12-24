@@ -50,10 +50,15 @@ uploadsRouter.post('/', async (req, res) => {
   // Server-generated filename — never derived from any client-supplied
   // filename, so there's no path-traversal or extension-spoofing surface.
   const filename = `${crypto.randomUUID()}${ext}`;
+  const file = path.join(UPLOADS_DIR, filename);
   try {
-    await fs.writeFile(path.join(UPLOADS_DIR, filename), image);
+    await fs.writeFile(file, image);
     res.status(201).json({ url: `${UPLOADS_URL_PREFIX}/${filename}` });
-  } catch {
-    res.status(500).json({ error: 'アップロードに失敗しました。' });
+  } catch (err) {
+    console.error('upload: could not save the image:', err);
+    await fs.rm(file, { force: true }).catch(() => {});
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    const reason = code === 'ENOSPC' ? 'サーバーの空き容量が足りません。' : ['EACCES', 'EPERM', 'EROFS'].includes(code) ? 'サーバーの保存先に書き込めません。' : '';
+    res.status(500).json({ error: `アップロードに失敗しました。${reason && `${reason}サーバーの管理者に連絡してください。`}` });
   }
 });

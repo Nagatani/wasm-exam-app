@@ -51,7 +51,23 @@ except NameError:
     import builtins
     __bd__ = builtins.__dict__
     __b0__ = __bd__.copy()
-import sys, os, io, traceback, linecache
+import sys, os, io, gc, atexit, traceback, linecache
+class __Buffer__(io.BytesIO):
+    # A program may close its stdout; what it printed still counts.
+    def close(self):
+        pass
+def __text__(data=b""):
+    return io.TextIOWrapper(__Buffer__(data), encoding="utf-8", errors="surrogatepass", newline="\\n")
+def __printed__(stream):
+    try:
+        stream.flush()
+    except ValueError:
+        pass  # closed
+    data = stream.buffer.getvalue()
+    try:
+        return data.decode("utf-8", "surrogatepass")
+    except UnicodeDecodeError:
+        return data.decode("utf-8", "replace")
 def __clean__():
     os.chdir("/home/pyodide")
     sys.setrecursionlimit(1000)
@@ -70,18 +86,32 @@ def __clean__():
                 except OSError:
                     pass
 __clean__()
-__out__, __err__ = io.StringIO(), io.StringIO()
+atexit._clear()
+__ns__ = {"__name__": "__main__"}
+__out__, __err__ = __text__(), __text__()
 __saved__ = (sys.stdin, sys.stdout, sys.stderr)
-sys.stdin, sys.stdout, sys.stderr = io.StringIO(__stdin__), __out__, __err__
+sys.stdin, sys.stdout, sys.stderr = __text__(__stdin__.encode("utf-8", "surrogatepass")), __out__, __err__
 linecache.cache["main.py"] = (len(__src__), None, __src__.splitlines(True), "main.py")
 __ok__ = True
 __oom__ = False
 # Freed on a MemoryError: reporting it needs memory, too.
 __reserve__ = bytearray(4_000_000)
+def __finish__():
+    # What CPython does at exit, while the output is still collected: atexit's
+    # functions, then the program's names, private ones first (\`__del__\`).
+    try:
+        atexit._run_exitfuncs()
+    except BaseException:
+        pass
+    names = [n for n in __ns__ if n != "__builtins__"]
+    for name in [n for n in names if n[:1] == "_"] + [n for n in names if n[:1] != "_"]:
+        __ns__[name] = None
+    __ns__.clear()
+    gc.collect()
 def __report__(e):
     traceback.print_exception(type(e), e, e.__traceback__.tb_next if e.__traceback__ else None, file=__err__)
 try:
-    exec(compile(__src__, "main.py", "exec"), {"__name__": "__main__"})
+    exec(compile(__src__, "main.py", "exec"), __ns__)
 except SystemExit as __e__:
     # Like CPython's exit status: None / 0 is success; any other int, or a
     # message (printed to stderr), is a failure — a runtime error, as a
@@ -101,8 +131,14 @@ except BaseException as __e__:
     __report__(__e__)
 finally:
     __reserve__ = None
+    try:
+        __finish__()
+    except BaseException as __e__:
+        __ok__ = False
+        __oom__ = __oom__ or isinstance(__e__, MemoryError)
+        __report__(__e__)
     sys.stdin, sys.stdout, sys.stderr = __saved__
-__result__ = [__ok__, __out__.getvalue(), __err__.getvalue(), __oom__]
+__result__ = [__ok__, __printed__(__out__), __printed__(__err__), __oom__]
 `;
 
 // Syntax check only (a SyntaxError here is reported as a compile error), in
@@ -133,7 +169,17 @@ export function checkPythonSyntax(py, source) {
 
 export function runPythonProgram(py, source, stdin) {
   py.globals.set('__src__', source ?? '');
-  py.globals.set('__stdin__', typeof stdin === 'string' ? stdin : '');
+  const input = typeof stdin === 'string' ? stdin : '';
+  py.globals.set('__stdin__', input);
+  // The same input on file descriptor 0, for open(0) and os.read(0, …).
+  let rest = input;
+  py.setStdin({
+    stdin: () => {
+      const chunk = rest;
+      rest = '';
+      return chunk === '' ? null : chunk;
+    },
+  });
   try {
     py.runPython(RUN_TEMPLATE);
     const proxy = py.globals.get('__result__');

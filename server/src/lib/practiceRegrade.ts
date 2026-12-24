@@ -11,9 +11,9 @@ export const isRegradeTarget = (db: Db) => db`(
     WHERE n."taskId" = p."taskId" AND n."studentId" = p."studentId"
       AND (n."submittedAt", n.id) > (p."submittedAt", p.id)))`;
 
-// Judged before the task `t`'s settings last changed. A submission is judged
-// as it arrives, so its time stands for the judging's.
-export const isStale = (db: Db) => db`COALESCE(p."regradedAt", p."submittedAt") < t."gradingChangedAt"`;
+// Judged before the task `t`'s settings last changed. Rows from
+// before "gradedAt" only have the time they arrived.
+export const isStale = (db: Db) => db`COALESCE(p."regradedAt", p."gradedAt", p."submittedAt") < t."gradingChangedAt"`;
 
 /** The submission columns of a history: the verdict that counts now. */
 export const historyColumns = (db: Db) => db`

@@ -136,7 +136,8 @@ console.log(doubled);
 | 初回の読み込み | Pyodide 約10MB を初回のみ取得 |
 | コンパイルエラー | 構文エラーのみ（実行前に `compile()` で検出。`File "main.py", line 2` と該当行・`^`、`SyntaxError: …` を表示） |
 
-- 標準入出力は通常どおり `input()` / `print()` / `sys.stdin` / `sys.stdout`。
+- 標準入出力は通常どおり `input()` / `print()` / `sys.stdin` / `sys.stdout`。`sys.stdin.buffer`・`sys.stdout.buffer`・`open(0)` も使えます。
+- プログラムの終わりに、`atexit` に登録した関数と、残っているオブジェクトの `__del__` も実行します。その出力も採点の対象です。
 - 使えるのは **Python 標準ライブラリのみ**です。`pip` / `micropip` は無効で、`numpy` などは読み込めません。ネットワークも使えません。
 - `sys.exit()` / `sys.exit(0)` での終了は正常終了です。`sys.exit(1)` のように 0 以外の値や、`exit("メッセージ")` のように文字列を渡した終了は、他の言語の 0 以外の終了コードと同じく RE になります（文字列は標準エラーに出ます）。
 - 例外が送出されると、トレースバックが標準エラーに出て RE になります。トレースバックは `python main.py` で実行したときと同じ形で、各行のコードと `~~^^` の印が付きます（実行環境の内部の行は含みません）。

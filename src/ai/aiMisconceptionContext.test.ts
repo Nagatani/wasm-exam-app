@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  pickBalanced,
   buildMisconceptionSystemPrompt,
   buildMisconceptionUserPrompt,
   clusterAnonymizedSamples,
@@ -221,4 +222,11 @@ describe('buildMisconceptionUserPrompt with the statement', () => {
     assert.ok(estimateTokens(system) + estimateTokens(prompt) <= promptBudget(700));
     assert.ok(prompt.includes('サンプル】なし'));
   });
+});
+
+it('pickBalanced takes from every kind in turn', () => {
+  const pick = (items: string, max: number) => pickBalanced([...items], (c) => c.toLowerCase(), max).join('');
+  assert.equal(pick('aaaabbc', 5), 'abcab');
+  assert.equal(pick('aa', 5), 'aa');
+  assert.equal(pick('', 5), '');
 });
