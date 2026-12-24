@@ -280,11 +280,11 @@ sudo ufw enable
 - `scripts/lan.sh compose down -v` は、**DB・画像・CA をすべて消します**。実行しないでください。
 - 実行環境（Pyodide・Monaco・clang）もサーバーから配信するので、生徒の PC はインターネットに出られなくても使えます。サーバーも出られない場合は、[別の PC でイメージを作って運びます](#インターネットにつながらない-lan-で使う)。
 - 構成A・構成B のデータは引き継ぎません。移すときは、元の環境でバックアップを取り、`scripts/lan.sh restore` で戻します。
-- 動作は Linux で確認しています。Docker Desktop（macOS・Windows）で動かす場合は、[IP アドレスが記録されません](#docker-desktop-で動かす場合)。
+- 動作は、Linux（自動テスト）と、Windows の Docker Desktop（実機で、構築から HTTPS での接続まで）で確認しています。Docker Desktop（macOS・Windows）で動かす場合は、[IP アドレスが記録されません](#docker-desktop-で動かす場合)。
 
 #### Windows で動かす場合
 
-`scripts/lan.sh` の代わりに `scripts\lan.cmd` を使います。同じ処理を小さなコンテナの中で実行するので、bash や WSL の操作、Node.js は要りません。
+Windows の Docker Desktop で動作を確認しています。`scripts/lan.sh` の代わりに `scripts\lan.cmd` を使います。同じ処理を小さなコンテナの中で実行するので、bash や WSL の操作、Node.js は要りません。
 
 1. [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) を入れて起動します（Linux コンテナのまま使います）。組織の規模や種類によっては有償の契約が必要なので、利用条件を確認してください。
 2. [Git for Windows](https://git-scm.com/downloads/win) などで取得し、起動します。
