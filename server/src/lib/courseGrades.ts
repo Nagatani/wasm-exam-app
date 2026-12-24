@@ -1,6 +1,7 @@
 import { sql } from './db.ts';
 import type { AttemptStatus, Course, ExamMode, ExamStatus } from './dbTypes.ts';
 import { notFound } from './http.ts';
+import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { groupBy } from './taskQueries.ts';
 import { toCsv, UTF8_BOM } from './csv.ts';
 import type * as Api from '../../../shared/apiTypes.js';
@@ -23,6 +24,9 @@ interface ItemRow {
   notYetOpen: boolean;
   taskCount: number;
   totalPoints: number;
+  staleCount: number;
+  pendingClaims: number;
+  gradingCount: number;
 }
 
 interface AttemptRow {
@@ -45,7 +49,14 @@ export async function getCourseGrades(courseId: string): Promise<CourseGrades> {
   const exams = await sql<ItemRow[]>`
     SELECT e.id, e.title, e.mode, e.status, COALESCE(e."opensAt" > now(), FALSE) AS "notYetOpen",
       (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount",
-      (SELECT COALESCE(sum(points), 0)::int FROM tasks t WHERE t."examId" = e.id) AS "totalPoints"
+      (SELECT COALESCE(sum(points), 0)::int FROM tasks t WHERE t."examId" = e.id) AS "totalPoints",
+      (SELECT count(*)::int FROM submissions s JOIN tasks t ON t.id = s."taskId"
+        WHERE t."examId" = e.id AND s."gradedAt" < t."gradingChangedAt")
+      + (SELECT count(*)::int FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
+        WHERE t."examId" = e.id AND ${isStale(sql)} AND ${isRegradeTarget(sql)}) AS "staleCount",
+      (SELECT count(*)::int FROM code_claims c JOIN exam_attempts a ON a.id = c."attemptId"
+        WHERE a."examId" = e.id AND c.status = 'PENDING') AS "pendingClaims",
+      (SELECT count(*)::int FROM exam_attempts a WHERE a."examId" = e.id AND a.status = 'GRADING') AS "gradingCount"
     FROM exams e
     WHERE e."courseId" = ${courseId} AND NOT e."isTrial"
       AND (e.status = 'PUBLISHED'

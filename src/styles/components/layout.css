@@ -128,33 +128,28 @@
 }
 
 /*
- * Menu button (MenuButton.tsx): .menu wraps the trigger and the popup;
- * __popup--start / --end aligns the popup with the trigger's left / right.
+ * Menu button (MenuButton.tsx): .menu wraps the trigger and the popup, a
+ * popover (in the top layer) that the component places beside the trigger.
  */
 @layer components {
   .menu {
-    position: relative;
     display: inline-block;
   }
   .menu__popup {
-    position: absolute;
-    top: calc(100% + var(--space-1));
+    position: fixed;
+    inset: auto;
     z-index: 30;
+    overflow-y: auto;
     display: flex;
     min-width: 12rem;
     max-width: min(22rem, calc(100vw - 2rem));
     flex-direction: column;
+    margin: 0;
     padding: var(--space-1);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background-color: var(--color-surface);
     box-shadow: var(--shadow-xl);
-  }
-  .menu__popup--start {
-    left: 0;
-  }
-  .menu__popup--end {
-    right: 0;
   }
   .menu__item {
     display: flex;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ApiError } from '../api/client';
 import { downloadCourseGradesCsv, getCourseGrades } from '../api/courses';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorText } from '../components/ErrorText';
 import { HelpPopover } from '../components/HelpPopover';
@@ -15,7 +16,7 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { TopBar } from '../components/layout/TopBar';
 import { usePolledData } from '../hooks/usePolledData';
 import { useUrlParams } from '../hooks/useUrlParams';
-import { filterGradeRows, gradeSortValue, isGradeSortKey, type GradeSortKey } from '../lib/courseGradesView';
+import { filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons, type GradeSortKey } from '../lib/courseGradesView';
 import { NO_VALUE } from '../lib/noValue';
 import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
@@ -38,6 +39,7 @@ export function CourseGradesPage() {
   const query = params.get('q') ?? '';
   const missingOnly = params.get('missing') === '1';
   const sort = useMemo(() => sortFromParam(params.get('sort'), isGradeSortKey), [params]);
+  const [csvConfirmOpen, setCsvConfirmOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
@@ -54,6 +56,10 @@ export function CourseGradesPage() {
     { label: '成績一覧' },
   ];
   if (!data) return error ? <PageError message={error} breadcrumbs={crumbs} /> : <PageSkeleton />;
+
+  const unsettled = data.items
+    .map((item) => ({ item, reasons: unsettledReasons(item) }))
+    .filter(({ reasons }) => reasons.length > 0);
 
   function handleSort(key: GradeSortKey) {
     const first = key === 'studentNumber' || key === 'displayName' ? 'asc' : 'desc';
@@ -84,13 +90,41 @@ export function CourseGradesPage() {
           actions={
             <>
               <RefreshButton updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void reload()} />
-              <button type="button" className="btn" disabled={downloading} onClick={() => void handleDownload()}>
+              <button type="button" className="btn" disabled={downloading} onClick={() => (unsettled.length > 0 ? setCsvConfirmOpen(true) : void handleDownload())}>
                 {downloading ? 'ダウンロード中...' : 'CSVダウンロード'}
               </button>
             </>
           }
         />
         <ErrorText className="mb-4 text-sm">{downloadError ?? error}</ErrorText>
+
+        {unsettled.length > 0 && (
+          <div className="callout callout--warning mb-4 text-sm" role="status">
+            <p className="font-bold">⚠ 点数がまだ変わる可能性がある試験・演習があります</p>
+            <ul className="mt-1 list-disc pl-5">
+              {unsettled.map(({ item, reasons }) => (
+                <li key={item.id}>
+                  <Link to={`/teacher/exams/${item.id}/${item.mode === 'EXAM' ? 'results' : 'practice-stats'}`} className="link">
+                    {item.title}
+                  </Link>
+                  ：{reasons.join('、')}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <ConfirmDialog
+          open={csvConfirmOpen}
+          tone="primary"
+          title="点数が確定していない試験・演習があります"
+          message={`${unsettled.map(({ item, reasons }) => `「${item.title}」：${reasons.join('、')}`).join('　')}　このままCSVをダウンロードしますか？（いまの点数で出力します）`}
+          confirmLabel="ダウンロードする"
+          onConfirm={() => {
+            setCsvConfirmOpen(false);
+            void handleDownload();
+          }}
+          onCancel={() => setCsvConfirmOpen(false)}
+        />
 
         {data.items.length === 0 ? (
           <EmptyState message="このクラスには、公開した試験・演習がまだありません。" />
@@ -138,8 +172,8 @@ export function CourseGradesPage() {
                       {data.items.map((item) => (
                         <SortHeader<GradeSortKey>
                           key={item.id}
-                          label={shorten(item.title)}
-                          title={`${item.title}（${item.mode === 'EXAM' ? `試験・${item.totalPoints}点` : `演習・${item.taskCount}問`}${item.published ? '' : '・非公開'}）`}
+                          label={`${unsettledReasons(item).length > 0 ? '⚠ ' : ''}${shorten(item.title)}`}
+                          title={`${[item.title, ...unsettledReasons(item)].join('・')}（${item.mode === 'EXAM' ? `試験・${item.totalPoints}点` : `演習・${item.taskCount}問`}${item.published ? '' : '・非公開'}）`}
                           sortKey={`item:${item.id}`}
                           align="end"
                           sort={sort}

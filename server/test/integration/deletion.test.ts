@@ -61,7 +61,7 @@ describe('deleting a task or exam students have answered', () => {
     const { client: student, userId: studentId } = await signup('s001');
     const { examId, tasks } = await createExam(teacher, { tasks: [{ points: 10 }, { points: 5 }] });
     const none = { students: 0, submissions: 0 };
-    expect((await teacher.get(`/api/exams/${examId}/deletion-impact`)).body).toEqual(none);
+    expect((await teacher.get(`/api/exams/${examId}/deletion-impact`)).body).toEqual({ ...none, answering: 0 });
     expect((await teacher.get(`/api/tasks/${tasks[0].id}/deletion-impact`)).body).toEqual(none);
 
     await student.post(`/api/student/exams/${examId}/attempts`);
@@ -72,7 +72,7 @@ describe('deleting a task or exam students have answered', () => {
     expect((await teacher.get(`/api/tasks/${tasks[0].id}/deletion-impact`)).body).toEqual({ students: 1, submissions: 0 });
     await submitAndGrade(student, examId);
     expect((await one('exam_attempts', { studentId })).score).toBe(15);
-    expect((await teacher.get(`/api/exams/${examId}/deletion-impact`)).body).toEqual({ students: 1, submissions: 2 });
+    expect((await teacher.get(`/api/exams/${examId}/deletion-impact`)).body).toEqual({ students: 1, submissions: 2, answering: 0 });
     expect((await student.get(`/api/exams/${examId}/deletion-impact`)).status).toBe(403);
 
     await teacher.delete(`/api/tasks/${tasks[0].id}`);

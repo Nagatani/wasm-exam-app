@@ -143,6 +143,11 @@ export interface CourseGradeItem {
   // Of the enrolled students, in %: the scores of those who have one, or
   // everyone's solved tasks (practice).
   averageRate: number | null;
+  // Why the scores may still change: submissions graded before the task's
+  // settings changed, 未保存コードの申告 without a decision, attempts being graded.
+  staleCount: number;
+  pendingClaims: number;
+  gradingCount: number;
 }
 
 export interface CourseGradeCell<Time = string> {

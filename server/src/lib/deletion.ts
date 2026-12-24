@@ -12,8 +12,13 @@ export interface DeletionImpact {
   submissions: number;
 }
 
-export async function examDeletionImpact(examId: string): Promise<DeletionImpact> {
-  const [impact] = await sql<DeletionImpact[]>`
+export interface ExamDeletionImpact extends DeletionImpact {
+  /** Students answering right now (also asked before unpublishing). */
+  answering: number;
+}
+
+export async function examDeletionImpact(examId: string): Promise<ExamDeletionImpact> {
+  const [impact] = await sql<ExamDeletionImpact[]>`
     SELECT
       (SELECT count(*)::int FROM (
         SELECT "studentId" FROM exam_attempts WHERE "examId" = ${examId}
@@ -22,7 +27,8 @@ export async function examDeletionImpact(examId: string): Promise<DeletionImpact
       ) s) AS students,
       (SELECT count(*)::int FROM submissions WHERE "examId" = ${examId})
       + (SELECT count(*)::int FROM practice_submissions p JOIN tasks t ON t.id = p."taskId"
-         WHERE t."examId" = ${examId}) AS submissions`;
+         WHERE t."examId" = ${examId}) AS submissions,
+      (SELECT count(*)::int FROM exam_attempts WHERE "examId" = ${examId} AND status = 'IN_PROGRESS') AS answering`;
   return impact!;
 }
 

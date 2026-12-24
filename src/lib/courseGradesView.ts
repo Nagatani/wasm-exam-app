@@ -39,3 +39,12 @@ export function cellNote(item: CourseGradeItem, cell: CourseGradeCell): string |
       return null;
   }
 }
+
+/** What may still change an item's scores, in words; none when they are final. */
+export function unsettledReasons(item: Pick<CourseGradeItem, 'staleCount' | 'pendingClaims' | 'gradingCount'>): string[] {
+  return [
+    item.gradingCount > 0 && `採点中 ${item.gradingCount}件`,
+    item.staleCount > 0 && `設定の変更後に再採点していない提出 ${item.staleCount}件`,
+    item.pendingClaims > 0 && `未対応の申告 ${item.pendingClaims}件`,
+  ].filter((reason) => reason !== false);
+}

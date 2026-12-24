@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CourseGradeCell, CourseGradeItem, CourseGradeRow } from '../types/course';
-import { cellNote, cellRate, filterGradeRows, gradeSortValue, isGradeSortKey } from './courseGradesView.ts';
+import { cellNote, cellRate, filterGradeRows, gradeSortValue, isGradeSortKey, unsettledReasons } from './courseGradesView.ts';
 
 const item = (over: Partial<CourseGradeItem> = {}): CourseGradeItem => ({
   id: 'e1',
@@ -12,6 +12,9 @@ const item = (over: Partial<CourseGradeItem> = {}): CourseGradeItem => ({
   taskCount: 3,
   totalPoints: 30,
   averageRate: null,
+  staleCount: 0,
+  pendingClaims: 0,
+  gradingCount: 0,
   ...over,
 });
 const cell = (over: Partial<CourseGradeCell> = {}): CourseGradeCell => ({
@@ -59,4 +62,13 @@ test('sorting and filtering', () => {
   const rows = [row(), row({ id: 's2', studentNumber: 's002', displayName: '佐藤', missingCount: 1 })];
   assert.deepEqual(filterGradeRows(rows, '佐', false).map((r) => r.id), ['s2']);
   assert.deepEqual(filterGradeRows(rows, '', true).map((r) => r.id), ['s2']);
+});
+
+test('unsettledReasons: what may still change the scores', () => {
+  assert.deepEqual(unsettledReasons(item()), []);
+  assert.deepEqual(unsettledReasons(item({ staleCount: 2, pendingClaims: 1, gradingCount: 3 })), [
+    '採点中 3件',
+    '設定の変更後に再採点していない提出 2件',
+    '未対応の申告 1件',
+  ]);
 });

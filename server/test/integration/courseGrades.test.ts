@@ -6,6 +6,7 @@ import {
   draftBody,
   fakeJudge,
   fakeProgram,
+  one,
   resetDb,
   signup,
   signupTeacher,
@@ -143,5 +144,28 @@ describe('成績一覧 of a course', () => {
     }
     expect((await teacher.get(`/api/courses/${other}/grades`)).body).toMatchObject({ items: [], students: [] });
     expect((await teacher.get('/api/courses/nope/grades')).status).toBe(404);
+  });
+
+  it('says what may still change the scores', async () => {
+    const { teacher, a, b, courseId, exam, practice } = await setup();
+    const counts = async () =>
+      (await teacher.get(`/api/courses/${courseId}/grades`)).body.items.map((i: any) => [i.staleCount, i.pendingClaims, i.gradingCount]);
+    await take(a.client, exam, RIGHT);
+    await practise(a.client, practice.tasks[0], ['3', '30']);
+    expect(await counts()).toEqual([[0, 0, 0], [0, 0, 0]]);
+
+    // Settings changed after grading, a claim nobody decided, one being graded.
+    for (const id of [exam.tasks[0].id, practice.tasks[0].id]) await teacher.patch(`/api/tasks/${id}`, { points: 7 });
+    const claim = await a.client.post(`/api/student/exams/${exam.examId}/code-claims`, {
+      attemptId: (await one('exam_attempts', { studentId: a.userId })).id, taskId: exam.tasks[0].id, code: 'late', note: '', savedAt: new Date().toISOString(),
+    });
+    expect(claim.status).toBeLessThan(300);
+    fakeJudge.down = true;
+    await b.client.post(`/api/student/exams/${exam.examId}/attempts`);
+    await b.client.put(`/api/student/tasks/${exam.tasks[0].id}/draft`, draftBody(RIGHT));
+    await b.client.post(`/api/student/exams/${exam.examId}/submit`);
+    expect(await counts()).toEqual([[1, 1, 1], [1, 0, 0]]);
+    fakeJudge.down = false;
+    await waitForGradingIdle();
   });
 });

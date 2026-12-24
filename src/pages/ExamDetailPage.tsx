@@ -97,6 +97,8 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
   const [deletionImpact, setDeletionImpact] = useState<DeletionImpact | 'unknown' | null>(null);
   const [exporting, setExporting] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  // Asked before unpublishing: how many students are answering.
+  const [withdrawAnswering, setWithdrawAnswering] = useState<number | 'unknown' | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<TaskSummary | null>(null);
   const [taskToCopy, setTaskToCopy] = useState<TaskSummary | null>(null);
   const [distributing, setDistributing] = useState(false);
@@ -160,8 +162,22 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
     e.preventDefault();
     // Publishing is never blocked, only confirmed when it may be a slip.
     const publishing = exam?.status === 'PUBLISHED' && saved?.status !== 'PUBLISHED';
+    const withdrawing = exam?.mode === 'EXAM' && exam.status === 'DRAFT' && saved?.status === 'PUBLISHED';
     if (publishing && (errorCount > 0 || !exam.courseId)) setPublishConfirmOpen(true);
+    else if (withdrawing) void askWithdraw(exam.id);
     else void handleSave();
+  }
+
+  // Making an exam private stops everyone who is answering it.
+  async function askWithdraw(id: string) {
+    setSaving(true);
+    const answering = await getExamDeletionImpact(id).then(
+      (impact) => impact.answering ?? 0,
+      () => 'unknown' as const,
+    );
+    setSaving(false);
+    if (answering === 0) void handleSave();
+    else setWithdrawAnswering(answering);
   }
 
   async function handleSave() {
@@ -1057,6 +1073,22 @@ export function ExamDetailPage({ section = 'tasks' }: { section?: ExamDetailSect
             void handleSave();
           }}
           onCancel={() => setPublishConfirmOpen(false)}
+        />
+
+        <ConfirmDialog
+          open={withdrawAnswering !== null}
+          title="受験中の試験を非公開にする"
+          message={`${
+            withdrawAnswering === 'unknown'
+              ? '受験中の生徒がいるかどうかを確認できませんでした。'
+              : `いま ${withdrawAnswering} 人が受験中です。`
+          }非公開にすると、受験中の生徒は問題の表示・下書きの保存・提出ができなくなります（保存済みの下書きは残ります）。その間も制限時間は進み、時間切れになると保存済みの下書きで採点されます。非公開にしますか？`}
+          confirmLabel="非公開にする"
+          onConfirm={() => {
+            setWithdrawAnswering(null);
+            void handleSave();
+          }}
+          onCancel={() => setWithdrawAnswering(null)}
         />
 
         <ConfirmDialog

@@ -386,4 +386,6 @@ export interface TaskActivity extends Api.ActivitySummary {
 export interface DeletionImpact {
   students: number;
   submissions: number;
+  // An exam's: students answering right now.
+  answering?: number;
 }
