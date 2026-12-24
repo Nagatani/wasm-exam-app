@@ -10,6 +10,7 @@
 // is worked on.
 import type { ActivitySummary } from '../../../shared/apiTypes.js';
 import { z } from './schema.ts';
+import { notFound } from './http.ts';
 import { sql, type Db } from './db.ts';
 import type { ActivityEvent, ActivityEventType, ActivityLog } from './dbTypes.ts';
 
@@ -147,6 +148,12 @@ export async function recordActivity(
   });
 }
 
+// Gone right after the insert found it: the task or the attempt was deleted.
+function existing(row: ActivityLog | undefined): ActivityLog {
+  if (!row) throw notFound('問題または受験が見つかりません。');
+  return row;
+}
+
 async function lockedRow(tx: Db, scope: ActivityScope): Promise<ActivityLog> {
   if (scope.attemptId) {
     await tx`
@@ -155,7 +162,7 @@ async function lockedRow(tx: Db, scope: ActivityScope): Promise<ActivityLog> {
     const [row] = await tx<ActivityLog[]>`
       SELECT * FROM activity_logs WHERE "attemptId" = ${scope.attemptId} AND "taskId" = ${scope.taskId}
       FOR UPDATE`;
-    return row!;
+    return existing(row);
   }
   await tx`
     INSERT INTO activity_logs ${tx({ ...scope, attemptId: null })}
@@ -164,7 +171,7 @@ async function lockedRow(tx: Db, scope: ActivityScope): Promise<ActivityLog> {
     SELECT * FROM activity_logs
     WHERE "studentId" = ${scope.studentId} AND "taskId" = ${scope.taskId} AND "attemptId" IS NULL
     FOR UPDATE`;
-  return row!;
+  return existing(row);
 }
 
 // ---------------------------------------------------------------------------
