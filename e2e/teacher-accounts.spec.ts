@@ -85,7 +85,15 @@ test('a waiting password request shows on the dashboard; accounts are found by n
   const promote = page.getByRole('alertdialog', { name: '教員に昇格' });
   await expect(promote).toContainText('acct12（今は生徒）');
   await expect(promote).toContainText('取り消せません');
-  await promote.getByRole('button', { name: 'キャンセル' }).click();
+  await promote.getByRole('button', { name: '昇格する' }).click();
+
+  // And a wrong one is taken back.
+  await page.reload();
+  const row = page.getByRole('listitem').filter({ hasText: '（acct12）' });
+  await row.getByRole('button', { name: '教員から外す' }).click();
+  await page.getByRole('alertdialog', { name: '教員から外す' }).getByRole('button', { name: '教員から外す' }).click();
+  await expect(page.getByText('を教員から外しました。')).toBeVisible();
+  await expect(row).toHaveCount(0);
   await student.dispose();
 });
 

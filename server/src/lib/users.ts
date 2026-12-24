@@ -6,6 +6,7 @@ import {
   normalizeStudentNumber,
   STUDENT_NUMBER_MESSAGE,
   STUDENT_NUMBER_PATTERN,
+  studentNumberKey,
 } from '../../../shared/studentNumber.js';
 
 // A 学籍番号 in a request body, in its stored form (full-width characters
@@ -25,7 +26,7 @@ export const displayNameField = z
 // The account a 学籍番号 (student / staff ID) belongs to, if any.
 export async function findUserByStudentNumber(studentNumber: string): Promise<User | undefined> {
   const [user] = await sql<User[]>`
-    SELECT * FROM users WHERE "studentNumber" = ${normalizeStudentNumber(studentNumber)}`;
+    SELECT * FROM users WHERE lower("studentNumber") = ${studentNumberKey(normalizeStudentNumber(studentNumber))}`;
   return user;
 }
 
@@ -61,7 +62,7 @@ export function searchAccounts(q: string, status: 'all' | 'active' | 'disabled')
 }
 
 export async function findAccount(studentNumber: string): Promise<AccountRow | undefined> {
-  return (await accountRows(sql`u."studentNumber" = ${normalizeStudentNumber(studentNumber)}`))[0];
+  return (await accountRows(sql`lower(u."studentNumber") = ${studentNumberKey(normalizeStudentNumber(studentNumber))}`))[0];
 }
 
 function accountRows(where: ReturnType<typeof sql>): Promise<AccountRow[]> {

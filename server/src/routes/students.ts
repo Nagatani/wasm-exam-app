@@ -8,6 +8,7 @@ import { generateInitialPassword } from '../lib/provisioning.ts';
 import { clearLoginFailuresFor } from '../lib/loginRateLimit.ts';
 import { invalidateSessionCacheForUser, revokeAllUserSessions } from '../lib/session.ts';
 import { assertCourseExists } from '../lib/fields.ts';
+import { studentNumberKey } from '../../../shared/studentNumber.js';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import {
   ACCOUNT_SEARCH_LIMIT,
@@ -68,16 +69,16 @@ const displayNamesSchema = z.object({
 // by any teacher, a teacher's by an administrator.
 studentsRouter.post('/display-names', async (req, res) => {
   const { updates } = parseRequest(displayNamesSchema, req.body);
-  const names = new Map(updates.map((u) => [u.studentNumber, u.displayName]));
+  const names = new Map(updates.map((u) => [studentNumberKey(u.studentNumber), u.displayName]));
   const users = await sql<Pick<User, 'id' | 'studentNumber' | 'displayName' | 'role'>[]>`
-    SELECT id, "studentNumber", "displayName", role FROM users WHERE "studentNumber" IN ${sql([...names.keys()])}`;
+    SELECT id, "studentNumber", "displayName", role FROM users WHERE lower("studentNumber") IN ${sql([...names.keys()])}`;
   if (users.length < names.size) throw notFound('その学籍番号のアカウントは見つかりません。');
   if (!req.user!.isAdmin && users.some((u) => u.role !== 'STUDENT')) {
     throw new HttpError(403, '教員の氏名を変更できるのは管理者だけです。');
   }
   await sql.begin(async (tx) => {
     for (const u of users) {
-      const name = names.get(u.studentNumber)!;
+      const name = names.get(studentNumberKey(u.studentNumber))!;
       if (name === u.displayName) continue;
       await tx`UPDATE users SET "displayName" = ${name} WHERE id = ${u.id}`;
       await recordAudit(tx, req.user!, { action: 'NAME_CHANGED', userId: u.id, detail: `変更前: ${u.displayName}` });
@@ -99,9 +100,10 @@ const setDisabledSchema = z.object({
 // numbers no account has.
 studentsRouter.post('/set-disabled', async (req, res) => {
   const input = parseRequest(setDisabledSchema, req.body);
-  const wanted = [...new Set(input.studentNumbers)];
+  // By key; the values are the numbers as typed.
+  const wanted = new Map(input.studentNumbers.map((n) => [studentNumberKey(n), n]));
   const users = await sql<Pick<User, 'id' | 'studentNumber' | 'role' | 'isAdmin' | 'disabledAt'>[]>`
-    SELECT id, "studentNumber", role, "isAdmin", "disabledAt" FROM users WHERE "studentNumber" IN ${sql(wanted)}`;
+    SELECT id, "studentNumber", role, "isAdmin", "disabledAt" FROM users WHERE lower("studentNumber") IN ${sql([...wanted.keys()])}`;
   if (users.some((u) => u.id === req.user!.id)) throw new HttpError(400, '自分のアカウントは無効にできません。');
   const teachers = users.filter((u) => u.role !== 'STUDENT');
   if (teachers.length > 0 && !req.user!.isAdmin) {
@@ -127,8 +129,8 @@ studentsRouter.post('/set-disabled', async (req, res) => {
     });
     for (const id of ids) invalidateSessionCacheForUser(id);
   }
-  const known = new Set(users.map((u) => u.studentNumber));
-  res.json({ changed: targets.length, notFound: wanted.filter((n) => !known.has(n)) });
+  const known = new Set(users.map((u) => studentNumberKey(u.studentNumber)));
+  res.json({ changed: targets.length, notFound: [...wanted].filter(([key]) => !known.has(key)).map(([, n]) => n) });
 });
 
 // A new random initial password + mustChangePassword, every session revoked
@@ -183,26 +185,27 @@ studentsRouter.post('/bulk', async (req, res) => {
   // De-dupe within the request (first occurrence wins).
   const seen = new Set<string>();
   const rows = input.students.filter((s) => {
-    if (seen.has(s.studentNumber)) return false;
-    seen.add(s.studentNumber);
+    const key = studentNumberKey(s.studentNumber);
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 
   const existing = await sql<Pick<User, 'id' | 'studentNumber' | 'displayName' | 'role' | 'disabledAt'>[]>`
-    SELECT id, "studentNumber", "displayName", role, "disabledAt" FROM users WHERE "studentNumber" IN ${sql(rows.map((r) => r.studentNumber))}`;
+    SELECT id, "studentNumber", "displayName", role, "disabledAt" FROM users WHERE lower("studentNumber") IN ${sql(rows.map((r) => studentNumberKey(r.studentNumber)))}`;
   // A course's audience is students: an existing teacher account in the list
   // is skipped and never enrolled.
   const existingStudentIds = new Set(existing.filter((u) => u.role === 'STUDENT').map((u) => u.id));
-  const existingByNumber = new Map(existing.map((u) => [u.studentNumber, u.id]));
+  const existingByNumber = new Map(existing.map((u) => [studentNumberKey(u.studentNumber), u.id]));
   // Existing accounts the teacher may want to look at: a name that isn't the
   // roster's (POST /display-names takes it over), or one that can't sign in.
-  const rosterNames = new Map(rows.map((r) => [r.studentNumber, r.displayName]));
+  const rosterNames = new Map(rows.map((r) => [studentNumberKey(r.studentNumber), r.displayName]));
   const nameDiffers = existing
-    .filter((u) => u.role === 'STUDENT' && u.displayName !== rosterNames.get(u.studentNumber))
+    .filter((u) => u.role === 'STUDENT' && u.displayName !== rosterNames.get(studentNumberKey(u.studentNumber)))
     .map((u) => ({
       studentNumber: u.studentNumber,
       current: u.displayName,
-      roster: rosterNames.get(u.studentNumber)!,
+      roster: rosterNames.get(studentNumberKey(u.studentNumber))!,
     }));
   const disabled = existing.filter((u) => u.disabledAt).map((u) => u.studentNumber);
 
@@ -211,7 +214,7 @@ studentsRouter.post('/bulk', async (req, res) => {
   const toCreate: { studentNumber: string; displayName: string; initialPassword: string }[] = [];
 
   for (const row of rows) {
-    const existingId = existingByNumber.get(row.studentNumber);
+    const existingId = existingByNumber.get(studentNumberKey(row.studentNumber));
     if (existingId) {
       skipped.push(row.studentNumber);
       if (existingStudentIds.has(existingId)) targetUserIds.push(existingId);

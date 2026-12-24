@@ -1,7 +1,7 @@
 import { z } from '../lib/schema.ts';
 import { sql, updateById } from '../lib/db.ts';
 import type { Course } from '../lib/dbTypes.ts';
-import { normalizeStudentNumber } from '../../../shared/studentNumber.js';
+import { normalizeStudentNumber, studentNumberKey } from '../../../shared/studentNumber.js';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { assertCourseExists } from '../lib/fields.ts';
@@ -145,10 +145,11 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
   }
   const input = parseRequest(enrollSchema, req.body);
 
-  const wanted = [...new Set(input.studentNumbers)];
+  // By key; the values are the numbers as typed.
+  const wanted = new Map(input.studentNumbers.map((n) => [studentNumberKey(n), n]));
   const users = await sql<{ id: string; studentNumber: string; disabledAt: Date | null }[]>`
-    SELECT id, "studentNumber", "disabledAt" FROM users WHERE "studentNumber" IN ${sql(wanted)} AND role = 'STUDENT'`;
-  const byNumber = new Map(users.map((u) => [u.studentNumber, u.id]));
+    SELECT id, "studentNumber", "disabledAt" FROM users WHERE lower("studentNumber") IN ${sql([...wanted.keys()])} AND role = 'STUDENT'`;
+  const byNumber = new Map(users.map((u) => [studentNumberKey(u.studentNumber), u.id]));
 
   const existing = users.length
     ? await sql<{ userId: string }[]>`
@@ -159,8 +160,8 @@ coursesRouter.post('/:courseId/enrollments', async (req, res) => {
   const notFound: string[] = [];
   const alreadyEnrolled: string[] = [];
   const toCreate: { courseId: string; userId: string }[] = [];
-  for (const number of wanted) {
-    const id = byNumber.get(number);
+  for (const [key, number] of wanted) {
+    const id = byNumber.get(key);
     if (!id) {
       notFound.push(number);
     } else if (alreadyIds.has(id)) {

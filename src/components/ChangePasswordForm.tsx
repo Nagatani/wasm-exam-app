@@ -7,8 +7,9 @@ import { PasswordField } from './PasswordField';
 /**
  * The password change form, shared by the settings page's パスワードの変更
  * (an ordinary change) and the forced first-login change (`forced`: the
- * current password is the distributed initial one). `onChanged` runs after
- * the change and the profile refresh.
+ * current password is the distributed initial one, just typed to log in, so
+ * it is asked for only once the server wants it — some minutes later).
+ * `onChanged` runs after the change and the profile refresh.
  */
 export function ChangePasswordForm({
   forced = false,
@@ -18,6 +19,7 @@ export function ChangePasswordForm({
   onChanged: () => void;
 }) {
   const { refresh } = useAuth();
+  const [askCurrent, setAskCurrent] = useState(!forced);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -33,13 +35,14 @@ export function ChangePasswordForm({
     setSubmitting(true);
     setError(null);
     try {
-      await changePassword(current, next);
+      await changePassword(askCurrent ? current : undefined, next);
       await refresh();
       setCurrent('');
       setNext('');
       setConfirm('');
       onChanged();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) setAskCurrent(true);
       setError(err instanceof ApiError ? err.message : 'パスワードの変更に失敗しました。');
     } finally {
       setSubmitting(false);
@@ -48,16 +51,18 @@ export function ChangePasswordForm({
 
   return (
     <form onSubmit={handleSubmit}>
-      <PasswordField
-        id="cur"
-        label={forced ? '初期パスワード' : '現在のパスワード'}
-        value={current}
-        onChange={setCurrent}
-        autoComplete="current-password"
-        invalid={Boolean(error)}
-        describedBy={error ? 'change-password-error' : undefined}
-        required
-      />
+      {askCurrent && (
+        <PasswordField
+          id="cur"
+          label={forced ? '初期パスワード' : '現在のパスワード'}
+          value={current}
+          onChange={setCurrent}
+          autoComplete="current-password"
+          invalid={Boolean(error)}
+          describedBy={error ? 'change-password-error' : undefined}
+          required
+        />
+      )}
       <PasswordField
         id="new"
         label="新しいパスワード（8文字以上）"
