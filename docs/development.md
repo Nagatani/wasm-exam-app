@@ -173,7 +173,7 @@ npm run docs:screenshots
 | `docker` | `docker-compose.prod.yml` の構文確認、サーバーのイメージのビルド、イメージ内の CLI と起動ファイルが読み込めることの確認 |
 | `deploy-host` | 運用構成A を新しい環境に `npm run deploy` で構築し、`npm start` で起動して `npm run smoke`（採点環境の自己診断を含む）。2回目の `deploy` も通ることを確認 |
 | `deploy-containers` | 運用構成B を起動して同じ確認。judge が外部に接続できないこと、コンテナを作り直しても画像の保存先とアカウントが残ることも確認 |
-| `e2e` | judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
+| `e2e` | 4つに分けて同時に実行する `e2e-part` の結果のまとめ。`e2e-part` は judge を起動し、`E2E_WITH_C=1` 付きで E2E テスト（失敗時はレポートを保存） |
 
 このほか、GitHub の CodeQL（既定の設定）がコードを解析します。`main` へのマージには、`server-newest-postgres` 以外の5つのジョブの成功が必要です。
 

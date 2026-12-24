@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { capture, judgeHealthy, root } from './lib/docker.mjs';
+import { browserGroups } from './lib/browserGroups.mjs';
 
 const quick = process.argv.includes('--quick');
 const logs = path.join(root, '.check-logs');
@@ -44,22 +45,6 @@ async function phase(title, steps) {
   console.log(title);
   const results = await Promise.all(steps.map((s) => step(...s)));
   return results.every(Boolean);
-}
-
-// Each browser group has its own server and database. exam-access, exam-flow
-// and navigation share data and run in this order; the other spec files are
-// dealt out, so a new one is never forgotten.
-function browserGroups() {
-  const shared = ['exam-access', 'exam-flow', 'navigation'];
-  const others = readdirSync(path.join(root, 'e2e'))
-    .filter((f) => f.endsWith('.spec.ts'))
-    .map((f) => f.replace('.spec.ts', ''))
-    .filter((f) => !shared.includes(f));
-  // Three more groups: the long specs apart, the rest dealt out in turn.
-  const long = ['server-grading', 'zz-pages', 'zy-lecture-flow'].filter((f) => others.includes(f));
-  const rest = others.filter((f) => !long.includes(f));
-  const groups = [0, 1, 2].map((n) => [...rest.filter((_, i) => i % 3 === n), ...long.filter((_, i) => i % 3 === n)]);
-  return [shared, ...groups];
 }
 
 const integrationHalves = () => {
@@ -99,7 +84,7 @@ if (ok && !quick) {
       ['server-judge', 'npm run test:judge'],
       ...browserGroups().map((group, i) => [
         `e2e-${i + 1}`,
-        `npx playwright test --output=test-results/check-${i + 1} ${group.map((f) => `e2e/${f}.spec.ts`).join(' ')}`,
+        `npx playwright test --output=test-results/check-${i + 1} ${group.join(' ')}`,
         {
           E2E_PREBUILT: '1',
           E2E_PORT: String(4181 + i),
