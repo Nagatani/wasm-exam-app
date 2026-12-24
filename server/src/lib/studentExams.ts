@@ -153,12 +153,21 @@ export async function saveDraft(
     pastedCharCount: number;
     timeSpentSeconds: number;
   },
-) {
+  // The draft as the page last knew it (null = none; undefined = no check).
+  // Another one means a second tab or computer saved in between: nothing is
+  // written and that draft is returned as `conflict`, for the student to choose.
+  expectedCode?: string | null,
+): Promise<{ draft: TaskDraft; conflict: boolean }> {
   return sql.begin(async (tx) => {
     const rows = await tx<{ status: string }[]>`
       SELECT status FROM exam_attempts WHERE id = ${attemptId} FOR UPDATE`;
     if (rows[0]?.status !== 'IN_PROGRESS') {
       throw new HttpError(409, '進行中の受験がありません。試験を開始してください。');
+    }
+    const [current] = await tx<TaskDraft[]>`
+      SELECT * FROM task_drafts WHERE "attemptId" = ${attemptId} AND "taskId" = ${taskId}`;
+    if (current && expectedCode !== undefined && current.code !== expectedCode && current.code !== data.code) {
+      return { draft: current, conflict: true };
     }
     const [draft] = await tx<TaskDraft[]>`
       INSERT INTO task_drafts ${tx({ attemptId, taskId, ...data })}
@@ -169,7 +178,7 @@ export async function saveDraft(
         "pastedCharCount" = EXCLUDED."pastedCharCount",
         "timeSpentSeconds" = EXCLUDED."timeSpentSeconds"
       RETURNING *`;
-    return draft!;
+    return { draft: draft!, conflict: false };
   });
 }
 
