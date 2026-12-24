@@ -441,7 +441,7 @@ const EXAM_FIELD_LABELS: Record<string, string> = {
   solutionsReleased: '解答例の公開',
   isTrial: 'お試し試験',
   editorCompletion: '入力補完',
-  practiceDuringExam: '受験中の演習・過去の結果',
+  practiceDuringExam: '受験中の演習・自由に試す・過去の結果',
   dueAt: '目安の期限',
   scoresHeld: '得点の返却',
   startCode: '開始の合言葉',

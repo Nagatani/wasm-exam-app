@@ -15,6 +15,7 @@ import {
   startAttempt,
   studentTaskView,
   submitAttempt,
+  assertNotTakingExam,
 } from '../lib/studentExams.ts';
 import { runAndJudge } from '../lib/execution.ts';
 import { createClaim } from '../lib/codeClaims.ts';
@@ -42,6 +43,12 @@ studentRouter.get('/exams', async (req, res) => {
 studentRouter.get('/my-code', async (req, res) => {
   const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : '';
   res.json(await studentCodeExport(courseId || null, req.user!.id));
+});
+
+// Whether 自由に試す may be opened now; the page itself needs nothing from here.
+studentRouter.get('/playground', async (req, res) => {
+  await assertNotTakingExam(req.user!.id);
+  res.json({ ok: true });
 });
 
 studentRouter.get('/announcements', async (req, res) => {

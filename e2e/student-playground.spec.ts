@@ -55,3 +55,31 @@ test('the playground runs code with your own input and keeps it until logout', a
   await page.goto('/playground');
   await expect(page.getByLabel('標準入力')).toHaveValue('');
 });
+
+test('the playground closes while an exam is taken, and keeps the work', async ({ page, playwright, baseURL }) => {
+  const teacher = await playwright.request.newContext({ baseURL });
+  await apiLoginTeacher(teacher);
+  const { exam } = await (
+    await teacher.post('/api/exams', { data: { title: 'E2E 受験中', mode: 'EXAM', timeLimitMinutes: 30, defaultLanguage: 'JS' } })
+  ).json();
+  await teacher.post(`/api/exams/${exam.id}/tasks`, { data: { title: '一', points: 1 } });
+  await teacher.patch(`/api/exams/${exam.id}`, { data: { status: 'PUBLISHED' } });
+  await apiLogin(page.request, 'play02');
+  await page.goto('/playground');
+  await page.getByLabel('標準入力').fill('書きかけ');
+
+  // Opened before the start: closed on coming back to the tab.
+  expect((await page.request.post(`/api/student/exams/${exam.id}/attempts`)).ok()).toBeTruthy();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('「E2E 受験中」の受験中は')).toBeVisible();
+  await expect(page.getByLabel('標準入力')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('「E2E 受験中」の受験中は')).toBeVisible();
+
+  // The exam allows it: open again, with what was written.
+  await teacher.patch(`/api/exams/${exam.id}`, { data: { practiceDuringExam: true } });
+  await page.getByRole('button', { name: '再読み込み' }).click();
+  await expect(page.getByLabel('標準入力')).toHaveValue('書きかけ');
+  await teacher.delete(`/api/exams/${exam.id}`);
+  await teacher.dispose();
+});

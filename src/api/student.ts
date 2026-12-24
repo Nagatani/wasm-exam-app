@@ -148,6 +148,11 @@ export function getStudentResultTask(examId: string, taskId: string) {
   return apiFetch<StudentResultTask>(`/api/student/exams/${examId}/result/tasks/${taskId}`);
 }
 
+/** Rejects with a 403 while 自由に試す is closed for an exam. */
+export function checkPlayground() {
+  return apiFetch<{ ok: true }>('/api/student/playground');
+}
+
 export function getMyCode(courseId: string | null) {
   return apiFetch<CodeExport>(`/api/student/my-code${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ''}`);
 }

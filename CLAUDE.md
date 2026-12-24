@@ -136,7 +136,7 @@ exams          title, description?, status DRAFT|PUBLISHED, createdById,
                `lib/newMark.ts`'s 7 days and the student hasn't started it),
                isTrial (お試し試験, EXAM only: graded as usual, left out of both dashboards' averages),
                editorCompletion (入力補完 in the students' editor, both modes, default on; copies keep it),
-               practiceDuringExam (EXAM only, default off: `assertNotTakingExam()` closes practice tasks, their history
+               practiceDuringExam (EXAM only, default off: `assertNotTakingExam()` closes 自由に試す (`PlaygroundPage` asks `GET /api/student/playground` on opening, every 30 s and on returning to the tab), practice tasks, their history
                and notes, and other exams' result details while the student has an attempt in progress),
                resultsReleased / solutionsReleased (EXAM only; the student's per-task result detail / the
                model solutions — lib/studentResultDetail.ts; a copy never carries them),
