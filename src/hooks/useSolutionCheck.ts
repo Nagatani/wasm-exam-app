@@ -204,7 +204,7 @@ export function useSolutionCheck(
       report(code, testCasesToRun, (id) => rows.some((r) => r.testCaseId === id && r.status === 'match'));
       if (onJudge) void runPreviewCheck(language, code, testCasesToRun, onJudge.outcomes);
     } catch (err) {
-      setCheckError(err instanceof ApiError ? err.message : '検証の実行に失敗しました。');
+      setCheckError(err instanceof Error ? err.message : '検証の実行に失敗しました。');
     } finally {
       setChecking(false);
     }

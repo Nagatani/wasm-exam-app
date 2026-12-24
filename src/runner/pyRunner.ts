@@ -94,6 +94,7 @@ interface WorkerReply {
   fatal?: boolean;
 }
 
+const RUNTIME_LOAD_TIMEOUT_MESSAGE = 'Python 実行環境の読み込みがタイムアウトしました。再度お試しください。';
 const RUNTIME_LOAD_FAILURE_MESSAGE =
   'Python 実行環境（Pyodide）の読み込みに失敗しました。ネットワーク環境を確認するか、しばらくしてから再度お試しください。';
 
@@ -162,30 +163,29 @@ export function stopPyRun(): void {
   void call({ op: 'prepare', source: 'pass' }, LOAD_TIMEOUT_MS);
 }
 
+// Rejects when Pyodide couldn't be loaded: that says nothing about the
+// program, so it must not become a CE (a practice 提出 would record it).
 export async function preparePy(source: string): Promise<PyPrepareResult> {
   const reply = await call({ op: 'prepare', source }, LOAD_TIMEOUT_MS);
-  if (reply.timedOut) {
-    return { ok: false, error: 'Python 実行環境の読み込みがタイムアウトしました。再度お試しください。' };
-  }
-  if (reply.fatal) {
-    return { ok: false, error: RUNTIME_LOAD_FAILURE_MESSAGE };
-  }
+  if (reply.timedOut) throw new Error(RUNTIME_LOAD_TIMEOUT_MESSAGE);
+  if (reply.fatal) throw new Error(RUNTIME_LOAD_FAILURE_MESSAGE);
   return { ok: reply.ok ?? false, error: reply.error ?? '' };
 }
 
 export async function runPyOnce(source: string, stdin: string): Promise<PyRunResult> {
   if (!worker || loadedWorker !== worker) {
     const loaded = await call({ op: 'prepare', source: 'pass' }, LOAD_TIMEOUT_MS);
-    if (loaded.timedOut || loaded.fatal) {
-      return { ok: false, stdout: '', stderr: RUNTIME_LOAD_FAILURE_MESSAGE, timedOut: false };
-    }
+    if (loaded.timedOut) throw new Error(RUNTIME_LOAD_TIMEOUT_MESSAGE);
+    if (loaded.fatal) throw new Error(RUNTIME_LOAD_FAILURE_MESSAGE);
   }
   const reply = await call({ op: 'run', source, stdin }, RUN_TIMEOUT_MS);
   if (reply.timedOut) {
     return { ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true };
   }
   if (reply.fatal) {
-    return { ok: false, stdout: '', stderr: RUNTIME_LOAD_FAILURE_MESSAGE, timedOut: false };
+    // Pyodide was loaded, so the program itself broke the interpreter: a
+    // runtime error, as in the judge's run.mjs.
+    return { ok: false, stdout: '', stderr: 'プログラムの実行中に Python が異常終了しました。', timedOut: false };
   }
   return {
     ok: reply.ok ?? false,

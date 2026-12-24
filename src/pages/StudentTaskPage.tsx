@@ -28,6 +28,8 @@ import { TaskColumnToggles } from '../components/TaskColumnToggles';
 import { RunButton } from '../components/RunButton';
 import { RemainingTime } from '../components/RemainingTime';
 import { TaskLoadError } from '../components/TaskLoadError';
+import { DraftSaveFailure } from '../components/DraftSaveStatus';
+import { useLoadRetry } from '../hooks/useLoadRetry';
 import { runInBrowser, useCodeRun } from '../hooks/useCodeRun';
 import { writeLastTask } from '../lib/examLastTask';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -95,6 +97,7 @@ export function StudentTaskPage() {
   // No in-progress attempt for this exam → the student shouldn't be on this
   // page. Redirect to the review/result page.
   const [noAttempt, setNoAttempt] = useState(false);
+  const { loadCount, retryNow, loadFailed, cancelRetry } = useLoadRetry();
 
   // A move to another task (or to the review) waiting for its save.
   const [leaving, setLeaving] = useState(false);
@@ -165,6 +168,8 @@ export function StudentTaskPage() {
           setNoAttempt(true);
           return;
         }
+        cancelRetry();
+        setError(null);
         setTask(task);
         taskVersionRef.current = taskVersion;
         const initial = draft?.code ?? task.starterCode ?? '';
@@ -191,7 +196,15 @@ export function StudentTaskPage() {
         // 409: no in-progress attempt (not started, or it ended) — same as
         // `state.attempt` being null.
         if (err instanceof ApiError && err.status === 409) setNoAttempt(true);
-        else setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
+        else {
+          // Never the previous task under this one's address: its code is
+          // saved or backed up, and the error page loads this one again.
+          setTask(null);
+          setCode('');
+          markSaved('');
+          setError(err instanceof ApiError ? err.message : '問題の取得に失敗しました。');
+          loadFailed(err);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -203,7 +216,7 @@ export function StudentTaskPage() {
       // now, so it is still this task's code and metrics.
       void autosaveRef.current();
     };
-  }, [taskId, examId]);
+  }, [taskId, examId, loadCount, loadFailed, cancelRetry]);
 
   useEffect(() => {
     if (noAttempt && examId) {
@@ -519,6 +532,10 @@ export function StudentTaskPage() {
         message={error ?? '問題が見つかりません。'}
         backTo="/student/exams"
         backLabel="試験一覧に戻る"
+        onRetry={() => {
+          setLoading(true);
+          retryNow();
+        }}
       />
     );
   }
@@ -735,6 +752,17 @@ export function StudentTaskPage() {
               <TaskColumnToggles panels={taskLayout.panels} onToggle={taskLayout.togglePanel} />
             </div>
           </div>
+          {/* The results column says these; not while it is hidden. */}
+          {!taskLayout.panels.right && (autosave.status === 'error' || error) && (
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              {autosave.status === 'error' && <DraftSaveFailure autosave={autosave} />}
+              {error && (
+                <p role="alert" className="text-danger">
+                  {error}
+                </p>
+              )}
+            </div>
+          )}
           <div className="task-editor-slot">
             <CodeEditor
               value={code}
@@ -802,22 +830,11 @@ export function StudentTaskPage() {
             ) : autosave.status === 'pending' ? (
               <span className="text-muted">● 未保存の変更があります（まもなく自動保存）</span>
             ) : autosave.status === 'error' ? (
-              <span className="font-bold text-danger">
-                ⚠ 下書きを保存できませんでした（{autosave.errorMessage}）。自動で再試行します。
-              </span>
+              <DraftSaveFailure autosave={autosave} />
             ) : draftedTaskIds.includes(task.id) ? (
               <span className="text-success">✓ 下書きを保存しました</span>
             ) : (
               <span className="text-muted">編集すると下書きが自動で保存されます</span>
-            )}
-            {autosave.status === 'error' && (
-              <button
-                type="button"
-                onClick={() => void autosave.saveNow()}
-                className="btn btn--outline btn--xs text-xs"
-              >
-                今すぐ再試行
-              </button>
             )}
           </div>
 

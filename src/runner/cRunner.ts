@@ -207,7 +207,9 @@ export function compileC(sourceCode: string): Promise<CompileResult> {
       const result = await compileOnce(sourceCode);
       if (result !== 'timeout') return result;
     }
-    return { ok: false, wasmBinary: null, stderr: COMPILE_TIMEOUT_MESSAGE, exitCode: null };
+    // Not a compile error: clang itself didn't answer, so nothing is known
+    // about the program (and a practice 提出 must not record one).
+    throw new Error(COMPILE_TIMEOUT_MESSAGE);
   };
   const result = compileQueue.then(run, run);
   compileQueue = result.catch(() => {});
