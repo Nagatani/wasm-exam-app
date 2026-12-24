@@ -501,7 +501,10 @@ public final class Judge {
     pb.environment().clear();
     pb.environment().put("PATH", "/usr/local/bin:/usr/bin:/bin");
     pb.environment().put("HOME", jobDir.toString());
-    pb.environment().put("LANG", "C.UTF-8");
+    // Dates and locale-dependent text as on a student's Japanese PC, like
+    // Java's pinned defaults below (runtimeParity.test).
+    pb.environment().put("LANG", "ja_JP.UTF-8");
+    pb.environment().put("TZ", "Asia/Tokyo");
     Process process = startJobProcess(pb);
     try {
       byte[] input = serializeNodeRunRequest(new NodeRunRequest(language, req.code, tests))
@@ -617,6 +620,7 @@ public final class Judge {
             "-Djava.io.tmpdir=" + jobDir,
             "-Duser.language=ja",
             "-Duser.country=JP",
+            "-Duser.timezone=Asia/Tokyo",
             "-cp", artifact.toString(),
             "Main");
 

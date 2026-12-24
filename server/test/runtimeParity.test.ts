@@ -87,6 +87,16 @@ describe('browser ↔ judge runtime parity', () => {
     const java = read('judge/Judge.java');
     expect(java).toContain(`"-Duser.language=${browser![1]}",`);
     expect(java).toContain(`"-Duser.country=${browser![2]}",`);
+    // JS / TS / Python take theirs from the environment: a student's PC.
+    expect(java).toContain('"-Duser.timezone=Asia/Tokyo",');
+    expect(java).toContain('put("TZ", "Asia/Tokyo")');
+    expect(java).toContain(`put("LANG", "${browser![1]}_${browser![2]}.UTF-8")`);
+  });
+
+  it('Python starts with the same environment in the browser, on the judge and in its snapshot', () => {
+    for (const file of ['src/runner/py.worker.ts', 'judge/runner/pyWorker.mjs', 'judge/runner/makeSnapshot.mjs']) {
+      expect(read(file)).toContain('env: { ...PYTHON_ENV }');
+    }
   });
 
   it('the app server and the editor read limits from judge/runner/shared, not a copy', () => {

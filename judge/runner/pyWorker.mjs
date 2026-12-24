@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { loadPyodide } from 'pyodide';
-import { checkPythonSyntax, runPythonProgram } from './shared/pyodideProgram.js';
+import { checkPythonSyntax, PYTHON_ENV, runPythonProgram } from './shared/pyodideProgram.js';
 
 const indexURL = path.dirname(createRequire(import.meta.url).resolve('pyodide/package.json')) + path.sep;
 let pyodidePromise = null;
@@ -32,6 +32,7 @@ parentPort.on('message', async (msg) => {
   try {
     pyodidePromise ??= loadPyodide({
       indexURL,
+      env: { ...PYTHON_ENV },
       stdout: () => {},
       stderr: () => {},
       ...(snapshot ? { _loadSnapshot: snapshot } : {}),

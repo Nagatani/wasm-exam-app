@@ -1,5 +1,7 @@
 // `py` is a loaded Pyodide instance (typed loosely: the browser loads it via
 // importScripts, the judge via the npm package).
+/** The interpreter's environment, the same on both sides. */
+export declare const PYTHON_ENV: Readonly<Record<string, string>>;
 export declare function checkPythonSyntax(py: unknown, source: string): { ok: boolean; error: string };
 export declare function runPythonProgram(
   py: unknown,

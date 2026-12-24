@@ -11,6 +11,8 @@ import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, TEACHER } from './h
 // and the default locale (a weekday / month name printed without naming one).
 
 test.describe.configure({ mode: 'serial' });
+// A student's PC; the judge is pinned to the same (Judge.java).
+test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
 
 const TITLE = 'E2E 判定一致テスト';
 
@@ -25,14 +27,19 @@ const CASES = [
   {
     language: 'JS',
     title: 'JS の出力形式',
-    code: 'print({ a: 1, b: [1, 2] }, 1 / 3, 0.1 + 0.2, [1, "x"]);\n',
-    expected: '{"a":1,"b":[1,2]} 0.3333333333333333 0.30000000000000004 [1,"x"]',
+    code:
+      'print({ a: 1, b: [1, 2] }, 1 / 3, 0.1 + 0.2, [1, "x"]);\n' +
+      'print(new Date(0).getHours(), new Date(2025, 0, 1, 9).toLocaleString());\n',
+    expected: '{"a":1,"b":[1,2]} 0.3333333333333333 0.30000000000000004 [1,"x"]\n9 2025/1/1 9:00:00',
   },
   {
     language: 'PYTHON',
     title: 'Python の数値',
-    code: 'print(1 / 3, 10 ** 20, round(2.5), round(3.5), 7 // -2)\n',
-    expected: '0.3333333333333333 100000000000000000000 2 4 -4',
+    // The order of a set of strings depends on the hash seed (PYTHON_ENV).
+    code:
+      'import datetime, os\nprint(1 / 3, 10 ** 20, round(2.5), round(3.5), 7 // -2)\n' +
+      'print({"apple", "banana", "cherry"}, datetime.datetime.fromtimestamp(0).hour, os.listdir("."))\nopen("left.txt", "w").close()\n',
+    expected: "0.3333333333333333 100000000000000000000 2 4 -4\n{'apple', 'cherry', 'banana'} 9 []",
   },
   {
     language: 'JAVA',

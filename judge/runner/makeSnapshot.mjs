@@ -8,10 +8,11 @@ import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { loadPyodide } from 'pyodide';
+import { PYTHON_ENV } from './shared/pyodideProgram.js';
 
 const indexURL = path.dirname(createRequire(import.meta.url).resolve('pyodide/package.json')) + path.sep;
 const out = process.argv[2] ?? new URL('./pyodide-snapshot.bin', import.meta.url);
-const py = await loadPyodide({ indexURL, _makeSnapshot: true });
+const py = await loadPyodide({ indexURL, env: { ...PYTHON_ENV }, _makeSnapshot: true });
 const snapshot = py.makeMemorySnapshot();
 writeFileSync(out, snapshot);
 console.log(`pyodide snapshot: ${(snapshot.byteLength / 1e6).toFixed(1)} MB → ${out}`);

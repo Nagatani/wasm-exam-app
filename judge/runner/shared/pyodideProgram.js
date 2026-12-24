@@ -4,6 +4,12 @@
 // exactly these functions, so stdin handling, the fresh-globals exec, the
 // traceback → stderr / ok=false mapping and MemoryError → oom are identical.
 
+// The interpreter's environment (the judge's is baked into its snapshot). A
+// fixed hash seed: the order a set of strings prints in would otherwise change
+// with every load, so a program could be right in the preview and wrong in
+// grading.
+export const PYTHON_ENV = { PYTHONHASHSEED: '0', LANG: 'ja_JP.UTF-8' };
+
 // Redirects stdin/stdout/stderr, runs the student program in a fresh global
 // namespace, and reports (ok, stdout, stderr, oom) — a traceback goes to
 // stderr and flips ok to false, matching how the C/JS runners report a
@@ -14,8 +20,24 @@
 // a traceback shows each frame's source line (and Python's ~~~^^^ markers)
 // like running `python main.py`; the template's own frame is left out
 // (tb_next), so every frame shown is the student's.
+//
+// The interpreter is reused for the next test case (and, in the browser, the
+// next program), so what one run leaves behind goes first: its files, its
+// working directory and its recursion limit.
 const RUN_TEMPLATE = `
-import sys, io, traceback, linecache
+import sys, os, io, traceback, linecache
+def __clean__():
+    os.chdir("/home/pyodide")
+    sys.setrecursionlimit(1000)
+    for top in (".", "/tmp"):
+        for folder, dirs, files in os.walk(top, topdown=False):
+            for name in files + dirs:
+                path = os.path.join(folder, name)
+                try:
+                    (os.rmdir if os.path.isdir(path) and not os.path.islink(path) else os.unlink)(path)
+                except OSError:
+                    pass
+__clean__()
 __out__, __err__ = io.StringIO(), io.StringIO()
 __saved__ = (sys.stdin, sys.stdout, sys.stderr)
 sys.stdin, sys.stdout, sys.stderr = io.StringIO(__stdin__), __out__, __err__
