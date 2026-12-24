@@ -9,9 +9,10 @@
 # Uploaded images are added back from the …-uploads.tar.gz beside the dump.
 # Stop the server while restoring.
 #
-# Usage: server/scripts/restore-db.sh <backup-file.dump>
+# Usage: server/scripts/restore-db.sh [--prod] <backup-file.dump>
+#   --prod: of docker-compose.prod.yml, as in backup-db.sh.
 #
-# Requires DATABASE_URL in the environment, or in server/.env.
+# Requires DATABASE_URL in the environment, or in that file (server/.env).
 
 set -euo pipefail
 
@@ -19,13 +20,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=db-url.sh
 source "$SCRIPT_DIR/db-url.sh"
+takes_prod "$@"
+[ "${1:-}" != "--prod" ] || shift
 # shellcheck source=backup-lib.sh
 source "$SCRIPT_DIR/backup-lib.sh"
-load_database_url "$SCRIPT_DIR/../.env" || exit 1
+load_database_url "$ENV_FILE" || exit 1
 
 BACKUP_FILE="${1:-}"
 if [ -z "$BACKUP_FILE" ] || [ ! -f "$BACKUP_FILE" ]; then
-  echo "Usage: $0 <backup-file.dump>" >&2
+  echo "Usage: $0 [--prod] <backup-file.dump>" >&2
   exit 1
 fi
 
@@ -64,4 +67,4 @@ if ! restore_sql pg_restore --no-owner --no-privileges --file=- "$BACKUP_FILE" |
 fi
 restore_uploads "$BACKUP_FILE"
 echo "Restore complete."
-echo "Run 'npm --prefix server run db:migrate' next to apply any migrations newer than the dump."
+echo "Migrations newer than the dump: 'npm --prefix server run db:migrate' (docker-compose.prod.yml applies them when the server starts)."

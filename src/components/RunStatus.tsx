@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ErrorHints } from './ErrorHints';
 import { verdictLabel, VERDICT_BANNER_COLOR } from '../lib/status';
 import type { Language } from '../types/exam';
@@ -43,8 +44,19 @@ export const JAVA_BROWSER_RUN_NOTE =
 // the progress of a run, then its verdict banner, and on a compile error the
 // compiler output with hints. The per-test-case list is TestCaseResultList.
 export function RunStatus({ language, points, busy, stopped, progress, verdict, compileError, note }: RunStatusProps) {
+  // Below md the results are under the editor: a run started from there
+  // (Ctrl+Enter) would seem to do nothing.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (verdict && window.matchMedia('(width < 48rem)').matches) ref.current?.scrollIntoView({ block: 'start' });
+  }, [verdict]);
   return (
-    <div role="status" aria-live="polite" className={(busy && progress) || verdict || stopped ? 'space-y-3' : 'sr-only'}>
+    <div
+      ref={ref}
+      role="status"
+      aria-live="polite"
+      className={(busy && progress) || verdict || stopped ? 'run-status space-y-3' : 'sr-only'}
+    >
       {busy && progress && (
         <div className="space-y-1">
           <div

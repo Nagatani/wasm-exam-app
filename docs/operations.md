@@ -63,6 +63,50 @@ docker compose -f docker-compose.prod.yml logs -f server
 - リバースプロキシは `127.0.0.1:4000` に向けます。`server` のポート 4000 は**このホスト自身からの接続だけ**を受け付けます（外から直接 4000 番に接続しても届きません）。生徒・先生は、これまでどおりリバースプロキシの URL（`https://…`）からアクセスします。直接公開すると TLS を通らないうえ、`TRUST_PROXY=1` のもとで `X-Forwarded-For` を偽ってログイン試行の上限をすり抜けられるためです。Docker が公開するポートは ufw / firewalld の設定を通らないので、ファイアウォールでは防げません。
 - リバースプロキシが別のホストや別のコンテナにある場合は、そこから届くアドレスを `SERVER_BIND_ADDRESS`（`docker-compose.prod.yml` と同じ場所の `.env` か、実行時の環境変数）に指定します（例：`SERVER_BIND_ADDRESS=10.0.0.5`）。`0.0.0.0` にするとすべての通信先に公開されるので、その場合はファイアウォールなどで 4000 番への直接アクセスを必ず塞いでください。
 
+### リバースプロキシの設定例
+
+既定値のままだと、画像の追加（nginx の本文の上限は 1MB）や、時間のかかる Java の提出・検証（nginx の待ち時間は60秒）が途中で切れます。`npm run smoke -- https://…` は、大きな本文が届くかも確かめます。
+
+nginx：
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name exam.example.ac.jp;
+  # ssl_certificate / ssl_certificate_key
+
+  client_max_body_size 50m;      # 試験の取り込みが最大 50MB
+  gzip on;
+  gzip_proxied any;
+  gzip_types text/plain text/css application/javascript application/json image/svg+xml application/wasm;
+
+  location / {
+    proxy_pass http://127.0.0.1:4000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 300s;     # Java の検証・再採点の待ち時間
+  }
+}
+```
+
+Caddy（証明書は自動。`X-Forwarded-For` も既定で付きます。本文の大きさに上限はありません）：
+
+```
+exam.example.ac.jp {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:4000 {
+    transport http {
+      keepalive 60s
+    }
+  }
+}
+```
+
+- 使い回す接続を待機させる時間は、サーバー側の75秒より短くします（長いと、切れる瞬間の要求が 502 になることがあります）。nginx の `upstream` で `keepalive` を使う場合の既定は60秒なので、そのままで構いません。
+- サーバーが付ける COOP / COEP / CSP のヘッダー（[HTTP ヘッダー](#http-ヘッダー)）は、消したり上書きしたりしないでください。
+- プロキシが2段以上あるときは、`TRUST_PROXY` を段数に合わせます。
+
 ## デプロイ手順（構成A）
 
 ```bash
@@ -463,6 +507,13 @@ UPDATE users SET "studentNumber" = '<別の値>' WHERE "studentNumber" = '<使�
   BACKUP_RETENTION_DAYS=14 server/scripts/backup-db.sh /path/to/backup/dir
   server/scripts/restore-db.sh server/backups/wasm-exam-20260914-120000.dump
   ```
+- **構成B では `--prod` を付けます**。接続先を `server/.env.prod.docker` から、画像を `uploads` ボリュームから取り、DB と画像を同じ日時の組で保存・復元します。`pg_dump` / `pg_restore` / `psql` はホストのものを使います（接続先のホスト名がコンテナの中でしか通じないときは、`DATABASE_URL=…` を付けて実行します）。
+  ```bash
+  server/scripts/backup-db.sh --prod
+  docker compose -f docker-compose.prod.yml stop server      # down ではなく stop（画像の復元にコンテナを使うため）
+  server/scripts/restore-db.sh --prod server/backups/wasm-exam-20260914-120000.dump
+  docker compose -f docker-compose.prod.yml start server
+  ```
 - **`backup-db-docker.sh` / `restore-db-docker.sh`**：`docker-compose.yml` の `db` コンテナ内の `pg_dump` / `pg_restore` を使うので、バージョンの不一致が起きません。スクリプト自身がリポジトリのルートに移動して実行するので、どのディレクトリから実行してもかまいません（リポジトリのディレクトリ名と異なる Compose プロジェクト名で `db` を起動している場合は `COMPOSE_PROJECT_NAME` を指定）。
   ```bash
   server/scripts/backup-db-docker.sh
@@ -477,16 +528,15 @@ UPDATE users SET "studentNumber" = '<別の値>' WHERE "studentNumber" = '<使�
   5. 画像の不足は、各試験の「公開前チェック」で確認できます（見つからない画像がエラーになります）。
 - ダンプは、実行したユーザーだけが読める権限で作ります。初期パスワード（平文）と成績が入っているので、別の場所へ写すときも、読める人を限り、暗号化した保存先を使ってください。
 - 別のロールに与えた権限（GRANT）は復元されません。読み取り専用のロールなどを作っている場合は、付け直してください。
-- **構成B の画像**は `uploads` ボリュームにあり、上のスクリプトの対象になりません。DB と同じ時刻に、次のコマンドで保存・復元してください（server の起動中に実行します）。
-  ```bash
-  docker compose -f docker-compose.prod.yml exec -T server tar -czf - -C /app/server/uploads . > wasm-exam-uploads.tar.gz
-  docker compose -f docker-compose.prod.yml exec -T server tar -xzf - -C /app/server/uploads < wasm-exam-uploads.tar.gz
-  ```
 - スクリプトの動作は `server/scripts/test-restore.sh --docker` で確認できます（使い捨ての DB を使います。CI でも実行します）。
-- 定期実行の例（毎日3時、Linux の cron）：
+- 定期実行の例（毎日3時、Linux の cron）。成功したときは何も出さず、失敗したときだけ出力を `MAILTO` の宛先へ送ります。2つ目は、cron やサーバーが止まっていた場合に備えた、最新のバックアップが26時間以内にあるかの確認です。
   ```
-  0 3 * * * cd /path/to/wasm-exam-app && server/scripts/backup-db-docker.sh >> /var/log/wasm-exam-backup.log 2>&1
+  MAILTO=admin@example.ac.jp
+  0 3 * * * cd /path/to/wasm-exam-app && out=$(server/scripts/backup-db.sh --prod 2>&1) || echo "$out"
+  0 8 * * * cd /path/to/wasm-exam-app && [ -n "$(find server/backups -name 'wasm-exam-*.dump' -mmin -1560)" ] || echo "26時間以内のバックアップがありません"
   ```
+  構成A では `--prod` を外します。開発用の `db` コンテナを使っている場合は `backup-db-docker.sh` です。cron を動かすホストでメールが送れるか、一度わざと失敗させて確かめてください。
+- 同じ機器の故障に備えて、`server/backups/` を別の機器にも写してください（例：バックアップの後に `rsync -a server/backups/ backup@別の機器:wasm-exam/`。写した先でも読める人を限ります）。
 
 ## 年度の切り替えと古いデータの整理
 
@@ -536,7 +586,7 @@ npm --prefix server run unused-uploads -- --delete  # 削除する（元に戻�
 docker compose -f docker-compose.prod.yml exec server node server/dist/cli/unusedUploads.js
 ```
 
-試験・問題の JSON エクスポートには画像も含まれるので、削除した後でも、書き出してあるファイルから元の画像ごと取り込めます。画像を含むファイルの取り込みは最大 50MB です。リバースプロキシの本文サイズの上限（nginx の `client_max_body_size` など）も合わせてください。
+試験・問題の JSON エクスポートには画像も含まれるので、削除した後でも、書き出してあるファイルから元の画像ごと取り込めます。画像を含むファイルの取り込みは最大 50MB です。リバースプロキシの本文サイズの上限も合わせてください（[設定例](#リバースプロキシの設定例)）。
 
 ## 常駐と監視
 

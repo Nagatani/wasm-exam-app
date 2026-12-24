@@ -31,13 +31,36 @@ new_backup_file() {
   printf '%s' "$file"
 }
 
+# Topology B: tar on the `uploads` volume, through the image and volumes of the
+# server's container — running or stopped, so also during a restore.
+prod_tar() {
+  local id
+  id="$(cd "$SERVER_DIR/.." && docker compose -f docker-compose.prod.yml ps -aq server | head -n 1)"
+  if [ -z "$id" ]; then
+    echo "No 'server' container of docker-compose.prod.yml here: the images can't be reached." >&2
+    echo "(Stop it with 'stop', not 'down', before a restore.)" >&2
+    return 1
+  fi
+  docker run --rm -i --network none --volumes-from "$id" --entrypoint tar \
+    "$(docker inspect -f '{{.Image}}' "$id")" "$@"
+}
+
 backup_uploads() {
   local archive dir
   archive="$(uploads_archive_for "$1")"
+  if [ "${BACKUP_PROD:-}" = "1" ]; then
+    if ! prod_tar -czf - -C /app/server/uploads . </dev/null >"$archive"; then
+      rm -f "$archive"
+      echo "The images were NOT backed up." >&2
+      return 1
+    fi
+    echo "Images: $archive ($(du -h "$archive" | cut -f1))."
+    return 0
+  fi
   dir="$(uploads_dir)"
   if [ ! -d "$dir" ] || [ -z "$(ls -A "$dir")" ]; then
     echo "No uploaded images in $dir — only the database was backed up."
-    echo "(In docker-compose.prod.yml they are in the 'uploads' volume: see docs/operations.md.)"
+    echo "(In docker-compose.prod.yml they are in the 'uploads' volume: use --prod.)"
     return 0
   fi
   if ! tar -czf "$archive" -C "$dir" .; then
@@ -54,6 +77,11 @@ restore_uploads() {
   dir="$(uploads_dir)"
   if [ ! -f "$archive" ]; then
     echo "No $(basename "$archive") beside the dump — uploaded images were not restored."
+    return 0
+  fi
+  if [ "${BACKUP_PROD:-}" = "1" ]; then
+    prod_tar -xzf - -C /app/server/uploads <"$archive" || return 1
+    echo "Images restored into the 'uploads' volume."
     return 0
   fi
   mkdir -p "$dir"

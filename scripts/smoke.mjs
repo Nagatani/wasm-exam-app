@@ -52,6 +52,17 @@ await section('サーバー', async () => {
   const body = await res.json().catch(() => ({}));
   check(body.db === 'ok', 'DB に接続できる', `db=${body.db}`);
   check(body.judge === 'ok', 'judge に接続できる（試験の採点・Java の実行）', `judge=${body.judge}`);
+  // An empty login: refused by the app itself (400, JSON) whatever its size.
+  const large = await get('/api/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ padding: 'x'.repeat(6 * 1024 * 1024) }),
+  }).catch((err) => ({ status: err.message, headers: new Headers() }));
+  check(
+    large.status === 400 && (large.headers.get('content-type') ?? '').includes('json'),
+    '6MB の本文が届く（画像の追加・取り込みに必要）',
+    `HTTP ${large.status}。リバースプロキシの本文サイズの上限を確認してください（nginx は client_max_body_size）`,
+  );
   check(body.grading !== 'delayed', '採点が滞っていない', '10分以上採点待ちの受験があります（管理者メニューで確認）');
 });
 
