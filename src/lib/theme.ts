@@ -12,7 +12,7 @@ export const THEMES = [
 
 export type Theme = (typeof THEMES)[number]['id'];
 
-export const DEFAULT_THEME: Theme = 'dark';
+export const DEFAULT_THEME: Theme = 'white';
 
 /** The stored choice as a theme; anything unknown (or nothing) is the default. */
 export function parseTheme(stored: string | null): Theme {
