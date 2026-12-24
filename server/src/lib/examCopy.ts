@@ -55,7 +55,7 @@ type CopiedTask = TaskContent & { objectiveIndex: number | null };
 async function insertExamRows(
   tx: Db,
   // A copy never carries the release flags (their DB default: off).
-  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased' | 'publishedAt' | 'isTrial'>,
+  values: Omit<Exam, 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'resultsReleased' | 'solutionsReleased' | 'publishedAt'> & { createdAt?: Date },
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],
 ) {
@@ -104,6 +104,7 @@ export async function createExamFromPortable(data: PortableExam, userId: string)
       defaultLanguage: meta.defaultLanguage,
       editorCompletion: meta.editorCompletion,
       practiceDuringExam: meta.practiceDuringExam,
+      isTrial: meta.mode === 'EXAM' && meta.isTrial,
       courseId: null,
       status: 'DRAFT',
       createdById: userId,
@@ -142,15 +143,16 @@ export async function duplicateExam(examId: string, userId: string, asPractice: 
 export async function copyExamsToCourse(courseId: string, targetCourseId: string, examIds: string[], userId: string) {
   return sql.begin(async (tx) => {
     const exams = await tx<Exam[]>`
-      SELECT * FROM exams WHERE "courseId" = ${courseId} AND id IN ${tx(examIds)} ORDER BY "createdAt"`;
+      SELECT * FROM exams WHERE "courseId" = ${courseId} AND id IN ${tx(examIds)} ORDER BY "createdAt", id`;
     if (exams.length !== new Set(examIds).size) {
       throw new HttpError(409, '選んだ試験の一部がこのクラスにありません。ページを開き直してください。');
     }
-    for (const src of exams) {
-      await insertExamRows(
-        tx,
-        ...(await copyOf(tx, src, userId, { title: src.title, courseId: targetCourseId, asPractice: false })),
-      );
+    // A millisecond apart: the lists are ordered by it, and within one
+    // transaction the database's own default is the same for every row.
+    const now = Date.now();
+    for (const [i, src] of exams.entries()) {
+      const [values, ...rest] = await copyOf(tx, src, userId, { title: src.title, courseId: targetCourseId, asPractice: false });
+      await insertExamRows(tx, { ...values, createdAt: new Date(now + i) }, ...rest);
     }
     return exams.length;
   });
@@ -176,6 +178,7 @@ async function copyOf(
       defaultLanguage: src.defaultLanguage,
       editorCompletion: src.editorCompletion,
       practiceDuringExam: src.practiceDuringExam,
+      isTrial: !asPractice && src.isTrial,
       status: 'DRAFT',
       createdById: userId,
     },

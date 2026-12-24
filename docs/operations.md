@@ -143,6 +143,8 @@ npm run deploy
 
 マイグレーションの適用状況は、構成A では `npm --prefix server run db:status`、構成B では `docker compose -f docker-compose.prod.yml logs server` の起動時の出力で確認できます。
 
+データベースがコードより新しいまま（切り戻しでバックアップのリストアを忘れたときなど）では、`db:migrate` とコンテナの起動は、足りないマイグレーションの名前を表示して止まります。追加された列を使わないだけで互換だと分かっている場合に限り、`MIGRATE_ALLOW_NEWER=true` を付けて続けられます。
+
 ## 環境変数の一覧
 
 ### サーバー（実行時）
@@ -169,6 +171,7 @@ npm run deploy
 | `RUNTIMES_DIR` | `server/runtimes` | `/runtimes` で配信する実行環境の置き場所 |
 | `CLIENT_DIST_PATH` | `dist` | 配信するフロントエンドのビルド（通常は変更不要） |
 | `UV_THREADPOOL_SIZE` | Node.js の既定 4（構成B は 16） | [ログインの集中への対策](#uv_threadpool_sizeログインパスワード変更ラッシュ対策)。Node.js の起動前に必要なので、構成A では `.env` ではなくシェルや systemd / pm2 の設定に書く |
+| `MIGRATE_ALLOW_NEWER` | なし | `true` で、データベースがこのコードより新しくても `db:migrate`・起動を続ける（[切り戻し](#切り戻し)） |
 | `MIGRATE_ON_START` | `true` | 構成B のみ。`false` で起動時のマイグレーションを省く |
 
 ### Docker Compose

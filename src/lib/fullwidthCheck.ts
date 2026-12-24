@@ -29,7 +29,21 @@ const SPECIAL_REPLACEMENTS: Record<string, string> = {
   '’': "'", // ’
   '、': ',', // 、
   '。': '.', // 。
+  '×': '*',
+  '÷': '/',
+  '〜': '~', // U+301C, unlike the full-width ～
+  '‐': '-',
+  '–': '-',
+  '—': '-',
+  '−': '-', // U+2212
 };
+
+// What the - key gives with the IME on. Also a letter of names such as
+// データ, so it counts only away from Japanese text.
+const LONG_VOWEL = 'ー';
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff々]/;
+const isMinusSlip = (source: string, i: number) =>
+  source[i] === LONG_VOWEL && !JAPANESE.test(source[i - 1] ?? '') && !JAPANESE.test(source[i + 1] ?? '');
 
 function replacementFor(ch: string): string | null {
   const code = ch.charCodeAt(0);
@@ -39,6 +53,7 @@ function replacementFor(ch: string): string | null {
 }
 
 function messageFor(ch: string, replacement: string): string {
+  if (ch === LONG_VOWEL) return '全角の「ー」（長音）があります。引き算・マイナスなら、半角の「-」に直してください。';
   if (ch === '　') return '全角スペースがあります。半角スペースに直してください。';
   return `全角の「${ch}」があります。半角の「${replacement}」に直してください。`;
 }
@@ -161,7 +176,7 @@ export function findFullwidthIssues(language: Language, source: string): Fullwid
       continue;
     }
 
-    const replacement = replacementFor(ch);
+    const replacement = isMinusSlip(source, i) ? '-' : replacementFor(ch);
     if (replacement !== null) {
       issues.push({ line, column, char: ch, replacement, message: messageFor(ch, replacement) });
     }

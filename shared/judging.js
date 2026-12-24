@@ -28,6 +28,10 @@ function parseNumber(token) {
   return m[1] === '-' ? -Infinity : Infinity;
 }
 
+// Two whole numbers are a count, an index, a year …: the tolerance is for
+// rounding, so it doesn't apply to them (`3` and `3.0` still match).
+const INTEGER = /^[+-]?\d+$/;
+
 function numbersClose(a, b, tol) {
   if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) && Number.isNaN(b);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return a === b;
@@ -65,7 +69,9 @@ export function compareOutput(expected, actual, cmp) {
       for (let i = 0; i < e.length; i++) {
         const en = parseNumber(e[i]);
         const an = parseNumber(a[i]);
-        if (en !== null && an !== null) {
+        if (INTEGER.test(e[i]) && INTEGER.test(a[i])) {
+          if (BigInt(e[i]) !== BigInt(a[i])) return false;
+        } else if (en !== null && an !== null) {
           if (!numbersClose(en, an, cmp.floatTolerance)) return false;
         } else if (e[i] !== a[i]) {
           return false;

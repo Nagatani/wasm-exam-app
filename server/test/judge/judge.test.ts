@@ -513,6 +513,26 @@ void main() throws Exception {
   });
 });
 
+describe('what a Python program changes of the interpreter', () => {
+  it('is back to normal for the next test case', async () => {
+    const { results } = await runOnJudge({
+      language: 'PYTHON',
+      code: `import builtins, sys
+from decimal import Decimal, getcontext
+print(Decimal(1) / 3, sys.get_int_max_str_digits(), len("ab"), hasattr(builtins, "extra"))
+getcontext().prec = 5
+sys.set_int_max_str_digits(0)
+builtins.extra = 1
+builtins.len = None
+builtins.__import__ = None
+`,
+      tests: ['a', 'b'].map((id) => ({ id, stdin: '', timeLimitMs: 10_000, memoryLimitMb: 128 })),
+    });
+    const fresh = '0.3333333333333333333333333333 4300 2 False';
+    expect(results.map((r) => [r.stdout.trim(), r.exitCode])).toEqual([[fresh, 0], [fresh, 0]]);
+  });
+});
+
 describe('processes a program leaves behind', () => {
   const JAVA_LEAVES_SLEEP = `void main() throws Exception {
   new ProcessBuilder("sleep", "300").start();

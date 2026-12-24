@@ -154,6 +154,22 @@ describe('courses', () => {
     expect((await outsider.get('/api/student/exams')).body.exams).toEqual([]);
   });
 
+  it('a course can’t be deleted once students have records on its exams', async () => {
+    const { client: teacher } = await signupTeacher();
+    const { client: student } = await signup('s001');
+    const courseId: string = (await teacher.post('/api/courses', { name: 'A組' })).body.course.id;
+    await teacher.post(`/api/courses/${courseId}/enrollments`, { studentNumbers: ['s001'] });
+    const { examId } = await createExam(teacher, { courseId });
+    await student.post(`/api/student/exams/${examId}/attempts`);
+    await student.post(`/api/student/exams/${examId}/submit`);
+    await teacher.patch(`/api/exams/${examId}`, { status: 'DRAFT' });
+    expect((await teacher.get(`/api/courses/${courseId}`)).body.course.exams[0].hasRecords).toBe(true);
+    const refused = await teacher.delete(`/api/courses/${courseId}`);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain('アーカイブ');
+    expect((await one('exams')).courseId).toBe(courseId);
+  });
+
   it('the roster shows a provisioned student’s initial password only to teachers, until the first change', async () => {
     const { client: teacher } = await signupTeacher();
     const courseId: string = (await teacher.post('/api/courses', { name: 'B組' })).body.course.id;

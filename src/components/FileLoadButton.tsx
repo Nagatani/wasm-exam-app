@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { decodeText } from '../lib/decodeText';
 
 interface FileLoadButtonProps {
   label?: string;
@@ -26,7 +27,7 @@ export function FileLoadButton({
   onLoaded,
 }: FileLoadButtonProps) {
   const [error, setError] = useState<string | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
 
   async function handleFile(file: File) {
     setError(null);
@@ -35,8 +36,8 @@ export function FileLoadButton({
       return;
     }
     try {
-      const text = await file.text();
-      setFileName(file.name);
+      const { text, shiftJis } = decodeText(await file.arrayBuffer());
+      setLoaded(`${file.name} を${shiftJis ? ' Shift_JIS として' : ''}読み込みました。`);
       onLoaded(text, file.name);
     } catch {
       setError('ファイルを読み込めませんでした。');
@@ -58,8 +59,8 @@ export function FileLoadButton({
           }}
         />
       </label>
-      {fileName && !error && (
-        <span className="text-xs text-muted">{fileName} を読み込みました。</span>
+      {loaded && !error && (
+        <span className="text-xs text-muted">{loaded}</span>
       )}
       {error && <span role="alert" className="text-xs text-danger">{error}</span>}
     </div>

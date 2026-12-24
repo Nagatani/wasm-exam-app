@@ -36,7 +36,7 @@ practiceRouter.get('/exams', async (req, res) => {
     await sql<(Exam & { courseName: string | null })[]>`
       SELECT e.*, c.name AS "courseName" FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
       WHERE e.status = 'PUBLISHED' AND e.mode = 'PRACTICE'
-      ORDER BY e."createdAt" DESC`
+      ORDER BY e."createdAt" DESC, e.id`
   ).filter((e) => examVisible(e.courseId, enrolled));
   const taskRows = examRows.length
     ? await sql<{ id: string; examId: string; points: number; language: Language }[]>`

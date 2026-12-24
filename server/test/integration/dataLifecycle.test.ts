@@ -19,6 +19,7 @@ import {
   startServer,
   stopServer,
   submitAndGrade,
+  update,
 } from './helpers.ts';
 
 // A finished year: archiving a course, carrying its exams over, images that
@@ -102,6 +103,16 @@ describe('archiving a course', () => {
     expect(res.body.copied).toBe(2);
     const copies = await all('exams', { courseId: to }, 'title');
     expect(copies.map((e) => [e.title, e.status])).toEqual([['第1回', 'DRAFT'], ['第3回', 'DRAFT']]);
+    // In their old order, though copied at once; お試し stays, unless it becomes a practice set.
+    expect(copies[0]!.createdAt.getTime() < copies[1]!.createdAt.getTime()).toBe(true);
+    await update('exams', { id: ids[1]! }, { isTrial: true });
+    expect((await teacher.post(url, { targetCourseId: to, examIds: [ids[1]] })).status).toBe(201);
+    expect((await one('exams', { courseId: to, title: '第2回' })).isTrial).toBe(true);
+    const asPractice = await teacher.post(`/api/exams/${ids[1]}/duplicate`, { as: 'PRACTICE' });
+    expect((await one('exams', { id: asPractice.body.exam.id })).isTrial).toBe(false);
+    const file = JSON.parse((await teacher.get(`/api/exams/${ids[1]}/export`)).text);
+    const imported = await teacher.post('/api/exams/import', file);
+    expect((await one('exams', { id: imported.body.exam.id })).isTrial).toBe(true);
     const [task] = await all('tasks', { examId: copies[0]!.id });
     expect(await count('test_cases', { taskId: task!.id })).toBe(2);
   });

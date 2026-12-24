@@ -1,3 +1,4 @@
+import { normalizeSearch } from './searchText.ts';
 import type { StudentResultRow, SubmissionOverallStatus } from '../types/exam';
 
 // What 成績 (ExamResultsPage) and 提出の確認 (SubmissionReviewPage) show of the
@@ -64,8 +65,8 @@ function matchesState(row: StudentResultRow, state: StateFilter): boolean {
 }
 
 export function matchesText(row: { studentNumber: string; displayName: string }, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  return !q || row.studentNumber.toLowerCase().includes(q) || row.displayName.toLowerCase().includes(q);
+  const q = normalizeSearch(query);
+  return normalizeSearch(row.studentNumber).includes(q) || normalizeSearch(row.displayName).includes(q);
 }
 
 export function filterStudents(rows: StudentResultRow[], f: ResultFilters): StudentResultRow[] {

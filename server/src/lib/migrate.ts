@@ -36,7 +36,16 @@ export function listMigrations(dir = MIGRATIONS_DIR): Migration[] {
 // once apply each migration once. Each migration commits on its own: a later
 // one may use an enum value an earlier one added (not allowed within one
 // transaction).
-export async function migrate(sql: Sql, dir = MIGRATIONS_DIR, log: (line: string) => void = console.log): Promise<string[]> {
+// Stops on a database that is ahead of this code (a rollback without its
+// backup) unless `allowNewer`.
+export async function migrate(
+  sql: Sql,
+  { dir = MIGRATIONS_DIR, log = console.log, allowNewer = false }: {
+    dir?: string;
+    log?: (line: string) => void;
+    allowNewer?: boolean;
+  } = {},
+): Promise<string[]> {
   const migrations = listMigrations(dir);
   const conn = await sql.reserve();
   try {
@@ -54,6 +63,13 @@ export async function migrate(sql: Sql, dir = MIGRATIONS_DIR, log: (line: string
           r.checksum,
         ]),
       );
+      const unknown = unknownNames(applied.keys(), migrations);
+      if (unknown.length && !allowNewer) {
+        throw new Error(
+          `データベースが、このコードより新しい状態です（このコードにないマイグレーション: ${unknown.join('、')}）。` +
+            '更新を切り戻すときは、更新前のバックアップをリストアしてください。互換だと分かっている場合は MIGRATE_ALLOW_NEWER=true で続けられます。',
+        );
+      }
       for (const m of migrations) {
         const recorded = applied.get(m.name);
         if (recorded !== undefined && recorded !== m.checksum) {
@@ -86,9 +102,15 @@ export async function migrate(sql: Sql, dir = MIGRATIONS_DIR, log: (line: string
   }
 }
 
-// Read-only: the migrations not yet applied, and applied ones whose file has
-// changed since (which would stop `migrate`).
-export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{ pending: string[]; changed: string[]; isNew: boolean }> {
+// Applied, but not among this code's files: the database is ahead of the code.
+function unknownNames(applied: Iterable<string>, migrations: Migration[]): string[] {
+  const known = new Set(migrations.map((m) => m.name));
+  return [...applied].filter((name) => !known.has(name)).sort();
+}
+
+// Read-only: the migrations not yet applied, and what would stop `migrate`:
+// applied ones whose file has changed since, or that this code doesn't have.
+export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{ pending: string[]; changed: string[]; unknown: string[]; isNew: boolean }> {
   const [{ exists }] = await sql<{ exists: boolean }[]>`
     SELECT to_regclass('public.schema_migrations') IS NOT NULL AS "exists"`;
   const history = exists
@@ -100,6 +122,7 @@ export async function migrationStatus(sql: Sql, dir = MIGRATIONS_DIR): Promise<{
     // No migration was ever applied: there is nothing in it to lose.
     isNew: history.length === 0,
     pending: migrations.filter((m) => !applied.has(m.name)).map((m) => m.name),
+    unknown: unknownNames(applied.keys(), migrations),
     changed: migrations.filter((m) => applied.has(m.name) && applied.get(m.name) !== m.checksum).map((m) => m.name),
   };
 }

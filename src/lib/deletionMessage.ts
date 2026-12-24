@@ -21,7 +21,7 @@ export function deletionMessage(title: string, impact: DeletionImpact | 'unknown
  * course, and an exam without one is open to every student.
  */
 export function courseDeletable(course: Pick<CourseDetail, 'exams'> | null): boolean {
-  return course !== null && course.exams.every((e) => e.status !== 'PUBLISHED');
+  return course !== null && course.exams.every((e) => e.status !== 'PUBLISHED' && !e.hasRecords);
 }
 
 export function courseDeletionMessage(course: Pick<CourseDetail, 'name' | 'exams'> | null): string {
@@ -29,6 +29,10 @@ export function courseDeletionMessage(course: Pick<CourseDetail, 'name' | 'exams
   const published = course.exams.filter((e) => e.status === 'PUBLISHED').length;
   if (published > 0) {
     return `「${course.name}」には公開中の試験・演習が ${published} 件あるため、削除できません（削除すると全生徒に公開されてしまいます）。先に非公開にするか、終わったクラスならアーカイブしてください。`;
+  }
+  const used = course.exams.filter((e) => e.hasRecords).length;
+  if (used > 0) {
+    return `「${course.name}」には受験や提出の記録がある試験・演習が ${used} 件あるため、削除できません（成績の対象の生徒が分からなくなります）。終わったクラスはアーカイブしてください。`;
   }
   return `「${course.name}」を削除します。受講者の登録とクラス宛てのお知らせは削除され、試験・演習 ${course.exams.length} 件はクラスの指定が外れて残ります。よろしいですか？`;
 }

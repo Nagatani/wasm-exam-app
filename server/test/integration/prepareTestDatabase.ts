@@ -1,5 +1,5 @@
 import { createSql } from '../../src/lib/db.ts';
-import { migrate } from '../../src/lib/migrate.ts';
+import { migrate, migrationStatus } from '../../src/lib/migrate.ts';
 
 // Makes sure a dedicated test database exists and is migrated to the current
 // schema. Never touches any database whose name doesn't end in `_test`, so a
@@ -31,7 +31,13 @@ export async function prepareTestDatabase(url: string | undefined): Promise<void
 
   const db = createSql(url, { max: 1 });
   try {
-    await migrate(db, undefined, () => {});
+    // Left by a branch with other migrations: start over.
+    const { unknown, changed } = await migrationStatus(db);
+    if (unknown.length || changed.length) {
+      testDatabaseName(url);
+      await db.unsafe('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    }
+    await migrate(db, { log: () => {} });
   } finally {
     await db.end();
   }

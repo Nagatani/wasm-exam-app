@@ -151,7 +151,7 @@ examsRouter.get('/', async (req, res) => {
         c."archivedAt" IS NOT NULL AS "courseArchived",
         (SELECT count(*)::int FROM tasks t WHERE t."examId" = e.id) AS "taskCount"
       FROM exams e LEFT JOIN courses c ON c.id = e."courseId"
-      ORDER BY e."createdAt" DESC`,
+      ORDER BY e."createdAt" DESC, e.id`,
     editableExamIds(req.user!),
   ]);
 

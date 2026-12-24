@@ -1,3 +1,4 @@
+import { matchesText } from '../lib/examResultsView';
 import { courseDeletable, courseDeletionMessage } from '../lib/deletionMessage';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { SkeletonRows } from '../components/Skeleton';
@@ -435,10 +436,7 @@ function CourseRosterPanel({
     }
   }
 
-  const needle = filter.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-  const shownStudents = (detail?.students ?? []).filter((s) =>
-    `${s.studentNumber} ${s.displayName}`.normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(needle),
-  );
+  const shownStudents = (detail?.students ?? []).filter((s) => matchesText(s, filter));
   const hasInitialPasswords = detail?.students.some((s) => s.initialPassword !== null) ?? false;
 
   return (
@@ -634,7 +632,7 @@ function CourseRosterPanel({
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
-              {needle && (
+              {filter.trim() && (
                 <span role="status" className="text-muted">
                   {shownStudents.length} / {detail.students.length} 名
                 </span>

@@ -39,12 +39,28 @@ export function limitPythonMemory() {
 //
 // The interpreter is reused for the next test case (and, in the browser, the
 // next program), so what one run leaves behind goes first: its files, its
-// working directory and its recursion limit.
+// working directory, and what it changed of the interpreter: the recursion and
+// integer-digit limits, the built-in names and decimal's context.
 const RUN_TEMPLATE = `
+try:
+    # First, since even \`import\` goes through the built-in names.
+    __bd__.update(__b0__)
+    for __name0__ in [n for n in __bd__ if n not in __b0__]:
+        del __bd__[__name0__]
+except NameError:
+    import builtins
+    __bd__ = builtins.__dict__
+    __b0__ = __bd__.copy()
 import sys, os, io, traceback, linecache
 def __clean__():
     os.chdir("/home/pyodide")
     sys.setrecursionlimit(1000)
+    sys.set_int_max_str_digits(sys.int_info.default_max_str_digits)
+    d = sys.modules.get("decimal")
+    if d:
+        d.setcontext(d.Context(
+            prec=28, rounding="ROUND_HALF_EVEN", Emin=-999999, Emax=999999, capitals=1, clamp=0,
+            flags=[], traps=[d.InvalidOperation, d.DivisionByZero, d.Overflow]))
     for top in (".", "/tmp"):
         for folder, dirs, files in os.walk(top, topdown=False):
             for name in files + dirs:

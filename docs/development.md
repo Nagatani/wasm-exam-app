@@ -52,7 +52,7 @@
 | `npm run dev` | 開発サーバー（http://localhost:4000、`node --watch` で `src/index.ts` を直接実行） |
 | `npm run build` / `npm run start` | ビルド（`tsc` で `dist/` へ。import の `.ts` は `.js` に書き換わる） / ビルド済みコードの実行 |
 | `npm run db:migrate` | 未適用のマイグレーションを `DATABASE_URL` の DB に適用（開発・運用構成A 共通。`npm run deploy` も実行する） |
-| `npm run db:status` | 未適用・適用後に変更されたマイグレーションを表示するだけ（あれば終了コード 1） |
+| `npm run db:status` | 未適用・適用後に変更された・このコードにないマイグレーションを表示するだけ（あれば終了コード 1） |
 | `npm run db:new -- <名前>` | 新しいマイグレーション `db/migrations/<日時>_<名前>/migration.sql` を作る（中身の SQL は自分で書く） |
 | `npm run backup` / `npm run restore` | DB のバックアップ / リストア（[operations.md](./operations.md#バックアップリストア)） |
 | `npm run anonymize-users -- <学籍番号>...` | 無効にしたアカウントの学籍番号と氏名の消去。既定は表示だけ（[operations.md](./operations.md#個人情報の消去)） |

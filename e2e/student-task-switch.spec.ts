@@ -64,12 +64,33 @@ test('exam: the browser’s Back saves the task left, and an unsaved edit is off
   await expect.poll(() => editorCode(page)).toBe('print("two!");');
   await expect(page.getByRole('button', { name: '復元する' })).toHaveCount(0);
 
+  // Back and forward again before a slow save has finished: the task waits for
+  // it, instead of showing (and then saving again) the draft from before.
+  await page.route('**/draft', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
+  await setEditorCode(page, 'print("slow");');
+  await page.goBack();
+  await expect(page.getByText('問題 1: 一問目')).toBeVisible();
+  await page.goForward();
+  await expect(page.getByText('問題 2: 二問目')).toBeVisible();
+  await expect.poll(() => editorCode(page)).toBe('print("slow");');
+  await expect(page.getByText('● 未保存の変更があります（まもなく自動保存）')).toHaveCount(0);
+  await page.unroute('**/draft');
+
+  // 受験を再開する goes back to the task that was open, not the first one.
+  await page.goto('/student');
+  await page.getByRole('button', { name: '受験を再開する' }).click();
+  await expect(page.getByText('問題 2: 二問目')).toBeVisible();
+  await expect.poll(() => editorCode(page)).toBe('print("slow");');
+
   // Saving fails and the page is reloaded: this browser's copy is offered.
   await page.route('**/draft', (route) => route.abort());
   await setEditorCode(page, 'print("three");');
   await page.waitForTimeout(800); // the backup's debounce
   await page.reload();
-  await expect.poll(() => editorCode(page)).toBe('print("two!");');
+  await expect.poll(() => editorCode(page)).toBe('print("slow");');
   await page.getByRole('button', { name: '復元する' }).click();
   await expect.poll(() => editorCode(page)).toBe('print("three");');
   await page.unroute('**/draft');
