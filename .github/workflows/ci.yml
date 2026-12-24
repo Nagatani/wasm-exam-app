@@ -300,6 +300,9 @@ jobs:
           ip=$(hostname -I | cut -d' ' -f1)
           echo "LAN_IP=$ip" >> "$GITHUB_ENV"
           echo "LAN_BIND_ADDRESS=$ip" >> "$GITHUB_ENV"
+      # As in a clone made on Windows before .gitattributes.
+      - name: CRLF in what the images copy
+        run: find lan-proxy server/db server/scripts/docker-start.sh -type f -exec sed -i 's/$/\r/' {} +
       - run: scripts/lan.sh up "$LAN_IP" && grep -qx RECORD_CLIENT_IP=true .env.lan
       - name: The default publishes on every address
         run: |
@@ -333,10 +336,11 @@ jobs:
       # What scripts/lan.cmd runs on Windows.
       - name: The same through the container for Windows
         run: |
-          docker build -q -t wasm-exam-lan-cli:1 scripts/lan-cli
-          lan() { docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD -e LAN_BIND_ADDRESS wasm-exam-lan-cli:1 "$@"; }
+          docker build -q -t wasm-exam-lan-cli:2 scripts/lan-cli
+          lan() { docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -e LAN_ADMIN -e LAN_ADMIN_PASSWORD -e LAN_BIND_ADDRESS wasm-exam-lan-cli:2 "$@"; }
           # The container is root here (not on Windows, where files have no owner).
           mkdir -p server/backups
+          sed -i 's/$/\r/' scripts/lan.sh server/scripts/*.sh
           lan status
           lan backup
           dump=$(ls server/backups/wasm-exam-*[0-9].dump)
@@ -390,8 +394,8 @@ jobs:
           $calls = Get-Content $log
           $calls
           $mount = [regex]::Escape("-v `"$env:GITHUB_WORKSPACE`:/repo`"")
-          $expected = "^build -q -t wasm-exam-lan-cli:1 scripts.lan-cli", "^run --rm -it .*$mount .* wasm-exam-lan-cli:1 up 192\.168\.1\.10\s*$",
-            "^run --rm -i .* backup\s*$", "^run --rm -it .* restore server/backups/x\.dump\s*$", "^run --rm -it .* wasm-exam-lan-cli:1\s*$"
+          $expected = "^build -q -t wasm-exam-lan-cli:2 scripts.lan-cli", "^run --rm -it .*$mount .* wasm-exam-lan-cli:2 up 192\.168\.1\.10\s*$",
+            "^run --rm -i .* backup\s*$", "^run --rm -it .* restore server/backups/x\.dump\s*$", "^run --rm -it .* wasm-exam-lan-cli:2\s*$"
           foreach ($e in $expected) { if (-not ($calls -match $e)) { throw "missing: $e" } }
           exit 0
 

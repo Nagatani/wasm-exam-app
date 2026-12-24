@@ -435,8 +435,8 @@ scripts/lan.sh up
   # ビルドする PC
   LAN_HOST=x LAN_DB_PASSWORD=x docker compose -f docker-compose.lan.yml build
   docker pull postgres:16
-  # サーバーが Windows なら、次も実行して docker save に wasm-exam-lan-cli:1 を加える
-  # docker build -t wasm-exam-lan-cli:1 scripts/lan-cli
+  # サーバーが Windows なら、次も実行して docker save に wasm-exam-lan-cli:2 を加える
+  # docker build -t wasm-exam-lan-cli:2 scripts/lan-cli
   docker save wasm-exam-lan-server wasm-exam-lan-judge wasm-exam-lan-proxy postgres:16 | gzip > wasm-exam-images.tar.gz
 
   # サーバー（同じ版のリポジトリも置いておく）
@@ -529,5 +529,6 @@ exam.example.ac.jp {
 | IP アドレスで開くと TLS のエラーになる | Caddyfile に `default_sni` がない |
 | Caddy が証明書を取得できない（1） | DNS がサーバーを指しているか、80 番と 443 番が外から届くか。`journalctl -u caddy` を確認 |
 | 502 になる | `server` が起動していない。`docker compose -f docker-compose.prod.yml ps` と `logs server` を確認 |
+| Windows で、コンテナのログに `set: illegal option -` や `not found` が出て起動を繰り返す | `.sh` ファイルの改行が Windows の形式になっている。`git pull` で最新にして `scripts\lan.cmd up` を実行し直す |
 | `server` が DB につながらず終了する | 構成B で `localhost` を指定している、`pg_hba.conf` かファイアウォールで拒否されている、パスワードの記号を変換していない |
 | 全員が一度にログインできなくなる（429） | `TRUST_PROXY` の段数が違い、全員が同じ IP アドレスに見えている |

@@ -5,7 +5,7 @@ rem misreads other characters in some code pages.)
 rem
 rem   scripts\lan.cmd up 192.168.1.10
 setlocal
-set "IMAGE=wasm-exam-lan-cli:1"
+set "IMAGE=wasm-exam-lan-cli:2"
 rem Replaced by the test (.github/workflows/ci.yml).
 if not defined DOCKER set "DOCKER=docker"
 
