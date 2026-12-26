@@ -49,6 +49,19 @@ public class Main {
   assert.equal(r.kind === 'run' && r.stdout, '42\n');
 });
 
+test('a second Scanner on System.in finds nothing left, as on the JDK', () => {
+  const source = `import java.util.Scanner;
+int read() { return new Scanner(System.in).nextInt(); }
+void main() {
+    IO.println(read());
+    IO.println(read());
+}`;
+  const r = runDemitasse(source, '1\n2\n');
+  assert.equal(r.kind === 'run' && r.ok, false);
+  assert.equal(r.kind === 'run' && r.stdout, '1\n');
+  assert.match(r.stderr, /NoSuchElementException/);
+});
+
 test('a compile error is laid out like javac, so the editor gets a marker', () => {
   const source = 'void main() {\n    int x = 1\n    IO.println(x);\n}';
   const r = runDemitasse(source);
