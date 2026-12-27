@@ -6,13 +6,19 @@ import { EmptyState } from '../EmptyState';
 import { SegmentedControl } from '../SegmentedControl';
 import { MenuButton } from '../MenuButton';
 import { MoreIcon } from '../layout/icons';
-import { ExportExamsDialog } from './ExportExamsDialog';
 import { CreateExamForm, CreateSampleForm } from './CreateExamForms';
 import { duplicateExam } from '../../api/exams';
 import { ApiError } from '../../api/client';
 import { useNow } from '../../hooks/useNow';
 import { inPeriod, periodLabel, teacherState, type SchedulePeriod } from '../../lib/examSchedule';
-import type { ExamMode, ExamSummary } from '../../types/exam';
+import {
+  ALL_COURSES,
+  ARCHIVED,
+  courseFilterOptions,
+  matchesExamFilter,
+  type ModeFilter,
+} from '../../lib/examListFilter';
+import type { ExamSummary } from '../../types/exam';
 
 const STATE_BADGE: Record<ReturnType<typeof teacherState>, string> = {
   非公開: 'badge--neutral',
@@ -22,13 +28,9 @@ const STATE_BADGE: Record<ReturnType<typeof teacherState>, string> = {
   公開中: 'badge--success badge--solid',
 };
 
-const UNSCOPED_KEY = '__unscoped__';
-// The exams of archived courses, shown only when asked for.
-const ARCHIVED_KEY = '__archived__';
-
 /**
  * 試験・演習: every exam and practice set, with 新規作成 (empty / sample / JSON
- * import), エクスポート of the listed ones, the type and course filters and each row's 複製 menu. Shown on the
+ * import), エクスポート, the type and course filters and each row's 複製 menu. Shown on the
  * teacher dashboard and as its own page (/teacher/exams).
  */
 export function TeacherExamList({
@@ -45,8 +47,8 @@ export function TeacherExamList({
   className?: string;
 }) {
   const navigate = useNavigate();
-  const [listModeFilter, setListModeFilter] = useState<'ALL' | ExamMode>('ALL');
-  const [listCourseFilter, setListCourseFilter] = useState<string>('ALL');
+  const [listModeFilter, setListModeFilter] = useState<ModeFilter>('ALL');
+  const [listCourseFilter, setListCourseFilter] = useState<string>(ALL_COURSES);
   const [period, setPeriod] = useState<SchedulePeriod>('all');
   const now = useNow(60_000);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -54,36 +56,20 @@ export function TeacherExamList({
   const [showSampleForm, setShowSampleForm] = useState(false);
   const [duplicated, setDuplicated] = useState<{ id: string; title: string } | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
   const error = actionError ?? loadError;
 
-  const filteredExams = useMemo(() => {
-    return exams.filter((e) => {
-      if (listModeFilter !== 'ALL' && e.mode !== listModeFilter) return false;
-      if (!inPeriod(e, period, now)) return false;
-      if (e.courseArchived !== (listCourseFilter === ARCHIVED_KEY)) return false;
-      if (listCourseFilter !== 'ALL' && listCourseFilter !== ARCHIVED_KEY) {
-        if (listCourseFilter === UNSCOPED_KEY && e.courseId !== null) return false;
-        if (listCourseFilter !== UNSCOPED_KEY && e.courseId !== listCourseFilter) return false;
-      }
-      return true;
-    });
-  }, [exams, listModeFilter, listCourseFilter, period, now]);
+  const filteredExams = useMemo(
+    () => exams.filter((e) => matchesExamFilter(e, listModeFilter, listCourseFilter) && inPeriod(e, period, now)),
+    [exams, listModeFilter, listCourseFilter, period, now],
+  );
 
-  const listed = listCourseFilter === ARCHIVED_KEY ? exams : exams.filter((e) => !e.courseArchived);
-  const listCourseOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    let hasUnscoped = false;
-    for (const e of exams) {
-      if (e.courseArchived) continue;
-      if (e.courseId && e.courseName) {
-        map.set(e.courseId, e.courseName);
-      } else {
-        hasUnscoped = true;
-      }
-    }
-    return { entries: [...map.entries()], hasUnscoped, hasArchived: exams.some((e) => e.courseArchived) };
-  }, [exams]);
+  const listed = listCourseFilter === ARCHIVED ? exams : exams.filter((e) => !e.courseArchived);
+  const listCourseOptions = useMemo(() => courseFilterOptions(exams), [exams]);
+  // The export page starts with the same type and class.
+  const exportQuery = new URLSearchParams({
+    ...(listModeFilter !== 'ALL' && { mode: listModeFilter }),
+    ...(listCourseFilter !== ALL_COURSES && { course: listCourseFilter }),
+  }).toString();
 
   async function handleDuplicate(examId: string, asPractice = false) {
     setDuplicatingId(examId);
@@ -116,9 +102,9 @@ export function TeacherExamList({
         </div>
         <div className="section-header__actions">
           {exams.length > 0 && (
-            <button type="button" onClick={() => setExportOpen(true)} className="btn btn--sunken">
+            <Link to={`/teacher/exams/export${exportQuery && `?${exportQuery}`}`} className="btn btn--sunken">
               エクスポート
-            </button>
+            </Link>
           )}
           <MenuButton
             label="+ 新規作成"
@@ -164,8 +150,6 @@ export function TeacherExamList({
         </p>
       )}
 
-      {exportOpen && <ExportExamsDialog exams={filteredExams} onClose={() => setExportOpen(false)} />}
-
       {exams.length > 0 && (
         <search aria-label="試験一覧の絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
           <SegmentedControl
@@ -190,21 +174,18 @@ export function TeacherExamList({
               onChange={setPeriod}
             />
           )}
-          {(listCourseOptions.entries.length > 0 || listCourseOptions.hasUnscoped || listCourseOptions.hasArchived) && (
+          {listCourseOptions.length > 1 && (
             <select
               aria-label="クラスで絞り込み"
               value={listCourseFilter}
               onChange={(e) => setListCourseFilter(e.target.value)}
               className="input input--sm input--surface text-xs px-2.5 py-1.5"
             >
-              <option value="ALL">すべてのクラス</option>
-              {listCourseOptions.entries.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
+              {listCourseOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
-              {listCourseOptions.hasUnscoped && <option value={UNSCOPED_KEY}>共通（クラス未設定）</option>}
-              {listCourseOptions.hasArchived && <option value={ARCHIVED_KEY}>アーカイブしたクラス</option>}
             </select>
           )}
           {filteredExams.length !== listed.length && (

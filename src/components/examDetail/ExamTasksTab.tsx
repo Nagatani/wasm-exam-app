@@ -1,7 +1,7 @@
 import type { DeletionImpact } from '../../types/exam';
 import { useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useNavigate } from '../../lib/routerContext';
-import { exportExam, type PublishIssue } from '../../api/exams';
+import type { PublishIssue } from '../../api/exams';
 import { createNextTask, deleteTask, duplicateTask, getTaskDeletionImpact, updateTask } from '../../api/tasks';
 import { ApiError } from '../../api/client';
 import { LANGUAGE_LABEL } from '../../lib/language';
@@ -76,7 +76,6 @@ export function ExamTasksTab({
   const [reorderError, setReorderError] = useState<string | null>(null);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [deletionImpact, setDeletionImpact] = useState<DeletionImpact | 'unknown' | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<TaskSummary | null>(null);
   const [taskToCopy, setTaskToCopy] = useState<TaskSummary | null>(null);
   const [distributing, setDistributing] = useState(false);
@@ -90,17 +89,8 @@ export function ExamTasksTab({
   const batchVerify = useBatchVerify();
   const totalPoints = exam.tasks.reduce((sum, t) => sum + t.points, 0);
 
-  async function handleExportExam() {
-    if (exporting) return;
-    setExporting(true);
-    setError(null);
-    try {
-      await exportExam(exam.id);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '試験のエクスポートに失敗しました。');
-    } finally {
-      setExporting(false);
-    }
+  async function openExport() {
+    if (await confirmLeaveIfDirty(dirty)()) navigate(`/teacher/exams/export?exam=${exam.id}`);
   }
 
   async function handleAddTask() {
@@ -330,10 +320,9 @@ export function ExamTasksTab({
                       },
                     ]),
                 {
-                  label: exporting ? 'エクスポート中...' : '試験をJSONエクスポート',
-                  description: '問題・テストケース・解答例ごと、ファイルに書き出します',
-                  disabled: exporting,
-                  onSelect: () => void handleExportExam(),
+                  label: '試験をJSONエクスポート',
+                  description: '書き出す内容を選んで、ファイルに書き出します',
+                  onSelect: () => void openExport(),
                 },
               ]}
             />

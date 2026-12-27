@@ -1,7 +1,9 @@
+import { EXPORT_PARTS, type ExportPart } from '../../../shared/exportParts.js';
 import { recordAudit, type Actor } from './auditLog.ts';
 import { sql } from './db.ts';
 import type { Exam, ExamObjective, Task } from './dbTypes.ts';
 import { createExams } from './examCopy.ts';
+import { withoutParts } from './exportParts.ts';
 import { HttpError, notFound } from './http.ts';
 import { portableImportError } from './portableErrors.ts';
 import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from './portableImages.ts';
@@ -28,6 +30,8 @@ export const exportSchema = z.object({
     .array(z.string())
     .min(1, '書き出す試験・演習を選んでください。')
     .max(MAX_EXAMS_PER_FILE, `一度に書き出せるのは${MAX_EXAMS_PER_FILE}件までです。`),
+  // What goes in besides the basics; everything without it.
+  parts: z.array(z.enum(EXPORT_PARTS)).default([...EXPORT_PARTS]),
 });
 
 // Where images are referred to (lib/unusedUploads.ts lists the same columns).
@@ -37,7 +41,11 @@ const texts = (e: Pick<PortableExam, 'exam' | 'tasks'>) => [
 ];
 
 /** The file's name and text; the exams in the order they were made. */
-export async function exportExams(examIds: readonly string[]): Promise<{ name: string; json: string }> {
+export async function exportExams(
+  examIds: readonly string[],
+  parts: readonly ExportPart[] = EXPORT_PARTS,
+): Promise<{ name: string; json: string }> {
+  const left = EXPORT_PARTS.filter((p) => !parts.includes(p));
   const ids = [...new Set(examIds)];
   const rows = await sql<(Exam & { courseName: string | null; courseTerm: string | null })[]>`
     SELECT e.*, c.name AS "courseName", c.term AS "courseTerm"
@@ -56,19 +64,22 @@ export async function exportExams(examIds: readonly string[]): Promise<{ name: s
   const tasksOf = groupBy(tasks, (t) => t.examId);
   const objectivesOf = groupBy(objectives, (o) => o.examId);
   const exams = rows.map((exam) =>
-    toPortableExam({
-      ...exam,
-      course: exam.courseName === null ? null : { name: exam.courseName, term: exam.courseTerm },
-      objectives: objectivesOf.get(exam.id) ?? [],
-      tasks: (tasksOf.get(exam.id) ?? []).map((t) => ({ ...taskContent(t), objectiveId: t.objectiveId })),
-    }),
+    withoutParts(
+      toPortableExam({
+        ...exam,
+        course: exam.courseName === null ? null : { name: exam.courseName, term: exam.courseTerm },
+        objectives: objectivesOf.get(exam.id) ?? [],
+        tasks: (tasksOf.get(exam.id) ?? []).map((t) => ({ ...taskContent(t), objectiveId: t.objectiveId })),
+      }),
+      left,
+    ),
   );
   const several = exams.length > 1;
   const file: PortableExamsFile = {
     format: PORTABLE_EXAMS_FORMAT,
     exams,
     // One exam alone can't be split: it goes without the images that don't fit.
-    images: await embeddedImages(exams.flatMap(texts), several ? TOO_LARGE : undefined),
+    images: await embeddedImages(left.includes('images') ? [] : exams.flatMap(texts), several ? TOO_LARGE : undefined),
   };
   const json = JSON.stringify(file, null, 2);
   // The import sends it back with the settings beside it.

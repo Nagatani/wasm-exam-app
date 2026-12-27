@@ -2,12 +2,12 @@
 
 試験・演習を書き出し・取り込みする JSON ファイルの定義と、ほかのシステムの問題をこの形に変換するための資料です。
 
-- 書き出し：「試験・演習」の一覧の「エクスポート」、または問題タブの「…」→「試験をJSONエクスポート」
+- 書き出し：「試験・演習」の一覧の「エクスポート」（問題タブの「…」→「試験をJSONエクスポート」からも同じ画面が開きます）
 - 取り込み：「試験・演習」の一覧の「＋ 新規作成」→「JSONからインポート」
 - 画面の使い方は[教員向けの手引き](./teacher-guide.md)、言語ごとの入出力の書き方は[対応言語ガイド](./languages.md)にあります。
 - プログラムで検査するための JSON Schema が [`exam-json.schema.json`](./exam-json.schema.json) にあります。
 
-> 解答例・非公開のテストケース・開始の合言葉がそのまま入るファイルです。生徒の手に渡らないように扱ってください。
+> 解答例・非公開のテストケース・開始の合言葉などがそのまま入るファイルです（書き出すときに外すこともできます）。生徒の手に渡らないように扱ってください。
 
 ## 取り込みの流れ
 
@@ -303,7 +303,18 @@ python3 convert.py ./problems "第1回 演習" exams.json
 - 画面と違い、`status` などは自動では直しません。`"status": "PUBLISHED"` を送ると、すぐに公開されます。
 - `publicTasks` を `true` にすると、`isPublic` を引き継ぎます。
 - 1件でも失敗すると、全部を登録しません。形の間違いは 400、大きすぎるときは 413 で、`{ "error" }` に理由が入ります。
-- 書き出しは `POST /api/exams/export`（`{ "examIds": [ … ] }`）です。
+- 書き出しは `POST /api/exams/export`（`{ "examIds": [ … ], "parts": [ … ] }`）です。`parts` は書き出す内容で、省略するとすべて入ります。外したものは、上の表の「省略時」の値になります（形式は変わりません）。
+
+| `parts` の値 | 入るもの |
+|---|---|
+| `course` / `schedule` / `startCode` | クラス / `opensAt`・`closesAt`・`dueAt` / 開始の合言葉 |
+| `release` | `status`・`scoresHeld`・`resultsReleased`・`solutionsReleased` |
+| `options` | `editorCompletion`・`practiceDuringExam`・`shuffleTasks`・`isTrial` |
+| `hiddenTests` | `isSample` が `false` のテストケース |
+| `solutions` / `wrongAnswers` | 解答例 / 誤答例 |
+| `explanations` | `explanationMarkdown`・`solutionAfterSolved` |
+| `objectives` | `objectives` と `objectiveIndex` |
+| `aiHints` / `bank` / `images` | `aiHintEnabled`・`aiHintMaxStage` / `tags`・`isPublic` / 画像 |
 
 ## 入らないもの
 

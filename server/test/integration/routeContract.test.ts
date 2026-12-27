@@ -135,7 +135,7 @@ function bodies(w: World): Record<string, unknown> {
       file: examFile, publicTasks: true,
       exams: [{ index: 0, settings: { ...examFields, mode: 'EXAM', status: 'PUBLISHED', practiceDuringExam: true, shuffleTasks: true } }],
     },
-    'POST /api/exams/export': { examIds: [w.exam.examId] },
+    'POST /api/exams/export': { examIds: [w.exam.examId], parts: ['solutions'] },
     'POST /api/exams/:examId/tasks/import': { format: 'wasm-exam-task/v1', tasks: [{ ...importTask }], images },
     'POST /api/exams/samples': { mode: 'EXAM', language: 'NOPE' },
     'POST /api/exams/:examId/duplicate': { as: 'PRACTICE' },

@@ -1,5 +1,6 @@
 import type {
   TaskFailures, DeletionImpact } from '../types/exam';
+import type { ExportPart } from '../../shared/exportParts.js';
 import type { SubmittedCode } from '../lib/similarCode';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
@@ -112,13 +113,9 @@ export function duplicateExam(examId: string, options: { asPractice?: boolean } 
   });
 }
 
-export function exportExam(examId: string): Promise<void> {
-  return apiDownload(`/api/exams/${examId}/export`, `exam-${examId}.json`, '試験のエクスポートに失敗しました。');
-}
-
 /** The chosen exams and practice sets in one file, which importExams() takes. */
-export function exportExams(examIds: string[]): Promise<void> {
-  return apiDownload('/api/exams/export', 'exams.json', 'エクスポートに失敗しました。', { examIds });
+export function exportExams(examIds: string[], parts: ExportPart[]): Promise<void> {
+  return apiDownload('/api/exams/export', 'exams.json', 'エクスポートに失敗しました。', { examIds, parts });
 }
 
 // What an exported file holds of one exam (server/src/lib/examBundle.ts).
