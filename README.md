@@ -62,7 +62,8 @@ scripts/lan.sh up 192.168.1.10      # Windows では scripts\lan.cmd up 192.168.
 | [`docs/lecture-preparation.md`](./docs/lecture-preparation.md) | 教員向け（時系列）：学期初めの準備から試験の後までの手順とチェックリスト |
 | [`docs/teacher-guide.md`](./docs/teacher-guide.md) | 教員向け（機能リファレンス）：試験・問題・テストケースの作り方、成績の確認、演習モード、AI機能 |
 | [`docs/languages.md`](./docs/languages.md) | 言語ごとの実行環境・入出力の書き方・制限、採点のルール |
-| [`docs/exam-json.md`](./docs/exam-json.md) | 試験・演習の JSON 形式と、ほかのシステムの問題の取り込み方 |
+| [`docs/data-import.md`](./docs/data-import.md) | 教員向け：ほかのシステムの問題・名簿を移す手順、変換プログラムの例 |
+| [`docs/exam-json.md`](./docs/exam-json.md) | 試験・演習の JSON 形式の定義と、取り込みの API |
 | [`docs/setup.md`](./docs/setup.md) | セットアップの選び方と、手順書1〜4 への入口 |
 | [`docs/setup-reference.md`](./docs/setup-reference.md) | セットアップの共通資料：URL と DB の設定、証明書の入れ方、公開後の確認、困ったとき |
 | [`docs/operations.md`](./docs/operations.md) | 構築後の運用と設定の詳細（judge、セキュリティ、アカウント、バックアップ、トラブル対応） |

@@ -136,14 +136,14 @@
 |---|---|
 | 教員・生徒の画面や操作 | `teacher-guide.md`、手順に関わるなら `lecture-preparation.md` |
 | 言語の実行環境・制限・判定ルール | `languages.md` |
-| 試験・演習の設定、問題・テストケースの項目（JSON の形式） | `exam-json.md`・`exam-json.schema.json` |
+| 試験・演習の設定、問題・テストケースの項目（JSON の形式） | `exam-json.md`・`exam-json.schema.json`、移行に関わるなら `data-import.md` |
 | サーバーの環境変数 | `operations.md` の「環境変数の一覧」、`server/.env.example`、`server/.env.prod.docker.example` |
 | 構成・データの流れ・テーブル | `architecture.md` |
 | 設計上の約束 | `CLAUDE.md`、方針そのものなら `design-principles.md` |
 
 ### ヘルプに表示する文書
 
-`docs/lecture-preparation.md`・`docs/teacher-guide.md`・`docs/languages.md` は、教員向けの「ヘルプ」画面（`/teacher/help`）にもそのまま表示されます（`src/lib/helpDocs.ts` がリンクと画像をアプリ用に書き換えます）。これらのファイルでは、リンクは相対パスと GitHub の見出しアンカーで書き、Mermaid の図や HTML は使わないでください（アプリでは表示されません）。リンク先の見出しと画像の存在は `src/lib/helpDocs.test.ts` が確認します。
+`docs/lecture-preparation.md`・`docs/teacher-guide.md`・`docs/languages.md`・`docs/data-import.md`・`docs/exam-json.md` は、教員向けの「ヘルプ」画面（`/teacher/help`）にもそのまま表示されます（`src/lib/helpDocs.ts` がリンクと画像をアプリ用に書き換えます）。これらのファイルでは、リンクは相対パスと GitHub の見出しアンカーで書き、Mermaid の図や HTML は使わないでください（アプリでは表示されません）。リンク先の見出しと画像の存在は `src/lib/helpDocs.test.ts` が確認します。
 
 ### スクリーンショット
 

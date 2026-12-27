@@ -39,6 +39,18 @@ export const HELP_DOCS: readonly HelpDoc[] = [
     title: '対応言語と採点のルール',
     description: '言語ごとの入出力の書き方・制限と、判定・得点のルール',
   },
+  {
+    id: 'data-import',
+    file: 'data-import.md',
+    title: 'ほかのシステムからのデータ取り込み',
+    description: 'ほかのシステムの問題・名簿を移す手順と、変換プログラムの例',
+  },
+  {
+    id: 'exam-json',
+    file: 'exam-json.md',
+    title: '試験・演習の JSON 形式',
+    description: 'インポート・エクスポートで使うファイルの項目の定義と API',
+  },
 ];
 
 export function helpDocPath(id: string, hash = ''): string {

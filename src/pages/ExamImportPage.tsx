@@ -181,7 +181,13 @@ export function ExamImportPage() {
           >
             {busy === 'read' ? '読み込み中...' : loaded ? '別のファイルを選ぶ' : 'ファイルを選ぶ'}
           </button>
-          {loaded && <span className="min-w-0 break-all text-sm text-muted">{loaded.name}</span>}
+          {loaded ? (
+            <span className="min-w-0 break-all text-sm text-muted">{loaded.name}</span>
+          ) : (
+            <Link to="/teacher/help/data-import" className="link text-sm">
+              ほかのシステムの問題を移す手順
+            </Link>
+          )}
         </div>
 
         {done && <Imported {...done} />}

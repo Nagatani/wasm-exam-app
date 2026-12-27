@@ -1,23 +1,15 @@
-# 試験・演習の JSON 形式（`wasm-exam/v2`）と、ほかのシステムからの取り込み
+# 試験・演習の JSON 形式（`wasm-exam/v2`）
 
-試験・演習を書き出し・取り込みする JSON ファイルの定義と、ほかのシステムの問題をこの形に変換するための資料です。
+試験・演習を書き出し・取り込みする JSON ファイルの、項目ごとの定義と API の資料です。ほかのシステムの問題を移す手順は[ほかのシステムからのデータ取り込み](./data-import.md)にあります。
 
-- 書き出し：「試験・演習」の一覧の「エクスポート」（問題タブの「…」→「試験をJSONエクスポート」からも同じ画面が開きます）
-- 取り込み：「試験・演習」の一覧の「インポート」
+- 書き出し：メニューの「エクスポート」（問題タブの「…」→「試験をJSONエクスポート」からも同じ画面が開きます）
+- 取り込み：メニューの「インポート」
 - 画面の使い方は[教員向けの手引き](./teacher-guide.md)、言語ごとの入出力の書き方は[対応言語ガイド](./languages.md)にあります。
 - プログラムで検査するための JSON Schema が [`exam-json.schema.json`](./exam-json.schema.json) にあります。
 
 > 解答例・非公開のテストケース・開始の合言葉などがそのまま入るファイルです（書き出すときに外すこともできます）。生徒の手に渡らないように扱ってください。
 
-## 取り込みの流れ
-
-1. 元のシステムの問題を、この資料の形の JSON ファイル（UTF-8）に変換する。
-2. まず1〜2問だけのファイルを取り込んで、見え方と採点を確かめる。
-3. 「インポート」の画面でファイルを選ぶ。形が正しければ、中の試験・演習が一覧になる。
-4. 取り込むものと内容を選び、クラス・日程・制限時間などを画面で直して、「取り込む」を押す（ここで初めて登録される）。
-5. 非公開のまま「全問題の解答例を一括検証」と「公開前チェック」を確認し、公開する。
-
-クラス・日程・公開ステータスは画面で決められるので、変換で用意するのは**問題とテストケースが中心**です。書き出したファイルを1つ見ると、実際の形が分かります。
+クラス・日程・公開ステータスは取り込むときに画面で決められるので、用意するのは**問題とテストケースが中心**です。書き出したファイルを1つ見ると、実際の形が分かります。
 
 ## いちばん小さい例
 
@@ -180,105 +172,6 @@
 | 1つのテストケースの期待される出力 | 64KB | 取り込めるが、正解にならない（公開前チェックに出る） |
 
 Nginx などのリバースプロキシを使っているときは、そちらの本文サイズの上限も関係します。
-
-## ほかのシステムから変換するとき
-
-### 向いているもの・向かないもの
-
-このシステムの問題は、「**標準入力を読み、標準出力に答えを出すプログラムを書く**」形だけです。次のものは、そのままでは移せません。
-
-- 選択式・記述式・穴埋めの問題
-- 関数やクラスだけを書かせて、テストコードで調べる問題（標準入出力を使う形に直す必要があります）
-- 複数ファイルの提出、ファイルの読み書き、外部ライブラリを使う問題
-- 正解が何通りもあり、専用の判定プログラムで調べる問題（誤差の許容だけなら `FLOAT` が使えます）
-- 実行時間やメモリの制限を変える問題（変えられるのは Java だけ）
-
-生徒の成績・提出・アカウントは、このファイルでは移せません。アカウントは[クラス管理の名簿登録](./teacher-guide.md)を使ってください。
-
-### 対応の考え方
-
-| 元のシステムによくある項目 | 移し先 |
-|---|---|
-| 大会・課題・小テストなどのまとまり | `exams` の1件 |
-| 時間制限のある試験 / 何度でも出せる課題 | `mode` の `EXAM` / `PRACTICE` |
-| 提出期限 | 試験は `closesAt`、演習は `dueAt`（過ぎても提出できる目安） |
-| 科目・グループ | `course`（名前で探す。クラスは先に作っておく） |
-| 問題文（HTML・Word など） | `statementMarkdown`（Markdown に直す） |
-| 入力例・出力例 | `testCases` の `isSample: true` |
-| 隠しテスト | `testCases` の `isSample: false` |
-| テストごとの配点 | 移せない。`allowPartialCredit: true` にすると、通った数の割合で点が付く |
-| 複数の言語で解答できる問題 | 1問に1言語。言語ごとに別の問題にする |
-| 模範解答 | `solutions`（`language` は問題と同じもの） |
-| 難易度・分野 | `tags` |
-| 問題の ID や作成者 | 入らない（必要なら `tags` に書く） |
-
-### 気をつけること
-
-- **値の型**：`"points": "10"` のような文字列は受け付けません。真偽値も `true` / `false` で書きます（`0` / `1` は不可）。
-- **改行**：文字列の中の改行は `\n` です。`\r\n` は、テストケースでは取り込むときに `\n` へ直します。入力の最後にも改行を付けておくのが無難です。
-- **比較方法**：迷ったら `TRIM_TRAILING_WS`（行末の空白と末尾の空行を無視）にします。`EXACT` は途中の行の行末の空白も区別します。違いは[採点のルール](./languages.md#採点のルール)にあります。
-- **問題文**：HTML のタグは、効かずにそのまま文字として表示されます。使えるのは見出し・箇条書き・表・コード・引用・リンク・画像・数式（`$…$`、`$$…$$`）です。
-- **画像**：`images` に入れて `/uploads/名前` で参照します。`data:` の URL や相対パスの画像は表示されません。ほかのサイトの画像は、設定によって表示されないことがあります。
-- **JavaScript / TypeScript**：`process.stdin` や `require` は使えません。`readline()` で読みます。Node.js 向けの解答例・初期コードは書き換えが必要です。
-- **Java**：クラス名は `Main` にします（`public class Solution` などはコンパイルエラー）。
-- **C**：`long` は4バイトです。大きな整数を扱う解答例は `long long` に直します。
-- **日時**：時差を必ず付けます（`2027-04-10T09:00:00+09:00`）。付けないとサーバーの時計の地域として読まれます。
-- **二重の取り込み**：同じファイルを2回取り込むと、2組できます。同じ問題かどうかは調べません。
-
-### 変換プログラムの例
-
-問題ごとのフォルダに `statement.md`・`solution.py`・`sample/*.in`・`sample/*.out`・`secret/*.in`・`secret/*.out` がある場合の例です（Python の標準ライブラリだけで動きます）。
-
-```python
-import json
-import sys
-from pathlib import Path
-
-LANGUAGE, SOLUTION = "PYTHON", "solution.py"
-
-
-def read(path):
-    return path.read_text(encoding="utf-8-sig")
-
-
-def test_cases(folder, is_sample):
-    return [
-        {
-            "input": read(path),
-            "expectedOutput": read(path.with_suffix(".out")),
-            "isSample": is_sample,
-        }
-        for path in sorted(folder.glob("*.in"))
-    ]
-
-
-def task(folder):
-    solution = folder / SOLUTION
-    return {
-        "title": folder.name,
-        "statementMarkdown": read(folder / "statement.md"),
-        "language": LANGUAGE,
-        "starterCode": None,
-        "points": 10,
-        "comparisonMode": "TRIM_TRAILING_WS",
-        "floatTolerance": 0.000001,
-        "allowPartialCredit": False,
-        "testCases": test_cases(folder / "sample", True) + test_cases(folder / "secret", False),
-        "solutions": [{"language": LANGUAGE, "code": read(solution)}] if solution.exists() else [],
-    }
-
-
-root, title, output = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-tasks = [task(folder) for folder in sorted(root.iterdir()) if (folder / "statement.md").exists()]
-exam = {"exam": {"title": title, "mode": "PRACTICE"}, "tasks": tasks}
-data = {"format": "wasm-exam/v2", "exams": [exam]}
-output.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-print(f"{len(tasks)}問を書き出しました")
-```
-
-```bash
-python3 convert.py ./problems "第1回 演習" exams.json
-```
 
 ## 正しいか確かめる
 

@@ -11,6 +11,8 @@ import { HELP_BASE_PATH, HELP_DOCS, helpDocPath, helpToc, prepareHelpMarkdown } 
 import lecturePreparation from '../../docs/lecture-preparation.md?raw';
 import teacherGuide from '../../docs/teacher-guide.md?raw';
 import languages from '../../docs/languages.md?raw';
+import dataImport from '../../docs/data-import.md?raw';
+import examJson from '../../docs/exam-json.md?raw';
 
 // ヘルプ (/teacher/help[/:doc]): the teacher documents of docs/, bundled
 // with this page (it is lazily loaded) and adapted by lib/helpDocs. The
@@ -20,6 +22,8 @@ const SOURCES: Record<string, string> = {
   'lecture-preparation': lecturePreparation,
   'teacher-guide': teacherGuide,
   languages,
+  'data-import': dataImport,
+  'exam-json': examJson,
 };
 
 const IMAGES = import.meta.glob<string>('../../docs/images/*.png', {
