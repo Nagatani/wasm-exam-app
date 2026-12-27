@@ -135,6 +135,9 @@ describe('images in exported files', () => {
     expect(examFile.images).toEqual([{ name, data: PNG.toString('base64') }]);
     expect(taskFile.images).toEqual(examFile.images);
 
+    const without = await teacher.post('/api/exams/export', { examIds: [exam.examId], parts: ['solutions'] });
+    expect(JSON.parse(without.text).images).toEqual([]);
+
     // On the same server the stored file is used again.
     const again = await importFile(teacher, examFile);
     expect([again.status, again.body.missingImages]).toEqual([201, 0]);

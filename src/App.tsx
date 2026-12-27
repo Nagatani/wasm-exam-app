@@ -42,6 +42,7 @@ const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) 
 const StudentPracticePage = lazy(() =>
   import('./pages/StudentPracticePage').then((m) => ({ default: m.StudentPracticePage })),
 );
+const ExamExportPage = lazy(() => import('./pages/ExamExportPage').then((m) => ({ default: m.ExamExportPage })));
 const ExamImportPage = lazy(() => import('./pages/ExamImportPage').then((m) => ({ default: m.ExamImportPage })));
 const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
 const TeacherClassStatusPage = lazy(() => import('./pages/TeacherClassStatusPage').then((m) => ({ default: m.TeacherClassStatusPage })));
@@ -230,6 +231,15 @@ function App() {
             element={
               <ProtectedRoute role="TEACHER">
                 <TeacherExamsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/exams/export"
+            title="エクスポート"
+            element={
+              <ProtectedRoute role="TEACHER">
+                <ExamExportPage />
               </ProtectedRoute>
             }
           />

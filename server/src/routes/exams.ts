@@ -237,8 +237,8 @@ examsRouter.post('/samples', async (req, res) => {
 
 // Export exams and practice sets as one JSON file (lib/examBundle.ts): one, or
 // the listed ones.
-async function sendExport(res: Response, examIds: string[]) {
-  const { name, json } = await exportExams(examIds);
+async function sendExport(res: Response, ...request: Parameters<typeof exportExams>) {
+  const { name, json } = await exportExams(...request);
   const safeName = name.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'exam';
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader(
@@ -253,7 +253,8 @@ examsRouter.get('/:examId/export', async (req, res) => {
 });
 
 examsRouter.post('/export', async (req, res) => {
-  await sendExport(res, parseRequest(exportSchema, req.body).examIds);
+  const { examIds, parts } = parseRequest(exportSchema, req.body);
+  await sendExport(res, examIds, parts);
 });
 
 // Duplicate an entire exam (lib/examCopy.ts duplicateExam). Optional body

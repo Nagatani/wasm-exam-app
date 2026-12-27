@@ -1,4 +1,6 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
+import { EXPORT_PARTS } from '../../../shared/exportParts.js';
+import { parsePortableExams } from '../../src/lib/taskPortable.ts';
 import { expect } from '../expect.ts';
 import {
   all, count, createExam, examWithTasks, importFile, one, resetDb, signup, signupTeacher, sql, startServer, stopServer, update,
@@ -108,6 +110,48 @@ describe('exams in one file', () => {
     });
     expect(copy.opensAt!.toISOString()).toBe(DATES.opensAt);
     expect(copy.tasks.map((t) => t.isPublic)).toEqual([false, false]);
+  });
+
+  it('leaves out what the teacher takes out, each part on its own', async () => {
+    const { teacher, examId } = await setup();
+    const exported = async (parts?: string[]) => {
+      const res = await teacher.post('/api/exams/export', { examIds: [examId], parts });
+      expect(res.status).toBe(200);
+      const file = JSON.parse(res.text);
+      expect(parsePortableExams(file).success).toBe(true);
+      return file.exams[0];
+    };
+    const whole = await exported();
+    // What differs from the whole file, by key.
+    const changed = (entry: typeof whole) => {
+      const keys = (a: object, b: Record<string, unknown>) =>
+        Object.entries(a).flatMap(([k, v]) => (JSON.stringify(v) === JSON.stringify(b[k]) ? [] : [k]));
+      const objectives = JSON.stringify(entry.objectives) === JSON.stringify(whole.objectives) ? [] : ['objectives'];
+      return [...keys(whole.exam, entry.exam), ...objectives, ...keys(whole.tasks[0], entry.tasks[0])];
+    };
+    const removes: Record<string, string[]> = {
+      course: ['course'],
+      schedule: ['opensAt', 'closesAt'],
+      startCode: ['startCode'],
+      release: ['status', 'scoresHeld', 'resultsReleased', 'solutionsReleased'],
+      options: ['editorCompletion', 'practiceDuringExam', 'shuffleTasks', 'isTrial'],
+      hiddenTests: ['testCases'],
+      solutions: ['solutions'],
+      wrongAnswers: ['wrongAnswers'],
+      explanations: ['explanationMarkdown', 'solutionAfterSolved'],
+      objectives: ['objectives', 'objectiveIndex'],
+      aiHints: ['aiHintEnabled', 'aiHintMaxStage'],
+      bank: ['tags', 'isPublic'],
+      images: [],
+    };
+    for (const part of EXPORT_PARTS) {
+      const entry = await exported(EXPORT_PARTS.filter((p) => p !== part));
+      expect([part, ...changed(entry).sort()]).toEqual([part, ...removes[part]!.toSorted()]);
+    }
+    const least = await exported([]);
+    expect(least.tasks[0].testCases.map((tc: { isSample: boolean }) => tc.isSample)).toEqual([true]);
+    expect(least.exam).toMatchObject({ title: '中間試験', timeLimitMinutes: 45, maxAttempts: null, defaultLanguage: 'PYTHON' });
+    expect((await teacher.post('/api/exams/export', { examIds: [examId], parts: ['nope'] })).status).toBe(400);
   });
 
   it('is all or nothing, and says which exam is wrong', async () => {

@@ -28,14 +28,29 @@ test('exports the filtered exams and imports them with other settings', async ({
 
   await page.goto('/teacher/exams');
   await page.getByLabel('クラスで絞り込み').selectOption({ label: 'E2E 取込元' });
-  await page.getByRole('button', { name: 'エクスポート' }).click();
-  await page.getByRole('alertdialog').getByRole('checkbox', { name: /入れない演習/ }).uncheck();
+  // The page starts with the list's filter; everything goes in unless taken out.
+  await page.getByRole('link', { name: 'エクスポート' }).click();
+  await expect(page.getByLabel('クラスで絞り込み')).toHaveValue(old.id);
+  await expect(page.getByRole('button', { name: '0件を書き出す' })).toBeDisabled();
+  await page.getByRole('button', { name: '表示中の3件をすべて選ぶ' }).click();
+  await page.getByRole('checkbox', { name: /入れない演習/ }).uncheck();
+  await page.getByLabel('タイトルで絞り込み').fill('試験');
+  await expect(page.getByText('2件を選択中（うち1件は絞り込みで表示していません）')).toBeVisible();
+  await page.getByLabel('タイトルで絞り込み').fill('');
+  await page.getByRole('button', { name: '答えになるものを除く' }).click();
+  await expect(page.getByText('生徒の手に渡らないように')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /^開始の合言葉/ })).not.toBeChecked();
+  await page.getByRole('checkbox', { name: /^開始の合言葉/ }).check();
+  await expect(page.getByText('ファイルに開始の合言葉が入ります')).toBeVisible();
+  await page.getByRole('checkbox', { name: /^学習のねらい/ }).uncheck();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '2件を書き出す' }).click(),
   ]);
   const file = testInfo.outputPath('exams.json');
   await download.saveAs(file);
+  await expect(page.getByRole('status').filter({ hasText: '2件を書き出しました' })).toBeVisible();
+  await page.getByRole('link', { name: '試験・演習', exact: true }).click();
 
   await page.getByRole('button', { name: '+ 新規作成' }).click();
   await page.getByRole('menuitem', { name: /JSONからインポート/ }).click();

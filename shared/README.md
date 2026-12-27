@@ -18,6 +18,8 @@ here, once, instead of as hand-kept copies:
   支援), their limits and explanations. The server works them out
   (`server/src/lib/attemptSignals.ts`), the teacher's pages show and filter them; `signalKeys()`
   names what a 確認済み is stored as.
+- `exportParts.js` / `exportParts.d.ts` — what a teacher may leave out of an
+  exported exam file: the export page offers it, the server drops it.
 - `studentNumber.js` / `studentNumber.d.ts` — the form of a 学籍番号 and
   `normalizeStudentNumber` (full-width → half-width), used by the roster
   reader and by every server route that takes one.
