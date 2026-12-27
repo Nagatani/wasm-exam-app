@@ -344,6 +344,14 @@ test('capture teacher documentation screenshots', async ({ page }) => {
   await snap(page, 'teacher-menu.png');
   await page.keyboard.press('Escape');
 
+  // インポート, with the demo's exam and practice set read from a file
+  const file = await page.request.post('/api/exams/export', { data: { examIds: [ids.examId, ids.practiceId] } });
+  await page.goto('/teacher/exams/import');
+  await page.getByLabel('試験・演習のJSONファイル').setInputFiles({ name: 'exams.json', mimeType: 'application/json', buffer: await file.body() });
+  await expect(page.getByRole('heading', { name: /^取り込む試験・演習/ })).toBeVisible();
+  await settle(page);
+  await snap(page, 'teacher-import.png');
+
   // Courses & roster (expand the demo course)
   await page.goto('/teacher/courses');
   await expect(page.getByRole('heading', { name: 'クラス管理' })).toBeVisible();

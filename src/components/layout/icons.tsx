@@ -69,6 +69,24 @@ export function ExamIcon() {
   );
 }
 
+export function ImportIcon() {
+  return (
+    <Svg>
+      <path d="M8 2.5v7.5M5 7l3 3 3-3" />
+      <path d="M2.5 10.5v3h11v-3" />
+    </Svg>
+  );
+}
+
+export function ExportIcon() {
+  return (
+    <Svg>
+      <path d="M8 10V2.5M5 5.5l3-3 3 3" />
+      <path d="M2.5 10.5v3h11v-3" />
+    </Svg>
+  );
+}
+
 export function PracticeIcon() {
   return (
     <Svg>

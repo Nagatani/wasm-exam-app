@@ -53,7 +53,16 @@ test('exports the filtered exams and imports them with other settings', async ({
   await expect(page.getByRole('status').filter({ hasText: '2件を書き出しました' })).toBeVisible();
   await page.getByRole('link', { name: '試験・演習', exact: true }).click();
 
-  await page.getByRole('link', { name: 'インポート' }).click();
+  // From the menu, which marks this page and not 試験・演習.
+  await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'メニュー', exact: true });
+  await menu.getByRole('link', { name: 'インポート' }).click();
+  await expect(page.getByRole('heading', { name: 'インポート', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
+  await expect(menu.getByRole('link', { name: 'インポート' })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('link', { name: '試験・演習' })).not.toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('link', { name: 'ほかのシステムの問題を移す手順' })).toHaveAttribute('href', '/teacher/help/data-import');
   await expect(page).toHaveURL(/\/teacher\/exams\/import$/);
   const input = page.getByLabel('試験・演習のJSONファイル');
   await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{') });

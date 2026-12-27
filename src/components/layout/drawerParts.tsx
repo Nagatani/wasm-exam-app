@@ -9,8 +9,10 @@ import {
   ChartIcon,
   CodeIcon,
   ExamIcon,
+  ExportIcon,
   HelpIcon,
   HomeIcon,
+  ImportIcon,
   KeyIcon,
   PeopleIcon,
   PracticeIcon,
@@ -34,6 +36,8 @@ const ICONS: Record<NavIconName, ComponentType> = {
   practice: PracticeIcon,
   chart: ChartIcon,
   help: HelpIcon,
+  import: ImportIcon,
+  export: ExportIcon,
 };
 
 export function NavLinks({

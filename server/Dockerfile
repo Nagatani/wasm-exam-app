@@ -26,7 +26,7 @@ COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.htm
 COPY public ./public
 COPY src ./src
 # ヘルプ (src/pages/HelpPage.tsx) bundles the teacher documents and their screenshots.
-COPY docs/lecture-preparation.md docs/teacher-guide.md docs/languages.md ./docs/
+COPY docs/lecture-preparation.md docs/teacher-guide.md docs/languages.md docs/data-import.md docs/exam-json.md ./docs/
 COPY docs/images ./docs/images
 # Runner code shared by the browser and the judge (src/runner imports it),
 # and code/types shared with the server (shared/README.md).

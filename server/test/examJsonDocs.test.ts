@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { expect } from './expect.ts';
@@ -6,6 +8,7 @@ import { parsePortableExams } from '../src/lib/taskPortable.ts';
 
 // docs/exam-json.md and docs/exam-json.schema.json are what a converter from
 // another system is written against: they have to say what the import does.
+// docs/data-import.md has two such converters, run here as printed.
 
 const docs = path.resolve(import.meta.dirname, '../../docs');
 const markdown = fs.readFileSync(path.join(docs, 'exam-json.md'), 'utf8');
@@ -68,6 +71,54 @@ describe('docs/exam-json', () => {
   it('every example in the document can be imported', () => {
     expect(examples.length).toBe(2);
     for (const example of examples) expect(parsePortableExams(example).error?.issues).toBe(undefined);
+  });
+
+  it("the manual's converters write files that can be imported", () => {
+    const manual = fs.readFileSync(path.join(docs, 'data-import.md'), 'utf8');
+    const scripts = [...manual.matchAll(/```python\n([\s\S]*?)```/g)].map((m) => m[1]!);
+    expect(scripts.length).toBe(2);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'data-import-'));
+    const write = (name: string, content: string | Buffer) => {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), content);
+    };
+    const convert = (script: string, ...args: string[]) => {
+      write('convert.py', script);
+      execFileSync('python3', ['convert.py', ...args, 'out.json'], { cwd: dir, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+      const parsed = parsePortableExams(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')));
+      expect(parsed.error?.issues).toBe(undefined);
+      return parsed.data!;
+    };
+    try {
+      // As a spreadsheet saves it: a BOM, CRLF, quoted cells with line breaks.
+      write('problems.csv', '\ufeff試験名,問題名,問題文,言語,配点,解答例\r\n第1回,和,"1行目\n""2行目""",python,10,"a = input()\nprint(a)"\r\n第2回,和,本文,C,5,\r\n');
+      write('tests.csv', '\ufeff試験名,問題名,入力,出力,サンプル\r\n第1回,和,"1\n2",3,1\r\n第1回,和,,0,\r\n第2回,和,1,1,1\r\n');
+      const csv = convert(scripts[0]!, 'problems.csv', 'tests.csv');
+      expect(csv.exams.map((e) => [e.exam.title, e.tasks.length])).toEqual([['第1回', 1], ['第2回', 1]]);
+      expect(csv.exams[0]!.tasks[0]).toMatchObject({
+        statementMarkdown: '1行目\n"2行目"', language: 'PYTHON', points: 10, solutions: [{ language: 'PYTHON', code: 'a = input()\nprint(a)' }],
+      });
+      expect(csv.exams[0]!.tasks[0]!.testCases.map((t) => [t.input, t.expectedOutput, t.isSample])).toEqual([['1\n2\n', '3\n', true], ['', '0\n', false]]);
+      expect(csv.exams[1]!.tasks[0]!.solutions).toEqual([]);
+
+      const task = 'problems/第1回 演習/01 2倍';
+      write(`${task}/statement.md`, '本文\n![図](fig.png)\n');
+      write(`${task}/fig.png`, Buffer.from('png'));
+      write(`${task}/solution.java`, 'void main() {}');
+      write(`${task}/sample/1.in`, '3\n');
+      write(`${task}/sample/1.out`, '6\n');
+      write(`${task}/secret/1.in`, '-5\n');
+      write(`${task}/secret/1.out`, '-10\n');
+      const folder = convert(scripts[1]!, 'problems');
+      expect(folder.exams[0]!.exam.title).toBe('第1回 演習');
+      expect(folder.exams[0]!.tasks[0]).toMatchObject({
+        title: '01 2倍', statementMarkdown: '本文\n![図](/uploads/1.png)\n', language: 'JAVA', solutions: [{ language: 'JAVA', code: 'void main() {}' }],
+      });
+      expect(folder.exams[0]!.tasks[0]!.testCases.map((t) => [t.input, t.isSample])).toEqual([['3\n', true], ['-5\n', false]]);
+      expect(folder.images).toEqual([{ name: '1.png', data: Buffer.from('png').toString('base64') }]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('the JSON Schema has the keys, the required ones and the defaults of the import', () => {

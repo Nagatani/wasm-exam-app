@@ -20,7 +20,9 @@ export type NavIconName =
   | 'exam'
   | 'practice'
   | 'chart'
-  | 'help';
+  | 'help'
+  | 'import'
+  | 'export';
 
 export interface NavItem {
   to: string;
@@ -40,6 +42,8 @@ const MAIN_NAV: Record<Role, NavItem[]> = {
   TEACHER: [
     { to: '/teacher', label: 'ダッシュボード', icon: 'home', end: true },
     { to: '/teacher/exams', label: '試験・演習', icon: 'exam' },
+    { to: '/teacher/exams/import', label: 'インポート', icon: 'import' },
+    { to: '/teacher/exams/export', label: 'エクスポート', icon: 'export' },
     { to: '/teacher/class-status', label: 'クラスの状況', icon: 'chart' },
     { to: '/teacher/courses', label: 'クラス管理', icon: 'people' },
     { to: '/teacher/announcements', label: 'お知らせ', icon: 'bell' },
