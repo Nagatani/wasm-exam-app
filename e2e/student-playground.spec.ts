@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
+import { apiLogin, apiLoginTeacher, PASSWORD, editorCode, setEditorCode } from './helpers';
 
 // 自由に試す: a student writes a program, runs it with their own input, and
 // finds it again after a reload; logging out wipes it. (Named to run after
@@ -30,17 +30,7 @@ test('the playground runs code with your own input and keeps it until logout', a
     'true',
   );
   await expect(page.getByLabel('標準入力')).toHaveValue('6 7\n');
-  // Monaco loads after the page: undefined until it has.
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as unknown as { monaco?: { editor: { getModels(): { getValue(): string }[] } } }).monaco?.editor
-            .getModels()[0]
-            ?.getValue() ?? '',
-      ),
-    )
-    .toContain('print(a * b)');
+  await expect.poll(() => editorCode(page)).toContain('print(a * b)');
 
   await page.getByRole('button', { name: 'メニューを開く', exact: true }).click();
   await page.getByRole('button', { name: 'ログアウト' }).click();

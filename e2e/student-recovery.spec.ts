@@ -1,11 +1,7 @@
-import { type Page } from '@playwright/test';
 import { expect, test } from './test';
-import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
+import { apiLogin, apiLoginTeacher, PASSWORD, editorCode, setEditorCode } from './helpers';
 
 const TITLE = 'E2E 途中で切れても続けられる試験';
-
-const editorCode = (page: Page) =>
-  page.evaluate(() => (window as any).monaco?.editor.getModels()[0]?.getValue() ?? null);
 
 test('exam: a lost session and an unreachable finished page can both be recovered from', async ({
   page,

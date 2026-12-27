@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { apiLogin, apiLoginTeacher } from './helpers';
+import { apiLogin, apiLoginTeacher, editorCode } from './helpers';
 
 // What a student sees when a part of the app doesn't load or breaks.
 
@@ -41,7 +41,7 @@ test('without the editor a plain field works, and a broken page leaves a way out
   blocked = false;
   await page.getByRole('button', { name: 'エディタを読み込み直す' }).click();
   await expect
-    .poll(() => page.evaluate(() => (window as any).monaco?.editor.getModels()[0]?.getValue() ?? null), { timeout: 15_000 })
+    .poll(() => editorCode(page), { timeout: 15_000 })
     .toBe('print(3);');
 
   // Data no page expects: a message and a way back, not a white screen.
