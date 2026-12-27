@@ -1,12 +1,8 @@
-import { type Page } from '@playwright/test';
 import { expect, test } from './test';
-import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode } from './helpers';
+import { apiLogin, apiLoginTeacher, PASSWORD, editorCode, setEditorCode } from './helpers';
 
 // (Named to run after exam-flow.spec.ts, which counts on s001 being the only
 // student while it runs.)
-
-const editorCode = (page: Page) =>
-  page.evaluate(() => (window as any).monaco?.editor.getModels()[0]?.getValue() ?? null);
 
 test('exam: the browser’s Back saves the task left, and an unsaved edit is offered after a reload', async ({
   page,

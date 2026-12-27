@@ -1,10 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './test';
-import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, waitForEditor } from './helpers';
+import { apiLogin, apiLoginTeacher, PASSWORD, editorCode, setEditorCode, waitForEditor } from './helpers';
 
 const TITLE = 'E2E 2つの画面で開く試験';
-const editorCode = (page: Page) =>
-  page.evaluate(() => (window as any).monaco?.editor.getModels()[0]?.getValue() ?? null);
 const saved = (page: Page) => expect(page.getByText('✓ 下書きを保存しました')).toBeVisible();
 
 // The same task open twice: the older screen never replaces the newer answer

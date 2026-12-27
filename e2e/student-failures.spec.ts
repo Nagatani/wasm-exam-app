@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { apiLogin, apiLoginTeacher, PASSWORD, setEditorCode, waitForEditor } from './helpers';
+import { apiLogin, apiLoginTeacher, PASSWORD, editorCode, setEditorCode, waitForEditor } from './helpers';
 
 // What a student sees when something other than their program fails.
 
@@ -49,7 +49,7 @@ test('exam: a failed save is seen with the results hidden, and a task that faile
   await expect(page.getByText('問題 2: 二問目')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /^問題 1/ }).click();
   await expect(page.getByText('問題 1: 一問目')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as any).monaco?.editor.getModels()[0]?.getValue())).toBe('print("one");');
+  await expect.poll(() => editorCode(page)).toBe('print("one");');
 });
 
 test('practice: Python that failed to load is no compile error and is not recorded', async ({ page, playwright, baseURL }) => {
