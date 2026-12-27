@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Link } from '../../lib/router';
-import { useNavigate } from '../../lib/routerContext';
 import { SkeletonRows } from '../Skeleton';
 import { EmptyState } from '../EmptyState';
 import { SegmentedControl } from '../SegmentedControl';
@@ -29,8 +28,8 @@ const STATE_BADGE: Record<ReturnType<typeof teacherState>, string> = {
 };
 
 /**
- * 試験・演習: every exam and practice set, with 新規作成 (empty / sample / JSON
- * import), エクスポート, the type and course filters and each row's 複製 menu. Shown on the
+ * 試験・演習: every exam and practice set, with 新規作成 (empty / sample),
+ * インポート / エクスポート, the type and course filters and each row's 複製 menu. Shown on the
  * teacher dashboard and as its own page (/teacher/exams).
  */
 export function TeacherExamList({
@@ -46,7 +45,6 @@ export function TeacherExamList({
   onChanged: () => void | Promise<void>;
   className?: string;
 }) {
-  const navigate = useNavigate();
   const [listModeFilter, setListModeFilter] = useState<ModeFilter>('ALL');
   const [listCourseFilter, setListCourseFilter] = useState<string>(ALL_COURSES);
   const [period, setPeriod] = useState<SchedulePeriod>('all');
@@ -101,6 +99,9 @@ export function TeacherExamList({
           {exams.length > 0 && <span className="section-header__meta">{exams.filter((e) => !e.courseArchived).length}件</span>}
         </div>
         <div className="section-header__actions">
+          <Link to="/teacher/exams/import" className="btn btn--sunken">
+            インポート
+          </Link>
           {exams.length > 0 && (
             <Link to={`/teacher/exams/export${exportQuery && `?${exportQuery}`}`} className="btn btn--sunken">
               エクスポート
@@ -119,11 +120,6 @@ export function TeacherExamList({
                 label: 'サンプルから作成',
                 description: '問題・テスト・解答例がそろったサンプル試験・演習',
                 onSelect: () => openForm('sample'),
-              },
-              {
-                label: 'JSONからインポート',
-                description: '書き出した試験・演習を、日程やクラスなどの設定を直して取り込みます',
-                onSelect: () => navigate('/teacher/exams/import'),
               },
             ]}
           />

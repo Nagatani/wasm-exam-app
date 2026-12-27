@@ -1,6 +1,6 @@
 import type {
   TaskFailures, DeletionImpact } from '../types/exam';
-import type { ExportPart } from '../../shared/exportParts.js';
+import type { ExportPart, ImportPart } from '../../shared/exportParts.js';
 import type { SubmittedCode } from '../lib/similarCode';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type {
@@ -123,6 +123,8 @@ export interface FileExam {
   settings: Omit<ExamSettings, 'courseId'>;
   // The class it was in, by name.
   course: { name: string; term: string | null } | null;
+  // What there is to take besides the basics.
+  parts: ImportPart[];
   objectiveCount: number;
   totalPoints: number;
   tasks: { title: string; language: Language; points: number; testCaseCount: number; isPublic: boolean }[];
@@ -138,10 +140,14 @@ export function checkImportFile(file: unknown) {
 }
 
 /** All or nothing. `index`: the exam's place in the file. */
-export function importExams(file: unknown, exams: { index: number; settings: ExamSettings }[], publicTasks: boolean) {
+export function importExams(
+  file: unknown,
+  exams: { index: number; settings: ExamSettings }[],
+  { parts, publicTasks }: { parts: ImportPart[]; publicTasks: boolean },
+) {
   return apiFetch<{ exams: ExamSummary[]; missingImages: number }>('/api/exams/import', {
     method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
-    body: JSON.stringify({ file, exams, publicTasks }),
+    body: JSON.stringify({ file, exams, parts, publicTasks }),
   });
 }
 

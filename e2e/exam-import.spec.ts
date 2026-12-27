@@ -1,7 +1,7 @@
 import { expect, test } from './test';
 import { apiLoginTeacher } from './helpers';
 
-// エクスポート and JSONからインポート: several exams in one file, taken in with
+// エクスポート and インポート: several exams in one file, taken in with
 // their class, dates and settings changed on the way.
 
 test('exports the filtered exams and imports them with other settings', async ({ page }, testInfo) => {
@@ -17,6 +17,7 @@ test('exports the filtered exams and imports them with other settings', async ({
   const create = async (title: string, more: object) => {
     const { exam } = await post('/api/exams', { title, courseId: old.id, defaultLanguage: 'JS', ...more });
     const { task } = await post(`/api/exams/${exam.id}/tasks`, { title: `${title}の問題`, points: 5 });
+    expect((await page.request.patch(`/api/tasks/${task.id}`, { data: { tags: ['タグ'] } })).ok()).toBeTruthy();
     await post(`/api/tasks/${task.id}/test-cases`, { input: 'a', expectedOutput: 'a', isSample: true });
   };
   await create('取込の試験', {
@@ -52,8 +53,7 @@ test('exports the filtered exams and imports them with other settings', async ({
   await expect(page.getByRole('status').filter({ hasText: '2件を書き出しました' })).toBeVisible();
   await page.getByRole('link', { name: '試験・演習', exact: true }).click();
 
-  await page.getByRole('button', { name: '+ 新規作成' }).click();
-  await page.getByRole('menuitem', { name: /JSONからインポート/ }).click();
+  await page.getByRole('link', { name: 'インポート' }).click();
   await expect(page).toHaveURL(/\/teacher\/exams\/import$/);
   const input = page.getByLabel('試験・演習のJSONファイル');
   await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{') });
@@ -67,11 +67,22 @@ test('exports the filtered exams and imports them with other settings', async ({
   await page.getByRole('button', { name: '365日後にずらす' }).click();
   await expect(page.getByText('2031/4/10（木）9:00 開始')).toBeVisible();
 
+  // Only what the file has can be chosen.
+  await expect(page.getByRole('checkbox', { name: /^解答例/ })).toBeDisabled();
+  await expect(page.getByText('ファイルに入っていません').first()).toBeVisible();
+  await page.getByRole('checkbox', { name: /^タグと問題バンク/ }).uncheck();
+  await page.getByRole('button', { name: '選択をすべて外す' }).click();
+  await expect(page.getByRole('button', { name: '0件を取り込む' })).toBeDisabled();
+  await page.getByRole('button', { name: '表示中の2件をすべて選ぶ' }).click();
+  await page.getByLabel('タイトルで絞り込み').fill('試験');
+  await expect(page.getByText('選択中のうち1件は絞り込みで表示していません')).toBeVisible();
+
   await page.getByRole('button', { name: '「取込の試験」の設定を変更' }).click();
   await expect(page.getByLabel('開始の合言葉（任意）')).toHaveValue('さくら');
   await page.getByRole('textbox', { name: 'タイトル' }).fill('取り込んだ試験');
   await page.getByLabel('制限時間（分）').fill('45');
   await page.getByLabel('公開ステータス').last().selectOption('PUBLISHED');
+  await page.getByLabel('タイトルで絞り込み').fill('');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -132,7 +132,7 @@ function bodies(w: World): Record<string, unknown> {
     // Reads the file as /import does, where every part of it is varied.
     'POST /api/exams/import/check': { format: 'wasm-exam/v2', images: [], exams: [] },
     'POST /api/exams/import': {
-      file: examFile, publicTasks: true,
+      file: examFile, publicTasks: true, parts: ['solutions'],
       exams: [{ index: 0, settings: { ...examFields, mode: 'EXAM', status: 'PUBLISHED', practiceDuringExam: true, shuffleTasks: true } }],
     },
     'POST /api/exams/export': { examIds: [w.exam.examId], parts: ['solutions'] },
