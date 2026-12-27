@@ -1,4 +1,5 @@
 import { apiFetch, LONG_TIMEOUT_MS } from './client';
+import type { RuntimeHosting } from '../../shared/apiTypes';
 import type { UserProfile } from '../types/user';
 import type { Language } from '../types/exam';
 
@@ -77,6 +78,14 @@ export interface SelfTestReport {
 // judge and the server's verdict logic.
 export function runSelfTest() {
   return apiFetch<SelfTestReport>('/api/admin/self-test', { method: 'POST', timeoutMs: LONG_TIMEOUT_MS, body: '{}' });
+}
+
+export function getRuntimeHosting() {
+  return apiFetch<RuntimeHosting<string>>('/api/admin/runtimes');
+}
+
+export function refreshRuntimes() {
+  return apiFetch<RuntimeHosting<string>>('/api/admin/runtimes/refresh', { method: 'POST', body: '{}' });
 }
 
 export function promoteToTeacher(targetStudentNumber: string) {

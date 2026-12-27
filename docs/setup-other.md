@@ -93,7 +93,7 @@ exam.example.ac.jp {
 
 ```bash
 # イメージを作る PC（server/.env.prod.docker も用意しておく）
-SELF_HOST_RUNTIMES=1 docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml build
 docker save -o wasm-exam-images.tar wasm-exam-app-server:latest wasm-exam-app-judge:latest
 
 # サーバー（同じ版のリポジトリと、server/.env.prod.docker も置いておく）

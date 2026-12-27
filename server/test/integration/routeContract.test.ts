@@ -197,10 +197,12 @@ function bodies(w: World): Record<string, unknown> {
 
 // Routes that write but read no body.
 const NO_BODY = new Set([
-  'POST /api/auth/logout', 'POST /api/admin/grading/retry', 'POST /api/admin/self-test',
+  'POST /api/auth/logout', 'POST /api/admin/grading/retry', 'POST /api/admin/self-test', 'POST /api/admin/runtimes/refresh',
   'POST /api/student/exams/:examId/submit', 'POST /api/students/reset-requests/:id/approve', 'POST /api/students/reset-requests/:id/reject',
   'POST /api/tasks/:taskId/regrade', 'POST /api/uploads',
 ]);
+
+const NOT_REPEATED = new Set(['POST /api/auth/logout', 'POST /api/admin/self-test', 'POST /api/admin/runtimes/refresh']);
 
 const QUERIES = ['q', 'status', 'studentNumber', 'offset', 'examId', 'attempt', 'language', 'tags', 'tagMatch', 'scope'];
 
@@ -265,8 +267,8 @@ describe('every API route', () => {
 
     for (const r of routes) {
       const route = name(r);
-      // The session is gone after a logout; a run of the self-test is slow and takes no input.
-      if (route === 'POST /api/auth/logout' || route === 'POST /api/admin/self-test') continue;
+      // The session is gone after a logout; the others are slow (a run of every language, a download) and take no input.
+      if (NOT_REPEATED.has(route)) continue;
       const p = params(w, r.path);
       const client = r.path.startsWith('/api/student/tasks') ? w.student2 : forStudents(r.path) ? w.student : w.teacher;
       const body = valid[route];
@@ -300,7 +302,7 @@ describe('every API route', () => {
   // answer it can show, never a 500.
   it('answers simultaneous requests, and a deletion in between, without a 500', async () => {
     const failed = new Set<string>();
-    const writes = routes.filter((r) => r.method !== 'GET' && !['POST /api/auth/logout', 'POST /api/admin/self-test'].includes(name(r)));
+    const writes = routes.filter((r) => r.method !== 'GET' && !NOT_REPEATED.has(name(r)));
     for (const r of writes) {
       const w = await setup();
       const body = bodies(w)[name(r)];

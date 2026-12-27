@@ -60,6 +60,18 @@ function wasmerSdk(): Plugin {
   }
 }
 
+// Tells the server whether this build loads the runtimes from it, so that it
+// keeps them complete (server/src/lib/runtimes.ts).
+function runtimesMarker(selfHosted: boolean): Plugin {
+  return {
+    name: 'runtimes-marker',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'runtimes.json', source: JSON.stringify({ selfHosted }) })
+    },
+  }
+}
+
 // @wasmer/sdk needs SharedArrayBuffer (used for its Web Worker thread pool,
 // even for single-threaded WASIX programs), which browsers only expose on
 // cross-origin-isolated pages. These headers must also be set by whatever
@@ -73,9 +85,10 @@ const crossOriginIsolationHeaders = {
 export default defineConfig(({ mode }) => {
   // Self-hosted runtimes (VITE_RUNTIMES_BASE_URL=/runtimes) are served by the
   // API server; in dev, proxy them there so they stay same-origin.
-  const apiBase = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL || 'http://localhost:4000'
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const apiBase = env.VITE_API_BASE_URL || 'http://localhost:4000'
   return {
-    plugins: [react(), demitasseLicenses(), wasmerSdk()],
+    plugins: [react(), demitasseLicenses(), wasmerSdk(), runtimesMarker(env.VITE_RUNTIMES_BASE_URL === '/runtimes')],
     server: {
       headers: crossOriginIsolationHeaders,
       proxy: { '/runtimes': apiBase },

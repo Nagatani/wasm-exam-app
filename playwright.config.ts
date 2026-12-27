@@ -13,15 +13,16 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_e2e_test';
 const DIST = path.resolve('.e2e-dist');
-// E2E_RUNTIMES_DIR=<dir filled by scripts/fetch-runtimes.mjs>: build with
-// VITE_RUNTIMES_BASE_URL=/runtimes, serve that dir, and make the public CDNs
-// unresolvable in Chromium — so the run proves the self-hosted copies are
-// complete (anything still fetched from a CDN fails).
+// The runtimes come from this server, as in operation: they are downloaded into
+// server/runtimes once (E2E_RUNTIMES_DIR: another directory), and the public
+// CDNs are unresolvable in Chromium — so the run proves the self-hosted copies
+// are complete, and doesn't depend on a CDN. E2E_RUNTIMES=cdn uses the CDNs.
 // E2E_PREBUILT=1: use the server/dist and .e2e-dist of an earlier run instead
 // of building them, so parts of the suite can run at once — each with its own
 // E2E_PORT and E2E_DATABASE_URL (docs/development.md).
 const PREBUILT = process.env.E2E_PREBUILT === '1';
-const RUNTIMES_DIR = process.env.E2E_RUNTIMES_DIR ? path.resolve(process.env.E2E_RUNTIMES_DIR) : '';
+const SELF_HOSTED = process.env.E2E_RUNTIMES !== 'cdn';
+const RUNTIMES_DIR = path.resolve(process.env.E2E_RUNTIMES_DIR ?? 'server/runtimes');
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'registry.wasmer.io', 'cdn.wasmer.io'];
 
 export default defineConfig({
@@ -48,7 +49,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        ...(RUNTIMES_DIR
+        ...(SELF_HOSTED
           ? {
               launchOptions: {
                 args: [`--host-resolver-rules=${CDN_HOSTS.map((h) => `MAP ${h} ~NOTFOUND`).join(', ')}`],
@@ -61,6 +62,7 @@ export default defineConfig({
   webServer: {
     command: [
       ...(PREBUILT ? [] : ['npm --prefix server run build']),
+      ...(PREBUILT || !SELF_HOSTED ? [] : [`npm run runtimes -- ${JSON.stringify(RUNTIMES_DIR)}`]),
       '(cd server && node scripts/e2e-prepare-db.ts)',
       // Quoted: the checkout path may contain spaces.
       ...(PREBUILT ? [] : [`npx vite build --outDir ${JSON.stringify(DIST)} --emptyOutDir`]),
@@ -68,7 +70,8 @@ export default defineConfig({
     ].join(' && '),
     url: `http://localhost:${PORT}/api/auth/signup-status`,
     reuseExistingServer: false,
-    timeout: 180_000,
+    // The first run downloads the runtimes (~135MB).
+    timeout: 600_000,
     stdout: 'pipe',
     env: {
       PORT: String(PORT),
@@ -89,7 +92,8 @@ export default defineConfig({
       // on any securitypolicyviolation event (see e2e/exam-flow.spec.ts).
       CSP_MODE: 'enforce',
       UPLOADS_DIR: path.join(os.tmpdir(), 'wasm-exam-e2e-uploads'),
-      ...(RUNTIMES_DIR ? { VITE_RUNTIMES_BASE_URL: '/runtimes', RUNTIMES_DIR } : {}),
+      VITE_RUNTIMES_BASE_URL: SELF_HOSTED ? '/runtimes' : '',
+      RUNTIMES_DIR,
     },
   },
 });

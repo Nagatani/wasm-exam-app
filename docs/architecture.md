@@ -16,13 +16,13 @@ flowchart LR
     db[("PostgreSQL")]
     judge["judge<br/>（サンドボックスのコンテナ）"]
   end
-  cdn["公開 CDN<br/>jsDelivr / Wasmer / Hugging Face など"]
+  cdn["外部の配信元<br/>Hugging Face（AIモデル）など"]
   ui --- run
   ui --- llm
   ui -- "画面と API（同一オリジン）" --> server
   server --> db
   server -- "コードと入力" --> judge
-  run -. "実行環境の取得（学内配信に切り替え可）" .-> cdn
+  run -. "実行環境の取得（既定では使わず、server から配信）" .-> cdn
   llm -. "モデルの取得（学内ミラーに切り替え可）" .-> cdn
 ```
 
@@ -35,7 +35,7 @@ flowchart LR
 
 - 本番では `server` が画面と API を1つのポートで配信します。開発では画面を Vite（5173）、API を `server`（4000）が受け持ちます。
 - `server` と judge はどちらも1台で動かします。採点の順番待ちやログイン試行の記録が `server` のメモリ上にあるためです。
-- 学籍番号・氏名・成績・解答は外部のサービスに送りません。CDN からは実行環境やモデルを取得するだけです。
+- 学籍番号・氏名・成績・解答は外部のサービスに送りません。外部からは、実行環境（サーバーが取得して配信）と AI のモデルを取得するだけです。
 
 ## コードがどこで動くか
 

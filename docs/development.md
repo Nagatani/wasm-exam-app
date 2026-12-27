@@ -18,7 +18,7 @@
 ├── judge/                  # 採点・Java 実行用サンドボックス（Docker）
 │   └── runner/shared/      # ブラウザ・judge・サーバーが共有する実行コードと制限値
 ├── shared/                 # フロントエンドとサーバーが共有するコードと型（出力の比較、判定結果の型）
-├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（実行環境を学内配信用に取得）、smoke.mjs（デプロイ後の確認）、check.mjs（全検査の一括実行）、ci/（CI 用の補助）
+├── scripts/                # dev-all.mjs（開発環境の一括起動）、deploy.mjs（運用構成A のデプロイ）、fetch-runtimes.mjs（配信する実行環境の取得と照合。`npm run runtimes`）、smoke.mjs（デプロイ後の確認）、check.mjs（全検査の一括実行）、ci/（CI 用の補助）
 ├── e2e/                    # Playwright によるブラウザ E2E テスト
 ├── docker-compose.yml      # 開発・運用構成A：PostgreSQL + judge
 ├── docker-compose.prod.yml # 運用構成B：server + judge（judge は内部ネットワークのみ）
@@ -107,7 +107,7 @@
   - `E2E_WITH_C=1` … C の実行も確認（clang 約106MB を取得）
   - `E2E_JUDGE_URL=<URL>` … 使う judge（既定 `http://localhost:4001`）。試験の提出は judge で採点されるので、judge は必須
   - `E2E_PREBUILT=1` … ビルドを省き、前の実行で作った `server/dist` と `.e2e-dist` を使う。spec を分けて同時に動かすときに、それぞれ別の `E2E_PORT` と `E2E_DATABASE_URL`（名前は `_test` で終わる）と一緒に指定する。`exam-access`・`exam-flow`・`navigation` は同じデータを使うので、この順で同じ組にする
-  - `E2E_RUNTIMES_DIR=<dir>` … `node scripts/fetch-runtimes.mjs <dir>` で取得した実行環境を `/runtimes` から配信するビルドで実行し、Chromium からは外部 CDN（jsDelivr・Wasmer）を名前解決できなくする。学内配信だけで Monaco・Python・C（`E2E_WITH_C=1` と併用）が動くことの確認に使う
+  - 実行環境（Monaco・Pyodide・clang）は本番と同じく `/runtimes` から配信します。初回だけ `server/runtimes/` に約135MBを取得し、Chromium からは外部 CDN を名前解決できなくします。`E2E_RUNTIMES_DIR=<dir>` で置き場所を変え、`E2E_RUNTIMES=cdn` で公開 CDN を使います
 - E2E の spec は `@playwright/test` ではなく `./test` から `test` / `expect` を import します。どの spec でも、画面で捕捉されない例外・コンソールのエラー・5xx の応答があると失敗します。わざと起こす spec は `test.use({ expectedProblems: [/…/] })` で書きます。
 - `e2e/zy-lecture-flow.spec.ts` は、授業の流れ（クラスと名簿 → 作問・検証・公開 → 初回ログイン・受験・演習 → 採点結果の確認・コメント・公開 → 生徒の確認）を画面の操作だけで通します。`e2e/zz-pages.spec.ts` は、`App.tsx` の全ページを PC とスマートフォンの幅で開き、見出し・横はみ出し・ボタンや入力欄の名前などを確かめます。ページを足すと、一覧への追加を求めて失敗します。
 - `server/test/integration/routeContract.test.ts` は、登録されているすべての API について、権限（401 / 403）と、極端な入力・同時の要求・作業中の削除で 500 にならないことを確かめます。書き込みの API を足したら、同じファイルの `bodies()` に有効な本文を足してください。

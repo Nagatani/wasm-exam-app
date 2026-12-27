@@ -83,7 +83,7 @@ services:
         # 1 = serve Pyodide / Monaco / clang from this server's /runtimes
         # instead of public CDNs (downloaded at build time, ~135MB). Set in the
         # shell or a .env next to this file; see docs/operations.md.
-        SELF_HOST_RUNTIMES: ${SELF_HOST_RUNTIMES:-0}
+        SELF_HOST_RUNTIMES: ${SELF_HOST_RUNTIMES:-1}
     restart: unless-stopped
     # Docker's default json-file log has no size limit.
     logging:

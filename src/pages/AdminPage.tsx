@@ -30,6 +30,7 @@ import {
   type PendingResetRequest,
 } from '../api/students';
 import { ApiError } from '../api/client';
+import { RuntimeHosting } from '../components/admin/RuntimeHosting';
 import { AuditHistory } from '../components/admin/AuditHistory';
 import { IssuedPasswordDialog, type IssuedPassword } from '../components/accounts/IssuedPasswordDialog';
 import { AccountSearch } from '../components/accounts/AccountSearch';
@@ -793,10 +794,11 @@ function PendingResetRequests({ onCountChange }: { onCountChange: (count: number
   );
 }
 
-type AdminSectionId = 'overview' | 'accounts' | 'roles' | 'history' | 'dev';
+type AdminSectionId = 'overview' | 'runtimes' | 'accounts' | 'roles' | 'history' | 'dev';
 
 const SECTIONS: { id: AdminSectionId; label: string; path: string; group: string }[] = [
   { id: 'overview', label: '概要', path: '/teacher/admin', group: '運用' },
+  { id: 'runtimes', label: '実行環境の配信', path: '/teacher/admin/runtimes', group: '運用' },
   { id: 'accounts', label: 'アカウント対応', path: '/teacher/admin/accounts', group: '運用' },
   { id: 'roles', label: '権限', path: '/teacher/admin/roles', group: '運用' },
   { id: 'history', label: '操作履歴', path: '/teacher/admin/history', group: '運用' },
@@ -806,7 +808,8 @@ const SECTIONS: { id: AdminSectionId; label: string; path: string; group: string
 /**
  * Teacher-only admin tools, reached from the navigation drawer. A side
  * navigation of sub-pages, each its own URL: 概要 (/teacher/admin: service
- * health, the grading self-test), アカウント対応 (reset requests, finding an
+ * health, the grading self-test), 実行環境の配信 (the self-hosted runtimes),
+ * アカウント対応 (reset requests, finding an
  * account and acting on it, lockouts, disabling many — its count shows pending
  * requests), 権限 (promote to teacher, administrators, handing exams over) and 開発・動作確認 (sandbox, AI evaluation).
  */
@@ -857,6 +860,15 @@ export function AdminPage() {
                 <SelfTest />
               </SettingsSection>
             </>
+          )}
+
+          {current.id === 'runtimes' && (
+            <SettingsSection
+              title="実行環境の配信"
+              description="エディタや各言語の実行環境が、このサーバーから配信（セルフホスト）されているかを確認します。すべてこのサーバーからなら、生徒の PC がインターネットに出られなくても、外部の配信元が止まっても使えます。"
+            >
+              <RuntimeHosting />
+            </SettingsSection>
           )}
 
           {current.id === 'accounts' && (

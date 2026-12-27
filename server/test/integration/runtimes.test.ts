@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { getBaseUrl, startServer, stopServer } from './helpers.ts';
+import { getBaseUrl, resetDb, signupTeacher, startServer, stopServer } from './helpers.ts';
 import { RUNTIMES_DIR } from '../../src/lib/runtimes.ts';
 
 // /runtimes serves the self-hosted browser runtimes (scripts/fetch-runtimes.mjs).
@@ -15,6 +15,21 @@ before(async () => {
 after(async () => {
   await stopServer();
   fs.rmSync(RUNTIMES_DIR, { recursive: true, force: true });
+});
+
+describe('GET /api/admin/runtimes', () => {
+  it('says which runtimes this server has, without downloading any', async () => {
+    await resetDb();
+    const { client } = await signupTeacher();
+    const { status, body } = await client.get('/api/admin/runtimes');
+    expect(status).toBe(200);
+    expect(body.items.map((i: { id: string; state: string }) => [i.id, i.state])).toEqual([
+      ['monaco', 'missing'], ['pyodide', 'missing'], ['clang', 'missing'],
+    ]);
+    // The stub build has no runtimes.json: as one that uses the CDNs.
+    expect(body).toMatchObject({ selfHosted: false, running: false, intervalHours: 24, error: null });
+    expect(fs.existsSync(path.join(RUNTIMES_DIR, 'clang'))).toBe(false);
+  });
 });
 
 describe('GET /runtimes/*', () => {

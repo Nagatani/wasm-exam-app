@@ -47,6 +47,8 @@ const INT_RULES: Record<string, IntRule> = {
   GRADING_SWEEP_INTERVAL_SECONDS: { min: 0 },
   SETTLE_HOLD_SECONDS: { min: 0, max: 3600 },
   SESSION_CLEANUP_INTERVAL_HOURS: { min: 0 },
+  // setInterval takes at most 2^31 ms (596 hours).
+  RUNTIMES_CHECK_INTERVAL_HOURS: { min: 0, max: 500 },
   LOGIN_MAX_FAILURES: { min: 1 },
   LOGIN_MAX_FAILURES_PER_IP: { min: 1 },
   LOGIN_LOCKOUT_MINUTES: { min: 1 },
@@ -88,6 +90,9 @@ export const config = {
   // How long after a start expired attempts wait before being finalized, for
   // a teacher to extend them after an outage (lib/attempts.ts). 0 = off.
   settleHoldSeconds: () => i('SETTLE_HOLD_SECONDS', 300),
+
+  // The self-hosted browser runtimes are compared with their checksums (lib/runtimes.ts). 0 = off.
+  runtimesCheckIntervalHours: () => i('RUNTIMES_CHECK_INTERVAL_HOURS', 24),
 
   // ---- sessions & login ---------------------------------------------------------
   sessionCleanupIntervalHours: () => i('SESSION_CLEANUP_INTERVAL_HOURS', 6),

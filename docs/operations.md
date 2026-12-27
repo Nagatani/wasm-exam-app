@@ -118,9 +118,9 @@ npm run deploy
 npm start
 ```
 
-- `npm run deploy` は次を順に実行し、どこかで失敗したらそこで止まります：`npm ci`（ルートと `server/`）→ `npm run build:full` → マイグレーションの適用（`npm --prefix server run db:migrate`）→ `docker compose up -d --build judge`（応答を待つ）。ビルドが失敗した場合は DB に触れません。
+- `npm run deploy` は次を順に実行し、どこかで失敗したらそこで止まります：`npm ci`（ルートと `server/`）→ `npm run build:full`（エディタや C・Python の実行環境の取得を含む。初回は約135MB）→ マイグレーションの適用（`npm --prefix server run db:migrate`）→ `docker compose up -d --build judge`（応答を待つ）。ビルドが失敗した場合は DB に触れません。
 - judge を別の場所で動かしている場合は `npm run deploy -- --no-judge` で judge の手順を省きます。CPU を増やす場合は「採点の処理能力」を参照してください。
-- フロントエンドのビルド設定はリポジトリの `.env.production` にあります（`VITE_API_BASE_URL` が空なので、API 呼び出しが同一オリジンの相対パス `/api/...` になり、どのホスト名で配信しても同じビルドが動きます）。このファイルは編集せず、サーバーごとの設定（`VITE_RUNTIMES_BASE_URL` など）は `.env.production.local`（Git 管理外）に書いてください。
+- フロントエンドのビルド設定はリポジトリの `.env.production` にあります（`VITE_API_BASE_URL` が空なので、API 呼び出しが同一オリジンの相対パス `/api/...` になり、どのホスト名で配信しても同じビルドが動きます）。このファイルは編集せず、サーバーごとの設定（`VITE_WEBLLM_MODEL_BASE_URL` など）は `.env.production.local`（Git 管理外）に書いてください。
 
 ### 時刻合わせ
 
@@ -206,7 +206,8 @@ npm run deploy
 | `JUDGE_CONCURRENCY` ほか `JUDGE_*`・`GRADING_*` | — | [負荷制御の設定](#負荷制御の設定) |
 | `CSP_MODE` / `CSP_EXTRA_SOURCES` | `report` / なし | [Content-Security-Policy](#content-security-policycsp) |
 | `UPLOADS_DIR` | `server/uploads` | 問題文の画像の保存先（構成B では変えないでください） |
-| `RUNTIMES_DIR` | `server/runtimes` | `/runtimes` で配信する実行環境の置き場所 |
+| `RUNTIMES_DIR` | `server/runtimes` | `/runtimes` で配信する実行環境の置き場所（構成B では変えないでください） |
+| `RUNTIMES_CHECK_INTERVAL_HOURS` | 24 | 配信する実行環境を照合し、足りないものを取り直す間隔（0 で無効。[学内サーバーからの配信](#学内サーバーからの配信runtimes)） |
 | `CLIENT_DIST_PATH` | `dist` | 配信するフロントエンドのビルド（通常は変更不要） |
 | `UV_THREADPOOL_SIZE` | Node.js の既定 4（構成B は 16） | [ログインの集中への対策](#uv_threadpool_sizeログインパスワード変更ラッシュ対策)。Node.js の起動前に必要なので、構成A では `.env` ではなくシェルや systemd / pm2 の設定に書く |
 | `MIGRATE_ALLOW_NEWER` | なし | `true` で、データベースがこのコードより新しくても `db:migrate`・起動を続ける（[切り戻し](#切り戻し)） |
@@ -220,7 +221,7 @@ npm run deploy
 |---|---|---|
 | `JUDGE_CPUS` / `JUDGE_MEM_LIMIT` / `JUDGE_MAX_CONCURRENT` | 2.0 / 1g / 2 | judge の CPU・メモリ・同時実行数（[採点の処理能力](#採点の処理能力一斉提出への備え)） |
 | `SERVER_BIND_ADDRESS` | `127.0.0.1` | 構成B のみ。4000 番を公開するアドレス |
-| `SELF_HOST_RUNTIMES` | 0 | 構成B のみ。`1` で実行環境をイメージに含める（[学内サーバーからの配信](#学内サーバーからの配信runtimes)） |
+| `SELF_HOST_RUNTIMES` | 1 | 構成B のみ。実行環境をイメージに含めて配信する。`0` で公開 CDN を使う（[学内サーバーからの配信](#学内サーバーからの配信runtimes)） |
 | `JUDGE_CONCURRENCY` / `UV_THREADPOOL_SIZE` | `JUDGE_MAX_CONCURRENT` と同じ / 16 | 構成B のみ。`server` コンテナに渡す値（`server/.env.prod.docker` の値より優先） |
 
 ### フロントエンド（ビルド時）
@@ -230,7 +231,7 @@ npm run deploy
 | 変数 | 既定 | 内容 |
 |---|---|---|
 | `VITE_API_BASE_URL` | 空（同一オリジン） | 本番では空のままにする |
-| `VITE_RUNTIMES_BASE_URL` | なし（公開 CDN） | Pyodide・Monaco・clang の配信元（例：`/runtimes`） |
+| `VITE_RUNTIMES_BASE_URL` | `/runtimes` | Pyodide・Monaco・clang の配信元。空にすると公開 CDN |
 | `VITE_PYODIDE_BASE_URL` | なし | Pyodide だけの配信元（指定すると上より優先） |
 | `VITE_WEBLLM_MODEL_BASE_URL` / `VITE_WEBLLM_WASM_BASE_URL` | なし（Hugging Face / GitHub raw） | AI 機能のモデルと wasm の配信元（[学内ミラーの必須ヘッダー](#pyodide--webllm-学内ミラーの必須ヘッダー)） |
 
@@ -359,25 +360,27 @@ C（clang ツールチェイン、初回 約106MB）と Python（Pyodide、初�
 
 - **生徒ダッシュボードの「実行環境の準備状況」**：開くと、その生徒の受験可能・開始前の試験と演習で使われている言語の分だけ自動で取得を始め、C / Python の状態（未取得 / 準備中 / 準備完了 / 取得失敗）を表示します（使わない言語は取得しません。C も Python も使わなければ表示もしません）。必要な分の準備がすべて終わると、このカードは表示されなくなります。その試験で使う言語の準備ができるまで「受験する」は押せません（受験中の回の再開は妨げません）。受験前にこのカードが消える（準備が終わる）まで待つよう生徒に案内してください。
 - **演習室 PC の事前準備**：授業前に各 PC で生徒ダッシュボードを一度開いておくとブラウザにキャッシュされ、本番の一斉取得を避けられます。
-- **配信元**：既定では Pyodide（v0.28.0）と Monaco エディタは jsDelivr CDN、clang は Wasmer の CDN（版を固定したパッケージファイル）から取得します。下記の「学内サーバーからの配信」に切り替えると、3つとも本アプリのサーバーから配信できます。
+- **配信元**：既定では、Pyodide（v0.28.0）・Monaco エディタ・clang の3つとも本アプリのサーバーから配信します（下記の「学内サーバーからの配信」）。
 - **ブラウザへの保存**：clang（約110MB）は、取得後にブラウザの Cache Storage に保存し、次回からはダウンロードしません（ブラウザを再起動しても残ります）。サイズが大きく、通常の HTTP キャッシュでは空き容量の少ない PC で保存されないことがあるためです。使う前に毎回ハッシュで照合し、壊れていれば取り直します。Pyodide・Monaco は通常の HTTP キャッシュに任せています。消したい場合は、ブラウザの「サイトデータの削除」で消えます。
-- **ログオフでプロファイルが消える演習室 PC**：ブラウザに保存したものも消えるため、毎回取得し直しになります。この場合は「学内サーバーからの配信」を使うと、取得が学内ネットワーク内で済みます。
+- **ログオフでプロファイルが消える演習室 PC**：ブラウザに保存したものも消えるため、毎回取得し直しになります。既定の「学内サーバーからの配信」なら、取得は学内ネットワーク内で済みます。
 
 ### 学内サーバーからの配信（`/runtimes`）
 
-Pyodide・Monaco・clang（合計 約135MB）を本アプリのサーバー自身から配信します。一斉取得が学内ネットワーク内で済み、試験中に外部 CDN が使えなくなっても影響を受けません。同一オリジンなので、追加のヘッダーや CSP の設定は要りません。
+Pyodide・Monaco・clang（合計 約135MB）は、既定で本アプリのサーバー自身から配信します（セルフホスト）。一斉取得が学内ネットワーク内で済み、試験中に外部 CDN が使えなくなっても影響を受けません。同一オリジンなので、追加のヘッダーや CSP の設定は要りません。
 
-- **構成B（コンテナ）**：`docker-compose.prod.yml` と同じ場所の `.env` に `SELF_HOST_RUNTIMES=1` と書き、`docker compose -f docker-compose.prod.yml up -d --build` を実行します。イメージのビルド時に実行環境をダウンロードしてイメージに含め、フロントエンドも `/runtimes` を使うようにビルドします（ビルド時にだけ npm レジストリと Wasmer の CDN へのアクセスが必要です）。
-- **構成A（ホスト）**：
-  ```bash
-  node scripts/fetch-runtimes.mjs          # server/runtimes/ にダウンロード（RUNTIMES_DIR と同じ場所）
-  # .env.production.local に VITE_RUNTIMES_BASE_URL=/runtimes を書いてから
-  npm run deploy && npm start
-  ```
-  ダウンロード先を変える場合は `node scripts/fetch-runtimes.mjs <dir>` とし、サーバーの環境変数 `RUNTIMES_DIR` に同じ場所を指定します。
-- 取得するものは、ブラウザのコードと同じ定数（`src/runner/runtimeVersions.js`、Pyodide は `judge/runner/shared/limits.js`）で版を固定しています。Pyodide・Monaco は npm パッケージから（npm が完全性を検証）、clang は固定した SHA-256 と照合して取得します。ブラウザも clang を使う前に同じハッシュで照合します（CDN から取得した場合も同じです）。
-- これらの版を上げたときは、取得し直して再ビルドしてください（古い版は自動では消えません）。`/runtimes/*` は版ごとのパスなので 1 年間の不変キャッシュを付けて配信しています。
-- 確認方法：DevTools の Network タブで、`pyodide.mjs`・`loader.js`・`.webc` が `/runtimes/` から読み込まれていること。
+| 時点 | すること |
+|---|---|
+| セットアップ・アプリの更新 | 構成A は `npm run deploy`（または `npm run build:full`）で `server/runtimes/` に、構成B はイメージのビルドでイメージの中に取得する。すでにそろっていればダウンロードしない |
+| サーバーの起動時と24時間ごと | ファイルを照合値と比べ、**欠けているもの・壊れているものだけ**を取り直す。すべて正しければ、外部へは接続しない |
+| 毎月 | GitHub Actions（`runtime-versions.yml`）が新しい版の有無を調べ、あれば Issue で知らせる |
+
+- **状態の確認**：管理者メニューの「実行環境の配信」（`/teacher/admin/runtimes`）に、ライブラリごとの配信元と状態が出ます。その場で確認と取り直しもできます。
+- **版は自動では上がりません**。ブラウザと採点サーバーの動きをそろえるために、`src/runner/runtimeVersions.js`（Pyodide は `judge/runner/shared/limits.js`）で固定しています。新しい版は、アプリを更新して `npm run deploy` かイメージの作り直しをしたときに取得します。古い版は自動では消えません。
+- **取得元と検証**：Pyodide・Monaco は npm レジストリから（npm が完全性を検証）、clang は Wasmer の CDN から取得します（固定した SHA-256 と照合）。ブラウザも clang を使う前に同じハッシュで照合します。プロキシが必要なら `HTTPS_PROXY` を設定してください。
+- **間隔の変更**：サーバーの環境変数 `RUNTIMES_CHECK_INTERVAL_HOURS`（`0` で自動の確認をしない）。
+- **置き場所の変更**（構成A）：`server/.env` の `RUNTIMES_DIR`。取得も配信もここを使います。手で取得するときは `npm run runtimes` です。
+- **外部の CDN を使う**：構成A は `.env.production.local` に `VITE_RUNTIMES_BASE_URL=`（空）と書いて `npm run deploy`、構成B はリポジトリ直下の `.env` に `SELF_HOST_RUNTIMES=0` と書いてイメージを作り直します。
+- `/runtimes/*` は版ごとのパスなので 1 年間の不変キャッシュを付けて配信しています。
 - 以前からある `VITE_PYODIDE_BASE_URL` も引き続き使えます（指定すると Pyodide だけはそちらが優先されます）。
 
 ### AI 機能のモデル
@@ -639,7 +642,7 @@ MAILTO=admin@example.ac.jp
 | server が止まった | 同上 | server を再起動する。受験中の回も、採点待ちも残っている |
 | ディスクがいっぱい | 保存できない | `docker system df`・`server/backups/`・ログを確認して空ける |
 | 学内ネットワークの不調 | 保存できない（入力は続けられ、ブラウザに残る） | 下の「通信が切れたときの監督手順」 |
-| 外部 CDN に届かない | エディタが簡易入力欄になる。C / Python の「実行」ができないことがある | 簡易入力欄のまま提出まで進められる。次回に備えて「学内サーバーからの配信」に切り替える |
+| 外部 CDN に届かない | エディタが簡易入力欄になる。C / Python の「実行」ができないことがある | 簡易入力欄のまま提出まで進められる。外部の CDN を使う設定のときだけ起こる。次回に備えて、既定の「学内サーバーからの配信」に戻す |
 
 #### 通信が切れたときの監督手順
 
@@ -662,6 +665,6 @@ MAILTO=admin@example.ac.jp
 | マイグレーションのずれの警告 | 構成A：`npm --prefix server run db:status` で確認 → `db:migrate`。構成B：`docker compose -f docker-compose.prod.yml restart server`（起動時に適用） |
 | 構成B の `server` コンテナがすぐ終了する | 起動時のマイグレーションに失敗している（DB に到達できない・権限不足など）。`docker compose -f docker-compose.prod.yml logs server` の `マイグレーション … に失敗しました` などのエラーを確認。適用後に変更されたマイグレーションがあると止まる（ファイルを元に戻し、変更は新しいマイグレーションにする） |
 | 構成B で画像のアップロードが失敗する（`EACCES`） | 以前のイメージで作られた `uploads` ボリュームが root 所有のまま。`docker compose -f docker-compose.prod.yml run --rm -u root server chown node:node /app/server/uploads` で所有者を直す |
-| Python / C の初回読み込みが極端に遅い・失敗する | jsDelivr・Wasmer に到達できるか確認。学内で制限されていれば「学内サーバーからの配信（`/runtimes`）」に切り替える。切り替え済みなら `/runtimes/` 配下が 404 になっていないか（取得し忘れ・`RUNTIMES_DIR` の指定違い） |
+| Python / C の初回読み込みが極端に遅い・失敗する | 管理者メニューの「実行環境の配信」で状態を確認し、足りないものがあれば取り直す。外部の CDN を使う設定なら、jsDelivr・Wasmer に到達できるか確認 |
 | 提出したのに成績に出ない | 試験が「公開中」か。成績は最後に提出した回のみ。採点中なら数秒待つ。生徒が別アカウントで受けていないか |
 | 構成B で server が judge に繋がらない | `docker-compose.prod.yml` を `docker-compose.yml` と混ぜずに起動したか。`docker compose -f docker-compose.prod.yml ps` で両方 `Up` か確認 |
