@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "wasm-exam/v2",
+  "description": "試験・演習の書き出し / 取り込みファイル。説明は docs/exam-json.md",
+  "type": "object",
+  "required": [
+    "format",
+    "exams"
+  ],
+  "properties": {
+    "format": {
+      "const": "wasm-exam/v2"
+    },
+    "exams": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "exam",
+          "tasks"
+        ],
+        "properties": {
+          "exam": {
+            "type": "object",
+            "required": [
+              "title"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "description": "タイトル"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "説明・受験前の連絡"
+              },
+              "mode": {
+                "enum": [
+                  "EXAM",
+                  "PRACTICE"
+                ],
+                "default": "EXAM",
+                "description": "試験 / 演習"
+              },
+              "status": {
+                "enum": [
+                  "DRAFT",
+                  "PUBLISHED"
+                ],
+                "default": "DRAFT",
+                "description": "公開ステータス。インポートの画面では DRAFT から始まる"
+              },
+              "course": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "default": null,
+                "description": "クラス（名前で探す）",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "term": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                }
+              },
+              "timeLimitMinutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 10080,
+                "default": null,
+                "description": "制限時間（分）。EXAM では必須"
+              },
+              "maxAttempts": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 100,
+                "default": 1,
+                "description": "受験可能回数。null は無制限。EXAM だけ"
+              },
+              "defaultLanguage": {
+                "enum": [
+                  "C",
+                  "JAVA",
+                  "JS",
+                  "TS",
+                  "PYTHON"
+                ],
+                "default": "C",
+                "description": "既定の解答言語"
+              },
+              "opensAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "公開開始日時（ISO 8601。時差を付ける）",
+                "format": "date-time"
+              },
+              "closesAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "受付終了日時。EXAM だけ（ISO 8601。時差を付ける）",
+                "format": "date-time"
+              },
+              "dueAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "目安の期限。PRACTICE だけ（ISO 8601。時差を付ける）",
+                "format": "date-time"
+              },
+              "startCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "開始の合言葉。EXAM だけ",
+                "minLength": 1,
+                "maxLength": 50
+              },
+              "editorCompletion": {
+                "type": "boolean",
+                "default": true,
+                "description": "入力補完"
+              },
+              "practiceDuringExam": {
+                "type": "boolean",
+                "default": false,
+                "description": "受験中も演習などを開ける。EXAM だけ"
+              },
+              "shuffleTasks": {
+                "type": "boolean",
+                "default": false,
+                "description": "問題の順番を生徒ごとに変える。EXAM だけ"
+              },
+              "isTrial": {
+                "type": "boolean",
+                "default": false,
+                "description": "お試し試験。EXAM だけ"
+              },
+              "scoresHeld": {
+                "type": "boolean",
+                "default": false,
+                "description": "返却するまで得点を見せない。EXAM だけ"
+              },
+              "resultsReleased": {
+                "type": "boolean",
+                "default": false,
+                "description": "結果の詳細を公開。EXAM だけ。インポートの画面ではオフから始まる"
+              },
+              "solutionsReleased": {
+                "type": "boolean",
+                "default": false,
+                "description": "解答例も公開。EXAM だけ。インポートの画面ではオフから始まる"
+              }
+            },
+            "if": {
+              "not": {
+                "properties": {
+                  "mode": {
+                    "const": "PRACTICE"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            },
+            "then": {
+              "required": [
+                "timeLimitMinutes"
+              ],
+              "properties": {
+                "timeLimitMinutes": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "objectives": {
+            "type": "array",
+            "maxItems": 30,
+            "default": [],
+            "description": "学習のねらい",
+            "items": {
+              "type": "object",
+              "required": [
+                "description"
+              ],
+              "properties": {
+                "unit": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "default": ""
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              }
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "title",
+                "statementMarkdown",
+                "language",
+                "starterCode",
+                "points",
+                "comparisonMode",
+                "floatTolerance",
+                "allowPartialCredit",
+                "testCases",
+                "solutions"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "タイトル"
+                },
+                "statementMarkdown": {
+                  "type": "string",
+                  "description": "問題文（Markdown。HTML は使えない）"
+                },
+                "language": {
+                  "enum": [
+                    "C",
+                    "JAVA",
+                    "JS",
+                    "TS",
+                    "PYTHON"
+                  ],
+                  "description": "解答言語（1問に1つ）"
+                },
+                "starterCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "初期テンプレートコード"
+                },
+                "points": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000,
+                  "description": "配点"
+                },
+                "comparisonMode": {
+                  "enum": [
+                    "EXACT",
+                    "TRIM_TRAILING_WS",
+                    "IGNORE_BLANK_LINES",
+                    "FLOAT",
+                    "IGNORE_CASE"
+                  ],
+                  "description": "出力の比較方法"
+                },
+                "floatTolerance": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "許容誤差。FLOAT のときだけ使うが、常に必要（ふだんは 0.000001）"
+                },
+                "allowPartialCredit": {
+                  "type": "boolean",
+                  "description": "部分点"
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": [],
+                  "description": "タグ"
+                },
+                "isPublic": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "問題バンクで公開。取り込むときに引き継ぐかを選ぶ"
+                },
+                "aiHintEnabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "AIヒント（演習だけ）"
+                },
+                "aiHintMaxStage": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3,
+                  "default": 2,
+                  "description": "AIヒントの段階の上限"
+                },
+                "explanationMarkdown": {
+                  "type": "string",
+                  "default": "",
+                  "description": "正解した生徒に見せる解説（演習だけ）"
+                },
+                "solutionAfterSolved": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "正解した生徒に解答例も見せる（演習だけ）"
+                },
+                "objectiveIndex": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "同じ試験の objectives の位置（0から）"
+                },
+                "testCases": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "input",
+                      "expectedOutput",
+                      "isSample"
+                    ],
+                    "properties": {
+                      "input": {
+                        "type": "string",
+                        "description": "標準入力"
+                      },
+                      "expectedOutput": {
+                        "type": "string",
+                        "description": "期待される出力"
+                      },
+                      "isSample": {
+                        "type": "boolean",
+                        "description": "true は生徒に期待出力も見せる"
+                      },
+                      "order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000,
+                        "description": "小さい順に並べる。省略すると書いた順"
+                      },
+                      "timeLimitMs": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 2000,
+                        "description": "Java だけ。100〜15000 に直して取り込む"
+                      },
+                      "memoryLimitMb": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 128,
+                        "description": "Java だけ。16〜128 に直して取り込む"
+                      }
+                    }
+                  }
+                },
+                "solutions": {
+                  "type": "array",
+                  "description": "解答例。同じ言語は1つまで",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "language",
+                      "code"
+                    ],
+                    "properties": {
+                      "language": {
+                        "enum": [
+                          "C",
+                          "JAVA",
+                          "JS",
+                          "TS",
+                          "PYTHON"
+                        ]
+                      },
+                      "code": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "wrongAnswers": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "default": [],
+                  "description": "誤答例",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code"
+                    ],
+                    "properties": {
+                      "note": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "default": ""
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "data"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "/uploads/ の後ろの名前"
+          },
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        }
+      }
+    }
+  }
+}
