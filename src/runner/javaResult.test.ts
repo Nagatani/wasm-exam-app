@@ -76,6 +76,24 @@ void main() {
   assert.equal(r.kind === 'run' && r.stdout, 'true\nfalse\n7\n');
 });
 
+test('a guard with || assigns the variable used after it, and boxed fields compare by reference', () => {
+  const source = `import java.util.*;
+record Box(Integer v) {}
+void main() {
+    IO.println(new Box(1000).v() == new Box(1000).v());
+    IO.println(new Box(1000).v() == 1000);
+    Queue<Integer> q = new ArrayDeque<>(List.of(1, 2));
+    Integer x;
+    while (true) {
+        if (q.isEmpty() || (x = q.poll()) == null) break;
+        IO.println(x);
+    }
+}`;
+  const r = runDemitasse(source);
+  assert.equal(r.kind === 'run' && r.ok, true);
+  assert.equal(r.kind === 'run' && r.stdout, 'false\ntrue\n1\n2\n');
+});
+
 test('a compile error is laid out like javac, so the editor gets a marker', () => {
   const source = 'void main() {\n    int x = 1\n    IO.println(x);\n}';
   const r = runDemitasse(source);
