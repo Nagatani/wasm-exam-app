@@ -62,6 +62,20 @@ void main() {
   assert.match(r.stderr, /NoSuchElementException/);
 });
 
+test('a queue is emptied with an assignment compared to null, and boxed values compare by reference', () => {
+  const source = `import java.util.*;
+void main() {
+    Deque<Integer> q = new ArrayDeque<>(List.of(1000, 1000, 7));
+    IO.println(q.peekFirst() == 1000);
+    IO.println(q.poll() == q.poll());
+    Integer x;
+    while ((x = q.poll()) != null) IO.println(x);
+}`;
+  const r = runDemitasse(source);
+  assert.equal(r.kind === 'run' && r.ok, true);
+  assert.equal(r.kind === 'run' && r.stdout, 'true\nfalse\n7\n');
+});
+
 test('a compile error is laid out like javac, so the editor gets a marker', () => {
   const source = 'void main() {\n    int x = 1\n    IO.println(x);\n}';
   const r = runDemitasse(source);
