@@ -1,14 +1,15 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from '../../lib/router';
+import { useNavigate } from '../../lib/routerContext';
 import { SkeletonRows } from '../Skeleton';
 import { EmptyState } from '../EmptyState';
 import { SegmentedControl } from '../SegmentedControl';
 import { MenuButton } from '../MenuButton';
 import { MoreIcon } from '../layout/icons';
+import { ExportExamsDialog } from './ExportExamsDialog';
 import { CreateExamForm, CreateSampleForm } from './CreateExamForms';
-import { duplicateExam, importExam } from '../../api/exams';
+import { duplicateExam } from '../../api/exams';
 import { ApiError } from '../../api/client';
-import { missingImagesMessage } from '../../lib/missingImages';
 import { useNow } from '../../hooks/useNow';
 import { inPeriod, periodLabel, teacherState, type SchedulePeriod } from '../../lib/examSchedule';
 import type { ExamMode, ExamSummary } from '../../types/exam';
@@ -27,7 +28,7 @@ const ARCHIVED_KEY = '__archived__';
 
 /**
  * 試験・演習: every exam and practice set, with 新規作成 (empty / sample / JSON
- * import), the type and course filters and each row's 複製 menu. Shown on the
+ * import), エクスポート of the listed ones, the type and course filters and each row's 複製 menu. Shown on the
  * teacher dashboard and as its own page (/teacher/exams).
  */
 export function TeacherExamList({
@@ -43,6 +44,7 @@ export function TeacherExamList({
   onChanged: () => void | Promise<void>;
   className?: string;
 }) {
+  const navigate = useNavigate();
   const [listModeFilter, setListModeFilter] = useState<'ALL' | ExamMode>('ALL');
   const [listCourseFilter, setListCourseFilter] = useState<string>('ALL');
   const [period, setPeriod] = useState<SchedulePeriod>('all');
@@ -52,11 +54,7 @@ export function TeacherExamList({
   const [showSampleForm, setShowSampleForm] = useState(false);
   const [duplicated, setDuplicated] = useState<{ id: string; title: string } | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importMsg, setImportMsg] = useState<string | null>(null);
-  const [importWarn, setImportWarn] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-  const importInputRef = useRef<HTMLInputElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const error = actionError ?? loadError;
 
   const filteredExams = useMemo(() => {
@@ -102,32 +100,6 @@ export function TeacherExamList({
     }
   }
 
-  async function handleImportExamFile(file: File) {
-    setImporting(true);
-    setImportMsg(null);
-    setImportWarn(null);
-    setImportError(null);
-    try {
-      const text = await file.text();
-      let payload: unknown;
-      try {
-        payload = JSON.parse(text);
-      } catch {
-        throw new Error('JSONとして読み込めませんでした。エクスポートした試験ファイルを指定してください。');
-      }
-      const { exam, missingImages } = await importExam(payload);
-      setImportMsg(`「${exam.title}」（${exam.taskCount}問）を非公開（下書き）としてインポートしました。`);
-      setImportWarn(missingImagesMessage(missingImages));
-      await onChanged();
-    } catch (err) {
-      setImportError(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : '試験のインポートに失敗しました。',
-      );
-    } finally {
-      setImporting(false);
-    }
-  }
-
   function openForm(which: 'create' | 'sample') {
     setShowCreateForm(which === 'create');
     setShowSampleForm(which === 'sample');
@@ -143,22 +115,13 @@ export function TeacherExamList({
           {exams.length > 0 && <span className="section-header__meta">{exams.filter((e) => !e.courseArchived).length}件</span>}
         </div>
         <div className="section-header__actions">
-          <input
-            ref={importInputRef}
-            type="file"
-            accept="application/json"
-            aria-label="試験のJSONファイル"
-            className="sr-only"
-            tabIndex={-1}
-            disabled={importing}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void handleImportExamFile(file);
-            }}
-          />
+          {exams.length > 0 && (
+            <button type="button" onClick={() => setExportOpen(true)} className="btn btn--sunken">
+              エクスポート
+            </button>
+          )}
           <MenuButton
-            label={importing ? 'インポート中...' : '+ 新規作成'}
+            label="+ 新規作成"
             className="btn btn--primary"
             items={[
               {
@@ -173,9 +136,8 @@ export function TeacherExamList({
               },
               {
                 label: 'JSONからインポート',
-                description: 'エクスポートした試験ファイルを読み込みます',
-                disabled: importing,
-                onSelect: () => importInputRef.current?.click(),
+                description: '書き出した試験・演習を、日程やクラスなどの設定を直して取り込みます',
+                onSelect: () => navigate('/teacher/exams/import'),
               },
             ]}
           />
@@ -196,26 +158,13 @@ export function TeacherExamList({
           </Link>
         </p>
       )}
-      {importMsg && (
-        <p role="status" className="mb-2 text-sm font-bold text-success">
-          {importMsg}
-        </p>
-      )}
-      {importWarn && (
-        <p role="status" className="mb-2 text-sm text-caution">
-          {importWarn}
-        </p>
-      )}
-      {importError && (
-        <p role="alert" className="mb-2 text-sm text-danger">
-          {importError}
-        </p>
-      )}
       {error && (
         <p role="alert" className="mb-2 text-sm text-danger">
           {error}
         </p>
       )}
+
+      {exportOpen && <ExportExamsDialog exams={filteredExams} onClose={() => setExportOpen(false)} />}
 
       {exams.length > 0 && (
         <search aria-label="試験一覧の絞り込み" className="mb-3 flex flex-wrap items-center gap-2">

@@ -1,12 +1,12 @@
 import { sql, type Db } from './db.ts';
 import type { Exam, ExamObjective } from './dbTypes.ts';
 import { HttpError, notFound } from './http.ts';
-import { objectiveIndex, type PortableExam, type PortableTask } from './taskPortable.ts';
+import { objectiveIndex, type ImportedSettings, type PortableExam, type PortableTask } from './taskPortable.ts';
 import { examObjectives } from './examObjectives.ts';
 import { examTasks, insertTask, taskContent, withChildren, type TaskContent } from './taskQueries.ts';
 
-// Creating exams from other content: a portable `wasm-exam/v1` document
-// (JSON import, 作問サポート samples) or an existing exam (duplicate).
+// Creating exams from other content: portable documents (lib/taskPortable.ts:
+// JSON import, 作問サポート samples) or an existing exam (duplicate).
 
 // The teacher's exam-list row (GET /api/exams and the create-like responses).
 export function examSummary(exam: Exam & { taskCount: number; courseName: string | null; courseArchived?: boolean; toReturn?: number }) {
@@ -32,7 +32,7 @@ export function examSummary(exam: Exam & { taskCount: number; courseName: string
   };
 }
 
-// A portable task as new task content: always private.
+// A portable task as new task content: private unless the caller says otherwise.
 export function portableTaskContent(t: PortableTask, order: number): TaskContent {
   return {
     order,
@@ -50,7 +50,9 @@ export function portableTaskContent(t: PortableTask, order: number): TaskContent
     aiHintMaxStage: t.aiHintMaxStage,
     explanationMarkdown: t.explanationMarkdown,
     solutionAfterSolved: t.solutionAfterSolved,
-    testCases: t.testCases,
+    testCases: t.testCases
+      .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((tc, i) => ({ ...tc, order: i })),
     solutions: t.solutions,
     wrongAnswers: t.wrongAnswers,
   };
@@ -59,15 +61,15 @@ export function portableTaskContent(t: PortableTask, order: number): TaskContent
 // A copied task: its 学習のねらい as a position in the copied list.
 type CopiedTask = TaskContent & { objectiveIndex: number | null };
 
+type OptionalColumn =
+  | 'createdAt' | 'opensAt' | 'closesAt' | 'dueAt' | 'startCode' | 'scoresHeld' | 'resultsReleased' | 'solutionsReleased';
+
 // Inserts an exam, its objectives and its tasks (`tx`: in one transaction).
 async function insertExamRows(
   tx: Db,
-  // A copy never carries the release flags (their DB default: off).
-  values: Omit<
-    Exam,
-    | 'id' | 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'dueAt' | 'publishedAt'
-    | 'resultsReleased' | 'solutionsReleased' | 'scoresHeld' | 'returnedAt' | 'startCode' | 'updatedById'
-  > & { createdAt?: Date; scoresHeld?: boolean },
+  // What a copy leaves out takes its DB default (no schedule, nothing released).
+  values: Omit<Exam, OptionalColumn | 'id' | 'updatedAt' | 'publishedAt' | 'returnedAt' | 'updatedById'> &
+    Partial<Pick<Exam, OptionalColumn>>,
   objectives: readonly Pick<ExamObjective, 'unit' | 'description'>[],
   tasks: CopiedTask[],
 ) {
@@ -95,36 +97,73 @@ type ExamContent = Parameters<typeof insertExamRows> extends [Db, ...infer Rest]
 // The same in a transaction of its own; returns the exam's list row.
 async function insertExam(...content: ExamContent) {
   const exam = await sql.begin((tx) => insertExamRows(tx, ...content));
+  return createdSummary(exam, content[2].length);
+}
+
+// An exam's list row, once its transaction is through.
+async function createdSummary(exam: Exam, taskCount: number) {
   const [course] = exam.courseId
     ? await sql<{ name: string }[]>`SELECT name FROM courses WHERE id = ${exam.courseId}`
     : [];
-  return examSummary({ ...exam, taskCount: content[2].length, courseName: course?.name ?? null });
+  return examSummary({ ...exam, taskCount, courseName: course?.name ?? null });
 }
 
-// Creates an exam from a validated `wasm-exam/v1` document — shared by the
-// JSON import and the 作問サポート sample sets. Always DRAFT, with private
-// tasks, no schedule and no course.
-export async function createExamFromPortable(data: PortableExam, userId: string) {
-  const { exam: meta, tasks } = data;
-  return insertExam(
-    {
-      title: meta.title,
-      description: meta.description,
-      mode: meta.mode,
-      timeLimitMinutes: meta.mode === 'PRACTICE' ? null : meta.timeLimitMinutes,
-      maxAttempts: meta.mode === 'PRACTICE' ? null : meta.maxAttempts,
-      defaultLanguage: meta.defaultLanguage,
-      editorCompletion: meta.editorCompletion,
-      practiceDuringExam: meta.practiceDuringExam,
-      shuffleTasks: meta.mode === 'EXAM' && meta.shuffleTasks,
-      isTrial: meta.mode === 'EXAM' && meta.isTrial,
-      courseId: null,
-      status: 'DRAFT',
-      createdById: userId,
-    },
-    data.objectives,
-    tasks.map((t, i) => ({ ...portableTaskContent(t, i), objectiveIndex: t.objectiveIndex })),
-  );
+export interface ExamToCreate {
+  settings: ImportedSettings;
+  content: Pick<PortableExam, 'objectives' | 'tasks'>;
+}
+
+/**
+ * Creates exams from portable content — the JSON import and the 作問サポート
+ * samples. All or nothing; `after` runs in the same transaction.
+ */
+export async function createExams(
+  list: readonly ExamToCreate[],
+  userId: string,
+  { publicTasks = false, after }: { publicTasks?: boolean; after?: (tx: Db, exams: Exam[]) => Promise<void> } = {},
+) {
+  const created = await sql.begin(async (tx) => {
+    const exams: Exam[] = [];
+    // A millisecond apart: the lists are ordered by it (see copyExamsToCourse).
+    const now = Date.now();
+    for (const [i, { settings, content }] of list.entries()) {
+      exams.push(
+        await insertExamRows(
+          tx,
+          { ...settingsOfMode(settings), createdById: userId, createdAt: new Date(now + i) },
+          content.objectives,
+          content.tasks.map((t, order) => ({
+            ...portableTaskContent(t, order),
+            isPublic: publicTasks && t.isPublic,
+            objectiveIndex: t.objectiveIndex,
+          })),
+        ),
+      );
+    }
+    await after?.(tx, exams);
+    return exams;
+  });
+  return Promise.all(created.map((exam, i) => createdSummary(exam, list[i]!.content.tasks.length)));
+}
+
+// Without what the mode has no use for, as the 設定 tab saves it.
+function settingsOfMode(s: ImportedSettings): ImportedSettings {
+  if (s.mode === 'EXAM') {
+    return { ...s, dueAt: null, solutionsReleased: s.resultsReleased && s.solutionsReleased };
+  }
+  return {
+    ...s,
+    timeLimitMinutes: null,
+    maxAttempts: null,
+    closesAt: null,
+    startCode: null,
+    isTrial: false,
+    practiceDuringExam: false,
+    shuffleTasks: false,
+    scoresHeld: false,
+    resultsReleased: false,
+    solutionsReleased: false,
+  };
 }
 
 // Duplicate an entire exam: metadata + every task (statement, test cases,

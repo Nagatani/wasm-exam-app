@@ -106,6 +106,13 @@ function bodies(w: World): Record<string, unknown> {
     dueAt: date, scoresHeld: true, startCode: 'x',
   };
   const images = [{ name: 'a.png', data: 'iVBORw0KGgo=' }];
+  const examFile = {
+    format: 'wasm-exam/v2', images,
+    exams: [{
+      exam: { ...examFields, mode: 'EXAM', status: 'PUBLISHED', course: { name: 'A', term: null } },
+      objectives: [{ unit: 'u', description: 'd' }], tasks: [{ ...importTask, isPublic: true }],
+    }],
+  };
   return {
     'POST /api/csp-report': { 'csp-report': { 'document-uri': 'http://x/', 'violated-directive': 'script-src', 'blocked-uri': 'eval' } },
     'POST /api/auth/signup': { studentNumber: 'n1', password: 'password123', displayName: 'N' },
@@ -122,10 +129,13 @@ function bodies(w: World): Record<string, unknown> {
     'POST /api/admin/clear-ip-lockout': { ip: '10.0.0.1' },
     'POST /api/exams': { ...examFields, mode: 'EXAM' },
     'PATCH /api/exams/:examId': { ...examFields, status: 'PUBLISHED', expected: { title: 'E' } },
+    // Reads the file as /import does, where every part of it is varied.
+    'POST /api/exams/import/check': { format: 'wasm-exam/v2', images: [], exams: [] },
     'POST /api/exams/import': {
-      format: 'wasm-exam/v1', exam: { title: 'E', description: 'D', mode: 'EXAM', timeLimitMinutes: 30, maxAttempts: 1, editorCompletion: true },
-      objectives: [{ unit: 'u', description: 'd' }], tasks: [{ ...importTask }], images,
+      file: examFile, publicTasks: true,
+      exams: [{ index: 0, settings: { ...examFields, mode: 'EXAM', status: 'PUBLISHED', practiceDuringExam: true, shuffleTasks: true } }],
     },
+    'POST /api/exams/export': { examIds: [w.exam.examId] },
     'POST /api/exams/:examId/tasks/import': { format: 'wasm-exam-task/v1', tasks: [{ ...importTask }], images },
     'POST /api/exams/samples': { mode: 'EXAM', language: 'NOPE' },
     'POST /api/exams/:examId/duplicate': { as: 'PRACTICE' },
@@ -232,7 +242,8 @@ describe('every API route', () => {
     for (const p of PUBLIC) expect(routes.map(name)).toContain(p);
   });
 
-  it('answers awkward input without a 500', async () => {
+  // Thousands of requests: longer than the suite's limit on a busy computer.
+  it('answers awkward input without a 500', { timeout: 240_000 }, async () => {
     const w = await setup();
     const valid = bodies(w);
     const known = new Set(routes.map(name));

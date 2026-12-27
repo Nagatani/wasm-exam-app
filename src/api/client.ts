@@ -113,9 +113,15 @@ export function saveBlob(blob: Blob, filename: string): void {
 }
 
 // Downloads a non-JSON response (an export file, a CSV) and saves it under
-// the name the server gives.
-export async function apiDownload(path: string, fallbackFilename: string, failureMessage: string): Promise<void> {
-  const res = await apiRequest(path, { timeoutMs: LONG_TIMEOUT_MS });
+// the name the server gives. With `body` it is asked for by a POST.
+export async function apiDownload(path: string, fallbackFilename: string, failureMessage: string, body?: unknown): Promise<void> {
+  const res = await apiRequest(path, {
+    timeoutMs: LONG_TIMEOUT_MS,
+    ...(body !== undefined && { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  });
   if (!res.ok) await readJson(res, failureMessage);
   saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition'), fallbackFilename));
 }

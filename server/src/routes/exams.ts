@@ -13,23 +13,18 @@ import { getPracticeStats, practiceStatsCsv, type PracticeStats } from '../lib/p
 import { examResultsCsv, getExamResults } from '../lib/examResults.ts';
 import { getTeacherDashboard } from '../lib/teacherDashboard.ts';
 import { languageSchema } from '../lib/language.ts';
-import {
-  parsePortableExam,
-  PORTABLE_EXAM_SCHEMA,
-  PORTABLE_TASK_FORMAT,
-  portableTaskFileSchema,
-  toPortableExam,
-} from '../lib/taskPortable.ts';
+import { PORTABLE_TASK_FORMAT, portableTaskFileSchema } from '../lib/taskPortable.ts';
+import { describeFile, exportExams, exportSchema, importExams } from '../lib/examBundle.ts';
 import { portableImportError } from '../lib/portableErrors.ts';
 import { buildSampleExam } from '../lib/sampleExams.ts';
-import { assertCourseExists, maxAttemptsField, orderField, pointsField, timeLimitField } from '../lib/fields.ts';
+import { assertCourseExists, maxAttemptsField, orderField, pointsField, startCodeField, timeLimitField } from '../lib/fields.ts';
 import { assertNoConflict } from '../lib/editConflict.ts';
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
-import { jsonBody } from '../lib/web.ts';
+import { jsonBody, type Response } from '../lib/web.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { acceptClaim, listClaims, pendingClaims, rejectClaim } from '../lib/codeClaims.ts';
 import { practiceComments, setPracticeFeedback } from '../lib/practiceFeedback.ts';
-import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from '../lib/portableImages.ts';
+import { IMPORT_BODY_LIMIT, storeImages } from '../lib/portableImages.ts';
 import { findActiveTeacher, studentNumberField } from '../lib/users.ts';
 import { transferExams } from '../lib/examTransfer.ts';
 import {
@@ -39,7 +34,7 @@ import {
   editableExamIds,
   examAccess,
 } from '../lib/examAccess.ts';
-import { createExamFromPortable, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
+import { createExams, duplicateExam, examSummary, portableTaskContent } from '../lib/examCopy.ts';
 import { deleteExam, examDeletionImpact } from '../lib/deletion.ts';
 import { getPublishIssues } from '../lib/publishCheck.ts';
 import { getSubmissionDetail, setAttemptFeedback, setSubmissionFeedback } from '../lib/submissionDetail.ts';
@@ -118,7 +113,7 @@ const examInputBaseSchema = z.object({
   // Keep scores and verdicts from the students until returned (EXAM only).
   scoresHeld: z.boolean().optional(),
   // 開始の合言葉 (EXAM only; lib/startCode.ts). `null` = none; omit to keep.
-  startCode: z.string().trim().min(1).max(50, '合言葉は50文字以内で入力してください。').nullable().optional(),
+  startCode: startCodeField.nullable().optional(),
 });
 
 const examInputSchema = examInputBaseSchema.superRefine((data, ctx) => {
@@ -208,37 +203,19 @@ examsRouter.post('/', async (req, res) => {
   res.status(201).json({ exam });
 });
 
-// Import an entire exam (metadata + tasks/testCases/solutions) from a portable
-// JSON export (`wasm-exam/v1`): a new DRAFT exam with private tasks, no
-// schedule and no course (lib/examCopy.ts). The two import routes read a larger
-// body than the rest, for the images in the file (app.ts leaves it to them).
+// Import exams and practice sets from an exported file (lib/examBundle.ts):
+// /import/check says what the file holds, /import takes the chosen ones with
+// their settings (`{ file, exams: [{ index, settings }], publicTasks }`). The
+// import routes read a larger body than the rest, for the images in the file
+// (app.ts leaves it to them).
 const importBody = jsonBody({ limit: IMPORT_BODY_LIMIT });
 
-examsRouter.post('/import', importBody, async (req, res) => {
-  const parsed = parsePortableExam(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: portableImportError(req.body, PORTABLE_EXAM_SCHEMA, parsed.error.issues[0]) });
-    return;
-  }
+examsRouter.post('/import/check', importBody, (req, res) => {
+  res.json({ exams: describeFile(req.body) });
+});
 
-  const { exam: meta, tasks, images = [] } = parsed.data;
-  const { rewrite, missing } = await storeImages(images, [
-    meta.description ?? '',
-    ...tasks.flatMap((t) => [t.statementMarkdown, t.explanationMarkdown]),
-  ]);
-  const exam = await createExamFromPortable(
-    {
-      ...parsed.data,
-      exam: { ...meta, description: meta.description && rewrite(meta.description) },
-      tasks: tasks.map((t) => ({
-        ...t,
-        statementMarkdown: rewrite(t.statementMarkdown),
-        explanationMarkdown: rewrite(t.explanationMarkdown),
-      })),
-    },
-    req.user!.id,
-  );
-  res.status(201).json({ exam, missingImages: missing });
+examsRouter.post('/import', importBody, async (req, res) => {
+  res.status(201).json(await importExams(req.body, req.user!));
 });
 
 // 作問サポート: create a ready-made sample exam or practice set (fixed
@@ -254,28 +231,29 @@ examsRouter.post('/samples', async (req, res) => {
     res.status(400).json({ error: 'モードと言語を指定してください。' });
     return;
   }
-  const exam = await createExamFromPortable(
-    buildSampleExam(parsed.data.mode, parsed.data.language),
-    req.user!.id,
-  );
+  const [exam] = await createExams([buildSampleExam(parsed.data.mode, parsed.data.language)], req.user!.id);
   res.status(201).json({ exam });
 });
 
-// Export an entire exam (metadata + tasks/testCases/solutions) as a portable
-// JSON file (`wasm-exam/v1`).
-examsRouter.get('/:examId/export', async (req, res) => {
-  const exam = await examWithTasks(req.params.examId);
-  const payload = {
-    ...toPortableExam(exam),
-    images: await embeddedImages([exam.description ?? '', ...exam.tasks.flatMap((t) => [t.statementMarkdown, t.explanationMarkdown])]),
-  };
-  const safeName = exam.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'exam';
+// Export exams and practice sets as one JSON file (lib/examBundle.ts): one, or
+// the listed ones.
+async function sendExport(res: Response, examIds: string[]) {
+  const { name, json } = await exportExams(examIds);
+  const safeName = name.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'exam';
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader(
     'Content-Disposition',
     `attachment; filename="exam.json"; filename*=UTF-8''${encodeURIComponent(`${safeName}.json`)}`,
   );
-  res.send(JSON.stringify(payload, null, 2));
+  res.send(json);
+}
+
+examsRouter.get('/:examId/export', async (req, res) => {
+  await sendExport(res, [req.params.examId]);
+});
+
+examsRouter.post('/export', async (req, res) => {
+  await sendExport(res, parseRequest(exportSchema, req.body).examIds);
 });
 
 // Duplicate an entire exam (lib/examCopy.ts duplicateExam). Optional body

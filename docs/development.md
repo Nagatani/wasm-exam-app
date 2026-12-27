@@ -136,6 +136,7 @@
 |---|---|
 | 教員・生徒の画面や操作 | `teacher-guide.md`、手順に関わるなら `lecture-preparation.md` |
 | 言語の実行環境・制限・判定ルール | `languages.md` |
+| 試験・演習の設定、問題・テストケースの項目（JSON の形式） | `exam-json.md` |
 | サーバーの環境変数 | `operations.md` の「環境変数の一覧」、`server/.env.example`、`server/.env.prod.docker.example` |
 | 構成・データの流れ・テーブル | `architecture.md` |
 | 設計上の約束 | `CLAUDE.md`、方針そのものなら `design-principles.md` |

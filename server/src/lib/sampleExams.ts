@@ -1,6 +1,7 @@
 import type { Language } from './dbTypes.ts';
 import { LANGUAGE_NAME } from './language.ts';
-import { PORTABLE_EXAM_SCHEMA, type PortableExam, type PortableTask } from './taskPortable.ts';
+import type { ExamToCreate } from './examCopy.ts';
+import type { PortableTask } from './taskPortable.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 // 作問サポート: ready-made sample exam / practice sets a teacher can create in
@@ -1712,6 +1713,7 @@ function toTask(
     floatTolerance: 1e-6,
     allowPartialCredit: entry.allowPartialCredit,
     tags: problem.tags,
+    isPublic: false,
     aiHintEnabled: aiHint,
     aiHintMaxStage: 2,
     explanationMarkdown: '',
@@ -1735,25 +1737,35 @@ function toTask(
   };
 }
 
-// Builds the sample set as a `wasm-exam/v1` document, so it is created through
-// the same path as an exam import (always DRAFT, private tasks, no schedule).
-export function buildSampleExam(mode: SampleMode, language: Language): PortableExam {
+// Builds the sample set as portable content, so it is created through the same
+// path as an exam import (always DRAFT, private tasks, no schedule).
+export function buildSampleExam(mode: SampleMode, language: Language): ExamToCreate {
   const set = SAMPLE_SETS[mode];
   return {
-    format: PORTABLE_EXAM_SCHEMA,
-    exam: {
+    settings: {
       title: `${set.title}（${LANGUAGE_NAME[language]}）`,
       description: set.description,
       mode,
+      status: 'DRAFT',
+      courseId: null,
       timeLimitMinutes: set.timeLimitMinutes,
       maxAttempts: set.maxAttempts,
       defaultLanguage: language,
+      opensAt: null,
+      closesAt: null,
+      dueAt: null,
+      startCode: null,
       editorCompletion: true,
       practiceDuringExam: false,
       shuffleTasks: false,
       isTrial: false,
+      scoresHeld: false,
+      resultsReleased: false,
+      solutionsReleased: false,
     },
-    objectives: set.entries.map((e) => e.problem.objective),
-    tasks: set.entries.map((e, i) => toTask(e, language, set.aiHint, i)),
+    content: {
+      objectives: set.entries.map((e) => e.problem.objective),
+      tasks: set.entries.map((e, i) => toTask(e, language, set.aiHint, i)),
+    },
   };
 }

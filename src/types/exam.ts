@@ -135,6 +135,14 @@ export interface ExamDetail {
   canManageEditors: boolean;
 }
 
+// What the 設定 tab edits, and what an import can change.
+export type ExamSettings = Pick<
+  ExamDetail,
+  | 'title' | 'description' | 'mode' | 'status' | 'courseId' | 'timeLimitMinutes' | 'maxAttempts' | 'defaultLanguage'
+  | 'opensAt' | 'closesAt' | 'dueAt' | 'startCode' | 'editorCompletion' | 'practiceDuringExam' | 'shuffleTasks' | 'isTrial'
+  | 'scoresHeld' | 'resultsReleased' | 'solutionsReleased'
+>;
+
 // One 学習のねらい of an exam (server/src/lib/examObjectives.ts).
 export interface ExamObjective {
   id: string;

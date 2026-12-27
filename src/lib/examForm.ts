@@ -1,7 +1,7 @@
-import type { ExamDetail } from '../types/exam';
+import type { ExamDetail, ExamSettings } from '../types/exam';
 
 // The exam fields the metadata form persists — used to detect unsaved edits.
-export function examFormKey(e: ExamDetail): string {
+export function examFormKey(e: ExamSettings): string {
   return JSON.stringify({
     title: e.title,
     description: e.description,

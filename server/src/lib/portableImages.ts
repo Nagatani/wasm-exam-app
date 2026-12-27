@@ -25,15 +25,22 @@ function referencedNames(texts: readonly string[]): Set<string> {
   return new Set(texts.flatMap((text) => [...text.matchAll(REFERENCE)].map((m) => m[1]!)));
 }
 
-/** The images `texts` refer to; one that is missing or over the total is left out. */
-export async function embeddedImages(texts: readonly string[]): Promise<PortableImage[]> {
+/**
+ * The images `texts` refer to; a missing one is left out. So is one over the
+ * total, unless `tooLarge` is given: then that is refused with its message.
+ */
+export async function embeddedImages(texts: readonly string[], tooLarge?: string): Promise<PortableImage[]> {
   const images: PortableImage[] = [];
   let total = 0;
   for (const name of referencedNames(texts)) {
     if (!isUploadName(name)) continue;
     const file = path.join(UPLOADS_DIR, name);
     const size = (await fs.stat(file).catch(() => null))?.size;
-    if (size === undefined || total + size > MAX_EMBEDDED_BYTES) continue;
+    if (size === undefined) continue;
+    if (total + size > MAX_EMBEDDED_BYTES) {
+      if (tooLarge) throw new HttpError(413, tooLarge);
+      continue;
+    }
     total += size;
     images.push({ name, data: (await fs.readFile(file)).toString('base64') });
   }

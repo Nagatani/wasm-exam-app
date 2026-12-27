@@ -74,7 +74,7 @@ export function createRoutes(): Router {
   // (routes/exams.ts).
   const json = jsonBody({ limit: JSON_BODY_LIMIT });
   app.use((req, res, next) =>
-    /^\/api\/exams\/(import|[^/]+\/tasks\/import)\/?$/i.test(req.path) ? next() : json(req, res, next),
+    /^\/api\/exams\/(import(\/check)?|[^/]+\/tasks\/import)\/?$/i.test(req.path) ? next() : json(req, res, next),
   );
 
   // @wasmer/sdk (the in-browser C sandbox, Phase 3) needs SharedArrayBuffer,

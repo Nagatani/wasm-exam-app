@@ -1,6 +1,6 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { count, createExam, one, outcomes, resetDb, signup, signupTeacher, startServer, stopServer, type Client } from './helpers.ts';
+import { count, createExam, one, outcomes, resetDb, signup, signupTeacher, startServer, stopServer, type Client, importFile } from './helpers.ts';
 
 // 開始の合言葉 (exams.startCode), a teacher's comments on practice
 // submissions (practice_feedback) and what a student may read after solving a
@@ -120,9 +120,9 @@ describe('the explanation after solving', () => {
 
     // Copies and files keep it.
     const exported = (await teacher.get(`/api/exams/${examId}/export`)).body;
-    expect(exported.tasks[0]).toMatchObject({ explanationMarkdown: '合計は0から始めます。', solutionAfterSolved: true });
-    const imported = await teacher.post('/api/exams/import', exported);
-    expect(await one('tasks', { examId: imported.body.exam.id, title: exported.tasks[0].title })).toMatchObject({
+    expect(exported.exams[0].tasks[0]).toMatchObject({ explanationMarkdown: '合計は0から始めます。', solutionAfterSolved: true });
+    const imported = await importFile(teacher, exported);
+    expect(await one('tasks', { examId: imported.body.exams[0].id, title: exported.exams[0].tasks[0].title })).toMatchObject({
       explanationMarkdown: '合計は0から始めます。',
       solutionAfterSolved: true,
     });

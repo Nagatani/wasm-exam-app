@@ -1,5 +1,5 @@
 import type { Issue } from './schema.ts';
-import { PORTABLE_EXAM_SCHEMA, PORTABLE_TASK_FORMAT } from './taskPortable.ts';
+import { isPortableExamsFormat, PORTABLE_EXAMS_FORMAT, PORTABLE_TASK_FORMAT } from './taskPortable.ts';
 
 // Why an exported file (JSON, possibly edited by hand) can't be imported, in
 // terms of what the teacher sees in it.
@@ -21,9 +21,15 @@ const FIELD_LABEL: Record<string, string> = {
   input: '入力（input）',
   expectedOutput: '期待される出力（expectedOutput）',
   timeLimitMinutes: '制限時間（timeLimitMinutes）',
+  exams: '試験・演習（exams）',
+  opensAt: '公開開始日時（opensAt）',
+  closesAt: '受付終了日時（closesAt）',
+  dueAt: '目安の期限（dueAt）',
+  startCode: '開始の合言葉（startCode）',
 };
 
 const ITEM_LABEL: Record<string, (n: number) => string> = {
+  exams: (n) => `${n}件目の試験・演習`,
   tasks: (n) => `${n}問目`,
   testCases: (n) => `テストケース${n}`,
   solutions: (n) => `解答例${n}`,
@@ -35,9 +41,10 @@ const ITEM_LABEL: Record<string, (n: number) => string> = {
 /** A message for the file's kind being wrong, or null when it is `expected`. */
 function wrongFormat(raw: unknown, expected: string): string | null {
   const format = (raw as { format?: unknown } | null)?.format;
-  if (format === expected) return null;
-  if (format === PORTABLE_EXAM_SCHEMA) {
-    return 'これは試験全体のファイルです。「試験・演習」のページの「JSONからインポート」で読み込んでください。';
+  const ofExams = isPortableExamsFormat(format);
+  if (format === expected || (ofExams && expected === PORTABLE_EXAMS_FORMAT)) return null;
+  if (ofExams) {
+    return 'これは試験・演習のファイルです。「試験・演習」のページの「JSONからインポート」で読み込んでください。';
   }
   if (format === PORTABLE_TASK_FORMAT) {
     return 'これは問題のファイルです。取り込みたい試験を開き、「問題バンクから追加」の「JSONファイルからインポート」で読み込んでください。';

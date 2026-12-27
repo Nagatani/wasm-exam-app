@@ -1,8 +1,11 @@
 import { z } from './schema.ts';
 import { languageSchema } from './language.ts';
-import { maxAttemptsField, orderField, pointsField, timeLimitField } from './fields.ts';
+import { maxAttemptsField, orderField, pointsField, startCodeField, timeLimitField } from './fields.ts';
 import { MAX_WRONG_ANSWERS, wrongAnswerField } from './wrongAnswers.ts';
 import { testCaseText } from './testCaseText.ts';
+import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
+import type { TaskContent } from './taskQueries.ts';
+import type { Exam } from './dbTypes.ts';
 import { importedJavaMemoryLimitMb, importedJavaTimeLimitMs } from './javaLimits.ts';
 
 // JSON export/import shape for a task (statement, test cases, reference
@@ -25,9 +28,10 @@ const portableTestCaseSchema = z.object({
   input: testCaseText,
   expectedOutput: testCaseText,
   isSample: z.boolean(),
-  order: orderField,
-  timeLimitMs: importedJavaTimeLimitMs,
-  memoryLimitMb: importedJavaMemoryLimitMb,
+  // Only sorts them; a file written by hand can leave it out.
+  order: orderField.optional(),
+  timeLimitMs: importedJavaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
+  memoryLimitMb: importedJavaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
 });
 
 const portableSolutionSchema = z.object({
@@ -46,6 +50,8 @@ const portableTaskSchema = z
     floatTolerance: z.number().positive(),
     allowPartialCredit: z.boolean(),
     tags: z.array(z.string()).default([]),
+    // 問題バンクで公開. A task file ignores it (always private on arrival).
+    isPublic: z.boolean().default(false),
     // Defaulted (not required) so a file exported before this field existed
     // still validates.
     aiHintEnabled: z.boolean().default(false),
@@ -83,32 +89,59 @@ export const portableTaskFileSchema = z.object({
 
 export type PortableTask = z.infer<typeof portableTaskSchema>;
 
-// Exam-level portable JSON export/import shape (exam metadata + all tasks).
-// Used by GET /api/exams/:examId/export and POST /api/exams/import.
-export const PORTABLE_EXAM_SCHEMA = 'wasm-exam/v1';
+// Exams and practice sets: everything a teacher can enter about them. Written
+// by the exports, read by the imports (lib/examBundle.ts). Not in it: what
+// belongs to accounts (creator, co-editors) and to students (attempts,
+// accommodations, 受験中の連絡).
+export const PORTABLE_EXAMS_FORMAT = 'wasm-exam/v2';
+// The former format: one exam at the top level, without schedule, class and
+// release settings. Still read.
+const LEGACY_EXAM_FORMAT = 'wasm-exam/v1';
+
+export const MAX_EXAMS_PER_FILE = 200;
+
+const dateField = z.coerce.date().nullable().default(null);
+
+const examSettingsShape = {
+  title: z.string().min(1, 'タイトルは必須です。'),
+  description: z.string().nullable().default(null),
+  mode: z.enum(['EXAM', 'PRACTICE']).default('EXAM'),
+  status: z.enum(['DRAFT', 'PUBLISHED']).default('DRAFT'),
+  timeLimitMinutes: timeLimitField.nullable().default(null),
+  maxAttempts: maxAttemptsField.nullable().default(1),
+  defaultLanguage: languageSchema.default('C'),
+  opensAt: dateField,
+  closesAt: dateField,
+  dueAt: dateField,
+  startCode: startCodeField.nullable().default(null),
+  editorCompletion: z.boolean().default(true),
+  practiceDuringExam: z.boolean().default(false),
+  shuffleTasks: z.boolean().default(false),
+  isTrial: z.boolean().default(false),
+  scoresHeld: z.boolean().default(false),
+  resultsReleased: z.boolean().default(false),
+  solutionsReleased: z.boolean().default(false),
+};
+
+const needsTimeLimit = (data: { mode: string; timeLimitMinutes: number | null }, ctx: { addIssue: (i: { message: string; path?: (string | number)[] }) => void }) => {
+  if (data.mode !== 'PRACTICE' && data.timeLimitMinutes == null) {
+    ctx.addIssue({ message: '制限時間は1分以上で入力してください。', path: ['timeLimitMinutes'] });
+  }
+};
+
+/** The settings an import creates an exam with, as the teacher left them. */
+export const importedSettingsSchema = z
+  .object({ ...examSettingsShape, courseId: z.string().nullable().default(null) })
+  .superRefine(needsTimeLimit);
+export type ImportedSettings = z.infer<typeof importedSettingsSchema>;
 
 const portableExamMetaSchema = z
   .object({
-    title: z.string().min(1),
-    description: z.string().nullable().default(null),
-    mode: z.enum(['EXAM', 'PRACTICE']).default('EXAM'),
-    timeLimitMinutes: timeLimitField.nullable().default(null),
-    maxAttempts: maxAttemptsField.nullable().default(1),
-    defaultLanguage: languageSchema.default('C'),
-    // 入力補完; defaulted so a file exported before it existed validates.
-    editorCompletion: z.boolean().default(true),
-    practiceDuringExam: z.boolean().default(false),
-    shuffleTasks: z.boolean().default(false),
-    isTrial: z.boolean().default(false),
+    ...examSettingsShape,
+    // The class by name: ids mean nothing on another server.
+    course: z.object({ name: z.string(), term: z.string().nullable().default(null) }).nullable().default(null),
   })
-  .superRefine((data, ctx) => {
-    if (data.mode !== 'PRACTICE' && data.timeLimitMinutes == null) {
-      ctx.addIssue({
-        message: '制限時間は1分以上で入力してください。',
-        path: ['timeLimitMinutes'],
-      });
-    }
-  });
+  .superRefine(needsTimeLimit);
 
 const portableObjectiveSchema = z.object({
   unit: z.string().max(40).default(''),
@@ -117,12 +150,10 @@ const portableObjectiveSchema = z.object({
 
 const portableExamSchema = z
   .object({
-    format: z.literal(PORTABLE_EXAM_SCHEMA),
     exam: portableExamMetaSchema,
     // 学習のねらい; defaulted so a file exported before they existed validates.
     objectives: z.array(portableObjectiveSchema).max(30).default([]),
     tasks: z.array(portableTaskSchema).max(200),
-    images: portableImagesSchema,
   })
   .refine(
     (data) => data.tasks.every((t) => t.objectiveIndex == null || t.objectiveIndex < data.objectives.length),
@@ -131,94 +162,91 @@ const portableExamSchema = z
 
 export type PortableExam = z.infer<typeof portableExamSchema>;
 
-export interface PortableExamSource {
-  title: string;
-  description: string | null;
-  mode: 'EXAM' | 'PRACTICE';
-  timeLimitMinutes: number | null;
-  maxAttempts: number | null;
-  defaultLanguage: PortableTask['language'];
-  editorCompletion: boolean;
-  practiceDuringExam: boolean;
-  shuffleTasks: boolean;
-  isTrial: boolean;
-  objectives: Array<{ id: string; unit: string; description: string }>;
-  tasks: Array<{
-    objectiveId: string | null;
-    title: string;
-    statementMarkdown: string;
-    language: PortableTask['language'];
-    starterCode: string | null;
-    points: number;
-    comparisonMode: PortableTask['comparisonMode'];
-    floatTolerance: number;
-    allowPartialCredit: boolean;
-    tags: string[];
-    aiHintEnabled: boolean;
-    aiHintMaxStage: number;
-    explanationMarkdown: string;
-    solutionAfterSolved: boolean;
-    testCases: Array<{
-      input: string;
-      expectedOutput: string;
-      isSample: boolean;
-      order: number;
-      timeLimitMs: number;
-      memoryLimitMb: number;
-    }>;
-    wrongAnswers: Array<{ note: string; code: string }>;
-    solutions: Array<{
-      language: PortableTask['language'];
-      code: string;
-    }>;
-  }>;
+const portableExamsFileSchema = z.object({
+  format: z.literal(PORTABLE_EXAMS_FORMAT),
+  exams: z.array(portableExamSchema).min(1).max(MAX_EXAMS_PER_FILE, `1つのファイルに入れられるのは${MAX_EXAMS_PER_FILE}件までです。`),
+  images: portableImagesSchema,
+});
+
+export type PortableExamsFile = z.infer<typeof portableExamsFileSchema>;
+
+/** Reads an exported file of either format. */
+export function parsePortableExams(raw: unknown) {
+  return portableExamsFileSchema.safeParse(upgraded(raw));
 }
+
+function upgraded(raw: unknown): unknown {
+  if ((raw as { format?: unknown } | null)?.format !== LEGACY_EXAM_FORMAT) return raw;
+  const { exam, objectives, tasks, images } = raw as Record<string, unknown>;
+  return { format: PORTABLE_EXAMS_FORMAT, exams: [{ exam, objectives, tasks }], images };
+}
+
+export function isPortableExamsFormat(format: unknown): boolean {
+  return format === PORTABLE_EXAMS_FORMAT || format === LEGACY_EXAM_FORMAT;
+}
+
+/** What a file says about a task (`objectiveIndex`: its place in the exam's list). */
+export function toPortableTask(t: TaskContent, objective: number | null = null): PortableTask {
+  return {
+    title: t.title,
+    statementMarkdown: t.statementMarkdown,
+    language: t.language,
+    starterCode: t.starterCode,
+    points: t.points,
+    comparisonMode: t.comparisonMode,
+    floatTolerance: t.floatTolerance,
+    allowPartialCredit: t.allowPartialCredit,
+    tags: t.tags,
+    isPublic: t.isPublic,
+    aiHintEnabled: t.aiHintEnabled,
+    aiHintMaxStage: t.aiHintMaxStage,
+    explanationMarkdown: t.explanationMarkdown,
+    solutionAfterSolved: t.solutionAfterSolved,
+    objectiveIndex: objective,
+    testCases: t.testCases.map((tc) => ({
+      input: tc.input,
+      expectedOutput: tc.expectedOutput,
+      isSample: tc.isSample,
+      order: tc.order,
+      timeLimitMs: tc.timeLimitMs,
+      memoryLimitMb: tc.memoryLimitMb,
+    })),
+    solutions: t.solutions.map(({ language, code }) => ({ language, code })),
+    wrongAnswers: t.wrongAnswers.map(({ note, code }) => ({ note, code })),
+  };
+}
+
+export type PortableExamSource = Pick<Exam, keyof typeof examSettingsShape> & {
+  course: { name: string; term: string | null } | null;
+  objectives: Array<{ id: string; unit: string; description: string }>;
+  tasks: Array<TaskContent & { objectiveId: string | null }>;
+};
 
 export function toPortableExam(src: PortableExamSource): PortableExam {
   return {
-    format: PORTABLE_EXAM_SCHEMA,
     exam: {
       title: src.title,
       description: src.description,
       mode: src.mode,
-      timeLimitMinutes: src.mode === 'PRACTICE' ? null : src.timeLimitMinutes,
-      maxAttempts: src.mode === 'PRACTICE' ? null : src.maxAttempts,
+      status: src.status,
+      course: src.course,
+      timeLimitMinutes: src.timeLimitMinutes,
+      maxAttempts: src.maxAttempts,
       defaultLanguage: src.defaultLanguage,
+      opensAt: src.opensAt,
+      closesAt: src.closesAt,
+      dueAt: src.dueAt,
+      startCode: src.startCode,
       editorCompletion: src.editorCompletion,
       practiceDuringExam: src.practiceDuringExam,
       shuffleTasks: src.shuffleTasks,
       isTrial: src.isTrial,
+      scoresHeld: src.scoresHeld,
+      resultsReleased: src.resultsReleased,
+      solutionsReleased: src.solutionsReleased,
     },
     objectives: src.objectives.map((o) => ({ unit: o.unit, description: o.description })),
-    tasks: src.tasks.map((t) => ({
-      title: t.title,
-      statementMarkdown: t.statementMarkdown,
-      language: t.language,
-      starterCode: t.starterCode,
-      points: t.points,
-      comparisonMode: t.comparisonMode,
-      floatTolerance: t.floatTolerance,
-      allowPartialCredit: t.allowPartialCredit,
-      tags: t.tags,
-      aiHintEnabled: t.aiHintEnabled,
-      aiHintMaxStage: t.aiHintMaxStage,
-      explanationMarkdown: t.explanationMarkdown,
-      solutionAfterSolved: t.solutionAfterSolved,
-      objectiveIndex: objectiveIndex(src.objectives, t.objectiveId),
-      testCases: t.testCases.map((tc) => ({
-        input: tc.input,
-        expectedOutput: tc.expectedOutput,
-        isSample: tc.isSample,
-        order: tc.order,
-        timeLimitMs: tc.timeLimitMs,
-        memoryLimitMb: tc.memoryLimitMb,
-      })),
-      wrongAnswers: t.wrongAnswers.map(({ note, code }) => ({ note, code })),
-      solutions: t.solutions.map((s) => ({
-        language: s.language,
-        code: s.code,
-      })),
-    })),
+    tasks: src.tasks.map((t) => toPortableTask(t, objectiveIndex(src.objectives, t.objectiveId))),
   };
 }
 
@@ -227,8 +255,4 @@ export function objectiveIndex(objectives: readonly { id: string }[], objectiveI
   if (objectiveId == null) return null;
   const i = objectives.findIndex((o) => o.id === objectiveId);
   return i < 0 ? null : i;
-}
-
-export function parsePortableExam(raw: unknown) {
-  return portableExamSchema.safeParse(raw);
 }

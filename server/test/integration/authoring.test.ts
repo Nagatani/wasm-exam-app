@@ -17,6 +17,7 @@ import {
   startServer,
   stopServer,
   type Client,
+  importFile,
 } from './helpers.ts';
 import { sql } from '../../src/lib/db.ts';
 import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
@@ -383,7 +384,7 @@ describe('export / import', () => {
     expect(await count('tasks', { examId: dest.examId })).toBe(1);
   });
 
-  it('round-trips a full exam via export/import as DRAFT with private tasks and cleared schedule', async () => {
+  it('round-trips a full exam via export/import, private and unscheduled when the teacher says so', async () => {
     const { client: teacher } = await signupTeacher();
     const src = await createExam(teacher, {
       title: '期末試験2026',
@@ -429,8 +430,8 @@ describe('export / import', () => {
     expect(exported.status).toBe(200);
     expect(exported.headers.get('content-disposition')).toContain('attachment');
     const file = JSON.parse(exported.text);
-    expect(file.format).toBe('wasm-exam/v1');
-    expect(file.exam).toMatchObject({
+    expect(file.format).toBe('wasm-exam/v2');
+    expect(file.exams[0].exam).toMatchObject({
       title: '期末試験2026',
       description: '全2問です。',
       mode: 'EXAM',
@@ -438,18 +439,18 @@ describe('export / import', () => {
       maxAttempts: 2,
       defaultLanguage: 'PYTHON',
     });
-    expect(file.tasks).toHaveLength(2);
+    expect(file.exams[0].tasks).toHaveLength(2);
 
-    const imported = await teacher.post('/api/exams/import', file);
+    const imported = await importFile(teacher, file);
     expect(imported.status).toBe(201);
     expect(imported.body.missingImages).toBe(1);
-    expect(imported.body.exam).toMatchObject({
+    expect(imported.body.exams[0]).toMatchObject({
       title: '期末試験2026',
       status: 'DRAFT',
       taskCount: 2,
     });
 
-    const newExam = await examWithTasks(imported.body.exam.id);
+    const newExam = await examWithTasks(imported.body.exams[0].id);
     expect(newExam).toMatchObject({
       title: '期末試験2026',
       description: '全2問です。',
@@ -491,16 +492,16 @@ describe('export / import', () => {
     const file = (await teacher.get(`/api/exams/${examId}/export`)).body;
     const asTasks = await teacher.post(`/api/exams/${examId}/tasks/import`, file);
     expect(asTasks.status).toBe(400);
-    expect(asTasks.body.error).toContain('試験全体のファイル');
-    file.tasks[0].testCases[1].input = 5;
-    const broken = await teacher.post('/api/exams/import', file);
-    expect(broken.body.error).toContain('1問目のテストケース2：入力（input）');
+    expect(asTasks.body.error).toContain('試験・演習のファイル');
+    file.exams[0].tasks[0].testCases[1].input = 5;
+    const broken = await importFile(teacher, file);
+    expect(broken.body.error).toContain('1件目の試験・演習の1問目のテストケース2：入力（input）');
   });
 
   it('rejects a malformed exam import file without creating an exam', async () => {
     const { client: teacher } = await signupTeacher();
     const before = await count('exams');
-    expect((await teacher.post('/api/exams/import', { format: 'wrong', exam: {}, tasks: [] })).status).toBe(400);
+    expect((await importFile(teacher, { format: 'wrong', exam: {}, tasks: [] })).status).toBe(400);
     expect(await count('exams')).toBe(before);
   });
 });

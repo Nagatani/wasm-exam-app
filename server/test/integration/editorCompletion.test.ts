@@ -1,6 +1,6 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { createExam, one, resetDb, signup, signupTeacher, startServer, stopServer } from './helpers.ts';
+import { createExam, one, resetDb, signup, signupTeacher, startServer, stopServer, importFile } from './helpers.ts';
 
 // 入力補完 (exams.editorCompletion): a per-exam switch for the students'
 // code editor, carried to every task page and kept by every copy.
@@ -88,14 +88,14 @@ describe('editorCompletion', () => {
     expect((await one('exams', { id: practiceCopy.body.exam.id })).editorCompletion).toBe(false);
 
     const file = JSON.parse((await teacher.get(`/api/exams/${examId}/export`)).text);
-    expect(file.exam.editorCompletion).toBe(false);
-    const imported = await teacher.post('/api/exams/import', file);
-    expect((await one('exams', { id: imported.body.exam.id })).editorCompletion).toBe(false);
+    expect(file.exams[0].exam.editorCompletion).toBe(false);
+    const imported = await importFile(teacher, file);
+    expect((await one('exams', { id: imported.body.exams[0].id })).editorCompletion).toBe(false);
 
     // A file exported before the setting existed imports with it on.
-    delete file.exam.editorCompletion;
-    const older = await teacher.post('/api/exams/import', file);
+    delete file.exams[0].exam.editorCompletion;
+    const older = await importFile(teacher, file);
     expect(older.status).toBe(201);
-    expect((await one('exams', { id: older.body.exam.id })).editorCompletion).toBe(true);
+    expect((await one('exams', { id: older.body.exams[0].id })).editorCompletion).toBe(true);
   });
 });
