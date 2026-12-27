@@ -94,11 +94,20 @@ describe('docs/exam-json', () => {
         for (const value of p.enum ?? []) check(value, true);
         if (p.enum) check('OTHER', false);
         // The one objective in FULL allows only 0.
-        if (p.minimum !== undefined) [check(p.minimum, true), check(p.minimum - 1, false)];
+        if (p.minimum !== undefined) {
+          check(p.minimum, true);
+          check(p.minimum - 1, false);
+        }
         if (p.exclusiveMinimum !== undefined) check(p.exclusiveMinimum, false);
-        if (p.maximum !== undefined) [check(p.maximum, true), check(p.maximum + 1, false)];
+        if (p.maximum !== undefined) {
+          check(p.maximum, true);
+          check(p.maximum + 1, false);
+        }
         if (p.minLength !== undefined) check('', false);
-        if (p.maxLength !== undefined) [check('x'.repeat(p.maxLength), true), check('x'.repeat(p.maxLength + 1), false)];
+        if (p.maxLength !== undefined) {
+          check('x'.repeat(p.maxLength), true);
+          check('x'.repeat(p.maxLength + 1), false);
+        }
         if (p.maxItems !== undefined) {
           const item = (get(FULL, at)[key] as unknown[])[0];
           check(Array(p.maxItems).fill(item), true);
