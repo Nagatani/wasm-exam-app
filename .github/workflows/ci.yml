@@ -257,6 +257,16 @@ jobs:
             const outside = ['https://1.1.1.1/', 'https://example.com/'];
             Promise.allSettled(outside.map((u) => fetch(u, { signal: AbortSignal.timeout(5000) })))
               .then((r) => process.exit(r.some((x) => x.status === 'fulfilled') ? 1 : 0));"
+      - name: A damaged runtime is replaced at the next start
+        run: |
+          loader='ls /app/server/runtimes/monaco-editor/*/min/vs/loader.js'
+          docker compose -f docker-compose.prod.yml exec -T server sh -c "echo broken > \$($loader)"
+          docker compose -f docker-compose.prod.yml restart server
+          for i in $(seq 1 60); do
+            if docker compose -f docker-compose.prod.yml exec -T server sh -c "! grep -qx broken \$($loader)"; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - name: Uploads are writable, and accounts survive a new container
         run: |
           docker compose -f docker-compose.prod.yml exec -T server sh -c 'touch /app/server/uploads/ci-probe'
@@ -433,8 +443,7 @@ jobs:
           --health-retries 10
     env:
       E2E_DATABASE_URL: postgresql://wasm_exam:wasm_exam@localhost:5433/wasm_exam_e2e_test
-      # Also run the C spec (downloads the ~106MB clang .webc from the Wasmer
-      # CDN; fast on GitHub's runners).
+      # Also run the C spec.
       E2E_WITH_C: '1'
       # A judge is started below, so the final submit is graded server-side
       # and the browser↔judge parity spec (e2e/server-grading.spec.ts) runs.
@@ -462,6 +471,11 @@ jobs:
           docker compose logs judge
           exit 1
       - run: npx playwright install --with-deps chromium
+      - name: Keep the self-hosted runtimes between runs
+        uses: actions/cache@v5
+        with:
+          path: server/runtimes
+          key: runtimes-${{ hashFiles('src/runner/runtimeVersions.js', 'judge/runner/shared/limits.js', 'scripts/fetch-runtimes.mjs') }}
       # playwright.config.ts builds server + frontend, prepares the
       # *_e2e_test database and starts the consolidated server itself.
       - run: npm run test:e2e -- $(node scripts/lib/browserGroups.mjs ${{ matrix.part }})

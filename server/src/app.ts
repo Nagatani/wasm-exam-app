@@ -24,6 +24,7 @@ import { practiceRouter } from './routes/practice.ts';
 import { uploadsRouter } from './routes/uploads.ts';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './lib/uploads.ts';
 import { RUNTIMES_DIR, RUNTIMES_URL_PREFIX } from './lib/runtimes.ts';
+import { clientDistPath } from './lib/clientDist.ts';
 import { errorHandler } from './lib/http.ts';
 
 const JSON_BODY_LIMIT = 10 * 1024 * 1024;
@@ -51,9 +52,7 @@ export function createRoutes(): Router {
   // server/src and server/dist (`node src/index.ts` in dev vs. compiled prod) sit at the same
   // depth under server/, so this resolves to the repo-root frontend build
   // output either way. Override via CLIENT_DIST_PATH if that ever changes.
-  const CLIENT_DIST_PATH = process.env.CLIENT_DIST_PATH
-    ? path.resolve(process.env.CLIENT_DIST_PATH)
-    : path.resolve(import.meta.dirname, '../../dist');
+  const CLIENT_DIST_PATH = clientDistPath();
   // Behind a reverse proxy, TRUST_PROXY (config.trustProxy(), the number of
   // proxy hops) makes req.ip the client's address from X-Forwarded-For
   // (lib/web.ts). The login rate limit keys on req.ip, so without it every

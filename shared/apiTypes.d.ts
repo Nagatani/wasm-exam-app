@@ -463,3 +463,26 @@ export type AssistantView<Time = string> =
         tasks: { taskId: string; solved: boolean; submissionCount: number }[];
       }[];
     };
+
+/** 管理者メニュー「実行環境の配信」 (server/src/lib/runtimes.ts). */
+export interface RuntimeItem {
+  id: 'monaco' | 'pyodide' | 'clang';
+  version: string;
+  state: 'ok' | 'missing' | 'damaged';
+  files: number;
+  bytes: number;
+  /** Why the last download failed. */
+  error?: string;
+}
+
+export interface RuntimeHosting<Time = Date> {
+  /** The served frontend loads them from this server. */
+  selfHosted: boolean;
+  running: boolean;
+  /** 0 = no automatic check. */
+  intervalHours: number;
+  checkedAt: Time | null;
+  items: RuntimeItem[];
+  /** The check itself failed. */
+  error: string | null;
+}

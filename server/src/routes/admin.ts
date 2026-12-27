@@ -7,6 +7,7 @@ import { examIdsCreatedBy, transferExams } from '../lib/examTransfer.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { getHealth } from '../lib/health.ts';
 import { runSelfTest } from '../lib/selfTest.ts';
+import { getRuntimeHosting, refreshRuntimes } from '../lib/runtimes.ts';
 import { getExecutionQueueStats } from '../lib/executionQueue.ts';
 import { getGradingQueueStats, retryGradingNow } from '../lib/grading.ts';
 import { getGradingBacklog, listWaitingAttempts } from '../lib/gradingBacklog.ts';
@@ -48,6 +49,16 @@ adminRouter.post('/grading/retry', requireAuth, requireRole('TEACHER'), async (_
 // judge and judgeSubmission() (lib/selfTest.ts). A few seconds; 授業前の確認用.
 adminRouter.post('/self-test', requireAuth, requireRole('TEACHER'), async (req, res) => {
   res.json(await runSelfTest(req.user!.id));
+});
+
+// 実行環境の配信: the self-hosted browser runtimes, and fetching what is missing
+// now instead of at the next check. The page polls while it runs.
+adminRouter.get('/runtimes', requireAuth, requireRole('TEACHER'), async (_req, res) => {
+  res.json(await getRuntimeHosting());
+});
+adminRouter.post('/runtimes/refresh', requireAuth, requireRole('TEACHER'), async (_req, res) => {
+  void refreshRuntimes();
+  res.status(202).json(await getRuntimeHosting());
 });
 
 const promoteSchema = z.object({

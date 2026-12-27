@@ -44,9 +44,6 @@ services:
       file: docker-compose.prod.yml
       service: server
     image: wasm-exam-lan-server:${APP_VERSION:-latest}
-    build:
-      args:
-        SELF_HOST_RUNTIMES: ${SELF_HOST_RUNTIMES:-1}
     env_file: !reset []
     environment:
       DATABASE_URL: postgresql://wasm_exam:${LAN_DB_PASSWORD:?run scripts/lan.sh}@db:5432/wasm_exam

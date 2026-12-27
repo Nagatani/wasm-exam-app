@@ -159,7 +159,6 @@ sudo ufw enable
    cd wasm-exam-app
    cp server/.env.prod.docker.example server/.env.prod.docker
    chmod 600 server/.env.prod.docker
-   echo "SELF_HOST_RUNTIMES=1" >> .env
    ```
 
 2. `server/.env.prod.docker` の次の2行を書き換えます。ほかの行は、そのままにします。

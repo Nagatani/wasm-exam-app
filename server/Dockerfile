@@ -36,12 +36,12 @@ COPY shared ./shared
 # served by this same server/port, whatever host it ends up on. Mirrors
 # .env.production; see CLAUDE.md "Consolidated serving".
 ENV VITE_API_BASE_URL=""
-# SELF_HOST_RUNTIMES=1: the browser loads Pyodide / Monaco / clang from this
+# SELF_HOST_RUNTIMES=1 (default): the browser loads Pyodide / Monaco / clang from this
 # server's /runtimes (filled by the `runtimes` stage below) instead of public
 # CDNs. See docs/operations.md.
-ARG SELF_HOST_RUNTIMES=0
+ARG SELF_HOST_RUNTIMES=1
 # `npm run build` without the type check of e2e/, which isn't copied here.
-RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runtimes; fi \
+RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then export VITE_RUNTIMES_BASE_URL=/runtimes; else export VITE_RUNTIMES_BASE_URL=; fi \
  && npx tsc -b tsconfig.app.json tsconfig.node.json && npx vite build
 
 # ---- 2. server build --------------------------------------------------------
@@ -58,15 +58,16 @@ RUN npm run build
 
 # ---- 2b. self-hosted browser runtimes (optional) ---------------------------
 # Downloads Pyodide / Monaco (npm) and clang (.webc, SHA-256 pinned) — about
-# 135MB — only when SELF_HOST_RUNTIMES=1; otherwise an empty directory, and the
-# frontend (built without VITE_RUNTIMES_BASE_URL) keeps using the CDNs.
+# 135MB. With SELF_HOST_RUNTIMES=0 an empty directory, and the frontend uses
+# the CDNs.
 FROM node:26.15.1-slim AS runtimes
 WORKDIR /app
 COPY scripts/fetch-runtimes.mjs ./scripts/
+COPY scripts/lib/runtimeStore.mjs ./scripts/lib/
 COPY src/runner/runtimeVersions.js ./src/runner/
 COPY judge/runner/shared/limits.js ./judge/runner/shared/
-ARG SELF_HOST_RUNTIMES=0
-RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then node scripts/fetch-runtimes.mjs /out; else mkdir -p /out; fi
+ARG SELF_HOST_RUNTIMES=1
+RUN if [ "$SELF_HOST_RUNTIMES" = "1" ]; then node --use-env-proxy scripts/fetch-runtimes.mjs /out; else mkdir -p /out; fi
 
 # ---- 3. runtime -------------------------------------------------------------
 FROM node:26.15.1-alpine AS runtime
@@ -93,7 +94,11 @@ COPY --from=frontend-build /app/dist ./dist
 COPY judge/runner/shared ./judge/runner/shared
 COPY shared ./shared
 # lib/runtimes.ts's default RUNTIMES_DIR (server/dist/../runtimes).
-COPY --from=runtimes /out ./server/runtimes
+# Owned by `node`: the server checks them and replaces a damaged one, with the
+# same script as above.
+COPY --from=runtimes --chown=node:node /out ./server/runtimes
+COPY --from=runtimes /app/scripts ./scripts
+COPY --from=runtimes /app/src/runner ./src/runner
 COPY server/scripts/docker-start.sh ./server/scripts/docker-start.sh
 # A clone made on Windows may have CRLF (.gitattributes only covers files
 # checked out since): sh fails on it, and a migration's checksum changes.

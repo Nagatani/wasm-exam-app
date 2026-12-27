@@ -71,6 +71,7 @@ let ok = await phase('静的な検査と単体テスト', [
 if (ok && !quick) {
   ok = await phase('ブラウザの検査の準備', [
     ['server-build', 'npm --prefix server run build'],
+    ['runtimes', 'npm run runtimes -- server/runtimes'],
     ['e2e-build', 'npx vite build --outDir .e2e-dist --emptyOutDir', { VITE_API_BASE_URL: '' }],
   ]);
   if (ok) {

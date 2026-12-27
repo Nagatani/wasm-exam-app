@@ -6,6 +6,7 @@ import { startSessionCleanup } from './lib/session.ts';
 import { resumePendingGrading } from './lib/grading.ts';
 import { holdSettling } from './lib/attempts.ts';
 import { startGradingSweeper } from './lib/gradingSweeper.ts';
+import { startRuntimesCheck } from './lib/runtimes.ts';
 
 // A typo in a tuning knob must stop the server, not silently run on the
 // default (config.ts).
@@ -36,6 +37,7 @@ server.keepAliveTimeout = 75_000;
 
 startSessionCleanup();
 startGradingSweeper();
+startRuntimesCheck();
 
 // Attempts left in GRADING (e.g. the server restarted mid-grading) are
 // re-queued; their drafts are still there to grade from.

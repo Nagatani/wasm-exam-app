@@ -37,13 +37,14 @@ export default defineConfig({
   webServer: {
     command: [
       'npm --prefix server run build',
+      'npm run runtimes',
       '(cd server && node scripts/e2e-prepare-db.ts)',
       `npx vite build --outDir ${DIST} --emptyOutDir`,
       'node server/dist/index.js',
     ].join(' && '),
     url: `http://localhost:${PORT}/api/auth/signup-status`,
     reuseExistingServer: false,
-    timeout: 180_000,
+    timeout: 600_000,
     stdout: 'pipe',
     env: {
       PORT: String(PORT),
