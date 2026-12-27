@@ -10,6 +10,7 @@ import {
   startServer,
   stopServer,
   type Client,
+  importFile,
 } from './helpers.ts';
 import { SCAFFOLD_TODO_MARK } from '../../../shared/scaffold.js';
 
@@ -212,25 +213,25 @@ describe('copies keep the objectives', () => {
 
     const exported = await teacher.get(`/api/exams/${examId}/export`);
     const file = JSON.parse(exported.text);
-    expect(file.objectives).toHaveLength(2);
-    expect(file.tasks.map((t: { objectiveIndex: number | null }) => t.objectiveIndex)).toEqual([0, 0]);
-    const imported = await teacher.post('/api/exams/import', file);
+    expect(file.exams[0].objectives).toHaveLength(2);
+    expect(file.exams[0].tasks.map((t: { objectiveIndex: number | null }) => t.objectiveIndex)).toEqual([0, 0]);
+    const imported = await importFile(teacher, file);
     expect(imported.status).toBe(201);
-    expect(await objectivesOf(imported.body.exam.id)).toEqual(original);
+    expect(await objectivesOf(imported.body.exams[0].id)).toEqual(original);
   });
 
   it('an import with an out-of-range objectiveIndex is rejected; a file without objectives still imports', async () => {
     const { teacher, examId } = await setup();
     const file = JSON.parse((await teacher.get(`/api/exams/${examId}/export`)).text);
-    expect((await teacher.post('/api/exams/import', { ...file, objectives: [] })).status).toBe(400);
+    expect((await importFile(teacher, { ...file, exams: [{ ...file.exams[0], objectives: [] }] })).status).toBe(400);
     const legacy = {
-      ...file,
-      objectives: undefined,
-      tasks: file.tasks.map((t: Record<string, unknown>) => ({ ...t, objectiveIndex: undefined })),
+      format: 'wasm-exam/v1',
+      exam: file.exams[0].exam,
+      tasks: file.exams[0].tasks.map((t: Record<string, unknown>) => ({ ...t, objectiveIndex: undefined })),
     };
-    const res = await teacher.post('/api/exams/import', legacy);
+    const res = await importFile(teacher, legacy);
     expect(res.status).toBe(201);
-    expect(await all('exam_objectives', { examId: res.body.exam.id })).toHaveLength(0);
+    expect(await all('exam_objectives', { examId: res.body.exams[0].id })).toHaveLength(0);
   });
 
   it('a task copied within the exam keeps its objective, into another exam loses it', async () => {

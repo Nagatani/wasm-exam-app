@@ -4,16 +4,12 @@ import { useNavigate } from '../../lib/routerContext';
 import { deleteExam, getExamDeletionImpact, getExam, updateExam, type PublishIssue } from '../../api/exams';
 import { listCourses } from '../../api/courses';
 import { ApiError } from '../../api/client';
-import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../../lib/language';
-import type { ExamDetail, ExamMode, ExamStatus, Language } from '../../types/exam';
+import type { ExamDetail } from '../../types/exam';
 import type { CourseSummary } from '../../types/course';
-import { NumberInput } from '../NumberInput';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { HelpPopover } from '../HelpPopover';
-import { EXAM_MODE_HELP_TEXT } from '../../lib/examModeHelp';
 import { confirmLeaveIfDirty } from '../../hooks/useUnsavedGuard';
-import { datetimeLocalToIso, toDatetimeLocalValue } from '../../lib/datetime';
 import { changedFields } from '../../lib/changedFields';
+import { ExamSettingsFields } from './ExamSettingsFields';
 import { ExamEditorsPanel } from './ExamEditorsPanel';
 import { SettingsSection } from '../layout/SideNavLayout';
 import { PublishDialog } from './PublishDialog';
@@ -23,9 +19,6 @@ import { askEditConflict } from '../../lib/editConflict';
 import { ErrorText } from '../ErrorText';
 import { GuardedLink } from '../layout/GuardedLink';
 import { examFormKey, type SavedExam } from '../../lib/examForm';
-
-const EDITOR_COMPLETION_HELP_TEXT =
-  'オンにすると、解答画面のエディタで、その言語のキーワードや基本的な関数（Java の IO.println、Python の print・input、C の printf・scanf など）とコード中にある名前が入力候補に出ます。オフにすると、入力候補は一切出ません。候補を確定して入力した文字もキー入力数には1回分しか数えられないため、オンの試験ではキー入力数が少なめに出ます。';
 
 // An exam's 設定 tab: the metadata form, the teachers in charge, and deletion.
 export function ExamSettingsTab({
@@ -181,203 +174,12 @@ export function ExamSettingsTab({
     <div className="max-w-3xl">
       <form onSubmit={handleSubmit} aria-label="試験の設定" className="settings-form">
         <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
-          <SettingsSection title="基本情報">
-            <label className="field-label" htmlFor="title">
-              タイトル
-            </label>
-            <input
-              id="title"
-              className="input mb-3 w-full"
-              value={exam.title}
-              onChange={(e) => setExam({ ...exam, title: e.target.value })}
-              required
-            />
-
-            <label className="field-label" htmlFor="description">
-              説明・受験前の連絡（任意）
-            </label>
-            <p className="mb-1 text-xs text-muted">
-              生徒の一覧と、試験を開始する前の確認画面に表示されます。試験範囲や持ち込み・準備するものなどを書いておくと便利です（改行はそのまま表示されます）。
-            </p>
-            <textarea
-              id="description"
-              rows={3}
-              className="input w-full"
-              value={exam.description ?? ''}
-              onChange={(e) => setExam({ ...exam, description: e.target.value })}
-            />
-          </SettingsSection>
-
-          <SettingsSection title="形式と解答">
-            <div className="flex flex-wrap gap-4">
-              <div>
-                <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-mode">
-                  モード
-                  <HelpPopover text={EXAM_MODE_HELP_TEXT} />
-                </label>
-                <select
-                  id="exam-mode"
-                  className="input"
-                  value={exam.mode}
-                  onChange={(e) => {
-                    const mode = e.target.value as ExamMode;
-                    // The time input shows 60 for an empty limit; store it, or an
-                    // EXAM would be saved without one.
-                    setExam({
-                      ...exam,
-                      mode,
-                      timeLimitMinutes: mode === 'EXAM' ? (exam.timeLimitMinutes ?? 60) : exam.timeLimitMinutes,
-                    });
-                  }}
-                >
-                  <option value="EXAM">試験（時間制限あり）</option>
-                  <option value="PRACTICE">演習（時間制限なし・何度でも挑戦可）</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 flex items-center text-sm text-muted" htmlFor="exam-default-language">
-                  既定の解答言語
-                  <HelpPopover text="新しく追加する問題はこの言語で作成されます。既存の問題の言語は変わりません（問題ごとに個別に変更できます）。" />
-                </label>
-                <select
-                  id="exam-default-language"
-                  className="input"
-                  value={exam.defaultLanguage}
-                  onChange={(e) => setExam({ ...exam, defaultLanguage: e.target.value as Language })}
-                >
-                  {ALL_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang}>
-                      {LANGUAGE_LABEL[lang]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            {exam.mode === 'EXAM' && (
-              <div className="mt-3 flex flex-wrap gap-4">
-                <div>
-                  <label className="mb-1 flex items-center text-sm text-muted" htmlFor="time-limit">
-                    制限時間（分）
-                    <HelpPopover text="各回とも、受験を開始したときからのカウントダウンです。" />
-                  </label>
-                  <NumberInput
-                    id="time-limit"
-                    integer
-                    min={1}
-                    max={10080}
-                    className="well w-32 px-3 py-2 text-default"
-                    value={exam.timeLimitMinutes ?? 60}
-                    onValueChange={(timeLimitMinutes) => setExam({ ...exam, timeLimitMinutes })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 flex items-center text-sm text-muted" htmlFor="max-attempts">
-                    受験可能回数
-                    <HelpPopover text="複数回受験できる場合、最後に提出した回の点数が成績になります。" />
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <NumberInput
-                      id="max-attempts"
-                      integer
-                      min={1}
-                      max={100}
-                      disabled={exam.maxAttempts === null}
-                      className="well w-20 px-3 py-2 text-default disabled:opacity-50"
-                      value={exam.maxAttempts ?? 1}
-                      onValueChange={(maxAttempts) => setExam({ ...exam, maxAttempts })}
-                    />
-                    <label className="flex items-center gap-1 text-sm text-muted">
-                      <input
-                        type="checkbox"
-                        checked={exam.maxAttempts === null}
-                        onChange={(e) => setExam({ ...exam, maxAttempts: e.target.checked ? null : 1 })}
-                      />
-                      無制限
-                    </label>
-                  </div>
-                </div>
-              </div>
-            )}
-            {exam.mode === 'EXAM' && (
-              <div className="mt-3">
-                <label className="mb-1 flex items-center text-sm text-muted" htmlFor="start-code">
-                  開始の合言葉（任意）
-                  <HelpPopover text="設定すると、生徒が受験を始めるときに入力を求めます。教室で伝えて一斉に始めるときに使います。大文字・小文字と全角・半角は区別しません。受験を再開するときは求めません。合言葉は教室の外にも伝えられるので、出席や会場の証明にはなりません。続けて5回間違えると、1分間入力できなくなります。受験中に変えても、始めている生徒には影響しません。" />
-                </label>
-                <input
-                  id="start-code"
-                  className="input w-64"
-                  maxLength={50}
-                  autoComplete="off"
-                  value={exam.startCode ?? ''}
-                  onChange={(e) => setExam({ ...exam, startCode: e.target.value || null })}
-                />
-              </div>
-            )}
-            {exam.mode === 'EXAM' && (
-              <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={exam.isTrial}
-                  onChange={(e) => setExam({ ...exam, isTrial: e.target.checked })}
-                />
-                <span>
-                  お試し試験にする
-                  <span className="block text-xs text-muted">
-                    タイマー・自動保存・最終提出の流れに慣れるための試験です。採点はされますが、ダッシュボードの成績の平均や提出率には含めません。生徒の一覧には「お試し」と表示されます。
-                  </span>
-                </span>
-              </label>
-            )}
-            {exam.mode === 'EXAM' && (
-              <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={exam.shuffleTasks}
-                  onChange={(e) => setExam({ ...exam, shuffleTasks: e.target.checked })}
-                />
-                <span>
-                  問題の順番を生徒ごとに変える
-                  <span className="block text-xs text-muted">
-                    生徒の画面の「問題 1」「問題 2」…が人によって別の問題になります。口頭や連絡で問題を指すときは、番号ではなくタイトルを使ってください。前の問題の続きになっている試験には向きません。受験中の生徒がいる間は変えられません。
-                  </span>
-                </span>
-              </label>
-            )}
-            {exam.mode === 'EXAM' && (
-              <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={exam.practiceDuringExam}
-                  onChange={(e) => setExam({ ...exam, practiceDuringExam: e.target.checked })}
-                />
-                <span>
-                  受験中も演習・自由に試す・過去の結果を開けるようにする
-                  <span className="block text-xs text-muted">
-                    オフのままなら、受験中は演習の問題・提出履歴・メモ、「自由に試す」、ほかの試験の結果の詳細を開けません。資料の持ち込みを認める試験ではオンにします。
-                  </span>
-                </span>
-              </label>
-            )}
-            <div className="mt-3 flex items-center text-sm">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={exam.editorCompletion}
-                  onChange={(e) => setExam({ ...exam, editorCompletion: e.target.checked })}
-                />
-                コードエディタの入力補完を使えるようにする
-              </label>
-              <HelpPopover text={EDITOR_COMPLETION_HELP_TEXT} />
-            </div>
-          </SettingsSection>
-
-          <SettingsSection title="公開">
-            {publishIssues !== null &&
+          <ExamSettingsFields
+            value={exam}
+            onChange={(patch) => setExam({ ...exam, ...patch })}
+            courses={courses}
+            publishNotice={
+              publishIssues !== null &&
               (publishIssues.length === 0 ? (
                 <p className="mb-3 text-sm text-success">✓ 公開前チェック：問題なし</p>
               ) : (
@@ -390,153 +192,9 @@ export function ExamSettingsTab({
                     「問題」タブで確認する
                   </GuardedLink>
                 </p>
-              ))}
-            <div className="flex flex-wrap gap-4">
-              <div>
-                <label className="field-label" htmlFor="status">
-                  公開ステータス
-                </label>
-                <select
-                  id="status"
-                  className="input"
-                  value={exam.status}
-                  onChange={(e) => setExam({ ...exam, status: e.target.value as ExamStatus })}
-                >
-                  <option value="DRAFT">非公開</option>
-                  <option value="PUBLISHED">公開中</option>
-                </select>
-              </div>
-              <div>
-                <label className="field-label" htmlFor="exam-course">
-                  クラス（任意）
-                </label>
-                <select
-                  id="exam-course"
-                  className="input"
-                  value={exam.courseId ?? ''}
-                  onChange={(e) => setExam({ ...exam, courseId: e.target.value || null })}
-                >
-                  <option value="">（クラスなし・全生徒に公開）</option>
-                  {courses.filter((c) => !c.archivedAt || c.id === exam.courseId).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.term ? `（${c.term}）` : ''}
-                      {c.archivedAt ? '・アーカイブ済み' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-4">
-              <div>
-                <label className="mb-1 flex items-center text-sm text-muted" htmlFor="opens-at">
-                  公開開始日時（任意）
-                  <HelpPopover
-                    text={
-                      exam.mode === 'EXAM'
-                        ? '公開開始前は一覧に表示されても受験を開始できません。'
-                        : '公開中にしておくと、この日時に生徒の一覧へ自動で出ます。それまで生徒には見えません。'
-                    }
-                  />
-                </label>
-                <input
-                  id="opens-at"
-                  type="datetime-local"
-                  className="input"
-                  value={toDatetimeLocalValue(exam.opensAt)}
-                  onChange={(e) => setExam({ ...exam, opensAt: datetimeLocalToIso(e.target.value) })}
-                />
-              </div>
-              {exam.mode === 'EXAM' ? (
-                <div>
-                  <label className="mb-1 flex items-center text-sm text-muted" htmlFor="closes-at">
-                    受付終了日時（任意）
-                    <HelpPopover text="受付終了後は新しい受験を開始できず、受験中の回は終了時刻で自動提出されます。" />
-                  </label>
-                  <input
-                    id="closes-at"
-                    type="datetime-local"
-                    className="input"
-                    value={toDatetimeLocalValue(exam.closesAt)}
-                    onChange={(e) => setExam({ ...exam, closesAt: datetimeLocalToIso(e.target.value) })}
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="mb-1 flex items-center text-sm text-muted" htmlFor="due-at">
-                    目安の期限（任意）
-                    <HelpPopover text="生徒の一覧に「あと3日」のように出ます。過ぎても提出でき、点数や正解の扱いは変わりません。期限内に正解した問題数は、演習の状況・成績一覧・CSV で確認できます。" />
-                  </label>
-                  <input
-                    id="due-at"
-                    type="datetime-local"
-                    className="input"
-                    value={toDatetimeLocalValue(exam.dueAt)}
-                    onChange={(e) => setExam({ ...exam, dueAt: datetimeLocalToIso(e.target.value) })}
-                  />
-                </div>
-              )}
-            </div>
-          </SettingsSection>
-
-          {exam.mode === 'EXAM' && (
-            <SettingsSection title="結果の公開">
-              <label className="mb-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={exam.scoresHeld}
-                  onChange={(e) => setExam({ ...exam, scoresHeld: e.target.checked })}
-                />
-                <span>
-                  得点と判定を、返却するまで生徒に見せない
-                  <span className="block text-xs text-muted">
-                    オンの間、生徒には「提出済み・返却待ち」とだけ出ます（コメントと下の詳細も、返却まで見えません）。確認が済んだら、「成績」タブの「得点を返却する」で返却します。
-                  </span>
-                </span>
-              </label>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={exam.resultsReleased}
-                  onChange={(e) =>
-                    setExam({
-                      ...exam,
-                      resultsReleased: e.target.checked,
-                      solutionsReleased: e.target.checked ? exam.solutionsReleased : false,
-                    })
-                  }
-                />
-                <span>
-                  結果の詳細を生徒に公開する
-                  <span className="block text-xs text-muted">
-                    問題ごとに、問題文・自分の提出コード・テストケースごとの判定を見られます。非公開テストケースは判定だけで、入力・期待出力・実際の出力は表示しません。
-                  </span>
-                </span>
-              </label>
-              <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  disabled={!exam.resultsReleased}
-                  checked={exam.solutionsReleased}
-                  onChange={(e) => setExam({ ...exam, solutionsReleased: e.target.checked })}
-                />
-                <span>
-                  解答例（模範解答）も公開する
-                  <span className="block text-xs text-muted">
-                    受付が終了したか、受験回数を使い切った生徒にだけ表示します（再受験に持ち込めないように）。
-                  </span>
-                </span>
-              </label>
-              {exam.solutionsReleased && !exam.closesAt && exam.maxAttempts === null && (
-                <p className="callout callout--caution mt-3 text-xs">
-                  受付終了日時がなく受験回数も無制限のため、このままでは解答例はどの生徒にも表示されません。
-                </p>
-              )}
-            </SettingsSection>
-          )}
+              ))
+            }
+          />
         </fieldset>
 
         <ErrorText className="mt-3 text-sm">{error}</ErrorText>

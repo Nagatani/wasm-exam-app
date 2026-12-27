@@ -23,7 +23,7 @@ import { attachRequestAbort, MAX_RUNTIME_STDERR_CHARS } from '../lib/execution.t
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 import { embeddedImages } from '../lib/portableImages.ts';
-import { PORTABLE_TASK_FORMAT } from '../lib/taskPortable.ts';
+import { PORTABLE_TASK_FORMAT, toPortableTask } from '../lib/taskPortable.ts';
 import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
@@ -160,33 +160,7 @@ tasksRouter.get('/:taskId/export', async (req, res) => {
   const payload = {
     format: PORTABLE_TASK_FORMAT,
     images: await embeddedImages([task.statementMarkdown, task.explanationMarkdown]),
-    tasks: [
-      {
-        title: task.title,
-        statementMarkdown: task.statementMarkdown,
-        language: task.language,
-        starterCode: task.starterCode,
-        points: task.points,
-        comparisonMode: task.comparisonMode,
-        floatTolerance: task.floatTolerance,
-        allowPartialCredit: task.allowPartialCredit,
-        tags: task.tags,
-        aiHintEnabled: task.aiHintEnabled,
-        aiHintMaxStage: task.aiHintMaxStage,
-        explanationMarkdown: task.explanationMarkdown,
-        solutionAfterSolved: task.solutionAfterSolved,
-        testCases: task.testCases.map((tc) => ({
-          input: tc.input,
-          expectedOutput: tc.expectedOutput,
-          isSample: tc.isSample,
-          order: tc.order,
-          timeLimitMs: tc.timeLimitMs,
-          memoryLimitMb: tc.memoryLimitMb,
-        })),
-        solutions: task.solutions.map((s) => ({ language: s.language, code: s.code })),
-        wrongAnswers: task.wrongAnswers.map(({ note, code }) => ({ note, code })),
-      },
-    ],
+    tasks: [toPortableTask(taskContent(task))],
   };
 
   const safeName = task.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'task';

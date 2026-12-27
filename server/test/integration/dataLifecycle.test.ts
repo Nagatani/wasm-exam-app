@@ -21,6 +21,7 @@ import {
   stopServer,
   submitAndGrade,
   update,
+  importFile,
 } from './helpers.ts';
 
 // A finished year: archiving a course, carrying its exams over, images that
@@ -112,8 +113,8 @@ describe('archiving a course', () => {
     const asPractice = await teacher.post(`/api/exams/${ids[1]}/duplicate`, { as: 'PRACTICE' });
     expect((await one('exams', { id: asPractice.body.exam.id })).isTrial).toBe(false);
     const file = JSON.parse((await teacher.get(`/api/exams/${ids[1]}/export`)).text);
-    const imported = await teacher.post('/api/exams/import', file);
-    expect((await one('exams', { id: imported.body.exam.id })).isTrial).toBe(true);
+    const imported = await importFile(teacher, file);
+    expect((await one('exams', { id: imported.body.exams[0].id })).isTrial).toBe(true);
     const [task] = await all('tasks', { examId: copies[0]!.id });
     expect(await count('test_cases', { taskId: task!.id })).toBe(2);
   });
@@ -135,9 +136,9 @@ describe('images in exported files', () => {
     expect(taskFile.images).toEqual(examFile.images);
 
     // On the same server the stored file is used again.
-    const again = await teacher.post('/api/exams/import', examFile);
+    const again = await importFile(teacher, examFile);
     expect([again.status, again.body.missingImages]).toEqual([201, 0]);
-    expect((await one('exams', { id: again.body.exam.id })).description).toBe(`![c](${url})`);
+    expect((await one('exams', { id: again.body.exams[0].id })).description).toBe(`![c](${url})`);
 
     // On another one it is stored anew, and only our own references change.
     await fs.rm(path.join(UPLOADS_DIR, name));
@@ -151,17 +152,17 @@ describe('images in exported files', () => {
 
     // A file from before images were embedded.
     const { images: _images, ...older } = examFile;
-    expect((await teacher.post('/api/exams/import', older)).body.missingImages).toBe(1);
+    expect((await importFile(teacher, older)).body.missingImages).toBe(1);
 
     // Not an image, too large, or a name that isn't one of ours.
     const withImage = (image: { name: string; data: string }) => ({ ...examFile, images: [image] });
-    const text = await teacher.post('/api/exams/import', withImage({ name, data: Buffer.from('<svg>').toString('base64') }));
+    const text = await importFile(teacher, withImage({ name, data: Buffer.from('<svg>').toString('base64') }));
     expect(text.status).toBe(400);
     const large = Buffer.concat([PNG, Buffer.alloc(11 * 1024 * 1024)]).toString('base64');
-    const tooLarge = await teacher.post('/api/exams/import', withImage({ name, data: large }));
+    const tooLarge = await importFile(teacher, withImage({ name, data: large }));
     expect([tooLarge.status, tooLarge.body.error.includes('大きすぎます')]).toEqual([400, true]);
     const { client: student } = await signup('s001');
-    expect((await student.post('/api/exams/import', examFile)).status).toBe(403);
+    expect((await student.post('/api/exams/import', { file: examFile, exams: [] })).status).toBe(403);
     await deleteUploads([{ name: fresh, bytes: 0, modifiedAt: new Date() }]);
   });
 

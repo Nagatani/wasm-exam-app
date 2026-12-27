@@ -296,3 +296,25 @@ export async function regradeAndWait(teacher: Client, path: string, examId: stri
     .toBe('DONE');
   return job;
 }
+
+/**
+ * Imports every exam of an exported file as the page does: checks it first,
+ * then takes each one's settings — private and unscheduled here unless
+ * `changes` says otherwise. A file that is refused gives the check's answer.
+ */
+export async function importFile(
+  teacher: Client,
+  file: unknown,
+  { changes = {}, publicTasks = false }: { changes?: Record<string, unknown>; publicTasks?: boolean } = {},
+) {
+  const checked = await teacher.post('/api/exams/import/check', file);
+  if (checked.status !== 200) return checked;
+  return teacher.post('/api/exams/import', {
+    file,
+    publicTasks,
+    exams: checked.body.exams.map((e: { settings: object }, index: number) => ({
+      index,
+      settings: { ...e.settings, status: 'DRAFT', opensAt: null, closesAt: null, dueAt: null, ...changes },
+    })),
+  });
+}

@@ -24,6 +24,9 @@ export const maxAttemptsField = z
   .positive('受験可能回数は1以上で入力してください。')
   .max(100, '受験可能回数は100以下で入力してください。');
 
+// 開始の合言葉 (lib/startCode.ts).
+export const startCodeField = z.string().trim().min(1).max(50, '合言葉は50文字以内で入力してください。');
+
 // A courseId from a request must name an existing course (else the write
 // fails on the foreign key with a 500).
 export async function assertCourseExists(courseId: string | null | undefined): Promise<void> {

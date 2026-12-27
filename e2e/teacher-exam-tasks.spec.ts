@@ -116,7 +116,7 @@ test('the task bank: tags, what a task holds, and a wrong file', async ({ page }
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ format: 'wasm-exam/v1', exam: {}, tasks: [] })),
   });
-  await expect(picker.getByText(/試験全体のファイルです/)).toBeVisible();
+  await expect(picker.getByText(/試験・演習のファイルです/)).toBeVisible();
   await picker.getByRole('button', { name: '閉じる', exact: true }).click();
   await expect(page.getByRole('link', { name: /バンクX/ })).toBeVisible();
   await expect(page.getByText('バンクX（コピー）')).toHaveCount(0);

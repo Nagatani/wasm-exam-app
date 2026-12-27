@@ -9,6 +9,7 @@ import type {
   ExamMode,
   ExamObjective,
   ExamResults,
+  ExamSettings,
   ExamStatus,
   ExamSummary,
   ExamTeacher,
@@ -115,10 +116,35 @@ export function exportExam(examId: string): Promise<void> {
   return apiDownload(`/api/exams/${examId}/export`, `exam-${examId}.json`, '試験のエクスポートに失敗しました。');
 }
 
-export function importExam(payload: unknown) {
-  return apiFetch<{ exam: ExamSummary; missingImages: number }>('/api/exams/import', {
+/** The chosen exams and practice sets in one file, which importExams() takes. */
+export function exportExams(examIds: string[]): Promise<void> {
+  return apiDownload('/api/exams/export', 'exams.json', 'エクスポートに失敗しました。', { examIds });
+}
+
+// What an exported file holds of one exam (server/src/lib/examBundle.ts).
+export interface FileExam {
+  settings: Omit<ExamSettings, 'courseId'>;
+  // The class it was in, by name.
+  course: { name: string; term: string | null } | null;
+  objectiveCount: number;
+  totalPoints: number;
+  tasks: { title: string; language: Language; points: number; testCaseCount: number; isPublic: boolean }[];
+}
+
+/** Reads a file without storing anything; the images needn't travel for it. */
+export function checkImportFile(file: unknown) {
+  const body = file !== null && typeof file === 'object' && !Array.isArray(file) ? { ...file, images: undefined } : file;
+  return apiFetch<{ exams: FileExam[] }>('/api/exams/import/check', {
     method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
+  });
+}
+
+/** All or nothing. `index`: the exam's place in the file. */
+export function importExams(file: unknown, exams: { index: number; settings: ExamSettings }[], publicTasks: boolean) {
+  return apiFetch<{ exams: ExamSummary[]; missingImages: number }>('/api/exams/import', {
+    method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
+    body: JSON.stringify({ file, exams, publicTasks }),
   });
 }
 
