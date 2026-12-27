@@ -1,5 +1,5 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { EXPORT_PARTS } from '../../../shared/exportParts.js';
+import { EXPORT_PARTS, IMPORT_PARTS } from '../../../shared/exportParts.js';
 import { parsePortableExams } from '../../src/lib/taskPortable.ts';
 import { expect } from '../expect.ts';
 import {
@@ -152,6 +152,33 @@ describe('exams in one file', () => {
     expect(least.tasks[0].testCases.map((tc: { isSample: boolean }) => tc.isSample)).toEqual([true]);
     expect(least.exam).toMatchObject({ title: '中間試験', timeLimitMinutes: 45, maxAttempts: null, defaultLanguage: 'PYTHON' });
     expect((await teacher.post('/api/exams/export', { examIds: [examId], parts: ['nope'] })).status).toBe(400);
+  });
+
+  it('says what the file holds, and takes only the chosen parts of the tasks', async () => {
+    const { teacher, examId, practiceId } = await setup();
+    const file = await exportFile(teacher, [examId, practiceId]);
+    const { exams } = (await teacher.post('/api/exams/import/check', file)).body;
+    expect(exams[0].parts).toEqual([...IMPORT_PARTS]);
+    // createExam()'s tasks have only a hidden test.
+    expect(exams[1].parts).toEqual(['hiddenTests']);
+
+    const settings = { ...exams[0].settings, status: 'DRAFT' };
+    const take = async (parts?: string[]) => {
+      const res = await teacher.post('/api/exams/import', { file, parts, publicTasks: true, exams: [{ index: 0, settings }] });
+      expect(res.status).toBe(201);
+      return (await exportFile(teacher, [res.body.exams[0].id])).exams[0];
+    };
+    const { exam: _, ...content } = file.exams[0];
+    expect(await take()).toMatchObject(content);
+    const least = await take([]);
+    expect(least.objectives).toEqual([]);
+    expect(least.tasks[0]).toMatchObject({
+      statementMarkdown: '本文', starterCode: '// 始め', points: 7, solutions: [], wrongAnswers: [], explanationMarkdown: '',
+      tags: [], isPublic: false, aiHintEnabled: false, objectiveIndex: null,
+    });
+    expect(least.tasks[0].testCases).toHaveLength(1);
+    const wrong = await teacher.post('/api/exams/import', { file, parts: ['images'], exams: [{ index: 0, settings }] });
+    expect(wrong.status).toBe(400);
   });
 
   it('is all or nothing, and says which exam is wrong', async () => {

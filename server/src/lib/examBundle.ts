@@ -1,9 +1,9 @@
-import { EXPORT_PARTS, type ExportPart } from '../../../shared/exportParts.js';
+import { EXPORT_PARTS, IMPORT_PARTS, type ExportPart } from '../../../shared/exportParts.js';
 import { recordAudit, type Actor } from './auditLog.ts';
 import { sql } from './db.ts';
 import type { Exam, ExamObjective, Task } from './dbTypes.ts';
 import { createExams } from './examCopy.ts';
-import { withoutParts } from './exportParts.ts';
+import { partsIn, withoutParts } from './exportParts.ts';
 import { HttpError, notFound } from './http.ts';
 import { portableImportError } from './portableErrors.ts';
 import { embeddedImages, IMPORT_BODY_LIMIT, storeImages } from './portableImages.ts';
@@ -97,19 +97,23 @@ function readFile(raw: unknown): PortableExamsFile {
 
 /** What the file holds, for the page where the import is settled. Stores nothing. */
 export function describeFile(raw: unknown) {
-  return readFile(raw).exams.map(({ exam: { course, ...settings }, objectives, tasks }) => ({
-    settings,
-    course,
-    objectiveCount: objectives.length,
-    totalPoints: tasks.reduce((sum, t) => sum + t.points, 0),
-    tasks: tasks.map((t) => ({
-      title: t.title,
-      language: t.language,
-      points: t.points,
-      testCaseCount: t.testCases.length,
-      isPublic: t.isPublic,
-    })),
-  }));
+  return readFile(raw).exams.map((entry) => {
+    const { exam: { course, ...settings }, objectives, tasks } = entry;
+    return {
+      settings,
+      course,
+      parts: partsIn(entry),
+      objectiveCount: objectives.length,
+      totalPoints: tasks.reduce((sum, t) => sum + t.points, 0),
+      tasks: tasks.map((t) => ({
+        title: t.title,
+        language: t.language,
+        points: t.points,
+        testCaseCount: t.testCases.length,
+        isPublic: t.isPublic,
+      })),
+    };
+  });
 }
 
 const importSchema = z.object({
@@ -120,6 +124,8 @@ const importSchema = z.object({
     .max(MAX_EXAMS_PER_FILE),
   // Keep each task's 問題バンクで公開; else all arrive private.
   publicTasks: z.boolean().default(false),
+  // What to take of the tasks besides the basics; everything without it.
+  parts: z.array(z.enum(IMPORT_PARTS)).default([...IMPORT_PARTS]),
 });
 
 export async function importExams(body: unknown, actor: Actor & { id: string }) {
@@ -132,7 +138,8 @@ export async function importExams(body: unknown, actor: Actor & { id: string }) 
     const title = typeof at === 'number' ? file.exams[at]?.exam.title : undefined;
     throw new HttpError(400, title === undefined ? message : `「${title}」：${message}`);
   }
-  const { exams: chosen, publicTasks } = parsed.data;
+  const { exams: chosen, publicTasks, parts } = parsed.data;
+  const left = IMPORT_PARTS.filter((p) => !parts.includes(p));
   if (new Set(chosen.map((c) => c.index)).size !== chosen.length || chosen.some((c) => c.index >= file.exams.length)) {
     throw new HttpError(400, '取り込む試験・演習の指定が正しくありません。');
   }
@@ -144,7 +151,7 @@ export async function importExams(body: unknown, actor: Actor & { id: string }) 
     }
   }
 
-  const list = chosen.map(({ index, settings }) => ({ settings, content: file.exams[index]! }));
+  const list = chosen.map(({ index, settings }) => ({ settings, content: withoutParts(file.exams[index]!, left) }));
   const { rewrite, missing } = await storeImages(
     file.images ?? [],
     // The description may have been changed on the way.

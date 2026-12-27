@@ -16,3 +16,15 @@ export const EXPORT_PARTS = /** @type {const} */ ([
   'bank',
   'images',
 ]);
+
+// What an import may leave out as well. The settings aren't here: the import
+// page has each of them in its form.
+export const IMPORT_PARTS = /** @type {const} */ ([
+  'hiddenTests',
+  'solutions',
+  'wrongAnswers',
+  'explanations',
+  'objectives',
+  'aiHints',
+  'bank',
+]);

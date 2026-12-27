@@ -14,3 +14,13 @@ export declare const EXPORT_PARTS: readonly [
   'images',
 ];
 export type ExportPart = (typeof EXPORT_PARTS)[number];
+export declare const IMPORT_PARTS: readonly [
+  'hiddenTests',
+  'solutions',
+  'wrongAnswers',
+  'explanations',
+  'objectives',
+  'aiHints',
+  'bank',
+];
+export type ImportPart = (typeof IMPORT_PARTS)[number];

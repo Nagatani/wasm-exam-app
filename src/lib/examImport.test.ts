@@ -27,7 +27,7 @@ describe('importing exams', () => {
 
   it('starts private and with nothing released, the rest as in the file', () => {
     const { courseId: _, ...inFile } = settings;
-    const exam = { settings: inFile, course: { name: 'P', term: null }, objectiveCount: 0, totalPoints: 0, tasks: [] };
+    const exam = { settings: inFile, course: { name: 'P', term: null }, parts: [], objectiveCount: 0, totalPoints: 0, tasks: [] };
     assert.deepEqual(initialSettings(exam, [course('p', 'P', null)]), {
       ...settings, courseId: 'p', status: 'DRAFT', resultsReleased: false, solutionsReleased: false,
     });

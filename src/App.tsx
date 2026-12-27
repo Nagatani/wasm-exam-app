@@ -245,7 +245,7 @@ function App() {
           />
           <Route
             path="/teacher/exams/import"
-            title="JSONからインポート"
+            title="インポート"
             element={
               <ProtectedRoute role="TEACHER">
                 <ExamImportPage />

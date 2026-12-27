@@ -9,9 +9,10 @@ import { TopBar } from '../components/layout/TopBar';
 import { LoadErrorNotice } from '../components/LoadErrorNotice';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SkeletonRows } from '../components/Skeleton';
+import { PartCheck } from '../components/teacher/PartCheck';
 import { useUrlParams } from '../hooks/useUrlParams';
 import { ALL_COURSES, courseFilterOptions, matchesExamFilter, type ModeFilter } from '../lib/examListFilter';
-import { EXPORT_PARTS, PART_GROUPS, partInfo, SECRET_PARTS, secretsNote, type ExportPart } from '../lib/exportParts';
+import { EXPORT_PARTS, PART_GROUPS, SECRET_PARTS, secretsNote, type ExportPart } from '../lib/exportParts';
 import type { ExamSummary } from '../types/exam';
 
 // The server takes no more in one file (server/src/lib/taskPortable.ts).
@@ -207,18 +208,12 @@ export function ExamExportPage() {
                     <legend className="mb-1 text-sm font-bold">{group.title}</legend>
                     <div className="space-y-2">
                       {group.parts.map((part) => (
-                        <label key={part} className="flex items-start gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            className="mt-1"
-                            checked={parts.has(part)}
-                            onChange={(e) => chooseParts(EXPORT_PARTS.filter((p) => (p === part ? e.target.checked : parts.has(p))))}
-                          />
-                          <span>
-                            {partInfo(part).label}
-                            <span className="block text-xs text-muted">{partInfo(part).help}</span>
-                          </span>
-                        </label>
+                        <PartCheck
+                          key={part}
+                          part={part}
+                          checked={parts.has(part)}
+                          onChange={(on) => chooseParts(EXPORT_PARTS.filter((p) => (p === part ? on : parts.has(p))))}
+                        />
                       ))}
                     </div>
                   </fieldset>

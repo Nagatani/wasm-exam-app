@@ -3,11 +3,14 @@ import { ApiError } from '../api/client';
 import { listCourses } from '../api/courses';
 import { checkImportFile, importExams, type FileExam } from '../api/exams';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
 import { ErrorText } from '../components/ErrorText';
 import { ExamSettingsFields } from '../components/examDetail/ExamSettingsFields';
 import { PageHeader } from '../components/layout/PageHeader';
 import { SettingsSection } from '../components/layout/SideNavLayout';
 import { TopBar } from '../components/layout/TopBar';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { PartCheck } from '../components/teacher/PartCheck';
 import { useNow } from '../hooks/useNow';
 import { confirmLeaveIfDirty, useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { formatDayTime } from '../lib/datetime';
@@ -20,6 +23,8 @@ import {
   settingsWarnings,
   shiftDates,
 } from '../lib/examImport';
+import type { ModeFilter } from '../lib/examListFilter';
+import { IMPORT_HELP, IMPORT_PARTS, type ImportPart } from '../lib/exportParts';
 import { LANGUAGE_LABEL } from '../lib/language';
 import { missingImagesMessage } from '../lib/missingImages';
 import { Link } from '../lib/router';
@@ -42,13 +47,16 @@ interface Loaded {
 const readFailure = (err: unknown, otherwise: string) => (err instanceof ApiError ? err.message : otherwise);
 
 /**
- * JSONからインポート (/teacher/exams/import): the exams and practice sets of an
- * exported file, their settings editable — one by one or all at once — before
- * any of it is stored.
+ * インポート (/teacher/exams/import): the exams and practice sets of an
+ * exported file: which of them to take, what of their tasks, and their
+ * settings — one by one or all at once — before any of it is stored.
  */
 export function ExamImportPage() {
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [mode, setMode] = useState<ModeFilter>('ALL');
+  const [query, setQuery] = useState('');
+  const [parts, setParts] = useState<ReadonlySet<ImportPart>>(() => new Set(IMPORT_PARTS));
   const [publicTasks, setPublicTasks] = useState(false);
   const [busy, setBusy] = useState<'read' | 'import' | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -72,6 +80,9 @@ export function ExamImportPage() {
       const [{ exams }, { courses: all }] = await Promise.all([checkImportFile(content), listCourses()]);
       setCourses(all);
       setPublicTasks(false);
+      setParts(new Set(IMPORT_PARTS));
+      setMode('ALL');
+      setQuery('');
       setLoaded({
         name: file.name,
         content,
@@ -91,6 +102,13 @@ export function ExamImportPage() {
 
   const entries = loaded?.entries ?? [];
   const included = entries.filter((e) => e.included);
+  // By the file's values: a card mustn't vanish while its title is typed.
+  const isShown = ({ inFile: { settings } }: Entry) =>
+    (mode === 'ALL' || settings.mode === mode) && settings.title.toLowerCase().includes(query.trim().toLowerCase());
+  const shownCount = entries.filter(isShown).length;
+  const notShown = included.filter((e) => !isShown(e)).length;
+  // Something of it in an exam that is taken.
+  const inFile = new Set(included.flatMap((e) => e.inFile.parts));
   const publishing = included.filter((e) => e.settings.status === 'PUBLISHED');
 
   const update = (change: (entry: Entry, index: number) => Entry) =>
@@ -112,7 +130,10 @@ export function ExamImportPage() {
     setError(null);
     try {
       const chosen = loaded.entries.flatMap((e, index) => (e.included ? [{ index, settings: settingsToSend(e.settings) }] : []));
-      setDone(await importExams(loaded.content, chosen, publicTasks));
+      setDone(await importExams(loaded.content, chosen, {
+        parts: IMPORT_PARTS.filter((p) => parts.has(p)),
+        publicTasks: publicTasks && parts.has('bank'),
+      }));
       setLoaded(null);
     } catch (err) {
       setError(readFailure(err, 'インポートに失敗しました。'));
@@ -127,13 +148,13 @@ export function ExamImportPage() {
         breadcrumbs={[
           { label: 'ダッシュボード', to: '/teacher' },
           { label: '試験・演習', to: '/teacher/exams' },
-          { label: 'JSONからインポート' },
+          { label: 'インポート' },
         ]}
         beforeNavigate={confirmLeaveIfDirty(loaded !== null)}
       />
       <main id="main-content" tabIndex={-1} className="max-w-3xl outline-none">
         <PageHeader
-          title="JSONからインポート"
+          title="インポート"
           description="エクスポートした試験・演習のファイルを読み込み、クラスや日程などの設定を確かめてから取り込みます。「取り込む」を押すまで何も登録しません。"
         />
 
@@ -176,15 +197,85 @@ export function ExamImportPage() {
                 courses={courses}
                 settings={included.map((e) => e.settings)}
                 onChange={updateChosen}
-                publicTasks={publicTasks}
-                onPublicTasks={setPublicTasks}
-                hasPublicTasks={entries.some((e) => e.inFile.tasks.some((t) => t.isPublic))}
               />
             </SettingsSection>
 
+            <SettingsSection
+              title="取り込む内容"
+              description="問題文・初期コード・配点・比較方法・サンプル・画像は、いつも取り込みます。"
+            >
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {IMPORT_PARTS.map((part) => (
+                  <PartCheck
+                    key={part}
+                    part={part}
+                    help={IMPORT_HELP[part]}
+                    absent={!inFile.has(part)}
+                    checked={parts.has(part)}
+                    onChange={(on) => setParts(new Set(IMPORT_PARTS.filter((p) => (p === part ? on : parts.has(p)))))}
+                  />
+                ))}
+              </div>
+              {parts.has('bank') && included.some((e) => e.inFile.tasks.some((t) => t.isPublic)) && (
+                <label className="mt-3 flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={publicTasks}
+                    onChange={(e) => setPublicTasks(e.target.checked)}
+                  />
+                  <span>
+                    問題バンクへの公開を引き継ぐ
+                    <span className="block text-xs text-muted">
+                      ファイルで公開になっている問題を、ほかの教員も問題バンクで見つけられるようにします。オフなら、すべて非公開で取り込みます。
+                    </span>
+                  </span>
+                </label>
+              )}
+            </SettingsSection>
+
             <SettingsSection title={`取り込む試験・演習（${included.length} / ${entries.length}件）`}>
+              {entries.length > 1 && (
+                <>
+                  <search aria-label="試験・演習の絞り込み" className="mb-3 flex flex-wrap items-center gap-2">
+                    <SegmentedControl
+                      label="種別で絞り込み"
+                      options={[
+                        ['ALL', 'すべて'],
+                        ['EXAM', '試験'],
+                        ['PRACTICE', '演習'],
+                      ]}
+                      value={mode}
+                      onChange={setMode}
+                    />
+                    <input
+                      type="search"
+                      aria-label="タイトルで絞り込み"
+                      placeholder="タイトルで絞り込み"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.preventDefault();
+                      }}
+                      className="input input--sm"
+                    />
+                  </search>
+                  <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
+                    <button type="button" className="link" onClick={() => update((e) => (isShown(e) ? { ...e, included: true } : e))}>
+                      表示中の{shownCount}件をすべて選ぶ
+                    </button>
+                    <button type="button" className="link" onClick={() => update((e) => ({ ...e, included: false }))}>
+                      選択をすべて外す
+                    </button>
+                    {notShown > 0 && (
+                      <span className="text-xs text-muted">選択中のうち{notShown}件は絞り込みで表示していません</span>
+                    )}
+                  </div>
+                </>
+              )}
+              {shownCount === 0 && <EmptyState message="条件に一致する試験・演習はありません。" />}
               <ul className="space-y-3">
-                {entries.map((entry, i) => (
+                {entries.map((entry, i) => isShown(entry) && (
                   <EntryCard
                     key={i}
                     entry={entry}
@@ -246,16 +337,10 @@ function BulkSettings({
   courses,
   settings,
   onChange,
-  publicTasks,
-  onPublicTasks,
-  hasPublicTasks,
 }: {
   courses: CourseSummary[];
   settings: ExamSettings[];
   onChange: (change: (s: ExamSettings) => ExamSettings) => void;
-  publicTasks: boolean;
-  onPublicTasks: (value: boolean) => void;
-  hasPublicTasks: boolean;
 }) {
   const [day, setDay] = useState('');
   const first = firstDate(settings);
@@ -346,23 +431,6 @@ function BulkSettings({
             </button>
           </div>
         </div>
-      )}
-
-      {hasPublicTasks && (
-        <label className="mt-3 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={publicTasks}
-            onChange={(e) => onPublicTasks(e.target.checked)}
-          />
-          <span>
-            問題バンクへの公開を引き継ぐ
-            <span className="block text-xs text-muted">
-              ファイルで公開になっている問題を、ほかの教員も問題バンクで見つけられるようにします。オフなら、すべて非公開で取り込みます。
-            </span>
-          </span>
-        </label>
       )}
     </>
   );

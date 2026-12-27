@@ -44,7 +44,7 @@ function wrongFormat(raw: unknown, expected: string): string | null {
   const ofExams = isPortableExamsFormat(format);
   if (format === expected || (ofExams && expected === PORTABLE_EXAMS_FORMAT)) return null;
   if (ofExams) {
-    return 'これは試験・演習のファイルです。「試験・演習」のページの「JSONからインポート」で読み込んでください。';
+    return 'これは試験・演習のファイルです。「試験・演習」のページの「インポート」で読み込んでください。';
   }
   if (format === PORTABLE_TASK_FORMAT) {
     return 'これは問題のファイルです。取り込みたい試験を開き、「問題バンクから追加」の「JSONファイルからインポート」で読み込んでください。';

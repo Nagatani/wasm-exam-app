@@ -1,4 +1,4 @@
-import type { ExportPart } from '../../../shared/exportParts.js';
+import { IMPORT_PARTS, type ExportPart, type ImportPart } from '../../../shared/exportParts.js';
 import type { PortableExam, PortableTask } from './taskPortable.ts';
 
 // Leaving items out of an export (shared/exportParts.js): what is left out gets
@@ -13,7 +13,7 @@ const EXAM_WITHOUT: Partial<Record<ExportPart, Partial<PortableExam['exam']>>> =
   options: { editorCompletion: true, practiceDuringExam: false, shuffleTasks: false, isTrial: false },
 };
 
-const TASK_WITHOUT: Partial<Record<ExportPart, (task: PortableTask) => Partial<PortableTask>>> = {
+const TASK_WITHOUT: Record<ImportPart, (task: PortableTask) => Partial<PortableTask>> = {
   hiddenTests: (t) => ({ testCases: t.testCases.filter((tc) => tc.isSample) }),
   solutions: () => ({ solutions: [] }),
   wrongAnswers: () => ({ wrongAnswers: [] }),
@@ -24,9 +24,20 @@ const TASK_WITHOUT: Partial<Record<ExportPart, (task: PortableTask) => Partial<P
 };
 
 export function withoutParts({ exam, objectives, tasks }: PortableExam, left: readonly ExportPart[]): PortableExam {
+  const ofTasks = IMPORT_PARTS.filter((part) => left.includes(part));
   return {
     exam: Object.assign({ ...exam }, ...left.map((part) => EXAM_WITHOUT[part])),
     objectives: left.includes('objectives') ? [] : objectives,
-    tasks: tasks.map((t) => Object.assign({ ...t }, ...left.map((part) => TASK_WITHOUT[part]?.(t)))),
+    tasks: tasks.map((t) => Object.assign({ ...t }, ...ofTasks.map((part) => TASK_WITHOUT[part](t)))),
   };
+}
+
+/** The parts of which there is something in it. */
+export function partsIn({ objectives, tasks }: PortableExam): ImportPart[] {
+  const differs = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.length !== b.length : a !== b);
+  return IMPORT_PARTS.filter(
+    (part) =>
+      (part === 'objectives' && objectives.length > 0) ||
+      tasks.some((t) => Object.entries(TASK_WITHOUT[part](t)).some(([key, value]) => differs(t[key as keyof PortableTask], value))),
+  );
 }

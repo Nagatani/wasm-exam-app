@@ -1,8 +1,8 @@
-import { EXPORT_PARTS, type ExportPart } from '../../shared/exportParts.js';
+import { EXPORT_PARTS, IMPORT_PARTS, type ExportPart, type ImportPart } from '../../shared/exportParts.js';
 
-// What the export page lets a teacher leave out, as it is shown there.
+// What the export and import pages let a teacher leave out, as shown there.
 
-export { EXPORT_PARTS, type ExportPart };
+export { EXPORT_PARTS, IMPORT_PARTS, type ExportPart, type ImportPart };
 
 interface PartInfo {
   label: string;
@@ -44,3 +44,10 @@ export function secretsNote(chosen: ReadonlySet<ExportPart>): string | null {
   if (secrets.length === 0) return null;
   return `ファイルに${secrets.map((p) => PARTS[p].label).join('・')}が入ります。生徒の手に渡らないように扱ってください。`;
 }
+
+/** Where leaving a part out means something else than on the export page. */
+export const IMPORT_HELP: Partial<Record<ImportPart, string>> = {
+  hiddenTests: 'オフにすると、サンプルだけになります',
+  solutions: 'オフにすると、解答例での検証ができません',
+  bank: 'オフにすると、タグを外し、すべて問題バンク非公開にします',
+};
