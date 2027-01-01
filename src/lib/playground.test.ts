@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearPlaygrounds, parsePlayground, playgroundGeneration, readPlayground, writePlayground } from './playground.ts';
+import { addFile, clearPlaygrounds, parsePlayground, playgroundGeneration, readPlayground, writePlayground } from './playground.ts';
 
 function memoryStore(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial));
@@ -24,14 +24,24 @@ test('parsePlayground keeps only what the page wrote', () => {
     language: 'JS',
     codes: { JS: 'x', JAVA: 'y' },
     input: '',
+    files: [],
   });
+  const file = { name: 'a.csv', content: '1' };
+  const stored = { language: 'JAVA', codes: {}, input: '', files: [file, { name: 'b' }, null, ...Array(9).fill(file)] };
+  assert.deepEqual(parsePlayground(JSON.stringify(stored))?.files, Array(5).fill(file));
+});
+
+test('addFile adds a file, or replaces the one of that name', () => {
+  const files = addFile(addFile([], 'a.csv', '1\r\n2\r\n'), 'b.txt', 'x');
+  assert.deepEqual(files, [{ name: 'a.csv', content: '1\n2\n' }, { name: 'b.txt', content: 'x' }]);
+  assert.deepEqual(addFile(files, 'A.csv', '3'), [{ name: 'A.csv', content: '3' }, { name: 'b.txt', content: 'x' }]);
 });
 
 test('write, read per account, and clear every account', () => {
   const store = memoryStore({ other: 'keep' });
-  writePlayground('u1', { language: 'PYTHON', codes: { PYTHON: 'print(1)' }, input: '3' }, store);
-  writePlayground('u2', { language: 'C', codes: {}, input: '' }, store);
-  assert.deepEqual(readPlayground('u1', store), { language: 'PYTHON', codes: { PYTHON: 'print(1)' }, input: '3' });
+  writePlayground('u1', { language: 'PYTHON', codes: { PYTHON: 'print(1)' }, input: '3', files: [] }, store);
+  writePlayground('u2', { language: 'C', codes: {}, input: '', files: [] }, store);
+  assert.deepEqual(readPlayground('u1', store), { language: 'PYTHON', codes: { PYTHON: 'print(1)' }, input: '3', files: [] });
   assert.equal(readPlayground('u3', store), null);
   clearPlaygrounds(store);
   assert.deepEqual([...store.map.keys()], ['other']);
