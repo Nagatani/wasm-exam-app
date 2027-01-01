@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 // A stand-in for py.worker.ts: records requests and lets each test answer
 // them in any order (or never).
-type Request = { op: string; id: number; source?: string; stdin?: string };
+type Request = { op: string; id: number; source?: string; stdin?: string; files?: unknown; collect?: unknown };
 class FakeWorker {
   static all: FakeWorker[] = [];
   requests: Request[] = [];
@@ -51,9 +51,10 @@ afterEach(() => {
 
 describe('pyRunner', () => {
   it('a run never takes the in-flight prewarm’s reply (request ids)', async () => {
+    const produced = [{ name: 'b', content: null }];
     const py = await load();
     py.prewarmPyRunner(); // prepare #1 on the worker, still loading
-    const run = py.runPyOnce('print(input())', '7\n'); // not loaded yet → its own prepare, then run
+    const run = py.runPyOnce('print(input())', { input: '7\n', files: [{ name: 'a', content: 'x' }], collect: ['b'] }); // not loaded yet → its own prepare, then run
     await tick();
     const w = FakeWorker.all[0];
     const [prewarm, ownPrepare] = w.requests;
@@ -66,8 +67,10 @@ describe('pyRunner', () => {
     const runReq = w.requests[2];
     assert.equal(runReq.op, 'run');
     w.reply(prewarm, { ok: true, stdout: '' }); // must not be taken as the run result
-    w.reply(runReq, { ok: true, stdout: '7\n', stderr: '' });
-    assert.deepEqual(await run, { ok: true, stdout: '7\n', stderr: '', timedOut: false, oom: false });
+    w.reply(runReq, { ok: true, stdout: '7\n', files: null, produced, stderr: '' });
+    const sent = w.requests.at(-1)!;
+    assert.deepEqual([sent.files, sent.collect], [[{ name: 'a', content: 'x' }], ['b']]);
+    assert.deepEqual(await run, { ok: true, stdout: '7\n', stderr: '', timedOut: false, oom: false, files: null, produced });
     assert.equal(py.pyRunnerState(), 'ready');
   });
 
@@ -79,7 +82,7 @@ describe('pyRunner', () => {
     w.reply(w.requests[0], { ok: true });
     assert.deepEqual(await prep, { ok: true, error: '' });
 
-    const run = py.runPyOnce('x = [0] * 10**9', '');
+    const run = py.runPyOnce('x = [0] * 10**9', { input: '' });
     await tick();
     assert.equal(w.requests.length, 2); // no second prepare
     w.reply(w.requests[1], { ok: false, stdout: '', stderr: 'MemoryError', oom: true });
@@ -95,13 +98,13 @@ describe('pyRunner', () => {
     w1.reply(w1.requests[0], { ok: true });
     await prep;
 
-    const looping = py.runPyOnce('while True: pass', '');
+    const looping = py.runPyOnce('while True: pass', { input: '' });
     await tick();
     mock.timers.tick(15_000);
     assert.deepEqual(await looping, { ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true });
     assert.equal(w1.terminated, true);
 
-    const next = py.runPyOnce('print(1)', '');
+    const next = py.runPyOnce('print(1)', { input: '' });
     await tick();
     const w2 = FakeWorker.all[1];
     assert.ok(w2 && w2 !== w1);
@@ -123,7 +126,7 @@ describe('pyRunner', () => {
     await assert.rejects(prep, /読み込みに失敗しました/);
     assert.equal(w1.terminated, true);
 
-    const run = py.runPyOnce('print(2)', '');
+    const run = py.runPyOnce('print(2)', { input: '' });
     await tick();
     const w2 = FakeWorker.all[1];
     w2.reply(w2.requests[0], { ok: true });
@@ -133,7 +136,7 @@ describe('pyRunner', () => {
 
     mock.timers.tick(90_000); // the prewarm's load timer on w1 fires now
     assert.equal(w2.terminated, false);
-    const again = py.runPyOnce('print(3)', '');
+    const again = py.runPyOnce('print(3)', { input: '' });
     await tick();
     assert.equal(FakeWorker.all.length, 2); // still w2, still loaded: no new prepare
     assert.equal(w2.requests.at(-1)!.op, 'run');
@@ -160,13 +163,13 @@ describe('pyRunner', () => {
 
   it('a load failure before a run rejects; a crash during one is the program’s runtime error', async () => {
     const py = await load();
-    const unloaded = py.runPyOnce('print(1)', '');
+    const unloaded = py.runPyOnce('print(1)', { input: '' });
     await tick();
     const w1 = FakeWorker.all[0];
     w1.reply(w1.requests[0], { ok: false, fatal: true });
     await assert.rejects(unloaded, /読み込みに失敗しました/);
 
-    const run = py.runPyOnce('open(0).read()', '');
+    const run = py.runPyOnce('open(0).read()', { input: '' });
     await tick();
     const w2 = FakeWorker.all[1];
     w2.reply(w2.requests[0], { ok: true });
@@ -188,7 +191,7 @@ describe('pyRunner', () => {
     w1.reply(w1.requests[0], { ok: true });
     await prep;
 
-    void py.runPyOnce('while True: pass', '');
+    void py.runPyOnce('while True: pass', { input: '' });
     await tick();
     py.stopPyRun();
     assert.equal(w1.terminated, true);

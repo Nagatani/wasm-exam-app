@@ -5,6 +5,11 @@
 // traceback → stderr / ok=false mapping and MemoryError → oom are identical.
 
 import { PYTHON_MEMORY_LIMIT_BYTES } from './limits.js';
+import { OUTPUT_LIMIT_BYTES, producedFile } from './output.js';
+
+// The folder a program runs in, and the other one it may write to.
+const HOME = '/home/pyodide';
+const TMP = '/tmp';
 
 // The interpreter's environment (the judge's is baked into its snapshot). A
 // fixed hash seed: the order a set of strings prints in would otherwise change
@@ -38,9 +43,10 @@ export function limitPythonMemory() {
 // (tb_next), so every frame shown is the student's.
 //
 // The interpreter is reused for the next test case (and, in the browser, the
-// next program), so what one run leaves behind goes first: its files, its
-// working directory, and what it changed of the interpreter: the recursion and
-// integer-digit limits, the built-in names and decimal's context.
+// next program), so what one run leaves behind goes first: its files and working
+// directory (resetFiles), the modules imported from such files, and what it
+// changed of the interpreter: the recursion and integer-digit limits, the
+// built-in names and decimal's context.
 const RUN_TEMPLATE = `
 try:
     # First, since even \`import\` goes through the built-in names.
@@ -51,7 +57,7 @@ except NameError:
     import builtins
     __bd__ = builtins.__dict__
     __b0__ = __bd__.copy()
-import sys, os, io, gc, atexit, traceback, linecache
+import sys, io, gc, atexit, importlib, traceback, linecache
 class __Buffer__(io.BytesIO):
     # A program may close its stdout; what it printed still counts.
     def close(self):
@@ -69,7 +75,10 @@ def __printed__(stream):
     except UnicodeDecodeError:
         return data.decode("utf-8", "replace")
 def __clean__():
-    os.chdir("/home/pyodide")
+    for name, module in list(sys.modules.items()):
+        if str(getattr(module, "__file__", None)).startswith(("${HOME}/", "${TMP}/")):
+            del sys.modules[name]
+    importlib.invalidate_caches()
     sys.setrecursionlimit(1000)
     sys.set_int_max_str_digits(sys.int_info.default_max_str_digits)
     d = sys.modules.get("decimal")
@@ -77,14 +86,6 @@ def __clean__():
         d.setcontext(d.Context(
             prec=28, rounding="ROUND_HALF_EVEN", Emin=-999999, Emax=999999, capitals=1, clamp=0,
             flags=[], traps=[d.InvalidOperation, d.DivisionByZero, d.Overflow]))
-    for top in (".", "/tmp"):
-        for folder, dirs, files in os.walk(top, topdown=False):
-            for name in files + dirs:
-                path = os.path.join(folder, name)
-                try:
-                    (os.rmdir if os.path.isdir(path) and not os.path.islink(path) else os.unlink)(path)
-                except OSError:
-                    pass
 __clean__()
 atexit._clear()
 __ns__ = {"__name__": "__main__"}
@@ -167,7 +168,78 @@ export function checkPythonSyntax(py, source) {
   }
 }
 
-export function runPythonProgram(py, source, stdin) {
+const entries = (FS, folder) => FS.readdir(folder).filter((name) => name !== '.' && name !== '..');
+
+function emptyFolder(FS, folder) {
+  // A program may have taken its folders' permissions away.
+  FS.chmod(folder, 0o777);
+  for (const name of entries(FS, folder)) {
+    const path = `${folder}/${name}`;
+    if (FS.isDir(FS.lstat(path).mode)) {
+      emptyFolder(FS, path);
+      FS.rmdir(path);
+    } else {
+      FS.unlink(path);
+    }
+  }
+}
+
+// Only the test case's input files (shared/taskFiles.js), in the folder the
+// program starts in.
+function resetFiles(FS, files) {
+  for (const folder of [HOME, TMP]) {
+    FS.mkdirTree(folder);
+    emptyFolder(FS, folder);
+  }
+  for (const { name, content } of files) {
+    const path = `${HOME}/${name}`;
+    FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+    FS.writeFile(path, content);
+  }
+  FS.chdir(HOME);
+}
+
+/**
+ * The files the last program left, like a DemitasseSession's: names relative
+ * to its folder, or absolute ones for /tmp. They are there until the next run.
+ */
+export function pythonFiles({ FS }) {
+  const list = (folder, prefix) =>
+    entries(FS, folder).flatMap((name) => {
+      const { mode } = FS.lstat(`${folder}/${name}`);
+      if (FS.isDir(mode)) return list(`${folder}/${name}`, `${prefix}${name}/`);
+      return FS.isFile(mode) ? [`${prefix}${name}`] : [];
+    });
+  return {
+    file_names() {
+      try {
+        return [...list(HOME, ''), ...list(TMP, `${TMP}/`)].sort();
+      } catch {
+        return []; // a folder the program made unreadable
+      }
+    },
+    // undefined when there is no such (readable) file. `max`: only the start.
+    read_file(name, max = Infinity) {
+      const path = name.startsWith('/') ? name : `${HOME}/${name}`;
+      try {
+        const { mode, size } = FS.stat(path);
+        if (!FS.isFile(mode)) return undefined;
+        const bytes = new Uint8Array(Math.min(size, max));
+        const stream = FS.open(path, 'r');
+        FS.read(stream, bytes, 0, bytes.length, 0);
+        FS.close(stream);
+        return bytes;
+      } catch {
+        return undefined;
+      }
+    },
+  };
+}
+
+// `files`: the input files, { name, content }; `collect`: the names of the
+// files to read back once the program has ended (`produced`).
+export function runPythonProgram(py, source, stdin, files = [], collect = []) {
+  resetFiles(py.FS, files);
   py.globals.set('__src__', source ?? '');
   const input = typeof stdin === 'string' ? stdin : '';
   py.globals.set('__stdin__', input);
@@ -185,7 +257,9 @@ export function runPythonProgram(py, source, stdin) {
     const proxy = py.globals.get('__result__');
     const [ok, stdout, stderr, oom] = proxy.toJs();
     proxy.destroy();
-    return { ok, stdout, stderr, oom };
+    const left = pythonFiles(py);
+    const produced = collect.map((name) => producedFile(name, left.read_file(name, OUTPUT_LIMIT_BYTES + 4)));
+    return { ok, stdout, stderr, oom, produced };
   } finally {
     py.globals.delete('__src__');
     py.globals.delete('__stdin__');

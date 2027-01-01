@@ -12,7 +12,7 @@ import { OUTPUT_LIMIT_BYTES, outputBytes } from '../../../judge/runner/shared/ou
 import { MAX_TASK_INPUT_BYTES } from '../../../judge/runner/shared/limits.js';
 import { TASK_INPUT_LIMIT_TEXT, testInputBytes } from './judgeLimits.ts';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../../shared/scaffold.js';
-import { FILE_LANGUAGES } from '../../../shared/taskFiles.js';
+import { FILE_LANGUAGES, FILE_LANGUAGES_LABEL } from '../../../shared/taskFiles.js';
 import { examObjectives } from './examObjectives.ts';
 import { weakGrading } from './weakGrading.ts';
 import { currentSolutionCheck } from './solutionCheck.ts';
@@ -132,7 +132,7 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
       issues.push({
         level: 'error',
         taskId: t.id,
-        message: `${label}: テストケースにファイルがありますが、ファイルを使えるのは Java の問題だけです。`,
+        message: `${label}: テストケースにファイルがありますが、ファイルを使えるのは ${FILE_LANGUAGES_LABEL} の問題だけです。`,
       });
     }
     if (t.testCases.some((tc) => tc.expectedOutput.trim() === '' && tc.expectedFiles.length === 0)) {

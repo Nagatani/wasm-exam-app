@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  *       "tests": [ { "id": "...", "stdin": "...",
  *                    "timeLimitMs": 2000, "memoryLimitMb": 256,
  *                    "files": [ { "name": "in.txt", "content": "..." } ],
- *                    "collect": [ "out.txt" ] } ] }   // both Java only, optional
+ *                    "collect": [ "out.txt" ] } ] }   // both optional, Java and Python only
  *   200 { "compile": { "ok": bool, "stderr": "..." },
  *         "results": [ { "id", "stdout", "stderr", "exitCode",
  *                        "timedOut": bool, "oom": bool, "timeMs": long,
@@ -175,10 +175,14 @@ public final class Judge {
   static final class NodeTest {
     final String id;
     final String stdin;
+    final Map<String, String> files;
+    final List<String> collect;
 
-    NodeTest(String id, String stdin) {
-      this.id = id;
-      this.stdin = stdin;
+    NodeTest(TestSpec t) {
+      this.id = t.id;
+      this.stdin = t.stdin != null ? t.stdin : "";
+      this.files = t.files;
+      this.collect = t.collect;
     }
   }
 
@@ -193,7 +197,7 @@ public final class Judge {
     String stdin;
     long timeLimitMs;
     long memoryLimitMb;
-    // Java: written into the program's folder before the run, and the names
+    // Java, Python: written into the program's folder before the run, and the names
     // to read from it afterwards.
     Map<String, String> files = Map.of();
     List<String> collect = List.of();
@@ -640,7 +644,7 @@ public final class Judge {
   private static RunResponse runNodeRunner(Path jobDir, String language, RunRequest req)
       throws IOException, InterruptedException {
     List<NodeTest> tests = new ArrayList<>();
-    for (TestSpec t : req.tests) tests.add(new NodeTest(t.id, t.stdin != null ? t.stdin : ""));
+    for (TestSpec t : req.tests) tests.add(new NodeTest(t));
     long perTest = SHARED.timeLimitMs.getOrDefault(language, 10_000L) + 2_000;
     long deadline = System.nanoTime()
         + TimeUnit.MILLISECONDS.toNanos(NODE_RUNNER_BASE_TIMEOUT_MS + perTest * (tests.size() + MAX_KILLED_RERUNS));
@@ -794,14 +798,22 @@ public final class Judge {
         Map<String, Object> c = asObject(obj.get("compile"), "compile");
         compile = new CompileInfo(optBoolean(c, "ok", false), optString(c, "stderr"));
       } else {
-        results.add(new TestOutcome(
+        TestOutcome outcome = new TestOutcome(
             optString(obj, "id"),
             cap(optString(obj, "stdout")),
             cap(optString(obj, "stderr")),
             optNullableInt(obj, "exitCode"),
             optBoolean(obj, "timedOut", false),
             optBoolean(obj, "oom", false),
-            optLong(obj, "timeMs", 0L)));
+            optLong(obj, "timeMs", 0L));
+        if (obj.get("files") != null) {
+          for (Object file : asArray(obj.get("files"), "files")) {
+            Map<String, Object> f = asObject(file, "files[]");
+            Object content = f.get("content");
+            outcome.files.put(asString(f.get("name"), "files[].name"), content == null ? null : asString(content, "files[].content"));
+          }
+        }
+        results.add(outcome);
       }
       lastReplyAt = System.nanoTime();
     }
@@ -1248,6 +1260,8 @@ public final class Judge {
       Map<String, Object> tm = new LinkedHashMap<>();
       tm.put("id", t.id);
       tm.put("stdin", t.stdin);
+      if (!t.files.isEmpty()) tm.put("files", filesJson(t.files));
+      if (!t.collect.isEmpty()) tm.put("collect", t.collect);
       tests.add(tm);
     }
     Map<String, Object> m = new LinkedHashMap<>();
@@ -1255,6 +1269,17 @@ public final class Judge {
     m.put("code", req.code);
     m.put("tests", tests);
     return Json.stringify(m);
+  }
+
+  private static List<Map<String, Object>> filesJson(Map<String, String> files) {
+    List<Map<String, Object>> list = new ArrayList<>();
+    files.forEach((name, content) -> {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("name", name);
+      m.put("content", content);
+      list.add(m);
+    });
+    return list;
   }
 
   static String serializeRunResponse(RunResponse resp) {
@@ -1273,14 +1298,7 @@ public final class Judge {
       om.put("oom", o.oom);
       om.put("timeMs", o.timeMs);
       if (o.killed) om.put("killed", true);
-      if (!o.files.isEmpty()) {
-        om.put("files", o.files.entrySet().stream().map(f -> {
-          Map<String, Object> fm = new LinkedHashMap<>();
-          fm.put("name", f.getKey());
-          fm.put("content", f.getValue());
-          return fm;
-        }).toList());
-      }
+      if (!o.files.isEmpty()) om.put("files", filesJson(o.files));
       results.add(om);
     }
 

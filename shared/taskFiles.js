@@ -1,10 +1,11 @@
-// The files of a test case (Java tasks): what lies in the program's folder
+// The files of a test case (Java and Python tasks): what lies in the program's folder
 // when it starts (`files`) and what it must leave there (`expectedFiles`).
 // Each is { name, content } with UTF-8 text.
 import { OUTPUT_LIMIT_BYTES, outputBytes } from '../judge/runner/shared/output.js';
 
 /** The languages whose tasks can have files. */
-export const FILE_LANGUAGES = ['JAVA'];
+export const FILE_LANGUAGES = ['JAVA', 'PYTHON'];
+export const FILE_LANGUAGES_LABEL = 'Java と Python';
 
 export const MAX_TASK_FILES = 5;
 export const MAX_FILE_NAME_LENGTH = 100;

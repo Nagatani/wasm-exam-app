@@ -31,6 +31,14 @@ export function isOutputOverLimit(text) {
   return text.length > OUTPUT_LIMIT_BYTES / 3 && outputBytes(text) > OUTPUT_LIMIT_BYTES;
 }
 
+/** A file a program should have written (shared/taskFiles.js), as UTF-8 text up to the limit; no bytes = not written. */
+export function producedFile(name, bytes) {
+  if (!bytes) return { name, content: null };
+  // A little more than the limit, so that a longer file is still seen as one.
+  const start = bytes.subarray(0, OUTPUT_LIMIT_BYTES + 4);
+  return { name, content: capOutput(new TextDecoder('utf-8', { ignoreBOM: true }).decode(start)) };
+}
+
 // An output as storable text, cut to the limit (on a UTF-8 boundary) and marked.
 export function capOutput(output) {
   const text = storableText(output);

@@ -9,7 +9,7 @@ import { MenuButton } from './MenuButton';
 import { MoreIcon } from './layout/icons';
 import type { TestCase } from '../types/exam';
 import { FileListEditor } from './FileListEditor';
-import { sameFiles, type TaskFile } from '../../shared/taskFiles.js';
+import { FILE_LANGUAGES_LABEL, sameFiles, type TaskFile } from '../../shared/taskFiles.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
 
 export interface TestCaseRowHandle {
@@ -324,7 +324,7 @@ export function TestCaseRow({
               />
               {!allowFiles && (
                 <p className="text-xs text-danger md:col-span-2">
-                  ファイルを使えるのは Java の問題だけです。この言語では採点できないため、削除してください。
+                  ファイルを使えるのは {FILE_LANGUAGES_LABEL} の問題だけです。この言語では採点できないため、削除してください。
                 </p>
               )}
             </div>

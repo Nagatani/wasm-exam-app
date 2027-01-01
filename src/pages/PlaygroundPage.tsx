@@ -278,7 +278,7 @@ function Playground() {
                   />
                 )}
                 <p className="text-xs text-muted">
-                  プログラムから <code>Path.of("data.txt")</code> のように名前だけで読めます。実行するたびに、ここの内容から始まります。
+                  プログラムから <code>{language === 'PYTHON' ? 'open("data.txt")' : 'Path.of("data.txt")'}</code> のように名前だけで読めます。実行するたびに、ここの内容から始まります。
                 </p>
               </div>
             )}
