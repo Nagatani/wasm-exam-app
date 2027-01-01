@@ -1,6 +1,7 @@
 import init, { DemitasseSession } from 'demitasse-wasm';
 import wasmUrl from 'demitasse-wasm/demitasse_wasm_bg.wasm?url';
 import { JAVA_FILE_NAME, JAVA_LOCALE } from './javaResult.ts';
+import { collectWrittenFiles } from './writtenFiles.ts';
 
 // Java for the browser's 実行 / 自由入力で実行: Demitasse (a Java 25 subset
 // compiler + VM in wasm, ~2MB, bundled under /assets — no CDN) in a module
@@ -45,7 +46,7 @@ self.onmessage = async (e: MessageEvent<RunMessage>) => {
     if (limits) session.set_limits(BigInt(limits.maxSteps), limits.maxCallDepth, 0, limits.maxOutputBytes);
     session.set_locale(JAVA_LOCALE);
     const reply: unknown = JSON.parse(session.run_with_stdin(msg.stdin ?? ''));
-    self.postMessage({ id: msg.id, reply });
+    self.postMessage({ id: msg.id, reply, files: collectWrittenFiles(session) });
   } catch (err) {
     // A trap inside Demitasse: the worker's state can't be trusted any more.
     self.postMessage({ id: msg.id, fatal: true, error: String(err) });

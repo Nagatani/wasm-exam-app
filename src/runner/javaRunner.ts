@@ -1,4 +1,5 @@
 import { interpretDemitasseReply, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply, type JavaRunResult } from './javaResult.ts';
+import type { WrittenFiles } from './writtenFiles.ts';
 
 // Java in the browser (java.worker.ts, Demitasse). Only the student's 実行 and
 // 自由入力で実行 use it; practice submits, exam grading and the teacher's
@@ -39,6 +40,7 @@ interface WorkerReply {
   id: number;
   ok?: boolean;
   reply?: DemitasseReply;
+  files?: WrittenFiles | null;
   fatal?: boolean;
   timedOut?: boolean;
 }
@@ -96,7 +98,7 @@ export function stopJavaRun(): void {
   prewarmJavaRunner();
 }
 
-export async function runJavaOnce(source: string, stdin: string): Promise<JavaRunResult> {
+export async function runJavaOnce(source: string, stdin: string): Promise<JavaRunResult & { files?: WrittenFiles | null }> {
   // The load has its own timeout, so the run limit never includes it.
   if (!(await ensureLoaded())) {
     return { kind: 'run', ok: false, stdout: '', stderr: LOAD_FAILURE_MESSAGE, timedOut: false, oom: false };
@@ -115,5 +117,5 @@ export async function runJavaOnce(source: string, stdin: string): Promise<JavaRu
       oom: false,
     };
   }
-  return interpretDemitasseReply(reply.reply, source);
+  return { ...interpretDemitasseReply(reply.reply, source), files: reply.files };
 }

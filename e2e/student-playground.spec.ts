@@ -73,3 +73,53 @@ test('the playground closes while an exam is taken, and keeps the work', async (
   await teacher.delete(`/api/exams/${exam.id}`);
   await teacher.dispose();
 });
+
+const WRITES_A_FILE = `import java.nio.file.*;
+void main() throws Exception {
+    String line = IO.readln();
+    Files.writeString(Path.of("result.txt"), "wrote " + line + "\\n");
+    Files.write(Path.of("data.bin"), new byte[]{0, 1, (byte) 255});
+    IO.println("done");
+}
+`;
+
+test('the files a Java program writes are shown, but not for a hidden test and not to the server', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const teacher = await playwright.request.newContext({ baseURL });
+  await apiLoginTeacher(teacher);
+  const { exam } = await (
+    await teacher.post('/api/exams', { data: { title: 'E2E ファイル', mode: 'PRACTICE', defaultLanguage: 'JAVA' } })
+  ).json();
+  const { task } = await (await teacher.post(`/api/exams/${exam.id}/tasks`, { data: { title: '書き込み', points: 1 } })).json();
+  for (const [input, isSample] of [['sample', true], ['secret', false]] as const) {
+    const res = await teacher.post(`/api/tasks/${task.id}/test-cases`, { data: { input, expectedOutput: 'done', isSample } });
+    expect(res.ok()).toBeTruthy();
+  }
+  await teacher.patch(`/api/exams/${exam.id}`, { data: { status: 'PUBLISHED' } });
+
+  await apiLogin(page.request, 'play03');
+  await page.goto('/playground');
+  await page.getByRole('group', { name: '言語' }).getByRole('button', { name: 'Java', exact: true }).click();
+  await setEditorCode(page, WRITES_A_FILE);
+  await page.getByLabel('標準入力').fill('hello');
+  await page.getByRole('button', { name: /実行（Ctrl/ }).click();
+  const output = page.getByRole('status', { name: '実行結果' });
+  await expect(output.getByText('プログラムが書いたファイル')).toBeVisible();
+  await expect(output.locator('details', { hasText: 'result.txt' }).locator('pre')).toHaveText('wrote hello\n');
+  await expect(output.locator('details', { hasText: 'data.bin' }).locator('pre')).toHaveText('00 01 ff');
+
+  await page.goto(`/student/practice/exams/${exam.id}/tasks/${task.id}`);
+  await setEditorCode(page, WRITES_A_FILE);
+  const request = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/practice/tasks/${task.id}/run`));
+  await page.getByRole('button', { name: /^▶ 実行/ }).first().click();
+  const sent = (await request).postDataJSON() as { outcomes: object[] };
+  expect(sent.outcomes.map((o) => Object.keys(o).sort())).toEqual(Array(2).fill(['stage', 'stdout', 'testCaseId', 'timeMs']));
+  await expect(page.getByText('テストケース 2 / 2 件 通過')).toBeVisible();
+  await expect(page.getByText('wrote sample')).toBeVisible();
+  await expect(page.getByText('wrote secret')).toHaveCount(0);
+  await teacher.delete(`/api/exams/${exam.id}`);
+  await teacher.dispose();
+});
