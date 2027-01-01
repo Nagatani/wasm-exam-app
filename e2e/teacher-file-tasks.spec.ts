@@ -24,6 +24,14 @@ void main() throws Exception {
     Files.writeString(Path.of("out.txt"), "合計 " + sum + "\\n");
 }
 `,
+  JS: (extra: number) => `let sum = ${extra};
+for (const line of fs.readFileSync("data/in.txt", "utf8").trim().split("\\n")) sum += Number(line);
+fs.writeFileSync("out.txt", "合計 " + sum + "\\n");
+`,
+  TS: (extra: number) => `const lines: string[] = fs.readFileSync("data/in.txt", "utf8").trim().split("\\n");
+const sum: number = lines.reduce((s: number, line: string) => s + Number(line), ${extra});
+fs.writeFileSync("out.txt", \`合計 \${sum}\\n\`);
+`,
   PYTHON: (extra: number) => `with open("data/in.txt") as f:
     total = ${extra} + sum(int(line) for line in f)
 with open("out.txt", "w") as f:
@@ -31,7 +39,7 @@ with open("out.txt", "w") as f:
 `,
 };
 
-for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
+for (const language of ['C', 'JAVA', 'JS', 'TS', 'PYTHON'] as const) {
   const SOLUTION = PROGRAMS[language](0);
 
   test(`a ${language} task that reads and writes files, from authoring to a submission`, async ({ page, browser, baseURL }) => {
@@ -101,7 +109,7 @@ for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
   });
 }
 
-for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
+for (const language of ['C', 'JAVA', 'JS', 'TS', 'PYTHON'] as const) {
   // 一括検証 runs the solutions in the browser (Java: on the judge, then in the
   // browser too) and warns when an untouched starter gets points.
   test(`the ${language} file samples (作問サポート) pass in the browser`, async ({ page }) => {
@@ -114,9 +122,7 @@ for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
       await page.getByRole('menuitem', { name: /サンプルから作成/ }).click();
       const form = page.getByRole('form', { name: 'サンプルから作成' });
       await form.getByLabel('種類').selectOption(mode);
-      await form.getByLabel('解答言語').selectOption('JS');
       await form.getByLabel('内容').selectOption('FILES');
-      await expect(form.getByLabel('解答言語').locator('option')).toHaveText(['C言語', 'Java', 'Python']);
       await form.getByLabel('解答言語').selectOption(language);
       await page.screenshot({ path: test.info().outputPath(`form-${mode}.png`) });
       await form.getByRole('button', { name: 'サンプルを作成する' }).click();

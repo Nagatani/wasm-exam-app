@@ -1,5 +1,4 @@
 // Types for taskFiles.js.
-import type { Language } from './judging.js';
 
 /** A file as a test case has it: UTF-8 text. */
 export interface TaskFile {
@@ -13,9 +12,6 @@ export interface ProducedFile {
   content: string | null;
 }
 
-export declare const FILE_LANGUAGES: readonly Language[];
-/** FILE_LANGUAGES as said to a teacher. */
-export declare const FILE_LANGUAGES_LABEL: string;
 export declare const MAX_TASK_FILES: number;
 export declare const MAX_FILE_NAME_LENGTH: number;
 export declare const MAX_FILE_BYTES: number;

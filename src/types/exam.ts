@@ -167,7 +167,7 @@ export interface TestCase {
   order: number;
   timeLimitMs: number;
   memoryLimitMb: number;
-  // C, Java, Python tasks: in the program's folder when it starts, and what it must leave.
+  // In the program's folder when it starts, and what it must leave.
   files: TaskFile[];
   expectedFiles: TaskFile[];
 }

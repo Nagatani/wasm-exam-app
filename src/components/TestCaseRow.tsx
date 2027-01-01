@@ -9,7 +9,7 @@ import { MenuButton } from './MenuButton';
 import { MoreIcon } from './layout/icons';
 import type { TestCase } from '../types/exam';
 import { FileListEditor } from './FileListEditor';
-import { FILE_LANGUAGES_LABEL, sameFiles, type TaskFile } from '../../shared/taskFiles.js';
+import { sameFiles, type TaskFile } from '../../shared/taskFiles.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
 
 export interface TestCaseRowHandle {
@@ -61,8 +61,6 @@ interface TestCaseRowProps {
   // Only Java actually honours per-test time/memory limits on the judge —
   // C/JS/TS/Python use fixed limits equal to the browser's.
   showLimits: boolean;
-  // Input / expected files: Java tasks. A row that has some always shows them.
-  allowFiles: boolean;
   // "テストケース 3" — the row's heading.
   label: string;
   // The drag handle, drawn before the label, and the ▲▼ buttons, drawn
@@ -85,7 +83,6 @@ export function TestCaseRow({
   onDuplicate,
   onDirtyChange,
   showLimits,
-  allowFiles,
   label,
   leading,
   reorder,
@@ -313,22 +310,15 @@ export function TestCaseRow({
               />
             </div>
           </div>
-          {(allowFiles || files.length + expectedFiles.length > 0) && (
-            <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-              <FileListEditor label="入力ファイル" files={files} onChange={setFiles} addLabel="+ 入力ファイルを追加" />
-              <FileListEditor
-                label="期待するファイル"
-                files={expectedFiles}
-                onChange={setExpectedFiles}
-                addLabel="+ 期待するファイルを追加"
-              />
-              {!allowFiles && (
-                <p className="text-xs text-danger md:col-span-2">
-                  ファイルを使えるのは {FILE_LANGUAGES_LABEL} の問題だけです。この言語では採点できないため、削除してください。
-                </p>
-              )}
-            </div>
-          )}
+          <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <FileListEditor label="入力ファイル" files={files} onChange={setFiles} addLabel="+ 入力ファイルを追加" />
+            <FileListEditor
+              label="期待するファイル"
+              files={expectedFiles}
+              onChange={setExpectedFiles}
+              addLabel="+ 期待するファイルを追加"
+            />
+          </div>
           {showLimits && (
             <div className="mb-2 flex flex-wrap items-end gap-4">
               <div>

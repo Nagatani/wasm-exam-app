@@ -10,7 +10,7 @@ import { FileLoadButton } from '../components/FileLoadButton';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useAuth } from '../contexts/useAuth';
 import { LANGUAGE_FILENAME, LANGUAGE_LABEL, LANGUAGE_TEMPLATE, MONACO_LANGUAGE } from '../lib/language';
-import { FILE_LANGUAGES, MAX_TASK_FILES, taskFilesProblem, type TaskFile } from '../../shared/taskFiles.js';
+import { MAX_TASK_FILES, taskFilesProblem, type TaskFile } from '../../shared/taskFiles.js';
 import {
   PLAYGROUND_LANGUAGES,
   addFile,
@@ -41,9 +41,11 @@ import { LoadErrorNotice } from '../components/LoadErrorNotice';
 const LANGUAGE_OPTIONS = PLAYGROUND_LANGUAGES.map((l) => [l, LANGUAGE_LABEL[l]] as const);
 const DEFAULT_STATE: PlaygroundState = { language: 'PYTHON', codes: {}, input: '', files: [] };
 
-const OPEN_EXAMPLE: Partial<Record<Language, string>> = {
+const OPEN_EXAMPLE: Record<Language, string> = {
   C: 'fopen("data.txt", "r")',
   JAVA: 'Path.of("data.txt")',
+  JS: 'fs.readFileSync("data.txt", "utf8")',
+  TS: 'fs.readFileSync("data.txt", "utf8")',
   PYTHON: 'open("data.txt")',
 };
 
@@ -129,7 +131,6 @@ function Playground() {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const language = state.language;
-  const withFiles = FILE_LANGUAGES.includes(language);
   const code = state.codes[language] ?? LANGUAGE_TEMPLATE[language];
 
   // Debounced, so typing doesn't write on every key; a write still waiting
@@ -163,7 +164,7 @@ function Playground() {
 
   async function handleRun() {
     if (running) return;
-    const files = withFiles ? state.files : [];
+    const files = state.files;
     const problem = taskFilesProblem(files);
     if (problem) {
       setResult(null);
@@ -272,22 +273,20 @@ function Playground() {
                 onChange={(e) => setState((s) => ({ ...s, input: e.target.value }))}
               />
             </div>
-            {withFiles && (
-              <div className="space-y-2">
-                <FileListEditor label="入力ファイル" files={state.files} onChange={setFiles} addLabel="+ 入力ファイルを追加" />
-                {state.files.length < MAX_TASK_FILES && (
-                  <FileLoadButton
-                    label="手元のファイルを入力ファイルにする"
-                    accept=".txt,.csv,.tsv,.json,.xml,.md,.log,text/*"
-                    maxBytes={64_000}
-                    onLoaded={(text, name) => setFiles(addFile(state.files, name, text))}
-                  />
-                )}
-                <p className="text-xs text-muted">
-                  プログラムから <code>{OPEN_EXAMPLE[language]}</code> のように名前だけで読めます。実行するたびに、ここの内容から始まります。
-                </p>
-              </div>
-            )}
+            <div className="space-y-2">
+              <FileListEditor label="入力ファイル" files={state.files} onChange={setFiles} addLabel="+ 入力ファイルを追加" />
+              {state.files.length < MAX_TASK_FILES && (
+                <FileLoadButton
+                  label="手元のファイルを入力ファイルにする"
+                  accept=".txt,.csv,.tsv,.json,.xml,.md,.log,text/*"
+                  maxBytes={64_000}
+                  onLoaded={(text, name) => setFiles(addFile(state.files, name, text))}
+                />
+              )}
+              <p className="text-xs text-muted">
+                プログラムから <code>{OPEN_EXAMPLE[language]}</code> のように名前だけで読めます。実行するたびに、ここの内容から始まります。
+              </p>
+            </div>
             <button type="button" className="btn btn--primary btn--block" onClick={() => void handleRun()} disabled={running}>
               {running ? (progress?.phase === 'compiling' ? '準備・コンパイル中...' : '実行中...') : '▶ 実行（Ctrl / ⌘ + Enter）'}
             </button>

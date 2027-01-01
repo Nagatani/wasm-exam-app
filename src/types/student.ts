@@ -52,7 +52,7 @@ export interface StudentTestCase {
   isSample: boolean;
   // Only ever populated for sample test cases.
   expectedOutput?: string;
-  // C, Java, Python tasks: in the program's folder when it starts, and what it must leave
+  // In the program's folder when it starts, and what it must leave
   // there (`content` of a sample's only).
   files: TaskFile[];
   expectedFiles: { name: string; content?: string }[];

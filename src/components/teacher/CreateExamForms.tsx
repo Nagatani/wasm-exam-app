@@ -10,7 +10,6 @@ import { datetimeLocalToIso } from '../../lib/datetime';
 import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../../lib/language';
 import type { ExamMode, Language } from '../../types/exam';
 import type { CourseSummary } from '../../types/course';
-import { FILE_LANGUAGES, FILE_LANGUAGES_LABEL } from '../../../shared/taskFiles.js';
 import { ErrorText } from '../ErrorText';
 
 const SAMPLE_CONTENTS: Record<SampleContent, Record<ExamMode, string>> = {
@@ -82,14 +81,10 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
             id="sample-content"
             className="input"
             value={content}
-            onChange={(e) => {
-              const next = e.target.value as SampleContent;
-              setContent(next);
-              if (next === 'FILES' && !FILE_LANGUAGES.includes(language)) setLanguage(FILE_LANGUAGES[0]);
-            }}
+            onChange={(e) => setContent(e.target.value as SampleContent)}
           >
             <option value="BASIC">プログラミングの基本</option>
-            <option value="FILES">ファイルの読み書き（{FILE_LANGUAGES_LABEL}）</option>
+            <option value="FILES">ファイルの読み書き</option>
           </select>
         </div>
         <div>
@@ -102,7 +97,7 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
             value={language}
             onChange={(e) => setLanguage(e.target.value as Language)}
           >
-            {(content === 'FILES' ? FILE_LANGUAGES : ALL_LANGUAGES).map((lang) => (
+            {ALL_LANGUAGES.map((lang) => (
               <option key={lang} value={lang}>
                 {LANGUAGE_LABEL[lang]}
               </option>

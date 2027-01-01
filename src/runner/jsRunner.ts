@@ -1,6 +1,9 @@
 import { transform } from 'sucrase';
 import { prepareJsSource } from '../../judge/runner/shared/jsPrepare.js';
 import { RUN_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
+import type { ProducedFile } from '../../shared/taskFiles.js';
+import type { RunnableTestCase } from '../lib/runnableTestCase.ts';
+import type { WrittenFiles } from './writtenFiles.ts';
 
 // JavaScript / TypeScript client-side runner. TS is type-stripped with sucrase
 // (no type-checking — a type error won't fail the judge, only a syntax error
@@ -20,6 +23,9 @@ export interface JsRunResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  // What the program left, and the test case's `collect` read back.
+  files?: WrittenFiles | null;
+  produced?: ProducedFile[];
 }
 
 const DEFAULT_TIMEOUT_MS = RUN_TIME_LIMIT_MS.JS;
@@ -42,7 +48,7 @@ export function stopJsRun(): void {
 
 export async function runJsOnce(
   js: string,
-  stdin: string,
+  test: Omit<RunnableTestCase, 'id'>,
   language: 'JS' | 'TS',
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<JsRunResult> {
@@ -60,15 +66,14 @@ export async function runJsOnce(
 
       worker.onmessage = (e: MessageEvent) => {
         clearTimeout(timer);
-        const data = e.data as { ok: boolean; stdout: string; stderr: string };
-        resolve({ ok: data.ok, stdout: data.stdout, stderr: data.stderr, timedOut: false });
+        resolve({ ...(e.data as Omit<JsRunResult, 'timedOut'>), timedOut: false });
       };
       worker.onerror = (e: ErrorEvent) => {
         clearTimeout(timer);
         resolve({ ok: false, stdout: '', stderr: e.message || 'worker error', timedOut: false });
       };
 
-      worker.postMessage({ code: js, stdin, language });
+      worker.postMessage({ code: js, stdin: test.input, language, files: test.files, collect: test.collect });
     });
   } finally {
     if (runningWorker === worker) runningWorker = null;

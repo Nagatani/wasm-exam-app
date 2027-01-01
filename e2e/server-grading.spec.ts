@@ -56,8 +56,13 @@ const CASES = [
     title: 'JS の出力形式',
     code:
       'print({ a: 1, b: [1, 2] }, 1 / 3, 0.1 + 0.2, [1, "x"]);\n' +
-      'print(new Date(0).getHours(), new Date(2025, 0, 1, 9).toLocaleString());\n',
-    expected: '{"a":1,"b":[1,2]} 0.3333333333333333 0.30000000000000004 [1,"x"]\n9 2025/1/1 9:00:00',
+      'print(new Date(0).getHours(), new Date(2025, 0, 1, 9).toLocaleString());\n' +
+      'print(fs.readdirSync(".").length);\nfs.mkdirSync("d");\nfs.writeFileSync("d/a.txt", "あ\\n");\nfs.appendFileSync("d/a.txt", "b");\n' +
+      'print(fs.readFileSync("d/a.txt", "utf8"), fs.readFileSync("d/a.txt").length);\n' +
+      'try {\n  fs.readFileSync("none.txt", "utf8");\n} catch (e) {\n  print(e.message);\n}\n',
+    expected:
+      '{"a":1,"b":[1,2]} 0.3333333333333333 0.30000000000000004 [1,"x"]\n9 2025/1/1 9:00:00\n' +
+      "0\nあ\nb 5\nENOENT: no such file or directory, open 'none.txt'",
   },
   {
     language: 'PYTHON',

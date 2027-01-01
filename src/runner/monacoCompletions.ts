@@ -11,7 +11,7 @@ import type { Monaco } from './monacoLoader';
 //   plus the names already in the code (lib/completionCatalog.ts).
 // - JS / TS: Monaco's built-in TypeScript service, limited to what the
 //   app's runner has: the ECMAScript library and the harness's
-//   readline() / read() / print() / write() / console — not the browser's DOM
+//   readline() / read() / print() / write() / console / fs — not the browser's DOM
 //   (document, alert…) nor Node.js (process, require), which the program
 //   can't use (judge/runner/shared/jsHarness.js, docs/languages.md).
 
@@ -38,6 +38,29 @@ declare const console: {
   warn(...args: unknown[]): void;
   info(...args: unknown[]): void;
   debug(...args: unknown[]): void;
+};
+/** プログラム専用のフォルダーにあるファイルの読み書き。Node.js の fs と同じ名前の、同期の関数だけです。 */
+declare const fs: {
+  /** ファイルの内容を文字列で返します。 */
+  readFileSync(path: string, options: 'utf8' | 'utf-8' | { encoding: 'utf8' | 'utf-8' }): string;
+  /** 文字コードを省略すると、バイト列を返します（文字列にするには toString()）。 */
+  readFileSync(path: string): Uint8Array;
+  /** ファイルを作って書き込みます。もとの内容は消えます。 */
+  writeFileSync(path: string, data: string | Uint8Array, options?: string | { encoding?: string; flag?: 'w' | 'a' | 'wx' | 'ax' }): void;
+  /** ファイルの最後に書き足します。なければ作ります。 */
+  appendFileSync(path: string, data: string | Uint8Array, options?: string): void;
+  /** ファイルやフォルダーがあれば true を返します。 */
+  existsSync(path: string): boolean;
+  /** フォルダーの中にある名前の一覧を返します。 */
+  readdirSync(path: string): string[];
+  statSync(path: string): { size: number; isFile(): boolean; isDirectory(): boolean };
+  mkdirSync(path: string, options?: { recursive?: boolean }): void;
+  /** ファイルを消します。 */
+  unlinkSync(path: string): void;
+  rmdirSync(path: string): void;
+  rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
+  renameSync(from: string, to: string): void;
+  copyFileSync(from: string, to: string): void;
 };
 `;
 

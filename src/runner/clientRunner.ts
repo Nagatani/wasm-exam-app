@@ -44,7 +44,7 @@ export interface ClientExecResult {
   // test case id. Stays in the browser (the student's page and its in-browser
   // AI error explanation); the server's Java runs return the same map.
   runtimeStderr: Record<string, string>;
-  // The files each test case's run left (not JS / TS), keyed by test case id.
+  // The files each test case's run left, keyed by test case id.
   // Stays in the browser too.
   writtenFiles: Record<string, WrittenFiles>;
 }
@@ -132,7 +132,7 @@ export async function runClientCustomInput(
   input: string,
   onProgress: (progress: ClientProgress) => void,
   signal?: AbortSignal,
-  // Not JS / TS: in the program's folder when it starts.
+  // In the program's folder when it starts.
   files?: readonly TaskFile[],
 ): Promise<CustomRunResult> {
   const result = await stoppable(language, signal, () =>
@@ -228,7 +228,7 @@ async function executeClientSide(
     }
     for (const [index, tc] of testCases.entries()) {
       onProgress({ phase: 'running', current: index + 1, total });
-      const [result, ms] = await timed(() => runJsOnce(prepared.js, tc.input, language));
+      const [result, ms] = await timed(() => runJsOnce(prepared.js, tc, language));
       record(tc.id, result, ms);
     }
     return { compileFailed: false, compileStderr: '', outcomes };

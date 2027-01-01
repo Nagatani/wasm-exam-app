@@ -2,7 +2,6 @@ import type { Language } from './dbTypes.ts';
 import { LANGUAGE_NAME } from './language.ts';
 import type { ExamToCreate } from './examCopy.ts';
 import type { PortableTask } from './taskPortable.ts';
-import { HttpError } from './http.ts';
 import {
   APPEND_LOG,
   FILE_SUM,
@@ -16,7 +15,6 @@ import {
   VISIT_COUNTER,
   type FileProblem,
 } from './sampleFileProblems.ts';
-import { FILE_LANGUAGES, FILE_LANGUAGES_LABEL } from '../../../shared/taskFiles.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 // 作問サポート: ready-made sample exam / practice sets a teacher can create in
@@ -28,7 +26,7 @@ import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/
 // language it has (test/judge/judge.test.ts).
 
 export type SampleMode = 'EXAM' | 'PRACTICE';
-// FILES: reading and writing files, FILE_LANGUAGES only.
+// FILES: reading and writing files.
 export type SampleContent = 'BASIC' | 'FILES';
 
 interface SampleProblem {
@@ -1780,14 +1778,11 @@ function toTask(
   objectiveIndex: number,
 ): PortableTask {
   const { problem } = entry;
-  // buildSampleExam() refuses a language the problem isn't written in.
-  const starter: Partial<Record<Language, string>> = problem.starter;
-  const solution: Partial<Record<Language, string>> = problem.solution;
   return {
     title: problem.title,
     statementMarkdown: problem.statementMarkdown,
     language,
-    starterCode: starter[language] ?? null,
+    starterCode: problem.starter[language],
     points: entry.points,
     comparisonMode: 'EXACT',
     floatTolerance: 1e-6,
@@ -1805,7 +1800,7 @@ function toTask(
       timeLimitMs: JAVA_TIME_LIMIT_MS.default,
       memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
     })),
-    solutions: [{ language, code: solution[language] ?? '' }],
+    solutions: [{ language, code: problem.solution[language] }],
     wrongAnswers: [],
   };
 }
@@ -1813,9 +1808,6 @@ function toTask(
 // Builds the sample set as portable content, so it is created through the same
 // path as an exam import (always DRAFT, private tasks, no schedule).
 export function buildSampleExam(mode: SampleMode, language: Language, content: SampleContent = 'BASIC'): ExamToCreate {
-  if (content === 'FILES' && !FILE_LANGUAGES.includes(language)) {
-    throw new HttpError(400, `ファイルの読み書きのサンプルは ${FILE_LANGUAGES_LABEL} だけです。`);
-  }
   const set = (content === 'FILES' ? FILE_SETS : BASIC_SETS)[mode];
   return {
     settings: {

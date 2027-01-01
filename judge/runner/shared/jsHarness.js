@@ -1,15 +1,21 @@
+import { createJsFiles } from './jsFiles.js';
+import { producedFile } from './output.js';
+
 // Well over OUTPUT_LIMIT_BYTES, so what is kept is still cut and marked there.
 const OUTPUT_KEEP_CHARS = 1_000_000;
 
 // Runs ONE prepared JavaScript program against ONE stdin and returns
-// { ok, stdout, stderr }. The caller provides isolation and the time limit
+// { ok, stdout, stderr, produced, left }. The caller provides isolation and the time limit
 // (browser: a throwaway Web Worker; judge: a Node worker thread).
 //
 // Student stdout is collected via console.* / print() / write(), and a
 // readline()/read() pair exposes stdin. Node-only globals are shadowed with
 // undefined so a program behaves the same in the judge as in the browser
-// (where they never existed).
-export function runJsProgram(code, stdin, language = 'JS') {
+// (where they never existed). The one exception is `fs`, our own in-memory one
+// (jsFiles.js): a global rather than a parameter, so that a program with a
+// variable of that name still runs. `files` are there when the program starts,
+// those named in `collect` are read back as `produced`.
+export function runJsProgram(code, stdin, language = 'JS', files = [], collect = []) {
   const raw = typeof stdin === 'string' ? stdin : '';
   const lines = raw.length ? raw.split('\n') : [];
   // "a\nb\n" -> ["a","b"] rather than ["a","b",""].
@@ -40,6 +46,12 @@ export function runJsProgram(code, stdin, language = 'JS') {
   };
   const consoleShim = { log: print, error: print, warn: print, info: print, debug: print };
 
+  const left = createJsFiles(files);
+  const result = (ok, stderr) => ({
+    ok, stdout: out, stderr, produced: collect.map((name) => producedFile(name, left.read_file(name))), left,
+  });
+  globalThis.fs = left.fs;
+
   try {
     // Student code runs as a function body: top-level `return` is allowed,
     // top-level `await` is not (documented in the student UI).
@@ -58,9 +70,11 @@ export function runJsProgram(code, stdin, language = 'JS') {
       `"use strict";\n${code}`,
     );
     fn(readline, readline, read, print, write, consoleShim, undefined, undefined, undefined, undefined, undefined);
-    return { ok: true, stdout: out, stderr: '' };
+    return result(true, '');
   } catch (err) {
-    return { ok: false, stdout: out, stderr: formatRuntimeError(err, language) };
+    return result(false, formatRuntimeError(err, language));
+  } finally {
+    delete globalThis.fs;
   }
 }
 

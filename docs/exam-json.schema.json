@@ -388,7 +388,7 @@
                         "type": "array",
                         "maxItems": 5,
                         "default": [],
-                        "description": "C・Java・Python だけ。実行の前に置く入力ファイル",
+                        "description": "実行の前に置く入力ファイル",
                         "items": {
                           "type": "object",
                           "required": [
@@ -413,7 +413,7 @@
                         "type": "array",
                         "maxItems": 5,
                         "default": [],
-                        "description": "C・Java・Python だけ。プログラムが書くはずのファイル",
+                        "description": "プログラムが書くはずのファイル",
                         "items": {
                           "type": "object",
                           "required": [

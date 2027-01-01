@@ -1,12 +1,9 @@
 import type { Language } from './dbTypes.ts';
 
 // The problems of the file sample sets (lib/sampleExams.ts, content FILES):
-// reading and, above all, writing files. Only in the languages whose tasks can
-// have files (FILE_LANGUAGES in shared/taskFiles.js). As with the others, the
-// expected output and files are computed by `solve()`, and the judge suite
-// runs every solution and starter.
-
-export type FileLanguage = Extract<Language, 'C' | 'JAVA' | 'PYTHON'>;
+// reading and, above all, writing files. As with the others, the expected
+// output and files are computed by `solve()`, and the judge suite runs every
+// solution and starter.
 
 type Files = Record<string, string>; // name → content
 
@@ -17,8 +14,8 @@ export interface FileProblem {
   objective: { unit: string; description: string };
   cases: Array<{ input?: string; files?: Files; isSample?: true }>;
   solve: (input: string, files: Files) => { stdout?: string; files: Files };
-  starter: Record<FileLanguage, string>;
-  solution: Record<FileLanguage, string>;
+  starter: Record<Language, string>;
+  solution: Record<Language, string>;
 }
 
 const JAVA_HEAD = '// Java 25（JEP 512）: Files・Path・List などは import なしで使えます\n';
@@ -70,6 +67,12 @@ int main(void) {
 
 }
 `,
+    JS: `const s = readline();
+// ここに、hello.txt へ書き込むコードを書く
+`,
+    TS: `const s: string = readline();
+// ここに、hello.txt へ書き込むコードを書く
+`,
     PYTHON: `s = input()
 # ここに、hello.txt へ書き込むコードを書く
 `,
@@ -93,6 +96,12 @@ int main(void) {
     String s = IO.readln().trim();
     Files.writeString(Path.of("hello.txt"), "Hello, " + s + "!\\n");
 }
+`,
+    JS: `const s = readline();
+fs.writeFileSync('hello.txt', 'Hello, ' + s + '!\\n');
+`,
+    TS: `const s: string = readline();
+fs.writeFileSync('hello.txt', 'Hello, ' + s + '!\\n');
 `,
     PYTHON: `s = input()
 with open("hello.txt", "w") as f:
@@ -143,6 +152,12 @@ int main(void) {
 
 }
 `,
+    JS: `const n = Number(readline());
+// ここに、squares.txt へ書き込むコードを書く
+`,
+    TS: `const n: number = Number(readline());
+// ここに、squares.txt へ書き込むコードを書く
+`,
     PYTHON: `n = int(input())
 # ここに、squares.txt へ書き込むコードを書く
 `,
@@ -172,6 +187,20 @@ int main(void) {
         }
     }
 }
+`,
+    JS: `const n = Number(readline());
+let text = '';
+for (let i = 1; i <= n; i++) {
+  text += i + ' ' + i * i + '\\n';
+}
+fs.writeFileSync('squares.txt', text);
+`,
+    TS: `const n: number = Number(readline());
+let text: string = '';
+for (let i = 1; i <= n; i++) {
+  text += i + ' ' + i * i + '\\n';
+}
+fs.writeFileSync('squares.txt', text);
 `,
     PYTHON: `n = int(input())
 with open("squares.txt", "w") as f:
@@ -234,6 +263,12 @@ int main(void) {
 
 }
 `,
+    JS: `const lines = fs.readFileSync('numbers.txt', 'utf8').trimEnd().split('\\n');
+// ここにコードを書く
+`,
+    TS: `const lines: string[] = fs.readFileSync('numbers.txt', 'utf8').trimEnd().split('\\n');
+// ここにコードを書く
+`,
     PYTHON: `with open("numbers.txt") as f:
     lines = f.readlines()
 # ここにコードを書く
@@ -273,6 +308,20 @@ int main(void) {
     }
     Files.writeString(Path.of("result.txt"), lines.size() + "\\n" + sum + "\\n");
 }
+`,
+    JS: `const lines = fs.readFileSync('numbers.txt', 'utf8').trimEnd().split('\\n');
+let sum = 0;
+for (const line of lines) {
+  sum += Number(line);
+}
+fs.writeFileSync('result.txt', lines.length + '\\n' + sum + '\\n');
+`,
+    TS: `const lines: string[] = fs.readFileSync('numbers.txt', 'utf8').trimEnd().split('\\n');
+let sum: number = 0;
+for (const line of lines) {
+  sum += Number(line);
+}
+fs.writeFileSync('result.txt', lines.length + '\\n' + sum + '\\n');
 `,
     PYTHON: `with open("numbers.txt") as f:
     lines = f.readlines()
@@ -332,6 +381,10 @@ int main(void) {
 
 }
 `,
+    JS: `// ここにコードを書く
+`,
+    TS: `// ここにコードを書く
+`,
     PYTHON: `# ここにコードを書く
 `,
   },
@@ -367,6 +420,22 @@ int main(void) {
         }
     }
 }
+`,
+    JS: `// 最後の改行だけを除いてから、行に分ける
+const lines = fs.readFileSync('input.txt', 'utf8').replace(/\\n$/, '').split('\\n');
+let text = '';
+for (let i = 0; i < lines.length; i++) {
+  text += i + 1 + ': ' + lines[i] + '\\n';
+}
+fs.writeFileSync('output.txt', text);
+`,
+    TS: `// 最後の改行だけを除いてから、行に分ける
+const lines: string[] = fs.readFileSync('input.txt', 'utf8').replace(/\\n$/, '').split('\\n');
+let text: string = '';
+for (let i = 0; i < lines.length; i++) {
+  text += i + 1 + ': ' + lines[i] + '\\n';
+}
+fs.writeFileSync('output.txt', text);
 `,
     PYTHON: `with open("input.txt") as fin, open("output.txt", "w") as fout:
     for number, line in enumerate(fin, 1):
@@ -430,6 +499,12 @@ int main(void) {
 
 }
 `,
+    JS: `const message = readline();
+// ここにコードを書く
+`,
+    TS: `const message: string = readline();
+// ここにコードを書く
+`,
     PYTHON: `message = input()
 # ここにコードを書く
 `,
@@ -467,6 +542,16 @@ int main(void) {
     Files.writeString(log, message + "\\n", StandardOpenOption.APPEND);
     IO.println(Files.readAllLines(log).size());
 }
+`,
+    JS: `const message = readline();
+fs.appendFileSync('log.txt', message + '\\n');
+const lines = fs.readFileSync('log.txt', 'utf8').trimEnd().split('\\n');
+print(lines.length);
+`,
+    TS: `const message: string = readline();
+fs.appendFileSync('log.txt', message + '\\n');
+const lines: string[] = fs.readFileSync('log.txt', 'utf8').trimEnd().split('\\n');
+print(lines.length);
 `,
     PYTHON: `message = input()
 with open("log.txt", "a") as f:
@@ -537,6 +622,12 @@ int main(void) {
 
 }
 `,
+    JS: `let count = 0;
+// ここにコードを書く
+`,
+    TS: `let count: number = 0;
+// ここにコードを書く
+`,
     PYTHON: `count = 0
 # ここにコードを書く
 `,
@@ -573,6 +664,22 @@ int main(void) {
     Files.writeString(path, count + "\\n");
     IO.println(count);
 }
+`,
+    JS: `let count = 0;
+if (fs.existsSync('count.txt')) {
+  count = Number(fs.readFileSync('count.txt', 'utf8'));
+}
+count++;
+fs.writeFileSync('count.txt', count + '\\n');
+print(count);
+`,
+    TS: `let count: number = 0;
+if (fs.existsSync('count.txt')) {
+  count = Number(fs.readFileSync('count.txt', 'utf8'));
+}
+count++;
+fs.writeFileSync('count.txt', count + '\\n');
+print(count);
 `,
     PYTHON: `count = 0
 try:
@@ -661,6 +768,10 @@ int main(void) {
 
 }
 `,
+    JS: `// ここにコードを書く
+`,
+    TS: `// ここにコードを書く
+`,
     PYTHON: `# ここにコードを書く
 `,
   },
@@ -699,6 +810,30 @@ int main(void) {
         out.write("TOTAL " + total + "\\n");
     }
 }
+`,
+    JS: `const lines = fs.readFileSync('sales.txt', 'utf8').trimEnd().split('\\n');
+let text = '';
+let total = 0;
+for (const line of lines) {
+  const [name, price, count] = line.split(' ');
+  const amount = Number(price) * Number(count);
+  text += name + ' ' + amount + '\\n';
+  total += amount;
+}
+text += 'TOTAL ' + total + '\\n';
+fs.writeFileSync('report.txt', text);
+`,
+    TS: `const lines: string[] = fs.readFileSync('sales.txt', 'utf8').trimEnd().split('\\n');
+let text: string = '';
+let total: number = 0;
+for (const line of lines) {
+  const [name, price, count] = line.split(' ');
+  const amount: number = Number(price) * Number(count);
+  text += name + ' ' + amount + '\\n';
+  total += amount;
+}
+text += 'TOTAL ' + total + '\\n';
+fs.writeFileSync('report.txt', text);
 `,
     PYTHON: `total = 0
 with open("sales.txt") as fin, open("report.txt", "w") as fout:
@@ -793,6 +928,12 @@ int main(void) {
 
 }
 `,
+    JS: `const border = Number(readline());
+// ここにコードを書く
+`,
+    TS: `const border: number = Number(readline());
+// ここにコードを書く
+`,
     PYTHON: `border = int(input())
 # ここにコードを書く
 `,
@@ -843,6 +984,42 @@ int main(void) {
     Files.write(Path.of("failed.txt"), failed);
     IO.println(passed.size());
 }
+`,
+    JS: `const border = Number(readline());
+const lines = fs.readFileSync('scores.txt', 'utf8').trimEnd().split('\\n');
+let passed = '';
+let failed = '';
+let count = 0;
+for (const line of lines) {
+  const [name, score] = line.split(' ');
+  if (Number(score) >= border) {
+    passed += name + '\\n';
+    count++;
+  } else {
+    failed += name + '\\n';
+  }
+}
+fs.writeFileSync('passed.txt', passed);
+fs.writeFileSync('failed.txt', failed);
+print(count);
+`,
+    TS: `const border: number = Number(readline());
+const lines: string[] = fs.readFileSync('scores.txt', 'utf8').trimEnd().split('\\n');
+let passed: string = '';
+let failed: string = '';
+let count: number = 0;
+for (const line of lines) {
+  const [name, score] = line.split(' ');
+  if (Number(score) >= border) {
+    passed += name + '\\n';
+    count++;
+  } else {
+    failed += name + '\\n';
+  }
+}
+fs.writeFileSync('passed.txt', passed);
+fs.writeFileSync('failed.txt', failed);
+print(count);
 `,
     PYTHON: `border = int(input())
 count = 0
@@ -951,6 +1128,14 @@ int main(void) {
 
 }
 `,
+    JS: `const [target, d] = readline().split(' ');
+const diff = Number(d);
+// ここにコードを書く
+`,
+    TS: `const [target, d] = readline().split(' ');
+const diff: number = Number(d);
+// ここにコードを書く
+`,
     PYTHON: `target, diff = input().split()
 diff = int(diff)
 # ここにコードを書く
@@ -1024,6 +1209,44 @@ int main(void) {
     }
     Files.write(path, result);
 }
+`,
+    JS: `const [target, d] = readline().split(' ');
+const diff = Number(d);
+const lines = fs.readFileSync('stock.txt', 'utf8').trimEnd().split('\\n');
+let text = '';
+let found = false;
+for (const line of lines) {
+  const [name, count] = line.split(' ');
+  if (name === target) {
+    text += name + ' ' + (Number(count) + diff) + '\\n';
+    found = true;
+  } else {
+    text += line + '\\n';
+  }
+}
+if (!found) {
+  text += target + ' ' + diff + '\\n';
+}
+fs.writeFileSync('stock.txt', text);
+`,
+    TS: `const [target, d] = readline().split(' ');
+const diff: number = Number(d);
+const lines: string[] = fs.readFileSync('stock.txt', 'utf8').trimEnd().split('\\n');
+let text: string = '';
+let found: boolean = false;
+for (const line of lines) {
+  const [name, count] = line.split(' ');
+  if (name === target) {
+    text += name + ' ' + (Number(count) + diff) + '\\n';
+    found = true;
+  } else {
+    text += line + '\\n';
+  }
+}
+if (!found) {
+  text += target + ' ' + diff + '\\n';
+}
+fs.writeFileSync('stock.txt', text);
 `,
     PYTHON: `target, diff = input().split()
 diff = int(diff)
@@ -1113,6 +1336,10 @@ int main(void) {
 
 }
 `,
+    JS: `// ここにコードを書く
+`,
+    TS: `// ここにコードを書く
+`,
     PYTHON: `# ここにコードを書く
 `,
   },
@@ -1163,6 +1390,50 @@ int main(void) {
         }
     }
 }
+`,
+    JS: `function readNumbers(name) {
+  const text = fs.readFileSync(name, 'utf8').trim();
+  return text === '' ? [] : text.split('\\n').map(Number);
+}
+
+const a = readNumbers('a.txt');
+const b = readNumbers('b.txt');
+let text = '';
+let i = 0;
+let j = 0;
+while (i < a.length || j < b.length) {
+  // b が残っていないか、a のほうが小さい（または同じ）なら a を書く
+  if (j >= b.length || (i < a.length && a[i] <= b[j])) {
+    text += a[i] + '\\n';
+    i++;
+  } else {
+    text += b[j] + '\\n';
+    j++;
+  }
+}
+fs.writeFileSync('merged.txt', text);
+`,
+    TS: `function readNumbers(name: string): number[] {
+  const text: string = fs.readFileSync(name, 'utf8').trim();
+  return text === '' ? [] : text.split('\\n').map(Number);
+}
+
+const a: number[] = readNumbers('a.txt');
+const b: number[] = readNumbers('b.txt');
+let text: string = '';
+let i = 0;
+let j = 0;
+while (i < a.length || j < b.length) {
+  // b が残っていないか、a のほうが小さい（または同じ）なら a を書く
+  if (j >= b.length || (i < a.length && a[i] <= b[j])) {
+    text += a[i] + '\\n';
+    i++;
+  } else {
+    text += b[j] + '\\n';
+    j++;
+  }
+}
+fs.writeFileSync('merged.txt', text);
 `,
     PYTHON: `with open("a.txt") as a, open("b.txt") as b, open("merged.txt", "w") as out:
     x = a.readline()

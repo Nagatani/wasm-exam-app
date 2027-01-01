@@ -33,7 +33,7 @@ const portableTestCaseSchema = z.object({
   order: orderField.optional(),
   timeLimitMs: importedJavaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
   memoryLimitMb: importedJavaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
-  // Java tasks' input and expected files; defaulted for a file from before
+  // Input and expected files; defaulted for a file from before
   // they existed.
   files: testCaseFiles.default([]),
   expectedFiles: testCaseFiles.default([]),

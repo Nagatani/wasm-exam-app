@@ -5,8 +5,20 @@
 // (judge/runner/shared/jsHarness.js) — same stdin helpers and output
 // formatting on both sides.
 import { runJsProgram } from '../../judge/runner/shared/jsHarness.js';
+import type { TaskFile } from '../../shared/taskFiles.js';
+import { collectWrittenFiles } from './writtenFiles.ts';
 
-self.onmessage = (e: MessageEvent<{ code: string; stdin: string; language: 'JS' | 'TS' }>) => {
-  const { code, stdin, language } = e.data;
-  self.postMessage(runJsProgram(code, stdin, language));
+interface RunMessage {
+  code: string;
+  stdin: string;
+  language: 'JS' | 'TS';
+  files?: readonly TaskFile[];
+  collect?: readonly string[];
+}
+
+self.onmessage = (e: MessageEvent<RunMessage>) => {
+  const { code, stdin, language, files, collect } = e.data;
+  const { left, ...result } = runJsProgram(code, stdin, language, files, collect);
+  const given = (files ?? []).map((f) => ({ name: f.name, bytes: new TextEncoder().encode(f.content) }));
+  self.postMessage({ ...result, files: collectWrittenFiles(left, given) });
 };

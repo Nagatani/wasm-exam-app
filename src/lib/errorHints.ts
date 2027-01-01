@@ -166,7 +166,18 @@ const PYTHON_RULES: Rule[] = [
   },
 ];
 
+const JS_FILES_HINT =
+  'require や import は使えません。ファイルの読み書きは、最初から用意されている fs を使って fs.readFileSync(ファイル名, "utf8") のように書けます。入力は readline() で読みます。';
+
 const JS_RULES: Rule[] = [
+  {
+    pattern: /require is not a function|Cannot use import statement/,
+    hint: () => JS_FILES_HINT,
+  },
+  {
+    pattern: /ENOENT: no such file or directory, \w+ '([^']*)'/,
+    hint: (m) => `「${m[1]}」というファイルやフォルダーがありません。名前のつづりと、先に作っているかを確認してください。`,
+  },
   {
     pattern: /Invalid or unexpected token/,
     hint: () => `${FULLWIDTH_HINT}（文字列の引用符の閉じ忘れでも出ます。）`,

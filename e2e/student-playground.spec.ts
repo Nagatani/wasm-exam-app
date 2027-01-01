@@ -82,15 +82,13 @@ void main() throws Exception {
 }
 `;
 
-test('a Java program reads files prepared on the playground', async ({ page, playwright, baseURL }) => {
+test('Java and JavaScript programs read files prepared on the playground', async ({ page, playwright, baseURL }) => {
   const teacher = await playwright.request.newContext({ baseURL });
   await apiLoginTeacher(teacher);
   await teacher.dispose();
   await apiLogin(page.request, 'play04');
   await page.goto('/playground');
   const language = (name: string) => page.getByRole('group', { name: '言語' }).getByRole('button', { name, exact: true });
-  await language('JavaScript').click();
-  await expect(page.getByRole('group', { name: '入力ファイル' })).toHaveCount(0);
   await language('Java').click();
   await setEditorCode(page, READS_A_FILE);
   const run = () => page.getByRole('button', { name: /実行（Ctrl/ }).click();
@@ -114,6 +112,12 @@ test('a Java program reads files prepared on the playground', async ({ page, pla
   await expect(page.getByLabel('入力ファイル 1 のファイル名')).toHaveValue('点数.csv');
   await run();
   await expect(output.locator('pre').first()).toHaveText('3\n');
+
+  // The same files for another language.
+  await language('JavaScript').click();
+  await setEditorCode(page, 'print(fs.readFileSync("点数.csv", "utf8").trim().split("\\n").length, "行");');
+  await run();
+  await expect(output.locator('pre').first()).toHaveText('2 行\n');
 });
 
 const WRITES_A_FILE = `import java.nio.file.*;

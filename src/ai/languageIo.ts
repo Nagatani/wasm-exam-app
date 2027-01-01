@@ -21,13 +21,13 @@ const IO_RULES: Record<Language, string[]> = {
     'JDK 標準ライブラリだけを使う。',
   ],
   JS: [
-    'Node.js ではなく、ブラウザの Worker 上で動く。process・require・fs・module・Buffer は存在しない（使うと実行時エラーになる）。',
+    'Node.js ではなく、ブラウザの Worker 上で動く。process・require・module・Buffer は存在しない（使うと実行時エラーになる）。ファイルは、最初から用意されている fs の同期関数（fs.readFileSync(名前, "utf8")・fs.writeFileSync・fs.appendFileSync・fs.existsSync など）だけで読み書きする。',
     '標準入力は組み込み関数 readline() で1行ずつ読む（改行は含まない。行がなくなると空文字列 \'\'）。残りの入力をまとめて読むときは read()。',
     '出力は print(...) か console.log(...) を使う。トップレベルの await は使えない。',
     'readline()・read()・print()・write() は最初から用意されている。自分で定義したり、同じ名前の変数を宣言したりしない（const readline = … はエラーになり、自分で書いた readline() は入力を読めない）。',
   ],
   TS: [
-    'Node.js ではなく、ブラウザの Worker 上で動く（型注釈は取り除かれて JavaScript として実行される）。process・require・fs・module・Buffer は存在しない（使うと実行時エラーになる）。',
+    'Node.js ではなく、ブラウザの Worker 上で動く（型注釈は取り除かれて JavaScript として実行される）。process・require・module・Buffer は存在しない（使うと実行時エラーになる）。ファイルは、最初から用意されている fs の同期関数（fs.readFileSync(名前, "utf8")・fs.writeFileSync・fs.appendFileSync・fs.existsSync など）だけで読み書きする。',
     '標準入力は組み込み関数 readline() で1行ずつ読む（改行は含まない。行がなくなると空文字列 \'\'）。残りの入力をまとめて読むときは read()。',
     '出力は print(...) か console.log(...) を使う。import 文・トップレベルの await は使えない。',
     'readline()・read()・print()・write() は最初から用意されている。自分で定義したり、同じ名前の変数を宣言したりしない（const readline = … はエラーになり、自分で書いた readline() は入力を読めない）。',
