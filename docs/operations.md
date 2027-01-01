@@ -256,7 +256,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### Content-Security-Policy（CSP）
 
-外部から読み込んでよい取得先を許可リストで限定します。許可しているのは jsDelivr（Monaco エディタ・Pyodide）、Wasmer の CDN `cdn.wasmer.io`（C の clang。学内サーバーから配信する場合は使いません）、Hugging Face / GitHub raw（AI 機能のモデル）です。環境変数 `CSP_MODE` で動作を選びます。
+外部から読み込んでよい取得先を許可リストで限定します。許可しているのは jsDelivr（Monaco エディタ・Pyodide）、Wasmer のレジストリ `registry.wasmer.io`（C の clang。学内サーバーから配信する場合は使いません）、Hugging Face / GitHub raw（AI 機能のモデル）です。環境変数 `CSP_MODE` で動作を選びます。
 
 | `CSP_MODE` | 動作 |
 |---|---|
@@ -376,7 +376,7 @@ Pyodide・Monaco・clang（合計 約135MB）は、既定で本アプリのサ�
 
 - **状態の確認**：管理者メニューの「実行環境の配信」（`/teacher/admin/runtimes`）に、ライブラリごとの配信元と状態が出ます。その場で確認と取り直しもできます。
 - **版は自動では上がりません**。ブラウザと採点サーバーの動きをそろえるために、`src/runner/runtimeVersions.js`（Pyodide は `judge/runner/shared/limits.js`）で固定しています。新しい版は、アプリを更新して `npm run deploy` かイメージの作り直しをしたときに取得します。古い版は自動では消えません。
-- **取得元と検証**：Pyodide・Monaco は npm レジストリから（npm が完全性を検証）、clang は Wasmer の CDN から取得します（固定した SHA-256 と照合）。ブラウザも clang を使う前に同じハッシュで照合します。プロキシが必要なら `HTTPS_PROXY` を設定してください。
+- **取得元と検証**：Pyodide・Monaco は npm レジストリから（npm が完全性を検証）、clang は Wasmer のレジストリ（`registry.wasmer.io`）から取得します（固定した SHA-256 と照合）。ブラウザも clang を使う前に同じハッシュで照合します。プロキシが必要なら `HTTPS_PROXY` を設定してください。
 - **間隔の変更**：サーバーの環境変数 `RUNTIMES_CHECK_INTERVAL_HOURS`（`0` で自動の確認をしない）。
 - **置き場所の変更**（構成A）：`server/.env` の `RUNTIMES_DIR`。取得も配信もここを使います。手で取得するときは `npm run runtimes` です。
 - **外部の CDN を使う**：構成A は `.env.production.local` に `VITE_RUNTIMES_BASE_URL=`（空）と書いて `npm run deploy`、構成B はリポジトリ直下の `.env` に `SELF_HOST_RUNTIMES=0` と書いてイメージを作り直します。
