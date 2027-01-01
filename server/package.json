@@ -29,7 +29,7 @@
     "unused-uploads": "node src/cli/unusedUploads.ts"
   },
   "dependencies": {
-    "postgres": "^4.3.0"
+    "postgres": "^4.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
