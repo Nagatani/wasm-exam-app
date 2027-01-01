@@ -185,3 +185,25 @@ void main() {
   const r = runDemitasse(source);
   assert.equal(r.kind === 'run' && r.stdout, 'ja_JP\n火 12月\n火曜日\n2025年12月23日火曜日\n');
 });
+
+test('files live in memory and every run starts without them', () => {
+  const source = `import java.io.*;
+import java.nio.file.*;
+void main() throws IOException {
+    Path path = Path.of("memo.txt");
+    IO.println(Files.exists(path));
+    Files.writeString(path, "メモ\\n");
+    try (var reader = new BufferedReader(new FileReader("memo.txt"))) {
+        IO.println(reader.readLine());
+    }
+}`;
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(runDemitasse(source), { kind: 'run', ok: true, stdout: 'false\nメモ\n', stderr: '', timedOut: false, oom: false });
+  }
+});
+
+test('a thread is a compile error that says it is not supported', () => {
+  const result = runDemitasse('void main() {\n    new Thread(() -> IO.println("a")).start();\n}');
+  assert.equal(result.kind, 'compile_error');
+  assert.match(JSON.stringify(result), /スレッドなどの並行処理に対応していない/);
+});
