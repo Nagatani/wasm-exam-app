@@ -9,7 +9,7 @@ import { enrolledCourseIds, examVisible, examVisibleTo } from '../lib/visibility
 import { createRouter, HttpError, notFound, parseRequest } from '../lib/http.ts';
 import { isRecentlyPublished } from '../lib/newMark.ts';
 import { historyColumns, type PracticeHistoryRow } from '../lib/practiceRegrade.ts';
-import { assertNotTakingExam } from '../lib/studentExams.ts';
+import { assertNotTakingExam, studentFiles } from '../lib/studentExams.ts';
 import { hasExplanation, practiceExplanation } from '../lib/practiceExplanation.ts';
 import { practiceComments } from '../lib/practiceFeedback.ts';
 import { activityBatchSchema, recordActivity } from '../lib/activityLog.ts';
@@ -256,6 +256,7 @@ practiceRouter.get('/tasks/:taskId', async (req, res) => {
         order: tc.order,
         isSample: tc.isSample,
         expectedOutput: tc.isSample ? tc.expectedOutput : undefined,
+        ...studentFiles(tc),
       })),
     },
   });

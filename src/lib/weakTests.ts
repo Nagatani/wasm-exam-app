@@ -1,4 +1,5 @@
-import { judgeSubmission, type ClientTestCaseOutcome } from '../../shared/judging.js';
+import type { runnableTestCase } from './runnableTestCase.ts';
+import { judgeSubmission, type ClientTestCaseOutcome, type JudgeableTestCase } from '../../shared/judging.js';
 import type { ComparisonMode } from './compareOutput.ts';
 
 // Whether the test cases catch what they should: the untouched starter and the
@@ -11,7 +12,7 @@ export interface WeakTestsTask {
   comparisonMode: ComparisonMode;
   floatTolerance: number;
   starterCode: string | null;
-  testCases: { id: string; input: string; expectedOutput: string; isSample: boolean }[];
+  testCases: (Parameters<typeof runnableTestCase>[0] & JudgeableTestCase)[];
   wrongAnswers: { note: string; code: string }[];
 }
 

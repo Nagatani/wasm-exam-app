@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initSync, DemitasseSession } from 'demitasse-wasm';
-import { collectWrittenFiles, describeFile, MAX_TEXT_BYTES, MAX_WRITTEN_FILES } from './writtenFiles.ts';
+import { collectWrittenFiles, describeFile, readProducedFile, MAX_TEXT_BYTES, MAX_WRITTEN_FILES } from './writtenFiles.ts';
 
 initSync({ module: readFileSync(createRequire(import.meta.url).resolve('demitasse-wasm/demitasse_wasm_bg.wasm')) });
 
@@ -35,6 +35,26 @@ test('text and binary files a program wrote', () => {
 
 test('files written before an exception are still there', () => {
   assert.equal(filesOf('Files.writeString(Path.of("a"), "1"); Files.readString(Path.of("none"));')?.files[0].content, '1');
+});
+
+test('a test case’s own files: readable, listed only when changed, and read back by name', () => {
+  const given = ['data/in.txt', 'log.txt'].map((name) => ({ name, bytes: new TextEncoder().encode('あ\n') }));
+  const source = `import java.nio.file.*;
+void main() throws Exception {
+  IO.print(Files.readString(Path.of("data/in.txt")) + String.join(",", new java.io.File(".").list()));
+  Files.writeString(Path.of("log.txt"), "2");
+}`;
+  const session = DemitasseSession.from_files(['Main.java'], [source], 0, 1);
+  try {
+    for (const { name, bytes } of given) assert.ok(session.write_file(name, bytes));
+    // The same listing as on the judge (judge.test.ts).
+    assert.match(session.run_with_stdin(''), /あ\\ndata,log\.txt/);
+    assert.deepEqual(collectWrittenFiles(session, given)?.files.map((f) => f.name), ['log.txt']);
+    assert.deepEqual(readProducedFile(session, 'log.txt'), { name: 'log.txt', content: '2' });
+    assert.deepEqual(readProducedFile(session, 'none'), { name: 'none', content: null });
+  } finally {
+    session.free();
+  }
 });
 
 test('nothing for a program without files, or one that does not compile', () => {

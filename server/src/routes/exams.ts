@@ -297,6 +297,8 @@ examsRouter.get('/:examId/verification-bundle', async (req, res) => {
         isSample: tc.isSample,
         timeLimitMs: tc.timeLimitMs,
         memoryLimitMb: tc.memoryLimitMb,
+        files: tc.files,
+        expectedFiles: tc.expectedFiles,
       })),
       solutionCode: t.solutions.find((s) => s.language === t.language)?.code ?? null,
       points: t.points,
@@ -573,7 +575,7 @@ examsRouter.get('/:examId/practice-stats/submissions/:submissionId', async (req,
     WHERE p.id = ${submissionId} AND t."examId" = ${examId}`;
   if (!submission) throw notFound('提出が見つかりません。');
   const testCases = await sql`
-    SELECT id, "order", input, "expectedOutput", "isSample" FROM test_cases
+    SELECT id, "order", input, "expectedOutput", "isSample", files, "expectedFiles" FROM test_cases
     WHERE "taskId" = ${submission.taskId} ORDER BY "order", id`;
   res.json({ results: submission.results, testCases });
 });

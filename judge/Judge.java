@@ -13,10 +13,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,11 +42,15 @@ import java.util.concurrent.TimeUnit;
  *     { "language": "JAVA" | "C" | "JS" | "TS" | "PYTHON",   // default "JAVA"
  *       "code": "<Main.java or main.c source>",
  *       "tests": [ { "id": "...", "stdin": "...",
- *                    "timeLimitMs": 2000, "memoryLimitMb": 256 } ] }
+ *                    "timeLimitMs": 2000, "memoryLimitMb": 256,
+ *                    "files": [ { "name": "in.txt", "content": "..." } ],
+ *                    "collect": [ "out.txt" ] } ] }   // both Java only, optional
  *   200 { "compile": { "ok": bool, "stderr": "..." },
  *         "results": [ { "id", "stdout", "stderr", "exitCode",
  *                        "timedOut": bool, "oom": bool, "timeMs": long,
- *                        "killed": true (only when killed from outside) } ] }
+ *                        "killed": true (only when killed from outside),
+ *                        "files": [ { "name", "content": "..." | null } ]
+ *                          (only with "collect"; null = not written) } ] }
  *   timeMs = wall-clock from process start to exit (for Java this includes
  *   JVM startup, typically a few hundred ms).
  *
@@ -187,6 +193,10 @@ public final class Judge {
     String stdin;
     long timeLimitMs;
     long memoryLimitMb;
+    // Java: written into the program's folder before the run, and the names
+    // to read from it afterwards.
+    Map<String, String> files = Map.of();
+    List<String> collect = List.of();
   }
 
   static final class CompileInfo {
@@ -209,6 +219,8 @@ public final class Judge {
     final long timeMs;
     // Ended by SIGKILL from outside, reruns included (runTest).
     final boolean killed;
+    // TestSpec.collect's files as the program left them (null = missing).
+    Map<String, String> files = new LinkedHashMap<>();
 
     TestOutcome(String id, String stdout, String stderr, Integer exitCode,
         boolean timedOut, boolean oom, long timeMs) {
@@ -216,7 +228,9 @@ public final class Judge {
     }
 
     TestOutcome asKilled() {
-      return new TestOutcome(id, stdout, stderr, exitCode, timedOut, oom, timeMs, true);
+      TestOutcome o = new TestOutcome(id, stdout, stderr, exitCode, timedOut, oom, timeMs, true);
+      o.files = files;
+      return o;
     }
 
     private TestOutcome(String id, String stdout, String stderr, Integer exitCode,
@@ -429,6 +443,44 @@ public final class Judge {
       // the job ended
     }
     return size[0];
+  }
+
+  // The folder a Java program runs in: empty but for the test's input files, as
+  // in the browser (the classes and the JVM's temporary files lie beside it). A
+  // new folder each time: whatever an earlier run did to its own stays there.
+  private static Path prepareRunDir(Path jobDir, TestSpec test) throws IOException {
+    Files.setPosixFilePermissions(jobDir, PosixFilePermissions.fromString("rwx------"));
+    Path runDir = Files.createTempDirectory(jobDir, "run-");
+    for (var f : test.files.entrySet()) {
+      Path target = inside(runDir, f.getKey());
+      Files.createDirectories(target.getParent());
+      Files.writeString(target, f.getValue());
+    }
+    return runDir;
+  }
+
+  private static Path inside(Path dir, String name) {
+    Path path = dir.resolve(name).normalize();
+    if (!path.startsWith(dir) || path.equals(dir)) throw new IllegalArgumentException("bad file name: " + name);
+    return path;
+  }
+
+  // What the program left under `name`, up to the output limit; null unless it
+  // is a file. This service reads it outside the sandbox, so a link the program
+  // made (to another job, to this service's files) must not be followed.
+  private static String readWritten(Path runDir, String name) throws IOException {
+    Path path = inside(runDir, name);
+    for (Path dir = path.getParent(); !dir.equals(runDir.getParent()); dir = dir.getParent()) {
+      if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return null;
+    }
+    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null;
+    try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+      byte[] bytes = in.readNBytes(MAX_STREAM_BYTES + 1);
+      String text = new String(bytes, 0, Math.min(bytes.length, MAX_STREAM_BYTES), StandardCharsets.UTF_8);
+      return bytes.length <= MAX_STREAM_BYTES ? text : text + TRUNCATED_MARKER;
+    } catch (AccessDeniedException e) {
+      return null; // the program took its own read permission away
+    }
   }
 
   // What a program wrote is gone before the next test case, as in the browser.
@@ -772,7 +824,9 @@ public final class Judge {
   private static TestOutcome runTest(Path jobDir, String language, Path artifact, TestSpec test, int[] reruns)
       throws IOException, InterruptedException {
     while (true) {
-      TestOutcome o = runOne(jobDir, language, artifact, test);
+      Path runDir = "C".equals(language) ? jobDir : prepareRunDir(jobDir, test);
+      TestOutcome o = runOne(jobDir, runDir, language, artifact, test);
+      for (String name : test.collect) o.files.put(name, readWritten(runDir, name));
       removeWritten(jobDir);
       if (OVER_QUOTA.remove(jobDir)) return tooManyFiles(test.id, o.timeMs);
       boolean killed = o.exitCode != null && o.exitCode == 137 && !o.timedOut && !o.oom;
@@ -789,7 +843,7 @@ public final class Judge {
     return new TestOutcome(testId, "", "大きすぎるファイルを作ったため、プログラムが強制終了しました。", 137, false, false, timeMs);
   }
 
-  private static TestOutcome runOne(Path jobDir, String language, Path artifact, TestSpec test)
+  private static TestOutcome runOne(Path jobDir, Path runDir, String language, Path artifact, TestSpec test)
       throws IOException, InterruptedException {
     boolean isC = "C".equals(language);
     // C uses the browser's fixed limit (shared/limits.js), not the request's.
@@ -833,7 +887,7 @@ public final class Judge {
             "Main");
 
     ProcessBuilder pb = new ProcessBuilder(sandboxed(jobDir, cmd));
-    pb.directory(jobDir.toFile());
+    pb.directory(runDir.toFile());
     pb.environment().clear();
     pb.environment().put("PATH", "/opt/java/openjdk/bin:/usr/local/bin:/usr/bin:/bin");
     pb.environment().put("HOME", jobDir.toString());
@@ -1024,22 +1078,21 @@ public final class Judge {
     }
   }
 
-  private static void deleteRecursively(Path root) {
+  // Best effort (a container restart clears the tmpfs anyway). A program may
+  // have taken a folder's permissions away: they are given back first.
+  private static void deleteRecursively(Path path) {
     try {
-      if (!Files.exists(root)) {
-        return;
+      if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwx------"));
+        List<Path> children;
+        try (var list = Files.list(path)) {
+          children = list.toList();
+        }
+        children.forEach(Judge::deleteRecursively);
       }
-      try (var walk = Files.walk(root)) {
-        walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-          try {
-            Files.deleteIfExists(p);
-          } catch (IOException ignored) {
-            // best effort — tmpfs job dir, container restart clears it anyway
-          }
-        });
-      }
+      Files.deleteIfExists(path);
     } catch (IOException ignored) {
-      // best effort
+      // see above
     }
   }
 
@@ -1134,6 +1187,16 @@ public final class Judge {
         spec.stdin = optString(t, "stdin");
         spec.timeLimitMs = optLong(t, "timeLimitMs", 0L);
         spec.memoryLimitMb = optLong(t, "memoryLimitMb", 0L);
+        if (t.get("files") != null) {
+          spec.files = new LinkedHashMap<>();
+          for (Object file : asArray(t.get("files"), "files")) {
+            Map<String, Object> f = asObject(file, "files[]");
+            spec.files.put(asString(f.get("name"), "files[].name"), asString(f.get("content"), "files[].content"));
+          }
+        }
+        if (t.get("collect") != null) {
+          spec.collect = asArray(t.get("collect"), "collect").stream().map(n -> asString(n, "collect[]")).toList();
+        }
         req.tests.add(spec);
       }
     }
@@ -1210,6 +1273,14 @@ public final class Judge {
       om.put("oom", o.oom);
       om.put("timeMs", o.timeMs);
       if (o.killed) om.put("killed", true);
+      if (!o.files.isEmpty()) {
+        om.put("files", o.files.entrySet().stream().map(f -> {
+          Map<String, Object> fm = new LinkedHashMap<>();
+          fm.put("name", f.getKey());
+          fm.put("content", f.getValue());
+          return fm;
+        }).toList());
+      }
       results.add(om);
     }
 

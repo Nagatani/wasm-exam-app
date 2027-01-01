@@ -5,7 +5,7 @@ import { judgeSubmission, type JudgeVerdict } from './judge.ts';
 import { isJudgeConfigured, JudgeRejectedError, runOnJudge } from './judgeClient.ts';
 import { config } from '../config.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
-import { judgeInputFromContainer } from './judgeInput.ts';
+import { judgeInputFromContainer, judgeTests } from './judgeInput.ts';
 
 // Grading of finished exam attempts. An attempt's final submit — by the
 // student or automatically at the deadline — locks it as GRADING right away
@@ -50,12 +50,7 @@ export async function gradeCodeOnJudge(
   testCases: TestCase[],
   code: string,
 ): Promise<JudgeVerdict> {
-  const tests = testCases.map((tc) => ({
-    id: tc.id,
-    stdin: tc.input,
-    timeLimitMs: tc.timeLimitMs,
-    memoryLimitMb: tc.memoryLimitMb,
-  }));
+  const tests = judgeTests(testCases);
   const jr = await withJudgeCapacity(() =>
     runOnJudge({ language: task.language, code, tests }),
   );
@@ -103,7 +98,7 @@ const taskVerdictCache = new Map<string, Map<string, { key: string; verdict: Jud
 // Everything a task's verdict depends on besides the judge itself.
 export function gradingKey(
   task: Pick<Task, 'language' | 'points' | 'comparisonMode' | 'floatTolerance' | 'allowPartialCredit'> & {
-    testCases: Pick<TestCase, 'id' | 'input' | 'expectedOutput' | 'isSample' | 'timeLimitMs' | 'memoryLimitMb'>[];
+    testCases: Pick<TestCase, 'id' | 'input' | 'expectedOutput' | 'isSample' | 'timeLimitMs' | 'memoryLimitMb' | 'files' | 'expectedFiles'>[];
   },
   code: string,
 ): string {
@@ -114,7 +109,9 @@ export function gradingKey(
     task.comparisonMode,
     task.floatTolerance,
     task.allowPartialCredit,
-    task.testCases.map((tc) => [tc.id, tc.input, tc.expectedOutput, tc.isSample, tc.timeLimitMs, tc.memoryLimitMb]),
+    task.testCases.map((tc) => [
+      tc.id, tc.input, tc.expectedOutput, tc.isSample, tc.timeLimitMs, tc.memoryLimitMb, tc.files, tc.expectedFiles,
+    ]),
   ]);
 }
 

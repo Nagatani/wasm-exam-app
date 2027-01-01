@@ -1730,6 +1730,8 @@ function toTask(
         order,
         timeLimitMs: JAVA_TIME_LIMIT_MS.default,
         memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+        files: [],
+        expectedFiles: [],
       };
     }),
     solutions: [{ language, code: problem.solution[language] }],

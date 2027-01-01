@@ -1,4 +1,5 @@
 import { JAVA_TIME_LIMIT_MS, RUN_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
+import type { ProducedFile, TaskFile } from '../../../shared/taskFiles.js';
 import { config } from '../config.ts';
 
 // HTTP client for the sandboxed `judge` container (docker-compose `judge`
@@ -62,6 +63,10 @@ export interface JudgeTestSpec {
   stdin: string;
   timeLimitMs: number;
   memoryLimitMb: number;
+  // Java: written into the program's folder before the run, and read from it
+  // afterwards (by name).
+  files?: TaskFile[];
+  collect?: string[];
 }
 
 export interface JudgeRunRequest {
@@ -84,6 +89,8 @@ export interface JudgeTestOutcome {
   // Killed from outside (most likely the container ran out of memory), also
   // when run again: the RE may not be the program's fault.
   killed?: boolean;
+  // One for each name in `collect`.
+  files?: ProducedFile[];
 }
 
 export interface JudgeRunResponse {

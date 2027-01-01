@@ -189,6 +189,16 @@ describe('Java limits', () => {
   });
 });
 
+describe('files', () => {
+  const withFiles = { input: '', expectedOutput: '', isSample: true, files: [{ name: 'a', content: '1' }] };
+  it('round-trip in JSON, and bad ones are named', () => {
+    const cases = [withFiles, { input: '1', expectedOutput: '2', isSample: false }];
+    assert.deepEqual(parseJsonCases(exportCasesToJson(cases.map((c) => ({ expectedFiles: [], ...c })))), cases);
+    assert.throws(() => parseJsonCases('[{}, {"files": [{"name": "../a", "content": ""}]}]'), /2件目: ファイル名/);
+    assert.throws(() => parseJsonCases('[{"expectedFiles": [{"name": "a"}]}]'), /1件目の expectedFiles/);
+  });
+});
+
 describe('exportCasesToCsv and exportCasesToJson', () => {
   const sampleCases = [
     { input: '3\n1 2 3', expectedOutput: '6\n"ok", done', isSample: true },

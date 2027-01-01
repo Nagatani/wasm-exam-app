@@ -1,3 +1,4 @@
+import { withFiles } from '../../shared/taskFiles.js';
 import type { Language } from '../types/exam';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
 import { statusName } from './status.ts';
@@ -60,11 +61,11 @@ export function buildQuestionText(input: QuestionTextInput): string {
         '',
         `通らなかったサンプル（テストケース ${failedSample.order + 1}・${r.status}）:`,
         '入力:',
-        fence(failedSample.input),
+        fence(withFiles(failedSample.input, failedSample.files)),
         '期待される出力:',
-        fence(failedSample.expectedOutput ?? ''),
+        fence(withFiles(failedSample.expectedOutput ?? '', failedSample.expectedFiles.map(({ name, content = '' }) => ({ name, content })))),
         '自分の出力:',
-        fence(r.actualOutput),
+        fence(withFiles(r.actualOutput, r.files)),
       );
     }
   }

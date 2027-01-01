@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorMarker } from '../components/CodeEditor';
 import type { RunProgress } from '../components/RunStatus';
 import { parseCompileErrors } from '../lib/compileErrors';
+import { runnableTestCase } from '../lib/runnableTestCase';
 import { runClientSide, type ClientExecResult } from '../runner/clientRunner';
 import type { WrittenFiles } from '../runner/writtenFiles';
 import type { Language } from '../types/exam';
@@ -33,13 +34,13 @@ export async function runInBrowser(
   { signal, onProgress }: RunContext,
   language: Language,
   code: string,
-  testCases: readonly { id: string; input: string }[],
+  testCases: readonly Parameters<typeof runnableTestCase>[0][],
   judge: (result: ClientExecResult) => Promise<JudgeVerdict> | JudgeVerdict,
 ): Promise<RunReport> {
   const result = await runClientSide(
     language,
     code,
-    testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+    testCases.map(runnableTestCase),
     onProgress,
     signal,
   );

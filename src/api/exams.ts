@@ -1,3 +1,4 @@
+import type { TaskFile } from '../../shared/taskFiles.js';
 import type {
   TaskFailures, DeletionImpact } from '../types/exam';
 import type { ExportPart, ImportPart } from '../../shared/exportParts.js';
@@ -174,6 +175,8 @@ export interface VerificationBundleTestCase {
   isSample: boolean;
   timeLimitMs: number;
   memoryLimitMb: number;
+  files: TaskFile[];
+  expectedFiles: TaskFile[];
 }
 
 export interface VerificationBundleTask {

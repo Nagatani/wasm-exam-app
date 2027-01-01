@@ -63,7 +63,7 @@ export function CustomRunOutput({ language, result }: { language: Language; resu
               </div>
             </div>
           )}
-          {outcome.files && <WrittenFileList written={outcome.files} />}
+          {outcome.written && <WrittenFileList written={outcome.written} />}
         </div>
       )}
     </>

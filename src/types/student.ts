@@ -1,4 +1,5 @@
 import type { OverallStatus, PerTestCaseResult, PerTestCaseStatus } from '../../shared/judging.js';
+import type { ProducedFile, TaskFile } from '../../shared/taskFiles.js';
 import type { Language } from './exam';
 
 // Described once for both sides (shared/apiTypes.d.ts).
@@ -51,6 +52,10 @@ export interface StudentTestCase {
   isSample: boolean;
   // Only ever populated for sample test cases.
   expectedOutput?: string;
+  // Java tasks: in the program's folder when it starts, and what it must leave
+  // there (`content` of a sample's only).
+  files: TaskFile[];
+  expectedFiles: { name: string; content?: string }[];
 }
 
 export interface StudentTask {
@@ -104,6 +109,7 @@ export interface JudgeOutcome {
   stage: 'success' | 'runtime_error' | 'tle' | 'mle';
   stdout: string;
   timeMs?: number;
+  files?: ProducedFile[];
 }
 
 // ---- final submission / review ----

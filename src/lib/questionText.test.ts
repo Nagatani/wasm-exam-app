@@ -9,8 +9,8 @@ const base: QuestionTextInput = {
   language: 'PYTHON',
   code: 'print(1)\n',
   testCases: [
-    { id: 's', order: 0, isSample: true, input: '1 2\n', expectedOutput: '3' },
-    { id: 'h', order: 1, isSample: false, input: '10 20\n' },
+    { id: 's', order: 0, isSample: true, input: '1 2\n', expectedOutput: '3', files: [], expectedFiles: [] },
+    { id: 'h', order: 1, isSample: false, input: '10 20\n', files: [], expectedFiles: [] },
   ],
   verdict: null,
   compileError: null,

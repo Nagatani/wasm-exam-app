@@ -1,3 +1,4 @@
+import type { TaskFile } from '../../shared/taskFiles.js';
 import type {
   ComparisonMode,
   Language,
@@ -166,6 +167,9 @@ export interface TestCase {
   order: number;
   timeLimitMs: number;
   memoryLimitMb: number;
+  // Java tasks: in the program's folder when it starts, and what it must leave.
+  files: TaskFile[];
+  expectedFiles: TaskFile[];
 }
 
 export interface Solution {
@@ -279,6 +283,8 @@ export interface SubmissionDetailTestCase {
   input: string;
   expectedOutput: string;
   isSample: boolean;
+  files: TaskFile[];
+  expectedFiles: TaskFile[];
 }
 
 // A persisted per-test result as the teacher's submission detail shows it.

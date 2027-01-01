@@ -4,6 +4,7 @@
 // (Language, ComparisonMode, SubmissionStatus) come from shared/judging.js,
 // and test/integration/schema.test.ts checks every union against the
 // database's enum labels.
+import type { TaskFile } from '../../../shared/taskFiles.js';
 import type { ComparisonMode, Language, OverallStatus } from '../../../shared/judging.js';
 
 export type { ComparisonMode, Language };
@@ -356,6 +357,10 @@ export interface TestCase {
   order: number;
   timeLimitMs: number;
   memoryLimitMb: number;
+  // Java tasks (shared/taskFiles.js): in the program's folder when it starts,
+  // and what it must leave there.
+  files: TaskFile[];
+  expectedFiles: TaskFile[];
 }
 
 // solutions

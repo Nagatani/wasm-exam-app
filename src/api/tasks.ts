@@ -1,4 +1,5 @@
 import { LANGUAGE_TEMPLATE } from '../lib/language';
+import type { ProducedFile, TaskFile } from '../../shared/taskFiles.js';
 import { apiDownload, apiFetch, LONG_TIMEOUT_MS } from './client';
 import type { ComparisonMode, DeletionImpact, Language, Solution, TaskDetail, TestCase, TaskUsage, WrongAnswer } from '../types/exam';
 
@@ -30,6 +31,8 @@ interface TestCaseInput {
   order?: number;
   timeLimitMs?: number;
   memoryLimitMb?: number;
+  files?: TaskFile[];
+  expectedFiles?: TaskFile[];
 }
 
 // `expected` (lib/changedFields.ts): what the changed fields held when the
@@ -172,6 +175,7 @@ export interface SolutionCheckResponse {
     // Failed runs only, capped.
     stderr?: string;
     timeMs?: number;
+    files?: ProducedFile[];
   }[];
 }
 
@@ -188,7 +192,7 @@ export interface SolutionCheckReport {
   code: string;
   comparisonMode: ComparisonMode;
   floatTolerance: number;
-  cases: { id: string; input: string; expectedOutput: string; passed: boolean }[];
+  cases: (Pick<TestCase, 'id' | 'input' | 'expectedOutput' | 'files' | 'expectedFiles'> & { passed: boolean })[];
 }
 
 // Tells the server what a 検証 of the reference solution found, for the

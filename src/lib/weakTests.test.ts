@@ -9,8 +9,8 @@ const task = (patch: Partial<WeakTestsTask> = {}): WeakTestsTask => ({
   floatTolerance: 1e-6,
   starterCode: '0',
   testCases: [
-    { id: 'a', input: '1', expectedOutput: '0', isSample: true },
-    { id: 'b', input: '2', expectedOutput: '5', isSample: false },
+    { id: 'a', input: '1', expectedOutput: '0', isSample: true, files: [], expectedFiles: [] },
+    { id: 'b', input: '2', expectedOutput: '5', isSample: false, files: [], expectedFiles: [] },
   ],
   wrongAnswers: [],
   ...patch,

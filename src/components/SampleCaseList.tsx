@@ -3,13 +3,13 @@ import type { StudentTestCase } from '../types/student';
 // Sample test cases on the student task pages. Input and expected output are
 // shown as preformatted blocks so multi-line data keeps its line breaks
 // (they used to be flattened into one line). With `onTryInput`, each sample
-// gets 「この入力で試す」, which copies the input into the 自由入力で実行 box
+// gets 「この入力で試す」, which copies the input (and the input files) into the 自由入力で実行 box
 // (CustomInputRunner) — in-app only, so nothing goes through the clipboard
 // or the editor's paste counter.
 
 interface SampleCaseListProps {
   samples: StudentTestCase[];
-  onTryInput?: (input: string) => void;
+  onTryInput?: (sample: StudentTestCase) => void;
 }
 
 export function SampleBlock({ label, text }: { label: string; text: string }) {
@@ -36,7 +36,7 @@ export function SampleCaseList({ samples, onTryInput }: SampleCaseListProps) {
             {onTryInput && (
               <button
                 type="button"
-                onClick={() => onTryInput(tc.input)}
+                onClick={() => onTryInput(tc)}
                 className="btn btn--outline btn--xs font-normal"
               >
                 この入力で試す
@@ -44,7 +44,13 @@ export function SampleCaseList({ samples, onTryInput }: SampleCaseListProps) {
             )}
           </div>
           <SampleBlock label="入力例" text={tc.input} />
+          {tc.files.map((f) => (
+            <SampleBlock key={f.name} label={`入力ファイル ${f.name}`} text={f.content} />
+          ))}
           <SampleBlock label="期待される出力例" text={tc.expectedOutput ?? ''} />
+          {tc.expectedFiles.map((f) => (
+            <SampleBlock key={f.name} label={`期待するファイル ${f.name}`} text={f.content ?? ''} />
+          ))}
         </div>
       ))}
     </div>

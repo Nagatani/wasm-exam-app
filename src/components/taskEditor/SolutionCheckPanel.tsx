@@ -1,5 +1,7 @@
 import type { WeakTestFinding } from '../../lib/weakTests';
+import { FileDiffs } from '../FileDiffs';
 import { SampleDiff } from '../SampleDiff';
+import type { FileResult } from '../../../shared/judging.js';
 
 export type SolutionCheckStatus = 'match' | 'mismatch' | 'error' | 'tle' | 'mle' | 'missing';
 
@@ -10,6 +12,8 @@ export interface SolutionCheckRow {
   expected: string;
   actual: string | null;
   status: SolutionCheckStatus;
+  // The expected files, when the program finished.
+  files?: (FileResult & { expected: string })[];
   timeMs?: number;
   // What a failed run printed to stderr.
   stderr?: string;
@@ -63,7 +67,10 @@ export function SolutionCheckPanel({
   const emptyExpectedTargets = (rows ?? [])
     .filter(
       (r): r is SolutionCheckRow & { actual: string } =>
-        r.status === 'mismatch' && r.actual !== null && r.expected.trim() === '',
+        r.status === 'mismatch' &&
+        r.actual !== null &&
+        r.expected.trim() === '' &&
+        (r.files ?? []).every((f) => f.expected.trim() === ''),
     )
     .map((r) => ({ testCaseId: r.testCaseId, actual: r.actual }));
 
@@ -155,7 +162,10 @@ export function SolutionCheckPanel({
                     </div>
                   </div>
                   {r.status === 'mismatch' && r.actual !== null ? (
-                    <SampleDiff expected={r.expected} actual={r.actual} actualLabel="解答例の出力" />
+                    <>
+                      <SampleDiff expected={r.expected} actual={r.actual} actualLabel="解答例の出力" />
+                      <FileDiffs files={r.files} actualLabel="解答例が書いた内容" />
+                    </>
                   ) : r.status !== 'match' ? (
                     <div className="grid grid-cols-1 gap-2 font-mono md:grid-cols-2">
                       <div>

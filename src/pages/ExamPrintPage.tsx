@@ -1,3 +1,4 @@
+import { withFiles } from '../../shared/taskFiles.js';
 import { useEffect, useState } from 'react';
 import { useParams } from '../lib/routerContext';
 import { getExam } from '../api/exams';
@@ -114,11 +115,11 @@ export function ExamPrintPage() {
                 <div key={tc.id} className="mb-3 grid grid-cols-2 gap-3 text-xs print:break-inside-avoid">
                   <div className="min-w-0">
                     <p className="mb-0.5 font-bold">入力例 {i + 1}</p>
-                    <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono">{tc.input || '(なし)'}</pre>
+                    <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono">{withFiles(tc.input, tc.files) || '(なし)'}</pre>
                   </div>
                   <div className="min-w-0">
                     <p className="mb-0.5 font-bold">出力例 {i + 1}</p>
-                    <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono">{tc.expectedOutput || '(なし)'}</pre>
+                    <pre className="whitespace-pre-wrap break-words rounded border border-default p-2 font-mono">{withFiles(tc.expectedOutput, tc.expectedFiles) || '(なし)'}</pre>
                   </div>
                 </div>
               ))}

@@ -45,7 +45,7 @@ describe('gradingKey (reuse of a verdict across retries)', () => {
     comparisonMode: 'EXACT' as const,
     floatTolerance: 1e-6,
     allowPartialCredit: false,
-    testCases: [{ id: 'a', input: '1', expectedOutput: '2', isSample: true, timeLimitMs: 2000, memoryLimitMb: 128 }],
+    testCases: [{ id: 'a', input: '1', expectedOutput: '2', isSample: true, timeLimitMs: 2000, memoryLimitMb: 128, files: [], expectedFiles: [] }],
   };
   it('is stable for the same code and task', () => {
     expect(gradingKey(task, 'x')).toBe(gradingKey(structuredClone(task), 'x'));
@@ -106,7 +106,7 @@ describe('gradeAttempt task memoization', () => {
             floatTolerance: null,
             allowPartialCredit: false,
             testCases: [
-              { id: 'tc-1', input: '1\n', expectedOutput: '1', timeLimitMs: 2000, memoryLimitMb: 256 },
+              { id: 'tc-1', input: '1\n', expectedOutput: '1', timeLimitMs: 2000, memoryLimitMb: 256, files: [], expectedFiles: [] },
             ],
           },
           {
@@ -117,7 +117,7 @@ describe('gradeAttempt task memoization', () => {
             floatTolerance: null,
             allowPartialCredit: false,
             testCases: [
-              { id: 'tc-2', input: '2\n', expectedOutput: '2', timeLimitMs: 2000, memoryLimitMb: 256 },
+              { id: 'tc-2', input: '2\n', expectedOutput: '2', timeLimitMs: 2000, memoryLimitMb: 256, files: [], expectedFiles: [] },
             ],
           },
         ],

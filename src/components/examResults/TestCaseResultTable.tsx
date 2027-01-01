@@ -1,3 +1,4 @@
+import { withFiles } from '../../../shared/taskFiles.js';
 import type { SubmissionDetailResult, SubmissionDetailTestCase } from '../../types/exam';
 import { statusGlyph, statusTextColor } from '../../lib/status';
 import { NO_VALUE } from '../../lib/noValue';
@@ -39,16 +40,16 @@ export function TestCaseResultTable({
                   {tc.isSample ? '' : '*'}
                 </th>
                 <td className="max-w-[12rem] px-2 py-1">
-                  <pre className="whitespace-pre-wrap break-words">{tc.input || '(なし)'}</pre>
+                  <pre className="whitespace-pre-wrap break-words">{withFiles(tc.input, tc.files) || '(なし)'}</pre>
                 </td>
                 <td className="max-w-[12rem] px-2 py-1">
                   <pre className="whitespace-pre-wrap break-words">
-                    {tc.expectedOutput || '(空)'}
+                    {withFiles(tc.expectedOutput, tc.expectedFiles) || '(空)'}
                   </pre>
                 </td>
                 <td className="max-w-[12rem] px-2 py-1">
                   <pre className="whitespace-pre-wrap break-words">
-                    {r ? r.actualOutput || '(空)' : NO_VALUE}
+                    {r ? withFiles(r.actualOutput, r.files) || '(空)' : NO_VALUE}
                   </pre>
                 </td>
                 <td className="px-2 py-1">

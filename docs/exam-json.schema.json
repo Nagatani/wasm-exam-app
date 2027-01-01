@@ -383,6 +383,56 @@
                         "minimum": 1,
                         "default": 128,
                         "description": "Java だけ。16〜128 に直して取り込む"
+                      },
+                      "files": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "default": [],
+                        "description": "Java だけ。実行の前に置く入力ファイル",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "content"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "description": "相対パス（data.txt、data/in.txt など）"
+                            },
+                            "content": {
+                              "type": "string",
+                              "description": "内容（文字列。UTF-8 で 64KB まで）"
+                            }
+                          }
+                        }
+                      },
+                      "expectedFiles": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "default": [],
+                        "description": "Java だけ。プログラムが書くはずのファイル",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "content"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "description": "相対パス（data.txt、data/in.txt など）"
+                            },
+                            "content": {
+                              "type": "string",
+                              "description": "内容（文字列。UTF-8 で 64KB まで）"
+                            }
+                          }
+                        }
                       }
                     }
                   }

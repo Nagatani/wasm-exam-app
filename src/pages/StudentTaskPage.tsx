@@ -1,3 +1,4 @@
+import type { TaskFile } from '../../shared/taskFiles.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { deviceDeadline } from '../lib/serverClock';
 import { useNavigate, useParams } from '../lib/routerContext';
@@ -44,7 +45,7 @@ import { RestoreBackupBanner } from '../components/RestoreBackupBanner';
 import { clearBackup, examBackupKey, writeBackup } from '../lib/localBackup';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../api/client';
-import type { JudgeVerdict } from '../types/student';
+import type { StudentTestCase, JudgeVerdict } from '../types/student';
 import type { StudentTask, StudentTaskSummary } from '../types/student';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useLatestRef } from '../hooks/useLatestRef';
@@ -119,6 +120,8 @@ export function StudentTaskPage() {
   const [notices, setNotices] = useState<ExamNotice[]>([]);
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
   const [customInput, setCustomInput] = useState('');
+  // null: the first sample's input files.
+  const [customFiles, setCustomFiles] = useState<TaskFile[] | null>(null);
   const [customRunning, setCustomRunning] = useState(false);
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -162,6 +165,7 @@ export function StudentTaskPage() {
     setLoading(true);
     setLiveChanges([]);
     setCustomInput('');
+    setCustomFiles(null);
     setError(null);
     setNoAttempt(false);
   });
@@ -583,8 +587,9 @@ export function StudentTaskPage() {
   // starter code. The keystroke/paste metrics are cumulative and stay as is.
   const starterCode = task.starterCode ?? '';
   const canReset = code !== starterCode;
-  const tryInCustomRunner = (input: string) => {
+  const tryInCustomRunner = ({ input, files }: StudentTestCase) => {
     setCustomInput(input);
+    setCustomFiles(files);
     setCustomFocusSignal((n) => n + 1);
   };
 
@@ -905,6 +910,8 @@ export function StudentTaskPage() {
               code={code}
               input={customInput}
               onInputChange={setCustomInput}
+              files={customFiles ?? sampleTestCases[0]?.files ?? []}
+              onFilesChange={setCustomFiles}
               disabled={run.running || leaving || timeUp}
               onBusyChange={setCustomRunning}
               focusSignal={customFocusSignal}

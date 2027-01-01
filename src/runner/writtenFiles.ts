@@ -1,6 +1,9 @@
+import { capOutput } from '../../judge/runner/shared/output.js';
+import type { ProducedFile } from '../../shared/taskFiles.js';
+
 // The files a Java program left in Demitasse's in-memory file system after a
-// 実行, cut down to what the page shows. They stay in the browser: nothing is
-// sent to the server, and grading (the judge) never looks at them.
+// 実行, cut down to what the page shows. These stay in the browser; only the
+// files a test case expects (readProducedFile) go with its outcome.
 
 export interface WrittenFile {
   // Relative to the program's folder (`out.txt`), absolute elsewhere (`/tmp/…`).
@@ -29,12 +32,29 @@ export const MAX_WRITTEN_FILES = 20;
 export const MAX_TEXT_BYTES = 10_000;
 export const MAX_BINARY_BYTES = 256;
 
-/** The session's files, or null when the program left none. */
-export function collectWrittenFiles(session: FileSource): WrittenFiles | null {
-  const names = session.file_names();
+/**
+ * The session's files, or null when the program left none. The test case's
+ * input files (`given`) count only when the program changed them.
+ */
+export function collectWrittenFiles(
+  session: FileSource,
+  given: readonly { name: string; bytes: Uint8Array }[] = [],
+): WrittenFiles | null {
+  const untouched = ({ name, bytes }: { name: string; bytes: Uint8Array }) => {
+    const now = session.read_file(name);
+    return now !== undefined && now.length === bytes.length && now.every((b, i) => b === bytes[i]);
+  };
+  const unchanged = new Set(given.filter(untouched).map((f) => f.name));
+  const names = session.file_names().filter((name) => !unchanged.has(name));
   if (names.length === 0) return null;
   const files = names.slice(0, MAX_WRITTEN_FILES).map((name) => describeFile(name, session.read_file(name) ?? new Uint8Array()));
   return { files, omitted: names.length - files.length };
+}
+
+/** An expected file as the judge reads it: UTF-8, up to the output limit. */
+export function readProducedFile(session: Pick<FileSource, 'read_file'>, name: string): ProducedFile {
+  const bytes = session.read_file(name);
+  return { name, content: bytes ? capOutput(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)) : null };
 }
 
 export function describeFile(name: string, bytes: Uint8Array): WrittenFile {

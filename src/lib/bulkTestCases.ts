@@ -1,3 +1,4 @@
+import { taskFilesProblem, type TaskFile } from '../../shared/taskFiles.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS, type LimitRange } from '../../judge/runner/shared/limits.js';
 
 export interface BulkTestCase {
@@ -7,6 +8,9 @@ export interface BulkTestCase {
   // Java only; absent = the default.
   timeLimitMs?: number;
   memoryLimitMb?: number;
+  // JSON only (shared/taskFiles.js); absent = none.
+  files?: TaskFile[];
+  expectedFiles?: TaskFile[];
 }
 
 export type BulkFormat = 'standard' | 'csv' | 'json';
@@ -220,6 +224,21 @@ export function parseCsvTsvCases(text: string): BulkTestCase[] {
   return cases;
 }
 
+// A case's `files` / `expectedFiles`, left out when there are none.
+function filesOf(rec: Record<string, unknown>, nth: number): Pick<BulkTestCase, 'files' | 'expectedFiles'> {
+  const found: Pick<BulkTestCase, 'files' | 'expectedFiles'> = {};
+  for (const key of ['files', 'expectedFiles'] as const) {
+    const list = rec[key] ?? [];
+    const valid = Array.isArray(list) && list.every((f) => typeof f?.name === 'string' && typeof f.content === 'string');
+    if (!valid) throw new Error(`${nth}件目の ${key} は { name, content } の配列である必要があります。`);
+    const files = (list as TaskFile[]).map(({ name, content }) => ({ name, content }));
+    const problem = taskFilesProblem(files);
+    if (problem) throw new Error(`${nth}件目: ${problem}`);
+    if (files.length > 0) found[key] = files;
+  }
+  return found;
+}
+
 // Parses a JSON array of `{ input, expectedOutput?, isSample? }` objects (or an
 // object containing a `testCases` / `cases` array). Throws on malformed JSON or
 // invalid item shapes so the caller can show an inline parse error.
@@ -266,6 +285,7 @@ export function parseJsonCases(text: string): BulkTestCase[] {
       expectedOutput: (rec.expectedOutput as string | undefined) ?? '',
       isSample: (rec.isSample as boolean | undefined) ?? false,
       ...limitsOf(rec.timeLimitMs, rec.memoryLimitMb),
+      ...filesOf(rec, idx + 1),
     };
   });
 }
@@ -295,11 +315,13 @@ export function exportCasesToCsv(cases: readonly BulkTestCase[], withLimits = fa
 
 export function exportCasesToJson(cases: readonly BulkTestCase[], withLimits = false): string {
   return JSON.stringify(
-    cases.map(({ input, expectedOutput, isSample, timeLimitMs, memoryLimitMb }) => ({
+    cases.map(({ input, expectedOutput, isSample, timeLimitMs, memoryLimitMb, files, expectedFiles }) => ({
       input,
       expectedOutput,
       isSample,
       ...(withLimits ? { timeLimitMs, memoryLimitMb } : {}),
+      ...(files?.length ? { files } : {}),
+      ...(expectedFiles?.length ? { expectedFiles } : {}),
     })),
     null,
     2,

@@ -1,3 +1,4 @@
+import type { ProducedFile } from '../../shared/taskFiles.js';
 import type { ComparisonMode } from '../../shared/judging.js';
 import { compareOutput } from '../../shared/judging.js';
 
@@ -11,6 +12,7 @@ interface RunOutcome {
   testCaseId: string;
   stage: 'success' | 'runtime_error' | 'tle' | 'mle';
   stdout: string;
+  files?: ProducedFile[];
 }
 
 const STAGE_LABEL = {
@@ -31,5 +33,10 @@ export function previewDifference(
   if (!browser) return '結果を得られませんでした';
   if (browser.stage !== 'success') return browser.stage === judge.stage ? null : STAGE_LABEL[browser.stage];
   if (judge.stage !== 'success') return `最後まで動く（採点環境では${STAGE_LABEL[judge.stage]}）`;
-  return compareOutput(judge.stdout, browser.stdout, comparison) ? null : '出力が違う';
+  if (!compareOutput(judge.stdout, browser.stdout, comparison)) return '出力が違う';
+  const other = (judge.files ?? []).find(({ name, content }) => {
+    const shown = browser.files?.find((f) => f.name === name)?.content ?? null;
+    return content === null || shown === null ? content !== shown : !compareOutput(content, shown, comparison);
+  });
+  return other ? `ファイル「${other.name}」が違う` : null;
 }

@@ -1,6 +1,7 @@
 import { checkSolution } from '../api/tasks';
 import { isServerExec } from '../lib/language';
 import { findWeakTests, type WeakTestFinding, type WeakTestsTask } from '../lib/weakTests';
+import { runnableTestCase } from '../lib/runnableTestCase';
 import { runClientSide } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
 
@@ -12,7 +13,7 @@ export function runWeakTests(taskId: string, language: Language, task: WeakTests
       : runClientSide(
           language,
           code,
-          task.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+          task.testCases.map(runnableTestCase),
           () => {},
         ),
   );

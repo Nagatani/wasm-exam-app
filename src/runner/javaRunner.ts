@@ -1,5 +1,7 @@
 import { interpretDemitasseReply, JAVA_OUTPUT_CAP_BYTES, type DemitasseReply, type JavaRunResult } from './javaResult.ts';
 import type { WrittenFiles } from './writtenFiles.ts';
+import type { ProducedFile } from '../../shared/taskFiles.js';
+import type { RunnableTestCase } from '../lib/runnableTestCase.ts';
 
 // Java in the browser (java.worker.ts, Demitasse). Only the student's 実行 and
 // 自由入力で実行 use it; practice submits, exam grading and the teacher's
@@ -41,6 +43,7 @@ interface WorkerReply {
   ok?: boolean;
   reply?: DemitasseReply;
   files?: WrittenFiles | null;
+  produced?: ProducedFile[];
   fatal?: boolean;
   timedOut?: boolean;
 }
@@ -98,12 +101,15 @@ export function stopJavaRun(): void {
   prewarmJavaRunner();
 }
 
-export async function runJavaOnce(source: string, stdin: string): Promise<JavaRunResult & { files?: WrittenFiles | null }> {
+export async function runJavaOnce(
+  source: string,
+  { input, files, collect }: Omit<RunnableTestCase, 'id'>,
+): Promise<JavaRunResult & { files?: WrittenFiles | null; produced?: ProducedFile[] }> {
   // The load has its own timeout, so the run limit never includes it.
   if (!(await ensureLoaded())) {
     return { kind: 'run', ok: false, stdout: '', stderr: LOAD_FAILURE_MESSAGE, timedOut: false, oom: false };
   }
-  const reply = await call({ op: 'run', source, stdin, limits: LIMITS }, JAVA_BROWSER_TIME_LIMIT_MS);
+  const reply = await call({ op: 'run', source, stdin: input, files, collect, limits: LIMITS }, JAVA_BROWSER_TIME_LIMIT_MS);
   if (reply.timedOut) {
     return { kind: 'run', ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true, oom: false };
   }
@@ -117,5 +123,5 @@ export async function runJavaOnce(source: string, stdin: string): Promise<JavaRu
       oom: false,
     };
   }
-  return { ...interpretDemitasseReply(reply.reply, source), files: reply.files };
+  return { ...interpretDemitasseReply(reply.reply, source), files: reply.files, produced: reply.produced };
 }

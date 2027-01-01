@@ -115,6 +115,25 @@ function computeWaHint(expected, actual, cmp) {
   return undefined;
 }
 
+// Each expected file beside what the program left under that name, compared
+// like the output. Past the size limit it is never equal (it was cut).
+export function compareFiles(expectedFiles, produced, comparison) {
+  return expectedFiles.map(({ name, content: expected }) => {
+    const raw = produced?.find((f) => f.name === name)?.content ?? null;
+    const content = raw === null ? null : storableText(raw);
+    const ok = content !== null && !isOutputOverLimit(content) && compareOutput(expected, content, comparison);
+    return { name, content, ok };
+  });
+}
+
+function fileHint(expectedFiles, files, cmp) {
+  const wrong = files.find((f) => !f.ok);
+  if (wrong.content === null) return `ファイル「${wrong.name}」が作られていません。`;
+  if (isOutputOverLimit(wrong.content)) return `ファイル「${wrong.name}」が大きすぎます。`;
+  const expected = expectedFiles.find((f) => f.name === wrong.name).content;
+  return `ファイル「${wrong.name}」の内容が違います。${computeWaHint(expected, wrong.content, cmp) ?? ''}`;
+}
+
 const STAGE_TO_STATUS = { runtime_error: 'RE', tle: 'TLE', mle: 'MLE' };
 
 // Overall status when the submission isn't a clean AC. `RE` isn't a
@@ -183,8 +202,15 @@ export function judgeSubmission(
         ...(outcome.killed && { killed: true }),
       };
     }
-    const matched = compareOutput(tc.expectedOutput, stdout, comparison);
-    const hint = matched ? undefined : computeWaHint(tc.expectedOutput, stdout, comparison);
+    const outputMatched = compareOutput(tc.expectedOutput, stdout, comparison);
+    const expectedFiles = tc.expectedFiles ?? [];
+    const files = compareFiles(expectedFiles, outcome.files, comparison);
+    const matched = outputMatched && files.every((f) => f.ok);
+    const hint = matched
+      ? undefined
+      : outputMatched
+        ? fileHint(expectedFiles, files, comparison)
+        : computeWaHint(tc.expectedOutput, stdout, comparison);
     return {
       testCaseId: tc.id,
       isSample: tc.isSample,
@@ -192,6 +218,7 @@ export function judgeSubmission(
       actualOutput: stdout,
       hint,
       ...timing,
+      ...(files.length > 0 && { files }),
     };
   });
 

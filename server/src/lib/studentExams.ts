@@ -107,6 +107,18 @@ export async function findStudentExamTask(taskId: string, userId: string) {
   return { task, attempt };
 }
 
+/**
+ * A test case's files for a student: the input files like `input`, of the
+ * expected ones a hidden test case's only the names (the browser's 実行 has to
+ * know what to read back).
+ */
+export function studentFiles(tc: Pick<TestCase, 'files' | 'expectedFiles' | 'isSample'>) {
+  return {
+    files: tc.files,
+    expectedFiles: tc.isSample ? tc.expectedFiles : tc.expectedFiles.map(({ name }) => ({ name })),
+  };
+}
+
 // What a student sees of a task: a hidden test case exposes only its `input`.
 // `taskVersion` changes with any of it, so the page notices a correction made
 // while the exam is running.
@@ -128,6 +140,7 @@ export function studentTaskView(task: Task & { testCases: TestCase[]; editorComp
       order: tc.order,
       isSample: tc.isSample,
       expectedOutput: tc.isSample ? tc.expectedOutput : undefined,
+      ...studentFiles(tc),
     })),
   };
   return {
@@ -135,7 +148,7 @@ export function studentTaskView(task: Task & { testCases: TestCase[]; editorComp
     taskVersion: versionOf(view),
     statementVersion: statementVersion({
       ...view,
-      samples: view.testCases.filter((tc) => tc.isSample).map((tc) => [tc.input, tc.expectedOutput ?? '']),
+      samples: view.testCases.filter((tc) => tc.isSample).map((tc) => [tc.input, tc.expectedOutput ?? '', tc.files, tc.expectedFiles]),
     }),
   };
 }
@@ -146,7 +159,7 @@ function versionOf(value: unknown): string {
 
 // Changes only with what the student reads of a task, unlike taskVersion,
 // which also covers hidden inputs.
-function statementVersion(t: { title: string; statementMarkdown: string; points: number; samples: string[][] }): string {
+function statementVersion(t: { title: string; statementMarkdown: string; points: number; samples: unknown[][] }): string {
   return versionOf([t.title, t.statementMarkdown, t.points, t.samples]);
 }
 
@@ -160,9 +173,9 @@ export async function getExamLive(examId: string, userId: string) {
   if (!attempt || attempt.status !== 'IN_PROGRESS' || (await maybeSettleAttempt(attempt.id))) {
     throw new HttpError(409, '進行中の受験がありません。');
   }
-  const tasks = await sql<{ id: string; title: string; statementMarkdown: string; points: number; samples: string[][] }[]>`
+  const tasks = await sql<{ id: string; title: string; statementMarkdown: string; points: number; samples: unknown[][] }[]>`
     SELECT t.id, t.title, t."statementMarkdown", t.points,
-      coalesce((SELECT jsonb_agg(jsonb_build_array(c.input, c."expectedOutput") ORDER BY c."order", c.id)
+      coalesce((SELECT jsonb_agg(jsonb_build_array(c.input, c."expectedOutput", c.files, c."expectedFiles") ORDER BY c."order", c.id)
         FROM test_cases c WHERE c."taskId" = t.id AND c."isSample"), '[]') AS samples
     FROM tasks t WHERE t."examId" = ${exam.id}`;
   const { deadline } = await attemptView(attempt.id);

@@ -1,6 +1,7 @@
 import { sql } from './db.ts';
 import type { Solution, Submission, SubmissionFeedback, Task, TestCase } from './dbTypes.ts';
 import type { PerTestCaseResult } from './judge.ts';
+import { withFiles } from '../../../shared/taskFiles.js';
 import { HttpError, notFound } from './http.ts';
 import { accommodationFor, effectiveMaxAttempts, maybeSettleAttempt, studentWindow } from './attempts.ts';
 import { ordersForStudent } from './taskOrder.ts';
@@ -101,7 +102,12 @@ export async function getStudentResultTask(examId: string, taskId: string, userI
         hint: r?.hint ?? null,
       };
       return tc.isSample
-        ? { ...base, input: tc.input, expectedOutput: tc.expectedOutput, actualOutput: r?.actualOutput ?? null }
+        ? {
+            ...base,
+            input: withFiles(tc.input, tc.files),
+            expectedOutput: withFiles(tc.expectedOutput, tc.expectedFiles),
+            actualOutput: r ? withFiles(r.actualOutput, r.files) : null,
+          }
         : { ...base, input: null, expectedOutput: null, actualOutput: null };
     }),
     solutionState,
