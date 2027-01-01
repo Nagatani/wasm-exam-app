@@ -44,7 +44,8 @@ const FULL = {
       title: 'T', statementMarkdown: '', language: 'C', starterCode: null, points: 1, comparisonMode: 'EXACT', floatTolerance: 0.1,
       allowPartialCredit: false, tags: [], isPublic: false, aiHintEnabled: false, aiHintMaxStage: 2, explanationMarkdown: '',
       solutionAfterSolved: false, objectiveIndex: null,
-      testCases: [{ input: '', expectedOutput: '', isSample: true, order: 0, timeLimitMs: 2000, memoryLimitMb: 128 }],
+      testCases: [{ input: '', expectedOutput: '', isSample: true, order: 0, timeLimitMs: 2000, memoryLimitMb: 128,
+        files: [{ name: 'in.txt', content: '' }], expectedFiles: [{ name: 'out.txt', content: '' }] }],
       solutions: [{ language: 'C', code: 'x' }], wrongAnswers: [{ note: '', code: 'x' }],
     }],
   }],
@@ -160,9 +161,11 @@ describe('docs/exam-json', () => {
           check('x'.repeat(p.maxLength + 1), false);
         }
         if (p.maxItems !== undefined) {
-          const item = (get(FULL, at)[key] as unknown[])[0];
-          check(Array(p.maxItems).fill(item), true);
-          check(Array(p.maxItems + 1).fill(item), false);
+          const item = (get(FULL, at)[key] as object[])[0]!;
+          // Files need names of their own.
+          const items = (n: number) => Array.from({ length: n }, (_, i) => ('name' in item ? { ...item, name: `${i}` } : item));
+          check(items(p.maxItems), true);
+          check(items(p.maxItems + 1), false);
         }
         // null: a PRACTICE has none (the schema's if / then).
         if (p.type && key !== 'timeLimitMinutes') check(null, p.type.includes('null'));

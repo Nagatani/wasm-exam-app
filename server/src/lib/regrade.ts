@@ -6,7 +6,7 @@ import { resultsToStore } from './execution.ts';
 import { isRegradeTarget, isStale } from './practiceRegrade.ts';
 import { taskWithTestCases, type TaskWithTestCases } from './taskQueries.ts';
 import { HttpError, notFound } from './http.ts';
-import { judgeInputFromContainer } from './judgeInput.ts';
+import { judgeInputFromContainer, judgeTests } from './judgeInput.ts';
 import { JudgeRejectedError, runOnJudge } from './judgeClient.ts';
 import { withJudgeCapacity } from './executionQueue.ts';
 import { judgeSubmission } from './judge.ts';
@@ -166,12 +166,7 @@ async function withRetries<T>(work: () => Promise<T>): Promise<T> {
 
 // In the language the submission was written in, against the task as it is.
 async function judgeAgain(task: TaskWithTestCases, sub: Pick<Submission, 'language' | 'code'>) {
-  const tests = task.testCases.map((tc) => ({
-    id: tc.id,
-    stdin: tc.input,
-    timeLimitMs: tc.timeLimitMs,
-    memoryLimitMb: tc.memoryLimitMb,
-  }));
+  const tests = judgeTests(task.testCases);
   const jr = await withJudgeCapacity(() => runOnJudge({ language: sub.language, code: sub.code, tests }));
   return judgeSubmission(
     task.testCases,

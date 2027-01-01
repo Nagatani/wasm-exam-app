@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { sql } from './db.ts';
 import type { Solution } from './dbTypes.ts';
 import { taskWithChildren, type TaskWithTestCases } from './taskQueries.ts';
+import { sameFiles, type TaskFile } from '../../../shared/taskFiles.js';
 import { notFound } from './http.ts';
 
 // 解答例の検証 runs in the teacher's browser (Java: check-solution, whose
@@ -18,7 +19,15 @@ function solutionCheckKey(task: TaskWithTestCases, code: string): string {
     task.language,
     task.comparisonMode,
     task.floatTolerance,
-    cases.map((tc) => [tc.id, tc.input, tc.expectedOutput, tc.timeLimitMs, tc.memoryLimitMb]),
+    cases.map((tc) => [
+      tc.id,
+      tc.input,
+      tc.expectedOutput,
+      tc.timeLimitMs,
+      tc.memoryLimitMb,
+      // Only where there are any: results stored before files existed stay valid.
+      ...(tc.files.length + tc.expectedFiles.length > 0 ? [tc.files, tc.expectedFiles] : []),
+    ]),
   ];
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
@@ -28,7 +37,14 @@ export interface SolutionCheckReport {
   comparisonMode: string;
   floatTolerance: number;
   // With the texts it ran against: they may have been edited since.
-  cases: { id: string; input: string; expectedOutput: string; passed: boolean }[];
+  cases: {
+    id: string;
+    input: string;
+    expectedOutput: string;
+    files: TaskFile[];
+    expectedFiles: TaskFile[];
+    passed: boolean;
+  }[];
 }
 
 /**
@@ -49,7 +65,12 @@ export async function recordSolutionCheck(taskId: string, report: SolutionCheckR
     reported.size !== task.testCases.length ||
     !task.testCases.every((tc) => {
       const c = reported.get(tc.id);
-      return c?.input === tc.input && c.expectedOutput === tc.expectedOutput;
+      return (
+        c?.input === tc.input &&
+        c.expectedOutput === tc.expectedOutput &&
+        sameFiles(c.files, tc.files) &&
+        sameFiles(c.expectedFiles, tc.expectedFiles)
+      );
     })
   ) {
     return false;

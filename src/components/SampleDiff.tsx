@@ -9,6 +9,7 @@ import { outputLines } from '../lib/outputLines';
 interface SampleDiffProps {
   expected: string;
   actual: string;
+  expectedLabel?: string;
   actualLabel?: string;
 }
 
@@ -64,6 +65,7 @@ function Column({
 export function SampleDiff({
   expected,
   actual,
+  expectedLabel = '期待される出力',
   actualLabel = 'あなたの出力',
 }: SampleDiffProps) {
   const expectedLines = outputLines(expected);
@@ -78,7 +80,7 @@ export function SampleDiff({
         </p>
       )}
       <div className="space-y-1.5">
-        <Column label="期待される出力" lines={expectedLines} otherLines={actualLines} />
+        <Column label={expectedLabel} lines={expectedLines} otherLines={actualLines} />
         <Column label={actualLabel} lines={actualLines} otherLines={expectedLines} />
       </div>
       <p className="text-muted">※ 先頭・末尾の空白だけの違いは判定では無視されます。</p>

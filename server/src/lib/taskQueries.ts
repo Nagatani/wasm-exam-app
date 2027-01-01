@@ -128,6 +128,8 @@ export function taskContent(task: TaskWithChildren): TaskContent {
       order: tc.order,
       timeLimitMs: tc.timeLimitMs,
       memoryLimitMb: tc.memoryLimitMb,
+      files: tc.files,
+      expectedFiles: tc.expectedFiles,
     })),
     solutions: task.solutions.map((s) => ({ language: s.language, code: s.code })),
     wrongAnswers: task.wrongAnswers.map(({ note, code }) => ({ note, code })),

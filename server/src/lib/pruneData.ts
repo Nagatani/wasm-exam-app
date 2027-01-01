@@ -4,7 +4,7 @@ import { sql, type Db } from './db.ts';
 // no longer needed once its grades are settled. Accounts, submitted code,
 // verdicts, scores and the audit history are never touched.
 
-/** Stands in for the removed output of a passed test (it equalled the expected one). */
+/** Stands in for the removed output (and files) of a passed test (it equalled the expected one). */
 export const PRUNED_OUTPUT = '（保管期間を過ぎたため削除しました）';
 
 export interface PruneCount {
@@ -15,13 +15,13 @@ export interface PruneCount {
 // Rows holding a passed test's output longer than what replaces it.
 const hasPassedOutput = (db: Db, column = 'results') => db`EXISTS (
   SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(${db(column)}) WHEN 'array' THEN ${db(column)} ELSE '[]' END) r
-  WHERE r->>'status' = 'AC' AND length(r->>'actualOutput') > ${PRUNED_OUTPUT.length})`;
+  WHERE r->>'status' = 'AC' AND (length(r->>'actualOutput') > ${PRUNED_OUTPUT.length} OR r ? 'files'))`;
 
 // The column without them; unchanged when it has none.
 const withoutPassedOutput = (db: Db, column = 'results') => db`CASE WHEN ${hasPassedOutput(db, column)} THEN (
   SELECT jsonb_agg(
-    CASE WHEN r->>'status' = 'AC' AND length(r->>'actualOutput') > ${PRUNED_OUTPUT.length}
-      THEN jsonb_set(r, '{actualOutput}', to_jsonb(${PRUNED_OUTPUT}::text)) ELSE r END ORDER BY n)
+    CASE WHEN r->>'status' = 'AC' AND (length(r->>'actualOutput') > ${PRUNED_OUTPUT.length} OR r ? 'files')
+      THEN jsonb_set(r, '{actualOutput}', to_jsonb(${PRUNED_OUTPUT}::text)) - 'files' ELSE r END ORDER BY n)
   FROM jsonb_array_elements(${db(column)}) WITH ORDINALITY AS e(r, n)) ELSE ${db(column)} END`;
 
 /** Counts what is older than `before`; with `apply`, removes it, all or nothing. */

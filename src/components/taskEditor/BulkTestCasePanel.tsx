@@ -1,3 +1,4 @@
+import { withFiles } from '../../../shared/taskFiles.js';
 import { useEffect, useRef, useState } from 'react';
 import type { TestCase } from '../../types/exam';
 import { FileLoadButton } from '../FileLoadButton';
@@ -78,6 +79,7 @@ export function BulkTestCasePanel({
   // The standard format reads anything as test cases, also a pasted JSON.
   const guessed = format === 'standard' ? guessFormat(text) : 'standard';
   const sampleCount = parsedCases.filter((c) => c.isSample).length;
+  const someFiles = existingCases.some((c) => c.files.length + c.expectedFiles.length > 0);
   const previewRows = parsedCases.slice(0, 5);
   const safeBaseName = (taskTitle.trim() || 'test-cases').replace(/[\\/:*?"<>|]/g, '_');
 
@@ -126,6 +128,12 @@ export function BulkTestCasePanel({
         </div>
       </div>
 
+      {someFiles && (
+        <p className="mb-2 text-xs text-warning">
+          CSV には、テストケースの入力ファイルと期待するファイルが入りません。JSON を使ってください。
+        </p>
+      )}
+
       {format === 'standard' ? (
         <>
           <p className="mb-1 text-xs text-muted">
@@ -147,7 +155,8 @@ export function BulkTestCasePanel({
         <p className="mb-2 text-xs text-muted">
           <code>{`[{ "input": "...", "expectedOutput": "...", "isSample": true }]`}</code> 形式の JSON
           配列（または <code>testCases</code> 配列を含むオブジェクト）を読み込めます。
-          {withLimits && 'timeLimitMs・memoryLimitMb があれば、時間・メモリの制限も読み込みます。'}
+          {withLimits &&
+            'timeLimitMs・memoryLimitMb（時間・メモリの制限）と files・expectedFiles（入力ファイル・期待するファイル）があれば、それも読み込みます。'}
         </p>
       )}
 
@@ -225,11 +234,11 @@ export function BulkTestCasePanel({
                         )}
                       </td>
                       <td className="max-w-xs py-1 pr-2">
-                        <pre className="whitespace-pre-wrap break-words">{c.input || '(空)'}</pre>
+                        <pre className="whitespace-pre-wrap break-words">{withFiles(c.input, c.files) || '(空)'}</pre>
                       </td>
                       <td className="max-w-xs py-1">
                         <pre className="whitespace-pre-wrap break-words">
-                          {c.expectedOutput || '(空)'}
+                          {withFiles(c.expectedOutput, c.expectedFiles) || '(空)'}
                         </pre>
                       </td>
                     </tr>

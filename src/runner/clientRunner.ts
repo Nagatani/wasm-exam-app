@@ -5,6 +5,8 @@ import { prepareJs, runJsOnce, stopJsRun } from './jsRunner';
 import { preparePy, prewarmPyRunner, pyRunnerState, runPyOnce, stopPyRun } from './pyRunner';
 import { prewarmJavaRunner, runJavaOnce, stopJavaRun } from './javaRunner';
 import type { WrittenFiles } from './writtenFiles';
+import type { RunnableTestCase } from '../lib/runnableTestCase';
+import type { ProducedFile, TaskFile } from '../../shared/taskFiles.js';
 import {
   OUTPUT_LIMIT_MESSAGE,
   capOutput,
@@ -48,11 +50,6 @@ export interface ClientExecResult {
 }
 
 const MAX_RUNTIME_STDERR_CHARS = 2000;
-
-interface RunnableTestCase {
-  id: string;
-  input: string;
-}
 
 export function prewarmClientRunner(language: Language): void {
   if (language === 'C') prewarmCRunner();
@@ -108,14 +105,14 @@ export async function runClientSide(
   const runtimeStderr: Record<string, string> = {};
   const writtenFiles: Record<string, WrittenFiles> = {};
   for (const o of result.outcomes) {
-    if (o.files) writtenFiles[o.testCaseId] = o.files;
+    if (o.written) writtenFiles[o.testCaseId] = o.written;
     if (o.stage !== 'success' && o.stderr.trim() !== '') {
       runtimeStderr[o.testCaseId] = o.stderr.slice(0, MAX_RUNTIME_STDERR_CHARS);
     }
   }
   return {
     ...result,
-    outcomes: result.outcomes.map(({ stderr: _stderr, files: _files, ...outcome }) => outcome),
+    outcomes: result.outcomes.map(({ stderr: _stderr, written: _written, ...outcome }) => outcome),
     runtimeStderr,
     writtenFiles,
   };
@@ -135,9 +132,11 @@ export async function runClientCustomInput(
   input: string,
   onProgress: (progress: ClientProgress) => void,
   signal?: AbortSignal,
+  // Java: in the program's folder when it starts.
+  files?: readonly TaskFile[],
 ): Promise<CustomRunResult> {
   const result = await stoppable(language, signal, () =>
-    executeClientSide(language, source, [{ id: 'custom', input }], onProgress, signal),
+    executeClientSide(language, source, [{ id: 'custom', input, files }], onProgress, signal),
   );
   return {
     compileFailed: result.compileFailed,
@@ -146,7 +145,7 @@ export async function runClientCustomInput(
   };
 }
 
-export type ClientOutcome = JudgeOutcome & { stderr: string; files?: WrittenFiles | null };
+export type ClientOutcome = JudgeOutcome & { stderr: string; written?: WrittenFiles | null };
 
 async function executeClientSide(
   language: Language,
@@ -174,7 +173,7 @@ async function executeClientSide(
   };
   const record = (
     id: string,
-    r: { ok: boolean; timedOut: boolean; stdout: string; stderr?: string; oom?: boolean; files?: WrittenFiles | null },
+    r: { ok: boolean; timedOut: boolean; stdout: string; stderr?: string; oom?: boolean; files?: WrittenFiles | null; produced?: ProducedFile[] },
     timeMs: number,
   ) => {
     const stage: JudgeOutcome['stage'] = r.timedOut
@@ -193,11 +192,19 @@ async function executeClientSide(
         stdout: capOutput(stdout),
         stderr: `${r.stderr ?? ''}${r.stderr ? '\n' : ''}${OUTPUT_LIMIT_MESSAGE}`,
         timeMs,
-        files: r.files,
+        written: r.files,
       });
       return;
     }
-    outcomes.push({ testCaseId: id, stage, stdout, stderr: r.stderr ?? '', timeMs, files: r.files });
+    outcomes.push({
+      testCaseId: id,
+      stage,
+      stdout,
+      stderr: r.stderr ?? '',
+      timeMs,
+      written: r.files,
+      ...(r.produced && r.produced.length > 0 && { files: r.produced }),
+    });
   };
 
   if (language === 'C') {
@@ -245,7 +252,7 @@ async function executeClientSide(
     // compile error shows up on the first.
     for (const [index, tc] of testCases.entries()) {
       onProgress({ phase: 'running', current: index + 1, total });
-      const [result, ms] = await timed(() => runJavaOnce(source, tc.input));
+      const [result, ms] = await timed(() => runJavaOnce(source, tc));
       if (result.kind === 'compile_error') {
         return { compileFailed: true, compileStderr: result.stderr, outcomes: [] };
       }

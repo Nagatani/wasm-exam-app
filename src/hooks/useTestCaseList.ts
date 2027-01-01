@@ -73,6 +73,8 @@ export function useTestCaseList(task: TaskDetail | null, setTask: Dispatch<SetSt
       order: task.testCases.length,
       timeLimitMs: JAVA_TIME_LIMIT_MS.default,
       memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+      files: [],
+      expectedFiles: [],
     };
     setNewCases((prev) => [...prev, { blank, initialInput }]);
     setAddedCaseId(id);
@@ -160,12 +162,8 @@ export function useTestCaseList(task: TaskDetail | null, setTask: Dispatch<SetSt
   async function handleDuplicateTestCase(payload: TestCaseDuplicatePayload) {
     if (!task) return;
     const { testCase } = await createTestCase(task.id, {
-      input: payload.input,
-      expectedOutput: payload.expectedOutput,
-      isSample: payload.isSample,
+      ...payload,
       order: task.testCases.length,
-      timeLimitMs: payload.timeLimitMs,
-      memoryLimitMb: payload.memoryLimitMb,
     });
     setAddedCaseId(testCase.id);
     setTask((prev) => (prev ? { ...prev, testCases: [...prev.testCases, testCase] } : prev));

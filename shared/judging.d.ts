@@ -1,6 +1,8 @@
 // Types for judging.js (compareOutput, judgeSubmission), plus the judging wire types the server sends and the
 // frontend reads. The unions equal the database enums (server/test/integration/schema.test.ts).
 
+import type { ProducedFile, TaskFile } from './taskFiles.js';
+
 export type Language = 'C' | 'JAVA' | 'JS' | 'TS' | 'PYTHON';
 
 export type ComparisonMode =
@@ -17,6 +19,17 @@ export interface Comparison {
 }
 
 export declare function compareOutput(expected: string, actual: string, cmp: Comparison): boolean;
+
+// An expected file as the program left it (null = it didn't write it).
+export interface FileResult extends ProducedFile {
+  ok: boolean;
+}
+
+export declare function compareFiles(
+  expectedFiles: readonly TaskFile[],
+  produced: readonly ProducedFile[] | undefined,
+  comparison: Comparison,
+): FileResult[];
 
 // Per-test verdict. RE exists only per test; it rolls into an overall WA.
 export type PerTestCaseStatus = 'AC' | 'WA' | 'RE' | 'TLE' | 'MLE';
@@ -42,6 +55,9 @@ export interface PerTestCaseResult {
   // An RE that may be the judge's fault, not the program's: it was killed from
   // outside (out of memory), also when run again. Shown to teachers.
   killed?: boolean;
+  // The expected files as the program left them; only for a test case that
+  // has any, when the program finished.
+  files?: FileResult[];
 }
 
 // What a runner reports for one test case (browser or judge) — never a verdict.
@@ -60,6 +76,8 @@ export interface ClientTestCaseOutcome {
   // client-exec languages it's self-reported by the browser, same trust level
   // as stdout.
   timeMs?: number;
+  // The files the test case expects, as the program left them.
+  files?: ProducedFile[];
 }
 
 export interface JudgeInput {
@@ -77,6 +95,7 @@ export interface JudgeableTestCase {
   id: string;
   expectedOutput: string;
   isSample: boolean;
+  expectedFiles?: readonly TaskFile[];
 }
 
 export declare function judgeSubmission(

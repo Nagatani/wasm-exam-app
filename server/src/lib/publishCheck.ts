@@ -12,6 +12,7 @@ import { OUTPUT_LIMIT_BYTES, outputBytes } from '../../../judge/runner/shared/ou
 import { MAX_TASK_INPUT_BYTES } from '../../../judge/runner/shared/limits.js';
 import { TASK_INPUT_LIMIT_TEXT, testInputBytes } from './judgeLimits.ts';
 import { SCAFFOLD_TODO_MARK, countScaffoldTodos } from '../../../shared/scaffold.js';
+import { FILE_LANGUAGES } from '../../../shared/taskFiles.js';
 import { examObjectives } from './examObjectives.ts';
 import { weakGrading } from './weakGrading.ts';
 import { currentSolutionCheck } from './solutionCheck.ts';
@@ -120,30 +121,28 @@ export async function getPublishIssues(examId: string): Promise<PublishIssue[]> 
       });
     }
     // Imported or saved before the limit was checked on save.
-    if (testInputBytes(t.testCases.map((tc) => tc.input)) > MAX_TASK_INPUT_BYTES) {
+    if (testInputBytes(t.testCases) > MAX_TASK_INPUT_BYTES) {
       issues.push({
         level: 'error',
         taskId: t.id,
         message: `${label}: テストケースの入力が大きすぎて採点できません（${TASK_INPUT_LIMIT_TEXT}）。`,
       });
     }
-    if (t.testCases.some((tc) => tc.expectedOutput.trim() === '')) {
+    if (!FILE_LANGUAGES.includes(t.language) && t.testCases.some((tc) => tc.files.length + tc.expectedFiles.length > 0)) {
+      issues.push({
+        level: 'error',
+        taskId: t.id,
+        message: `${label}: テストケースにファイルがありますが、ファイルを使えるのは Java の問題だけです。`,
+      });
+    }
+    if (t.testCases.some((tc) => tc.expectedOutput.trim() === '' && tc.expectedFiles.length === 0)) {
       issues.push({
         level: 'warn',
         taskId: t.id,
         message: `${label}: 期待される出力が空のテストケースがあります。`,
       });
     }
-    const seenInputs = new Set<string>();
-    let hasDuplicateInput = false;
-    for (const tc of t.testCases) {
-      if (seenInputs.has(tc.input)) {
-        hasDuplicateInput = true;
-        break;
-      }
-      seenInputs.add(tc.input);
-    }
-    if (hasDuplicateInput) {
+    if (new Set(t.testCases.map((tc) => JSON.stringify([tc.input, tc.files]))).size < t.testCases.length) {
       issues.push({
         level: 'warn',
         taskId: t.id,

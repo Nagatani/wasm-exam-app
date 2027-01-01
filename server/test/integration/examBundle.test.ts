@@ -28,6 +28,9 @@ async function setup() {
     tags: ['基礎'], isPublic: true, aiHintEnabled: true, aiHintMaxStage: 3, explanationMarkdown: '解説', solutionAfterSolved: true,
     objectiveId: objectives[0].id,
   });
+  await teacher.patch(`/api/test-cases/${a.testCaseIds[0]}`, {
+    files: [{ name: 'in.txt', content: '1\n' }], expectedFiles: [{ name: 'out/a.txt', content: '2\n' }],
+  });
   await teacher.put(`/api/tasks/${a.id}/solutions/js`, { code: 'print(1)' });
   await teacher.put(`/api/tasks/${a.id}/wrong-answers`, { wrongAnswers: [{ note: '境界', code: 'print(2)' }] });
   const practice = await createExam(teacher, { title: '第1回演習', mode: 'PRACTICE' });

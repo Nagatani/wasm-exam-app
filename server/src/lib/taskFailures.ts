@@ -1,6 +1,7 @@
 import { sql } from './db.ts';
-import type { Exam, SubmissionStatus } from './dbTypes.ts';
+import type { Exam, SubmissionStatus, TestCase } from './dbTypes.ts';
 import { listedStudents } from './audience.ts';
+import { withFiles } from '../../../shared/taskFiles.js';
 import { notFound } from './http.ts';
 import type * as Api from '../../../shared/apiTypes.js';
 
@@ -17,10 +18,15 @@ export async function getTaskFailures(examId: string, taskId: string): Promise<A
   const [exam] = await sql<Exam[]>`
     SELECT e.* FROM exams e JOIN tasks t ON t."examId" = e.id WHERE e.id = ${examId} AND t.id = ${taskId}`;
   if (!exam) throw notFound('問題が見つかりません。');
-  const testCases = await sql<{ id: string; order: number; isSample: boolean; input: string; expectedOutput: string }[]>`
-    SELECT id, "order", "isSample", left(input, ${OUTPUT_CHARS}) AS input,
-      left("expectedOutput", ${OUTPUT_CHARS}) AS "expectedOutput"
+  const rows = await sql<Pick<TestCase, 'id' | 'order' | 'isSample' | 'input' | 'expectedOutput' | 'files' | 'expectedFiles'>[]>`
+    SELECT id, "order", "isSample", input, "expectedOutput", files, "expectedFiles"
     FROM test_cases WHERE "taskId" = ${taskId} ORDER BY "order", id`;
+  // The files below the text, as in `outputs`.
+  const testCases = rows.map(({ files, expectedFiles, ...tc }) => ({
+    ...tc,
+    input: withFiles(tc.input, files).slice(0, OUTPUT_CHARS),
+    expectedOutput: withFiles(tc.expectedOutput, expectedFiles).slice(0, OUTPUT_CHARS),
+  }));
   const students = (await listedStudents(sql, exam)).filter((s) => s.enrolled).map((s) => s.id);
   if (students.length === 0) {
     return { verdicts: [], testCases: testCases.map((tc) => ({ ...tc, ...NOTHING })) };
@@ -46,7 +52,12 @@ export async function getTaskFailures(examId: string, taskId: string): Promise<A
           ) a ON a.id = s."attemptId"
           WHERE s."taskId" = ${taskId}`;
   const results = sql`
-    SELECT j."studentId", r->>'testCaseId' AS id, r->>'status' AS status, r->>'actualOutput' AS output
+    SELECT j."studentId", r->>'testCaseId' AS id, r->>'status' AS status,
+      -- Files as withFiles() writes them.
+      CASE WHEN r ? 'files' THEN concat_ws(E'\\n', NULLIF(rtrim(r->>'actualOutput', E'\\n'), ''),
+        (SELECT string_agg('【ファイル ' || (f->>'name') || E'】\\n' || COALESCE(f->>'content', '（作られていません）'), E'\\n' ORDER BY n)
+          FROM jsonb_array_elements(r->'files') WITH ORDINALITY AS e(f, n)))
+      ELSE r->>'actualOutput' END AS output
     FROM (${judged}) j, jsonb_array_elements(j.results) r`;
 
   const [verdicts, statuses, outputs] = await Promise.all([

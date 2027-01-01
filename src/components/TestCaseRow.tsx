@@ -8,6 +8,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { MenuButton } from './MenuButton';
 import { MoreIcon } from './layout/icons';
 import type { TestCase } from '../types/exam';
+import { FileListEditor } from './FileListEditor';
+import { sameFiles, type TaskFile } from '../../shared/taskFiles.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
 
 export interface TestCaseRowHandle {
@@ -23,6 +25,8 @@ export interface TestCaseDuplicatePayload {
   isSample: boolean;
   timeLimitMs: number;
   memoryLimitMb: number;
+  files: TaskFile[];
+  expectedFiles: TaskFile[];
 }
 
 const fieldClass =
@@ -57,6 +61,8 @@ interface TestCaseRowProps {
   // Only Java actually honours per-test time/memory limits on the judge —
   // C/JS/TS/Python use fixed limits equal to the browser's.
   showLimits: boolean;
+  // Input / expected files: Java tasks. A row that has some always shows them.
+  allowFiles: boolean;
   // "テストケース 3" — the row's heading.
   label: string;
   // The drag handle, drawn before the label, and the ▲▼ buttons, drawn
@@ -79,6 +85,7 @@ export function TestCaseRow({
   onDuplicate,
   onDirtyChange,
   showLimits,
+  allowFiles,
   label,
   leading,
   reorder,
@@ -91,6 +98,8 @@ export function TestCaseRow({
   const [isSample, setIsSample] = useState(testCase.isSample);
   const [timeLimitMs, setTimeLimitMs] = useState(testCase.timeLimitMs);
   const [memoryLimitMb, setMemoryLimitMb] = useState(testCase.memoryLimitMb);
+  const [files, setFiles] = useState(testCase.files);
+  const [expectedFiles, setExpectedFiles] = useState(testCase.expectedFiles);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [saving, setSaving] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -108,6 +117,8 @@ export function TestCaseRow({
     if (isSample === base.isSample) setIsSample(testCase.isSample);
     if (timeLimitMs === base.timeLimitMs) setTimeLimitMs(testCase.timeLimitMs);
     if (memoryLimitMb === base.memoryLimitMb) setMemoryLimitMb(testCase.memoryLimitMb);
+    if (sameFiles(files, base.files)) setFiles(testCase.files);
+    if (sameFiles(expectedFiles, base.expectedFiles)) setExpectedFiles(testCase.expectedFiles);
   }
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -121,7 +132,9 @@ export function TestCaseRow({
     expectedOutput !== testCase.expectedOutput ||
     isSample !== testCase.isSample ||
     timeLimitMs !== testCase.timeLimitMs ||
-    memoryLimitMb !== testCase.memoryLimitMb;
+    memoryLimitMb !== testCase.memoryLimitMb ||
+    !sameFiles(files, testCase.files) ||
+    !sameFiles(expectedFiles, testCase.expectedFiles);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -137,7 +150,7 @@ export function TestCaseRow({
   // `saved`: what the server is taken to hold; `values`: what to save.
   async function saveRow(
     saved = testCase,
-    values = { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb },
+    values = { input, expectedOutput, isSample, timeLimitMs, memoryLimitMb, files, expectedFiles },
   ): Promise<TestCase | null> {
     if (saved === testCase && !dirty) return null;
     setSaving(true);
@@ -159,6 +172,8 @@ export function TestCaseRow({
         setIsSample(kept.isSample);
         setTimeLimitMs(kept.timeLimitMs);
         setMemoryLimitMb(kept.memoryLimitMb);
+        setFiles(kept.files);
+        setExpectedFiles(kept.expectedFiles);
         return await saveRow({ ...saved, ...(answer.current as Partial<TestCase>) }, kept);
       }
       setSaveError(err instanceof ApiError ? err.message : '保存に失敗しました。');
@@ -187,6 +202,8 @@ export function TestCaseRow({
         isSample,
         timeLimitMs,
         memoryLimitMb,
+        files,
+        expectedFiles,
       });
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : '複製に失敗しました。');
@@ -236,6 +253,7 @@ export function TestCaseRow({
         {collapsed ? (
           <span className="tc-row__summary">
             入力: {summarizeValue(input)} ／ 期待: {summarizeValue(expectedOutput)}
+            {files.length + expectedFiles.length > 0 && ` ／ ファイル: ${[...files, ...expectedFiles].map((f) => f.name).join('、')}`}
           </span>
         ) : (
           <span className="flex-1" />
@@ -295,6 +313,22 @@ export function TestCaseRow({
               />
             </div>
           </div>
+          {(allowFiles || files.length + expectedFiles.length > 0) && (
+            <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <FileListEditor label="入力ファイル" files={files} onChange={setFiles} addLabel="+ 入力ファイルを追加" />
+              <FileListEditor
+                label="期待するファイル"
+                files={expectedFiles}
+                onChange={setExpectedFiles}
+                addLabel="+ 期待するファイルを追加"
+              />
+              {!allowFiles && (
+                <p className="text-xs text-danger md:col-span-2">
+                  ファイルを使えるのは Java の問題だけです。この言語では採点できないため、削除してください。
+                </p>
+              )}
+            </div>
+          )}
           {showLimits && (
             <div className="mb-2 flex flex-wrap items-end gap-4">
               <div>

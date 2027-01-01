@@ -20,6 +20,8 @@ const FIELD_LABEL: Record<string, string> = {
   exam: '試験の設定（exam）',
   input: '入力（input）',
   expectedOutput: '期待される出力（expectedOutput）',
+  files: '入力ファイル（files）',
+  expectedFiles: '期待するファイル（expectedFiles）',
   timeLimitMinutes: '制限時間（timeLimitMinutes）',
   exams: '試験・演習（exams）',
   opensAt: '公開開始日時（opensAt）',

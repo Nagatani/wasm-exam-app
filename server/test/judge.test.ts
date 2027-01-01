@@ -100,6 +100,27 @@ describe('judgeSubmission: overall status', () => {
   });
 });
 
+describe('judgeSubmission: expected files', () => {
+  const testCases = [{ id: 't', expectedOutput: 'ok', isSample: false, expectedFiles: [{ name: 'a', content: '1\n2\n' }, { name: 'b', content: '' }] }];
+  const run = (files: { name: string; content: string | null }[] | undefined, stdout = 'ok', cmp = EXACT) =>
+    judgeSubmission(testCases, 10, { compileFailed: false, outcomes: [{ testCaseId: 't', stage: 'success', stdout, files }] }, cmp);
+
+  it('the output and every file must match, by the comparison of the task', () => {
+    expect(run([{ name: 'a', content: '1\r\n2' }, { name: 'b', content: '\n' }])).toMatchObject({ overallStatus: 'AC', score: 10 });
+    expect(run([{ name: 'a', content: '1\n3' }, { name: 'b', content: '' }]).results[0]).toMatchObject({
+      status: 'WA', hint: 'ファイル「a」の内容が違います。', files: [{ name: 'a', content: '1\n3', ok: false }, { ok: true }],
+    });
+    expect(run([{ name: 'a', content: '1.0000000001 2' }, { name: 'b', content: '' }], 'ok', { mode: 'FLOAT', floatTolerance: 1e-6 }).overallStatus).toBe('AC');
+    expect(run([{ name: 'a', content: '1\n2' }, { name: 'b', content: '' }], 'no').results[0]!.status).toBe('WA');
+  });
+
+  it('a missing file is never right, even where an empty one is expected', () => {
+    expect(run([{ name: 'a', content: '1\n2' }, { name: 'b', content: null }]).results[0]!.hint).toBe('ファイル「b」が作られていません。');
+    expect(run(undefined).results[0]!.hint).toBe('ファイル「a」が作られていません。');
+    expect(run([{ name: 'a', content: 'x'.repeat(OUTPUT_LIMIT_BYTES + 1) }, { name: 'b', content: '' }]).results[0]!.hint).toContain('大きすぎ');
+  });
+});
+
 describe('judgeSubmission: output limit', () => {
   it('an output past the shared limit is RE, never compared', () => {
     const long = 'ok' + ' '.repeat(OUTPUT_LIMIT_BYTES); // would match "ok" after trimming

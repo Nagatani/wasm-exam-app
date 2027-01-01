@@ -19,6 +19,8 @@ export interface FakeProgram {
   stage?: 'tle' | 'mle' | 're';
   // stderr of every test case.
   err?: string;
+  // The files it leaves, by name.
+  files?: Record<string, string>;
 }
 
 const PREFIX = '//fake-judge ';
@@ -39,7 +41,7 @@ function parseProgram(code: string): FakeProgram {
 interface RunRequest {
   language?: string;
   code: string;
-  tests: Array<{ id: string; stdin: string }>;
+  tests: Array<{ id: string; stdin: string; files?: { name: string; content: string }[]; collect?: string[] }>;
 }
 
 function run(req: RunRequest) {
@@ -55,6 +57,7 @@ function run(req: RunRequest) {
       timedOut: p.stage === 'tle',
       oom: p.stage === 'mle',
       timeMs: 1,
+      ...(t.collect && { files: t.collect.map((name) => ({ name, content: p.files?.[name] ?? null })) }),
     })),
   };
 }

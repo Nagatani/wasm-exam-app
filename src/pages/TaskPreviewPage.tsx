@@ -1,3 +1,4 @@
+import type { TaskFile } from '../../shared/taskFiles.js';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from '../lib/router';
 import { useParams } from '../lib/routerContext';
@@ -64,11 +65,14 @@ export function TaskPreviewPage() {
 
   const run = useCodeRun(taskId ?? '');
   const [customInput, setCustomInput] = useState('');
+  // null: the first sample's input files.
+  const [customFiles, setCustomFiles] = useState<TaskFile[] | null>(null);
   const [customRunning, setCustomRunning] = useState(false);
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
 
   useOnChange(taskId, () => {
     setCustomInput('');
+    setCustomFiles(null);
     setCustomFocusSignal(0);
     setLoading(true);
     setError(null);
@@ -218,9 +222,10 @@ export function TaskPreviewPage() {
             samples={sampleTestCases}
             onTryInput={
               languageRunnable
-                ? (input) => {
+                ? ({ input, files }) => {
                     taskLayout.showPanel('right');
                     setCustomInput(input);
+                    setCustomFiles(files);
                     setCustomFocusSignal((n) => n + 1);
                   }
                 : undefined
@@ -361,6 +366,8 @@ export function TaskPreviewPage() {
                 code={code}
                 input={customInput}
                 onInputChange={setCustomInput}
+                files={customFiles ?? sampleTestCases[0]?.files ?? []}
+                onFilesChange={setCustomFiles}
                 disabled={run.running}
                 onBusyChange={setCustomRunning}
                 focusSignal={customFocusSignal}

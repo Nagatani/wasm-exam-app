@@ -6,6 +6,7 @@ import {
   type CustomRunResult,
 } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
+import type { TaskFile } from '../../shared/taskFiles.js';
 import { CustomRunOutput } from './CustomRunOutput';
 import { useOnChange } from '../hooks/useOnChange';
 import { ErrorText } from './ErrorText';
@@ -22,6 +23,10 @@ interface CustomInputRunnerProps {
   code: string;
   input: string;
   onInputChange: (input: string) => void;
+  // Java: the input files of the sample the input came from, editable here
+  // (so a program reading a file can be tried with other contents).
+  files: TaskFile[];
+  onFilesChange: (files: TaskFile[]) => void;
   // True while the page's own run/save/submit is in flight — the runtimes
   // (one clang, one Pyodide worker) are shared, so runs never overlap.
   disabled: boolean;
@@ -36,6 +41,8 @@ export function CustomInputRunner({
   code,
   input,
   onInputChange,
+  files,
+  onFilesChange,
   disabled,
   onBusyChange,
   focusSignal,
@@ -66,7 +73,7 @@ export function CustomInputRunner({
     setResult(null);
     setError(null);
     try {
-      setResult(await runClientCustomInput(language, code, input, setProgress, controller.signal));
+      setResult(await runClientCustomInput(language, code, input, setProgress, controller.signal, files));
     } catch (err) {
       if (!(err instanceof RunStoppedError) || !controller.signal.aborted) {
         setError(err instanceof Error ? err.message : '実行に失敗しました。');
@@ -109,6 +116,20 @@ export function CustomInputRunner({
             入力が空です。入力を読み込むプログラムは、何も読めずに止まったりエラーになったりします。
           </p>
         )}
+        {files.map((f, i) => (
+          <label key={f.name} className="block text-xs font-semibold text-muted">
+            入力ファイル <span className="font-mono">{f.name}</span>
+            <textarea
+              value={f.content}
+              onChange={(e) =>
+                onFilesChange(files.map((other, n) => (n === i ? { ...other, content: e.target.value } : other)))
+              }
+              rows={3}
+              spellCheck={false}
+              className="input input--surface mt-1 w-full resize-y font-mono text-xs p-2"
+            />
+          </label>
+        ))}
         <button
           type="button"
           onClick={() => void handleRun()}

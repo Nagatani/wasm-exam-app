@@ -90,7 +90,9 @@ function bodies(w: World): Record<string, unknown> {
   const run = { compileFailed: false, outcomes: [{ testCaseId: task.testCaseIds[0], stage: 'success', stdout: '3', timeMs: 1 }] };
   const practiceRun = { code: 'x', ...run, outcomes: outcomes(w.practice.tasks[0].testCaseIds, '3') };
   const activity = { events: [{ type: 'PASTE_EXTERNAL', ago: 5, chars: 3 }, { type: 'LEAVE', ago: 5, seconds: 3 }] };
-  const testCase = { input: '1', expectedOutput: '1', isSample: true, timeLimitMs: 2000, memoryLimitMb: 128, order: 3 };
+  const testCase = { input: '1', expectedOutput: '1', isSample: true, timeLimitMs: 2000, memoryLimitMb: 128, order: 3,
+    files: [{ name: 'a.txt', content: '1' }], expectedFiles: [{ name: 'b.txt', content: '2' }],
+  };
   const taskFields = {
     order: 1, title: 'T', statementMarkdown: 'S', starterCode: 'x', points: 5, comparisonMode: 'FLOAT', floatTolerance: 0.001,
     allowPartialCredit: true, tags: ['a'],

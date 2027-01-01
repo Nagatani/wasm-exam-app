@@ -6,6 +6,7 @@ import { judgeSubmission } from '../../shared/judging.js';
 import { runWeakTests } from './runWeakTests';
 import { previewDifference } from '../lib/javaPreviewCheck';
 import { isServerExec } from '../lib/language';
+import { runnableTestCase } from '../lib/runnableTestCase';
 import { runClientSide } from '../runner/clientRunner';
 import { checkSolution, reportSolutionCheck, type SolutionCheckResponse } from '../api/tasks';
 
@@ -39,7 +40,7 @@ async function previewWarning(
     const run = await runClientSide(
       task.language,
       code,
-      task.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+      task.testCases.map(runnableTestCase),
       () => {},
     );
     if (run.compileFailed) return '生徒の「実行」（ブラウザ内の簡易実行）では、コンパイルエラーになります。';
@@ -125,7 +126,7 @@ export function useBatchVerify() {
             : await runClientSide(
                 task.language,
                 task.solutionCode,
-                task.testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+                task.testCases.map(runnableTestCase),
                 () => {},
               );
           const run = onJudge ?? inBrowser!;
@@ -141,6 +142,8 @@ export function useBatchVerify() {
                 id: tc.id,
                 input: tc.input,
                 expectedOutput: tc.expectedOutput,
+                files: tc.files,
+                expectedFiles: tc.expectedFiles,
                 passed: passed(tc.id),
               })),
             });

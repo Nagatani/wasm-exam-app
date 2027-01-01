@@ -1,3 +1,5 @@
+import type { StudentTestCase } from '../types/student';
+import type { TaskFile } from '../../shared/taskFiles.js';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { nextTaskInOrder, nextUnsolvedTask } from '../lib/practiceNavigation';
 import { useNavigate, useParams } from '../lib/routerContext';
@@ -99,6 +101,8 @@ export function PracticeTaskPage() {
   const submitting = run.running && runKind === 'submit';
   // 自由入力で実行 (CustomInputRunner): kept per page visit, never saved.
   const [customInput, setCustomInput] = useState('');
+  // null: the first sample's input files.
+  const [customFiles, setCustomFiles] = useState<TaskFile[] | null>(null);
   const [customRunning, setCustomRunning] = useState(false);
   const [customFocusSignal, setCustomFocusSignal] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -169,6 +173,7 @@ export function PracticeTaskPage() {
   useOnChange(`${examId}/${taskId}`, () => {
     setLoading(true);
     setCustomInput('');
+    setCustomFiles(null);
     setLoadedSubmissions(null);
     setComments([]);
     setSubmissionsFailed(false);
@@ -363,8 +368,9 @@ export function PracticeTaskPage() {
   const latestSubmission = submissions[0];
   const canLoadLatest =
     latestSubmission !== undefined && !backup.pending && code === starterCode && latestSubmission.code !== starterCode;
-  const tryInCustomRunner = (input: string) => {
+  const tryInCustomRunner = ({ input, files }: StudentTestCase) => {
     setCustomInput(input);
+    setCustomFiles(files);
     setCustomFocusSignal((n) => n + 1);
   };
 
@@ -713,6 +719,8 @@ export function PracticeTaskPage() {
               code={code}
               input={customInput}
               onInputChange={setCustomInput}
+              files={customFiles ?? sampleTestCases[0]?.files ?? []}
+              onFilesChange={setCustomFiles}
               disabled={run.running}
               onBusyChange={setCustomRunning}
               focusSignal={customFocusSignal}

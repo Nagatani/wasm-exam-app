@@ -495,6 +495,29 @@ void main() throws Exception {
     expect(results.map((r) => r.stdout.trim())).toEqual(['false', 'false']);
   });
 
+  it('are in an otherwise empty folder with the test case’s own, and read back without following links', async () => {
+    const code = `import java.nio.file.*;
+void main() throws Exception {
+  IO.println(String.join(",", new java.io.File(".").list()));
+  var in = Files.readString(Path.of("data/in.txt"));
+  Files.writeString(Path.of("out.txt"), in.toUpperCase());
+  Files.createSymbolicLink(Path.of("link.txt"), Path.of("/etc/passwd"));
+  Files.createSymbolicLink(Path.of("etc"), Path.of("/etc"));
+  // None of this may get in the way of the next test case.
+  for (var f : new String[] { "data", ".", ".." }) { new java.io.File(f).setWritable(false); }
+}`;
+    const test = (id: string, content: string) => ({
+      id, stdin: '', timeLimitMs: 5_000, memoryLimitMb: 128,
+      files: [{ name: 'data/in.txt', content }], collect: ['out.txt', 'link.txt', 'etc/passwd', 'none'],
+    });
+    const { results } = await runOnJudge({ code, tests: [test('a', 'abc\n'), test('b', 'é')] });
+    const nothing = ['link.txt', 'etc/passwd', 'none'].map((name) => ({ name, content: null }));
+    expect(results.map((r) => [r.stdout, r.exitCode, r.files])).toEqual([
+      ['data\n', 0, [{ name: 'out.txt', content: 'ABC\n' }, ...nothing]],
+      ['data\n', 0, [{ name: 'out.txt', content: 'É' }, ...nothing]],
+    ]);
+  });
+
   it('too many of them end the program, and nobody else’s compile fails meanwhile', async () => {
     const filling = run(
       `import java.nio.file.*;

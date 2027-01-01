@@ -76,6 +76,22 @@ describe('buildStageContext', () => {
     assert.ok(!text.includes('HIDDEN_AC_IN'));
   });
 
+  it('files: a sample’s in full, a hidden test’s input files only', () => {
+    const base = ctx();
+    const file = (name: string, content: string) => [{ name, content }];
+    const withFiles = ctx({
+      testCases: [
+        { ...base.testCases![0], files: file('in.txt', 'SAMPLE_FILE'), expectedFiles: file('out.txt', 'SAMPLE_OUT') },
+        { ...base.testCases![1], files: file('in.txt', 'HIDDEN_FILE'), expectedFiles: file('out.txt', 'HIDDEN_OUT') },
+      ],
+    });
+    withFiles.verdict!.results[1].files = [{ name: 'out.txt', content: 'HIDDEN_WRITTEN', ok: false }];
+    assert.match(buildStageContext(1, withFiles), /【ファイル out\.txt】\nSAMPLE_OUT/);
+    const text = buildStageContext(3, withFiles);
+    for (const shown of ['SAMPLE_FILE', 'SAMPLE_OUT', 'HIDDEN_FILE']) assert.ok(text.includes(shown), shown);
+    for (const hidden of ['HIDDEN_OUT', 'HIDDEN_WRITTEN']) assert.ok(!text.includes(hidden), hidden);
+  });
+
   it('at most two hidden inputs, each cut when long', () => {
     const many = ctx({
       verdict: {

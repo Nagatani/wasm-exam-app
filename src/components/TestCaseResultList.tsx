@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { SampleBlock } from './SampleCaseList';
+import { FileDiffs } from './FileDiffs';
 import { SampleDiff } from './SampleDiff';
 import { statusGlyph, statusLabel, statusName, statusTextColor } from '../lib/status';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
@@ -103,6 +104,9 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr, writtenF
             {tc.isSample && result && (
               <div className="space-y-1.5 font-mono text-muted">
                 <SampleBlock label="入力" text={tc.input} />
+                {tc.files.map((f) => (
+                  <SampleBlock key={f.name} label={`入力ファイル ${f.name}`} text={f.content} />
+                ))}
                 {result.status === 'AC' ? (
                   <SampleBlock label="出力" text={result.actualOutput} />
                 ) : result.status === 'RE' || result.status === 'TLE' || result.status === 'MLE' ? (
@@ -119,6 +123,13 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr, writtenF
                 ) : (
                   <SampleDiff expected={tc.expectedOutput ?? ''} actual={result.actualOutput} />
                 )}
+                <FileDiffs
+                  files={result.files?.map((f) => ({
+                    ...f,
+                    expected: tc.expectedFiles.find((e) => e.name === f.name)?.content ?? '',
+                  }))}
+                  actualLabel="あなたが書いた内容"
+                />
               </div>
             )}
             {!tc.isSample && result?.status === 'WA' && result.hint && (

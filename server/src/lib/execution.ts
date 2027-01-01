@@ -6,9 +6,10 @@ import type { TaskWithTestCases } from './taskQueries.ts';
 import { judgeSubmission, type JudgeInput, type JudgeVerdict, type PerTestCaseResult } from './judge.ts';
 import { isJudgeConfigured, runOnJudge, JudgeError } from './judgeClient.ts';
 import { withJudgeSlot, QueueAbortedError, QueueRejectedError } from './executionQueue.ts';
-import { judgeInputFromContainer } from './judgeInput.ts';
+import { judgeInputFromContainer, judgeTests } from './judgeInput.ts';
 import { isServerExec } from './language.ts';
 import { HttpError } from './http.ts';
+import { MAX_TASK_FILES } from '../../../shared/taskFiles.js';
 
 /**
  * Creates an AbortController tied to an HTTP request/response lifecycle so
@@ -47,6 +48,10 @@ const outcomeSchema = z.object({
   // Cut like the runners do: whatever a client sends, no more is judged or stored.
   stdout: z.string().transform(capOutput),
   timeMs: z.number().int().min(0).max(3_600_000).optional(),
+  files: z
+    .array(z.object({ name: z.string(), content: z.string().transform(capOutput).nullable() }))
+    .max(MAX_TASK_FILES)
+    .optional(),
 });
 
 const clientExecSchema = z.object({
@@ -65,12 +70,15 @@ class RunRequestError extends HttpError {}
 // the code and the verdicts, and resubmitting is unlimited.
 const MAX_STORED_OUTPUT_CHARS = 2000;
 
+const cutForStore = (text: string) =>
+  text.length <= MAX_STORED_OUTPUT_CHARS ? text : `${text.slice(0, MAX_STORED_OUTPUT_CHARS)}…`;
+
 export function resultsToStore(results: PerTestCaseResult[]): PerTestCaseResult[] {
-  return results.map((r) =>
-    r.actualOutput.length <= MAX_STORED_OUTPUT_CHARS
-      ? r
-      : { ...r, actualOutput: `${r.actualOutput.slice(0, MAX_STORED_OUTPUT_CHARS)}…` },
-  );
+  return results.map((r) => ({
+    ...r,
+    actualOutput: cutForStore(r.actualOutput),
+    ...(r.files && { files: r.files.map((f) => ({ ...f, content: f.content && cutForStore(f.content) })) }),
+  }));
 }
 
 export type { TaskWithTestCases };
@@ -125,12 +133,7 @@ async function resolveOutcomes(
     throw new RunRequestError(400, parsed.error.issues[0]?.message ?? 'invalid_request');
   }
 
-  const tests = task.testCases.map((tc) => ({
-    id: tc.id,
-    stdin: tc.input,
-    timeLimitMs: tc.timeLimitMs,
-    memoryLimitMb: tc.memoryLimitMb,
-  }));
+  const tests = judgeTests(task.testCases);
 
   let judgeResult;
   try {

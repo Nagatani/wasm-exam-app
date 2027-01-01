@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type
 import { checkSolution, reportSolutionCheck, updateTestCase, type SolutionCheckReport, type SolutionCheckResponse } from '../api/tasks';
 import { ApiError } from '../api/client';
 import type { Language, TaskDetail, TestCase } from '../types/exam';
-import { compareOutput } from '../lib/compareOutput';
+import { compareFiles, compareOutput } from '../../shared/judging.js';
 import { isServerExec } from '../lib/language';
+import { runnableTestCase } from '../lib/runnableTestCase';
 import { runClientSide } from '../runner/clientRunner';
 import type { TestCaseRowHandle } from '../components/TestCaseRow';
 import type { WeakTestFinding } from '../lib/weakTests';
@@ -14,6 +15,9 @@ import type {
   SolutionCheckRow,
   SolutionCheckStatus,
 } from '../components/taskEditor/SolutionCheckPanel';
+
+// What a row's result was produced from.
+const ranWith = (tc: TestCase) => JSON.stringify([tc.input, tc.files, tc.expectedFiles.map((f) => f.name)]);
 
 // TaskEditorPage's 解答例でテストケースを検証: run the reference solution against
 // every test case (Java on the judge, the others in this browser), diff with
@@ -43,7 +47,7 @@ export function useSolutionCheck(
   const [weakTests, setWeakTests] = useState<WeakTestFinding[] | 'running' | null>(null);
   const weakRunRef = useRef(0);
 
-  const currentInput = new Map((task?.testCases ?? []).map((tc) => [tc.id, tc.input]));
+  const currentInput = new Map((task?.testCases ?? []).map((tc) => [tc.id, ranWith(tc)]));
   const isStale = (id: string) => ranInputs.has(id) && currentInput.get(id) !== ranInputs.get(id);
   const staleIds = checkRows ? checkRows.filter((r) => isStale(r.testCaseId)).map((r) => r.testCaseId) : [];
 
@@ -54,13 +58,25 @@ export function useSolutionCheck(
     if (!currentInput.has(id)) return `${label}は削除されています。`;
     if (isStale(id)) return `${label}の入力が検証後に変わっています。もう一度検証してください。`;
     if (dirtyTestCaseIds.has(id)) return `${label}に未保存の編集があります。保存してから反映してください。`;
+    const missing = actualFiles(id).find((f) => f.content === null);
+    if (missing) return `${label}でファイル「${missing.name}」が作られていません。`;
     return null;
   }
 
-  // Changing the expected output from the one shown here only.
+  const actualFiles = (id: string) => checkRows?.find((r) => r.testCaseId === id)?.files ?? [];
+
+  // Changing the expected output (and files) from the ones shown here only.
   function adoptedOutput(id: string, actual: string) {
-    const shown = task?.testCases.find((tc) => tc.id === id)?.expectedOutput;
-    return { expectedOutput: actual, expected: { expectedOutput: shown } };
+    const shown = task?.testCases.find((tc) => tc.id === id);
+    const files = actualFiles(id).map(({ name, content }) => ({ name, content: content ?? '' }));
+    return {
+      expectedOutput: actual,
+      ...(files.length > 0 && { expectedFiles: files }),
+      expected: {
+        expectedOutput: shown?.expectedOutput,
+        ...(files.length > 0 && { expectedFiles: shown?.expectedFiles }),
+      },
+    };
   }
 
   // For the publish check: the last result, sent again after a save since the
@@ -76,6 +92,8 @@ export function useSolutionCheck(
         id: tc.id,
         input: tc.input,
         expectedOutput: tc.expectedOutput,
+        files: tc.files,
+        expectedFiles: tc.expectedFiles,
         passed: passed(tc.id),
       })),
     };
@@ -90,7 +108,9 @@ export function useSolutionCheck(
       (prev) =>
         prev?.map((r) => {
           const testCase = updated.get(r.testCaseId);
-          return testCase ? { ...r, expected: testCase.expectedOutput, status: 'match' } : r;
+          return testCase
+            ? { ...r, expected: testCase.expectedOutput, status: 'match', files: r.files?.map((f) => ({ ...f, ok: true })) }
+            : r;
         }) ?? prev,
     );
     if (!lastReport.current) return;
@@ -98,7 +118,9 @@ export function useSolutionCheck(
       ...lastReport.current,
       cases: lastReport.current.cases.map((c) => {
         const testCase = updated.get(c.id);
-        return testCase ? { ...c, expectedOutput: testCase.expectedOutput, passed: true } : c;
+        return testCase
+          ? { ...c, expectedOutput: testCase.expectedOutput, expectedFiles: testCase.expectedFiles, passed: true }
+          : c;
       }),
     };
     sendReport();
@@ -157,7 +179,7 @@ export function useSolutionCheck(
         : await runClientSide(
             language,
             code,
-            testCasesToRun.map((tc) => ({ id: tc.id, input: tc.input })),
+            testCasesToRun.map(runnableTestCase),
             () => {},
           );
       const run = onJudge ?? inBrowser!;
@@ -168,7 +190,7 @@ export function useSolutionCheck(
         report(code, testCasesToRun, () => false);
         return;
       }
-      setRanInputs(new Map(testCasesToRun.map((tc) => [tc.id, tc.input])));
+      setRanInputs(new Map(testCasesToRun.map((tc) => [tc.id, ranWith(tc)])));
       const rows = testCasesToRun.map((tc, i): SolutionCheckRow => {
         const outcome = run.outcomes.find((o) => o.testCaseId === tc.id);
         if (!outcome) {
@@ -193,13 +215,13 @@ export function useSolutionCheck(
             timeMs: outcome.timeMs,
           };
         }
-        const status: SolutionCheckStatus = compareOutput(
-          tc.expectedOutput,
-          outcome.stdout,
-          { mode: task.comparisonMode, floatTolerance: task.floatTolerance },
-        )
-          ? 'match'
-          : 'mismatch';
+        const comparison = { mode: task.comparisonMode, floatTolerance: task.floatTolerance };
+        const files = compareFiles(tc.expectedFiles, outcome.files, comparison).map((f, n) => ({
+          ...f,
+          expected: tc.expectedFiles[n].content,
+        }));
+        const status: SolutionCheckStatus =
+          compareOutput(tc.expectedOutput, outcome.stdout, comparison) && files.every((f) => f.ok) ? 'match' : 'mismatch';
         return {
           testCaseId: tc.id,
           label: `テストケース ${i + 1}`,
@@ -207,6 +229,7 @@ export function useSolutionCheck(
           expected: tc.expectedOutput,
           actual: outcome.stdout,
           status,
+          files,
           timeMs: outcome.timeMs,
         };
       });
@@ -252,7 +275,7 @@ export function useSolutionCheck(
       const run = await runClientSide(
         language,
         code,
-        testCases.map((tc) => ({ id: tc.id, input: tc.input })),
+        testCases.map(runnableTestCase),
         () => {},
         controller.signal,
       );

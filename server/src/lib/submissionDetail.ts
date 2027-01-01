@@ -86,6 +86,8 @@ export async function getSubmissionDetail(
           order: tc.order,
           input: tc.input,
           expectedOutput: tc.expectedOutput,
+          files: tc.files,
+          expectedFiles: tc.expectedFiles,
           isSample: tc.isSample,
         })),
       };

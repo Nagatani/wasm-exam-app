@@ -1,3 +1,4 @@
+import { withFiles } from '../../shared/taskFiles.js';
 import { missingImagesMessage } from '../lib/missingImages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getTaskBankTags, searchTaskBank } from '../api/taskBank';
@@ -591,13 +592,13 @@ export function TaskBankPicker({ examId, onClose, onAdded }: TaskBankPickerProps
                                           入力 {idx + 1}（{tc.isSample ? 'サンプル' : '非公開'}）
                                         </p>
                                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs">
-                                          {tc.input || '（空）'}
+                                          {withFiles(tc.input, tc.files) || '（空）'}
                                         </pre>
                                       </div>
                                       <div>
                                         <p className="mb-0.5 text-2xs text-muted">期待される出力 {idx + 1}</p>
                                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs">
-                                          {tc.expectedOutput || '（空）'}
+                                          {withFiles(tc.expectedOutput, tc.expectedFiles) || '（空）'}
                                         </pre>
                                       </div>
                                     </div>

@@ -3,6 +3,7 @@ import { languageSchema } from './language.ts';
 import { maxAttemptsField, orderField, pointsField, startCodeField, timeLimitField } from './fields.ts';
 import { MAX_WRONG_ANSWERS, wrongAnswerField } from './wrongAnswers.ts';
 import { testCaseText } from './testCaseText.ts';
+import { testCaseFiles } from './testCaseFiles.ts';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 import type { TaskContent } from './taskQueries.ts';
 import type { Exam } from './dbTypes.ts';
@@ -32,6 +33,10 @@ const portableTestCaseSchema = z.object({
   order: orderField.optional(),
   timeLimitMs: importedJavaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
   memoryLimitMb: importedJavaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
+  // Java tasks' input and expected files; defaulted for a file from before
+  // they existed.
+  files: testCaseFiles.default([]),
+  expectedFiles: testCaseFiles.default([]),
 });
 
 const portableSolutionSchema = z.object({
@@ -210,6 +215,8 @@ export function toPortableTask(t: TaskContent, objective: number | null = null):
       order: tc.order,
       timeLimitMs: tc.timeLimitMs,
       memoryLimitMb: tc.memoryLimitMb,
+      files: tc.files,
+      expectedFiles: tc.expectedFiles,
     })),
     solutions: t.solutions.map(({ language, code }) => ({ language, code })),
     wrongAnswers: t.wrongAnswers.map(({ note, code }) => ({ note, code })),

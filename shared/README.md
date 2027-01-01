@@ -20,6 +20,9 @@ here, once, instead of as hand-kept copies:
   names what a 確認済み is stored as.
 - `exportParts.js` / `exportParts.d.ts` — what a teacher may leave out of an
   exported exam file, and of an import: the pages offer it, the server drops it.
+- `taskFiles.js` / `taskFiles.d.ts` — the input and expected files of a test
+  case: which languages have them, the rules for names and sizes, and
+  `withFiles` (files written into a text, where a page has room for one only).
 - `studentNumber.js` / `studentNumber.d.ts` — the form of a 学籍番号 and
   `normalizeStudentNumber` (full-width → half-width), used by the roster
   reader and by every server route that takes one.

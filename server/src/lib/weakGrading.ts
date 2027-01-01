@@ -1,4 +1,5 @@
 import { compareOutput } from '../../../shared/judging.js';
+import { withFiles } from '../../../shared/taskFiles.js';
 import type { TaskWithTestCases } from './taskQueries.ts';
 
 // Publish-check warnings about settings that grade a right answer wrong, or a
@@ -13,7 +14,7 @@ export function weakGrading(
   task: Pick<TaskWithTestCases, 'statementMarkdown' | 'comparisonMode' | 'floatTolerance' | 'allowPartialCredit' | 'points' | 'testCases'>,
 ): string[] {
   const { testCases, comparisonMode, floatTolerance } = task;
-  const outputs = [...new Set(testCases.map((tc) => tc.expectedOutput))];
+  const outputs = [...new Set(testCases.map((tc) => withFiles(tc.expectedOutput, tc.expectedFiles)))];
   const found: string[] = [];
 
   if (comparisonMode !== 'FLOAT' && outputs.some((o) => DECIMAL.test(o)) && !DIGITS_GIVEN.test(task.statementMarkdown)) {

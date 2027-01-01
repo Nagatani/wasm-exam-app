@@ -24,8 +24,10 @@ import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/
 import { javaMemoryLimitMb, javaTimeLimitMs } from '../lib/javaLimits.ts';
 import { embeddedImages } from '../lib/portableImages.ts';
 import { PORTABLE_TASK_FORMAT, toPortableTask } from '../lib/taskPortable.ts';
+import { judgeTests } from '../lib/judgeInput.ts';
 import { assertTaskInputsFit, codeField } from '../lib/judgeLimits.ts';
 import { testCaseText } from '../lib/testCaseText.ts';
+import { testCaseFiles } from '../lib/testCaseFiles.ts';
 import { createRouter, parseRequest } from '../lib/http.ts';
 import { assertNoConflict } from '../lib/editConflict.ts';
 import { auditTaskChange, auditTestCaseCount, describeTaskChange } from '../lib/changeAudit.ts';
@@ -98,6 +100,8 @@ const testCaseInputSchema = z.object({
   order: orderField.optional(),
   timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
   memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
+  files: testCaseFiles.default([]),
+  expectedFiles: testCaseFiles.default([]),
 });
 
 const solutionInputSchema = z.object({
@@ -110,7 +114,18 @@ const solutionCheckReportSchema = z.object({
   code: z.string(),
   comparisonMode: z.string(),
   floatTolerance: z.number(),
-  cases: z.array(z.object({ id: z.string(), input: z.string(), expectedOutput: z.string(), passed: z.boolean() })).max(1000),
+  cases: z
+    .array(
+      z.object({
+        id: z.string(),
+        input: z.string(),
+        expectedOutput: z.string(),
+        files: testCaseFiles.default([]),
+        expectedFiles: testCaseFiles.default([]),
+        passed: z.boolean(),
+      }),
+    )
+    .max(1000),
 });
 
 tasksRouter.get('/:taskId', async (req, res) => {
@@ -256,12 +271,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
         timeLimitMs: JAVA_TIME_LIMIT_MS.default,
         memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
       }))
-    : task.testCases.map((tc) => ({
-        id: tc.id,
-        stdin: tc.input,
-        timeLimitMs: tc.timeLimitMs,
-        memoryLimitMb: tc.memoryLimitMb,
-      }));
+    : judgeTests(task.testCases);
 
   const { signal, cleanup } = attachRequestAbort(req, res);
   let jr;
@@ -312,6 +322,7 @@ tasksRouter.post('/:taskId/check-solution', async (req, res) => {
         // auto-repair shows it to the model).
         ...(failed && r.stderr.trim() !== '' ? { stderr: r.stderr.slice(0, MAX_RUNTIME_STDERR_CHARS) } : {}),
         timeMs: r.timeMs,
+        ...(r.files && { files: r.files }),
       };
     }),
   });
@@ -333,7 +344,7 @@ tasksRouter.post('/:taskId/test-cases', async (req, res) => {
   await assertCanEditTask(req.user!, req.params.taskId);
   const taskId = req.params.taskId;
   const input = parseRequest(testCaseInputSchema, req.body);
-  await assertTaskInputsFit(sql, taskId, [input.input]);
+  await assertTaskInputsFit(sql, taskId, [input]);
 
   const [testCase] = await sql.begin((tx) =>
     auditTestCaseCount(
@@ -365,6 +376,8 @@ const bulkTestCaseSchema = z.object({
         isSample: z.boolean().default(false),
         timeLimitMs: javaTimeLimitMs.default(JAVA_TIME_LIMIT_MS.default),
         memoryLimitMb: javaMemoryLimitMb.default(JAVA_MEMORY_LIMIT_MB.default),
+        files: testCaseFiles.default([]),
+        expectedFiles: testCaseFiles.default([]),
       }),
     )
     .min(1)
@@ -383,7 +396,7 @@ tasksRouter.post('/:taskId/test-cases/bulk', async (req, res) => {
   const testCases = await sql.begin(async (tx) => {
     await auditTestCaseCount(tx, req.user!, taskId, input.replace ? '置き換え' : '追加', async () => {
       if (input.replace) await tx`DELETE FROM test_cases WHERE "taskId" = ${taskId}`;
-      await assertTaskInputsFit(tx, taskId, input.cases.map((c) => c.input));
+      await assertTaskInputsFit(tx, taskId, input.cases);
       const base = await nextTestCaseOrder(tx, taskId);
       await tx`INSERT INTO test_cases ${tx(input.cases.map((c, i) => ({ taskId, ...c, order: base + i })))}`;
     });

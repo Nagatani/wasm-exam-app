@@ -1,7 +1,8 @@
 import init, { DemitasseSession } from 'demitasse-wasm';
 import wasmUrl from 'demitasse-wasm/demitasse_wasm_bg.wasm?url';
 import { JAVA_FILE_NAME, JAVA_LOCALE } from './javaResult.ts';
-import { collectWrittenFiles } from './writtenFiles.ts';
+import { collectWrittenFiles, readProducedFile } from './writtenFiles.ts';
+import type { TaskFile } from '../../shared/taskFiles.js';
 
 // Java for the browser's 実行 / 自由入力で実行: Demitasse (a Java 25 subset
 // compiler + VM in wasm, ~2MB, bundled under /assets — no CDN) in a module
@@ -15,6 +16,8 @@ interface RunMessage {
   op: 'prepare' | 'run';
   source?: string;
   stdin?: string;
+  files?: readonly TaskFile[];
+  collect?: readonly string[];
   limits?: { maxSteps: number; maxCallDepth: number; maxOutputBytes: number };
 }
 
@@ -45,8 +48,17 @@ self.onmessage = async (e: MessageEvent<RunMessage>) => {
     const limits = msg.limits;
     if (limits) session.set_limits(BigInt(limits.maxSteps), limits.maxCallDepth, 0, limits.maxOutputBytes);
     session.set_locale(JAVA_LOCALE);
+    const given = (msg.files ?? []).map((f) => ({ name: f.name, bytes: new TextEncoder().encode(f.content) }));
+    for (const { name, bytes } of given) {
+      if (!session.write_file(name, bytes)) throw new Error(`could not place ${name}`);
+    }
     const reply: unknown = JSON.parse(session.run_with_stdin(msg.stdin ?? ''));
-    self.postMessage({ id: msg.id, reply, files: collectWrittenFiles(session) });
+    self.postMessage({
+      id: msg.id,
+      reply,
+      files: collectWrittenFiles(session, given),
+      produced: msg.collect?.map((name) => readProducedFile(session, name)),
+    });
   } catch (err) {
     // A trap inside Demitasse: the worker's state can't be trusted any more.
     self.postMessage({ id: msg.id, fatal: true, error: String(err) });

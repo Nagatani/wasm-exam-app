@@ -1,3 +1,4 @@
+import { withFiles, type TaskFile } from '../../shared/taskFiles.js';
 import type { Language } from '../types/exam';
 import type { JudgeVerdict } from '../types/student';
 import { renderWithinBudget, truncateToTokens } from './promptBudget.ts';
@@ -23,8 +24,23 @@ export interface HintContext {
   compileStderr: string | null;
   // The task's test cases as the student has them: every input, an expected
   // output only for samples (only a sample's is ever used here anyway).
-  testCases?: ReadonlyArray<{ id: string; input: string; isSample: boolean; expectedOutput?: string }>;
+  testCases?: ReadonlyArray<HintTestCase>;
 }
+
+interface HintTestCase {
+  id: string;
+  input: string;
+  isSample: boolean;
+  expectedOutput?: string;
+  // Java tasks (shared/taskFiles.js); `content` of a sample's expected ones only.
+  files?: readonly TaskFile[];
+  expectedFiles?: readonly { name: string; content?: string }[];
+}
+
+const inputOf = (tc: HintTestCase) => block(withFiles(tc.input, tc.files));
+// A sample's only.
+const expectedOf = (tc: HintTestCase) =>
+  block(withFiles(tc.expectedOutput ?? '', tc.expectedFiles?.map(({ name, content = '' }) => ({ name, content }))));
 
 // Per input / output shown to the model; a sample is usually a few lines.
 const MAX_EXAMPLE_TOKENS = 120;
@@ -91,7 +107,7 @@ export function buildStageContext(stage: HintStage, ctx: HintContext): string {
     // and its examples): input and expected output, never the student's run.
     for (const tc of ctx.testCases ?? []) {
       if (!tc.isSample || tc.expectedOutput === undefined) continue;
-      lines.push('', '入出力例（サンプル）:', '入力:', block(tc.input), '期待される出力:', block(tc.expectedOutput));
+      lines.push('', '入出力例（サンプル）:', '入力:', inputOf(tc), '期待される出力:', expectedOf(tc));
     }
     return lines.join('\n');
   }
@@ -105,9 +121,10 @@ export function buildStageContext(stage: HintStage, ctx: HintContext): string {
     const tc = testCaseById.get(r.testCaseId);
     if (r.isSample) {
       lines.push('', `サンプルテストケース（${r.status}）:`);
-      if (tc) lines.push('入力:', block(tc.input));
-      if (tc?.isSample && tc.expectedOutput !== undefined) lines.push('期待される出力:', block(tc.expectedOutput));
-      lines.push('実際の出力:', r.actualOutput ? block(r.actualOutput) : '(なし)');
+      if (tc) lines.push('入力:', inputOf(tc));
+      if (tc?.isSample && tc.expectedOutput !== undefined) lines.push('期待される出力:', expectedOf(tc));
+      const actual = withFiles(r.actualOutput, r.files);
+      lines.push('実際の出力:', actual ? block(actual) : '(なし)');
     } else if (r.status !== 'AC') {
       // Hidden test case: never the actual/expected output, only the
       // non-revealing category hint already computed server-side (same one
@@ -117,7 +134,7 @@ export function buildStageContext(stage: HintStage, ctx: HintContext): string {
       lines.push('', `非公開テストケース（${r.status}）${r.hint ? `: ${r.hint}` : ''}`);
       if (tc && hiddenInputs < MAX_HIDDEN_INPUTS) {
         hiddenInputs++;
-        lines.push('入力:', block(tc.input));
+        lines.push('入力:', inputOf(tc));
       }
     }
   }

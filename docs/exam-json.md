@@ -148,6 +148,7 @@
 | `isSample` | 真偽値（生徒に期待出力を見せるか） | 必須 |
 | `order` | 0以上の整数。小さい順に並べる | 書いた順 |
 | `timeLimitMs` / `memoryLimitMb` | 整数（Java だけが使う。範囲外の値は範囲内に直す） | `2000` / `128` |
+| `files` / `expectedFiles` | 入力ファイル／プログラムが書くはずのファイル（Java だけ）。`[{ "name": "data.txt", "content": "1\n2\n" }]` の形で、それぞれ5個まで、1個 64KB まで。`name` は相対パス（`data/in.txt` も可） | `[]` |
 
 ### `objectives`：学習のねらい
 
