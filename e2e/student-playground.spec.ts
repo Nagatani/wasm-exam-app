@@ -74,6 +74,48 @@ test('the playground closes while an exam is taken, and keeps the work', async (
   await teacher.dispose();
 });
 
+const READS_A_FILE = `import java.nio.file.*;
+void main() throws Exception {
+    int sum = 0;
+    for (String line : Files.readAllLines(Path.of("点数.csv"))) sum += Integer.parseInt(line.split(",")[1]);
+    IO.println(sum);
+}
+`;
+
+test('a Java program reads files prepared on the playground', async ({ page, playwright, baseURL }) => {
+  const teacher = await playwright.request.newContext({ baseURL });
+  await apiLoginTeacher(teacher);
+  await teacher.dispose();
+  await apiLogin(page.request, 'play04');
+  await page.goto('/playground');
+  const language = (name: string) => page.getByRole('group', { name: '言語' }).getByRole('button', { name, exact: true });
+  await language('Python').click();
+  await expect(page.getByRole('group', { name: '入力ファイル' })).toHaveCount(0);
+  await language('Java').click();
+  await setEditorCode(page, READS_A_FILE);
+  const run = () => page.getByRole('button', { name: /実行（Ctrl/ }).click();
+  const output = page.getByRole('status', { name: '実行結果' });
+
+  await page.getByRole('button', { name: '+ 入力ファイルを追加' }).click();
+  await run();
+  await expect(output).toContainText('ファイル名を入力してください');
+  await page.getByRole('button', { name: '入力ファイル 1 を削除' }).click();
+
+  // What Excel on Windows saves: Shift_JIS, CRLF.
+  const csv = Buffer.from([0x88, 0xc0, ...Buffer.from(',40\r\nb,2\r\n')]);
+  await page.getByLabel('手元のファイルを入力ファイルにする').setInputFiles({ name: '点数.csv', mimeType: 'text/csv', buffer: csv });
+  await expect(page.getByLabel('入力ファイル 1 の内容')).toHaveValue('安,40\nb,2\n');
+  await run();
+  await expect(output.locator('pre').first()).toHaveText('42\n');
+  await page.screenshot({ path: test.info().outputPath('files.png'), fullPage: true });
+
+  await page.getByLabel('入力ファイル 1 の内容').fill('a,1\nb,2\n');
+  await page.reload();
+  await expect(page.getByLabel('入力ファイル 1 のファイル名')).toHaveValue('点数.csv');
+  await run();
+  await expect(output.locator('pre').first()).toHaveText('3\n');
+});
+
 const WRITES_A_FILE = `import java.nio.file.*;
 void main() throws Exception {
     String line = IO.readln();

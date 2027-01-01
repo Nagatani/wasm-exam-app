@@ -1,7 +1,8 @@
 import type { Language } from '../types/exam';
+import { MAX_TASK_FILES, type TaskFile } from '../../shared/taskFiles.js';
 
 // The 自由に試す page's work: the chosen language, the code per language and
-// the stdin, kept in this browser per account so a reload doesn't lose it.
+// the stdin and input files, kept in this browser per account so a reload doesn't lose it.
 // Nothing reaches the server. Wiped on logout like the code backups
 // (useLogout), so the next person on a shared PC can't read it.
 
@@ -11,6 +12,8 @@ export interface PlaygroundState {
   language: Language;
   codes: Partial<Record<Language, string>>;
   input: string;
+  // Java: in the program's folder when it starts. As typed, so a name may still be unusable.
+  files: TaskFile[];
 }
 
 const PREFIX = 'wasm-exam-playground:';
@@ -30,6 +33,13 @@ function playgroundKey(userId: string): string {
   return PREFIX + userId;
 }
 
+/** `files` with one more; a file of that name is replaced. Line ends become \n, as in a test case's files. */
+export function addFile(files: readonly TaskFile[], name: string, text: string): TaskFile[] {
+  const added = { name, content: text.replace(/\r\n?/g, '\n') };
+  const at = files.findIndex((f) => f.name.toLowerCase() === name.toLowerCase());
+  return at === -1 ? [...files, added] : files.with(at, added);
+}
+
 // A stored value, or null when it's missing or not a state this page wrote.
 export function parsePlayground(raw: string | null): PlaygroundState | null {
   if (!raw) return null;
@@ -41,7 +51,11 @@ export function parsePlayground(raw: string | null): PlaygroundState | null {
       const code = v.codes?.[lang];
       if (typeof code === 'string') codes[lang] = code.slice(0, MAX_CODE_CHARS);
     }
-    return { language: v.language as Language, codes, input: typeof v.input === 'string' ? v.input : '' };
+    const files = (Array.isArray(v.files) ? v.files : [])
+      .filter((f) => typeof f?.name === 'string' && typeof f.content === 'string')
+      .slice(0, MAX_TASK_FILES)
+      .map(({ name, content }) => ({ name, content }));
+    return { language: v.language as Language, codes, input: typeof v.input === 'string' ? v.input : '', files };
   } catch {
     return null;
   }
