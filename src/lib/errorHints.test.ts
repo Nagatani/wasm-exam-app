@@ -75,6 +75,8 @@ describe('explainErrorMessage', () => {
   it('JavaScript / TypeScript', () => {
     assert.match(first('JS', 'Invalid or unexpected token (1:12)')!, /全角文字/);
     assert.match(first('JS', 'SyntaxError: Unexpected end of input')!, /括弧の対応/);
+    assert.match(first('JS', 'TypeError: require is not a function')!, /fs\.readFileSync/);
+    assert.match(first('TS', "Error: ENOENT: no such file or directory, open 'x.txt'")!, /「x\.txt」/);
     assert.match(first('TS', 'Unexpected token, expected "," (1:21)')!, /記号が足りないか余分/);
     assert.match(first('JS', 'ReferenceError: pirnt is not defined\n    at eval')!, /「pirnt」が定義されていません/);
     assert.match(first('JS', "TypeError: Cannot read properties of undefined (reading 'split')")!, /undefined/);

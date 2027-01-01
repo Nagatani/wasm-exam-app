@@ -24,7 +24,6 @@ import {
   waitForGradingIdle,
 } from '../../src/lib/grading.ts';
 import { LANGUAGES } from '../../src/lib/language.ts';
-import { FILE_LANGUAGES } from '../../../shared/taskFiles.js';
 import type { Submission, Task } from '../../src/lib/dbTypes.ts';
 import { taskWithTestCases, withTestCases } from '../../src/lib/taskQueries.ts';
 import { runOnJudge } from '../../src/lib/judgeClient.ts';
@@ -610,6 +609,25 @@ int main(void) {
   });
 });
 
+describe('files of a JS / TS program', () => {
+  it('start with the test case’s own only, never reach the container’s, and are read back', async () => {
+    const code = `const seen = [fs.existsSync('left.txt'), fs.existsSync('/etc/passwd'), fs.existsSync('../jsWorker.mjs'), typeof require, typeof process];
+print(seen.join(' '));
+fs.writeFileSync('out.txt', fs.readFileSync('data/in.txt', 'utf8').toUpperCase());
+fs.appendFileSync('left.txt', 'x');`;
+    const test = (id: string, content: string) => ({
+      id, stdin: '', timeLimitMs: 2000, memoryLimitMb: 128, collect: ['out.txt', 'none'], files: [{ name: 'data/in.txt', content }],
+    });
+    for (const language of ['JS', 'TS'] as const) {
+      const { compile, results } = await runOnJudge({ language, code, tests: [test('a', 'あb\n'), test('b', 'é')] });
+      expect(compile.ok).toBe(true);
+      expect(results.map((r) => [r.stderr, r.stdout, r.files])).toEqual(
+        ['あB\n', 'É'].map((content) => ['', 'false false false undefined undefined\n', [{ name: 'out.txt', content }, { name: 'none', content: null }]]),
+      );
+    }
+  });
+});
+
 describe('Python streams and exit', () => {
   it('bytes, file descriptor 0 and what runs at exit belong to the right test case', async () => {
     const code = [
@@ -754,7 +772,7 @@ describe('sample exam / practice sets: reference solutions', () => {
         }
       });
     }
-    for (const language of FILE_LANGUAGES) {
+    for (const language of LANGUAGES) {
       it(`${mode} / ${language}, files: every solution is AC, every starter compiles and passes nothing`, async () => {
         const { client: teacher } = await signupTeacher();
         const res = await teacher.post('/api/exams/samples', { mode, language, content: 'FILES' });

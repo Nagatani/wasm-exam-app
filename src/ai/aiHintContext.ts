@@ -32,7 +32,7 @@ interface HintTestCase {
   input: string;
   isSample: boolean;
   expectedOutput?: string;
-  // C, Java, Python tasks (shared/taskFiles.js); `content` of a sample's expected ones only.
+  // The test case's files (shared/taskFiles.js); `content` of a sample's expected ones only.
   files?: readonly TaskFile[];
   expectedFiles?: readonly { name: string; content?: string }[];
 }

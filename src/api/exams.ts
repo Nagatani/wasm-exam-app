@@ -78,7 +78,7 @@ export function createExam(input: ExamInput) {
   });
 }
 
-// FILES: reading and writing files (FILE_LANGUAGES only).
+// FILES: reading and writing files.
 export type SampleContent = 'BASIC' | 'FILES';
 
 // 作問サポート: create a ready-made sample exam / practice set (DRAFT) whose

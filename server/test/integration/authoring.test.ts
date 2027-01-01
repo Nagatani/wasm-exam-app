@@ -545,7 +545,7 @@ describe('sample exam / practice sets (作問サポート)', () => {
     expect((await teacher.get(`/api/tasks/${tasks[0].id}`)).body.task.examMode).toBe('PRACTICE');
   });
 
-  it('creates the file sets, in the languages that can have files only', async () => {
+  it('creates the file sets', async () => {
     const { client: teacher } = await signupTeacher();
     for (const mode of ['EXAM', 'PRACTICE']) {
       const res = await teacher.post('/api/exams/samples', { mode, language: 'C', content: 'FILES' });
@@ -561,9 +561,6 @@ describe('sample exam / practice sets (作問サポート)', () => {
       const { issues } = (await teacher.get(`/api/exams/${exam.id}/publish-check`)).body;
       expect(issues.filter((i: { message: string }) => !/検証していない|judge/.test(i.message))).toEqual([]);
     }
-    const refused = await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'JS', content: 'FILES' });
-    expect(refused.status).toBe(400);
-    expect(refused.body.error).toContain('C・Java・Python');
     expect((await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'C', content: 'X' })).status).toBe(400);
     expect(await count('exams')).toBe(2);
   });

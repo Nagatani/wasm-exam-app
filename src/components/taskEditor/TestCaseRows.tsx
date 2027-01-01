@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { FILE_LANGUAGES } from '../../../shared/taskFiles.js';
 import { bulkDeleteTestCases, bulkSetSample } from '../../api/tasks';
 import type { TestCaseList } from '../../hooks/useTestCaseList';
 import type { TaskDetail } from '../../types/exam';
@@ -62,7 +61,6 @@ export function TestCaseRows({
             onDuplicate={isNew ? undefined : list.duplicate}
             onDirtyChange={(dirty) => list.setDirty(tc.id, dirty)}
             showLimits={showLimits}
-            allowFiles={FILE_LANGUAGES.includes(task.language)}
             label={`テストケース ${i + 1}`}
             defaultCollapsed={list.foldedIds.has(tc.id)}
             focusOnMount={tc.id === list.addedId && !initialInput}

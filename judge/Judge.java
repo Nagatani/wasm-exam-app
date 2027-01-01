@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  *       "tests": [ { "id": "...", "stdin": "...",
  *                    "timeLimitMs": 2000, "memoryLimitMb": 256,
  *                    "files": [ { "name": "in.txt", "content": "..." } ],
- *                    "collect": [ "out.txt" ] } ] }   // both optional, not for JS / TS
+ *                    "collect": [ "out.txt" ] } ] }   // both optional
  *   200 { "compile": { "ok": bool, "stderr": "..." },
  *         "results": [ { "id", "stdout", "stderr", "exitCode",
  *                        "timedOut": bool, "oom": bool, "timeMs": long,

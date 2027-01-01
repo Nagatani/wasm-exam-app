@@ -23,7 +23,7 @@ interface CustomInputRunnerProps {
   code: string;
   input: string;
   onInputChange: (input: string) => void;
-  // C, Java, Python: the input files of the sample the input came from, editable here
+  // The input files of the sample the input came from, editable here
   // (so a program reading a file can be tried with other contents).
   files: TaskFile[];
   onFilesChange: (files: TaskFile[]) => void;

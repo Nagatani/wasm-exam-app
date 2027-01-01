@@ -3,7 +3,7 @@
 //   request:  { language: 'JS'|'TS'|'PYTHON', code, tests: [{ id, stdin, files?, collect? }] }
 //   response: { compile: { ok, stderr } }
 //             { id, stdout, stderr, exitCode, timedOut, oom, timeMs, files? }  per test
-//   (files / collect: Python, see pyodideProgram.js)
+//   (files / collect: see shared/jsFiles.js and shared/pyodideProgram.js)
 // Each test's line is written as soon as it is done: a program can take this
 // whole process down (V8 aborts it when a Map outgrows the heap; the container
 // may run out of memory), and Judge.java then knows which test did and goes on
@@ -57,7 +57,7 @@ async function runJs(language, code, tests) {
     const started = performance.now();
     const outcome = await new Promise((resolve) => {
       const worker = new Worker(new URL('./jsWorker.mjs', import.meta.url), {
-        workerData: { code: prepared.js, stdin: test.stdin, language },
+        workerData: { code: prepared.js, stdin: test.stdin, language, files: test.files, collect: test.collect },
         resourceLimits: { maxOldGenerationSizeMb: JS_WORKER_HEAP_MB },
       });
       const timer = setTimeout(() => {

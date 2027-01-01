@@ -63,7 +63,7 @@ export interface JudgeTestSpec {
   stdin: string;
   timeLimitMs: number;
   memoryLimitMb: number;
-  // C, Java, Python: written into the program's folder before the run, and read from it
+  // Written into the program's folder before the run, and read from it
   // afterwards (by name).
   files?: TaskFile[];
   collect?: string[];
