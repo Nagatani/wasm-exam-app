@@ -2,16 +2,34 @@ import type { Language } from './dbTypes.ts';
 import { LANGUAGE_NAME } from './language.ts';
 import type { ExamToCreate } from './examCopy.ts';
 import type { PortableTask } from './taskPortable.ts';
+import { HttpError } from './http.ts';
+import {
+  APPEND_LOG,
+  FILE_SUM,
+  HELLO_FILE,
+  LINE_NUMBERS,
+  MERGE_FILES,
+  PASSED_LIST,
+  SALES_REPORT,
+  SQUARE_TABLE,
+  UPDATE_STOCK,
+  VISIT_COUNTER,
+  type FileProblem,
+} from './sampleFileProblems.ts';
+import { FILE_LANGUAGES, FILE_LANGUAGES_LABEL } from '../../../shared/taskFiles.js';
 import { JAVA_MEMORY_LIMIT_MB, JAVA_TIME_LIMIT_MS } from '../../../judge/runner/shared/limits.js';
 
 // 作問サポート: ready-made sample exam / practice sets a teacher can create in
 // one click (POST /api/exams/samples) and then edit. The content is fixed and
-// lives here, in every answer language; the teacher picks the mode and the
-// language. Each problem's expected outputs are computed by `solve()` below
-// (never hand-typed), and the judge suite runs every reference solution
-// against them in all five languages (test/judge/judge.test.ts).
+// lives here (the file problems in sampleFileProblems.ts), in every answer
+// language; the teacher picks the mode, the content and the language. Each
+// problem's expected outputs are computed by its `solve()` (never hand-typed),
+// and the judge suite runs every reference solution against them in every
+// language it has (test/judge/judge.test.ts).
 
 export type SampleMode = 'EXAM' | 'PRACTICE';
+// FILES: reading and writing files, FILE_LANGUAGES only.
+export type SampleContent = 'BASIC' | 'FILES';
 
 interface SampleProblem {
   title: string;
@@ -1646,7 +1664,7 @@ else:
 };
 
 interface SampleSetEntry {
-  problem: SampleProblem;
+  problem: SampleProblem | FileProblem;
   points: number;
   allowPartialCredit: boolean;
 }
@@ -1660,7 +1678,7 @@ interface SampleSet {
   entries: SampleSetEntry[];
 }
 
-const SAMPLE_SETS: Record<SampleMode, SampleSet> = {
+const BASIC_SETS: Record<SampleMode, SampleSet> = {
   EXAM: {
     title: 'サンプル試験',
     description:
@@ -1696,6 +1714,65 @@ const SAMPLE_SETS: Record<SampleMode, SampleSet> = {
   },
 };
 
+const FILE_SETS: Record<SampleMode, SampleSet> = {
+  EXAM: {
+    title: 'サンプル試験 ファイルの読み書き',
+    description:
+      '作問サポートで作成した、ファイルの読み書きのサンプル試験です。問題文・テストケース・解答例を自由に編集してからお使いください。',
+    timeLimitMinutes: 60,
+    maxAttempts: 1,
+    aiHint: false,
+    entries: [
+      { problem: HELLO_FILE, points: 20, allowPartialCredit: false },
+      { problem: SQUARE_TABLE, points: 20, allowPartialCredit: false },
+      { problem: FILE_SUM, points: 20, allowPartialCredit: false },
+      { problem: LINE_NUMBERS, points: 20, allowPartialCredit: true },
+      { problem: APPEND_LOG, points: 20, allowPartialCredit: true },
+    ],
+  },
+  PRACTICE: {
+    title: 'サンプル演習 ファイルの読み書き',
+    description:
+      '作問サポートで作成した、ファイルの読み書きのサンプル演習です。問題文・テストケース・解答例を自由に編集してからお使いください。',
+    timeLimitMinutes: null,
+    maxAttempts: null,
+    aiHint: true,
+    entries: [
+      { problem: VISIT_COUNTER, points: 20, allowPartialCredit: false },
+      { problem: SALES_REPORT, points: 20, allowPartialCredit: false },
+      { problem: PASSED_LIST, points: 20, allowPartialCredit: false },
+      { problem: UPDATE_STOCK, points: 20, allowPartialCredit: false },
+      { problem: MERGE_FILES, points: 20, allowPartialCredit: false },
+    ],
+  },
+};
+
+const taskFiles = (files: Record<string, string>) => Object.entries(files).map(([name, content]) => ({ name, content }));
+
+// What the test cases of a problem hold, with the outcome `solve()` gives.
+function casesOf(problem: SampleProblem | FileProblem) {
+  // Every non-empty input ends with a newline: on the judge's JDK,
+  // IO.readln() returns null for a last line without one.
+  const line = (raw: string) => (raw === '' ? '' : `${raw}\n`);
+  if ('inputs' in problem) {
+    return problem.inputs.map(([raw, isSample]) => {
+      const input = line(raw);
+      return { input, expectedOutput: problem.solve(input), isSample, files: [], expectedFiles: [] };
+    });
+  }
+  return problem.cases.map(({ input: raw = '', files = {}, isSample = false }) => {
+    const input = line(raw);
+    const expected = problem.solve(input, files);
+    return {
+      input,
+      expectedOutput: expected.stdout ?? '',
+      isSample,
+      files: taskFiles(files),
+      expectedFiles: taskFiles(expected.files),
+    };
+  });
+}
+
 function toTask(
   entry: SampleSetEntry,
   language: Language,
@@ -1703,11 +1780,14 @@ function toTask(
   objectiveIndex: number,
 ): PortableTask {
   const { problem } = entry;
+  // buildSampleExam() refuses a language the problem isn't written in.
+  const starter: Partial<Record<Language, string>> = problem.starter;
+  const solution: Partial<Record<Language, string>> = problem.solution;
   return {
     title: problem.title,
     statementMarkdown: problem.statementMarkdown,
     language,
-    starterCode: problem.starter[language],
+    starterCode: starter[language] ?? null,
     points: entry.points,
     comparisonMode: 'EXACT',
     floatTolerance: 1e-6,
@@ -1719,30 +1799,24 @@ function toTask(
     explanationMarkdown: '',
     solutionAfterSolved: false,
     objectiveIndex,
-    testCases: problem.inputs.map(([raw, isSample], order) => {
-      // Every non-empty input ends with a newline: on the judge's JDK,
-      // IO.readln() returns null for a last line without one.
-      const input = raw === '' ? '' : `${raw}\n`;
-      return {
-        input,
-        expectedOutput: problem.solve(input),
-        isSample,
-        order,
-        timeLimitMs: JAVA_TIME_LIMIT_MS.default,
-        memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
-        files: [],
-        expectedFiles: [],
-      };
-    }),
-    solutions: [{ language, code: problem.solution[language] }],
+    testCases: casesOf(problem).map((tc, order) => ({
+      ...tc,
+      order,
+      timeLimitMs: JAVA_TIME_LIMIT_MS.default,
+      memoryLimitMb: JAVA_MEMORY_LIMIT_MB.default,
+    })),
+    solutions: [{ language, code: solution[language] ?? '' }],
     wrongAnswers: [],
   };
 }
 
 // Builds the sample set as portable content, so it is created through the same
 // path as an exam import (always DRAFT, private tasks, no schedule).
-export function buildSampleExam(mode: SampleMode, language: Language): ExamToCreate {
-  const set = SAMPLE_SETS[mode];
+export function buildSampleExam(mode: SampleMode, language: Language, content: SampleContent = 'BASIC'): ExamToCreate {
+  if (content === 'FILES' && !FILE_LANGUAGES.includes(language)) {
+    throw new HttpError(400, `ファイルの読み書きのサンプルは ${FILE_LANGUAGES_LABEL} だけです。`);
+  }
+  const set = (content === 'FILES' ? FILE_SETS : BASIC_SETS)[mode];
   return {
     settings: {
       title: `${set.title}（${LANGUAGE_NAME[language]}）`,

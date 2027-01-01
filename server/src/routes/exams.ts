@@ -223,6 +223,7 @@ examsRouter.post('/import', importBody, async (req, res) => {
 const sampleInputSchema = z.object({
   mode: examModeSchema,
   language: languageSchema,
+  content: z.enum(['BASIC', 'FILES']).default('BASIC'),
 });
 
 examsRouter.post('/samples', async (req, res) => {
@@ -231,7 +232,8 @@ examsRouter.post('/samples', async (req, res) => {
     res.status(400).json({ error: 'モードと言語を指定してください。' });
     return;
   }
-  const [exam] = await createExams([buildSampleExam(parsed.data.mode, parsed.data.language)], req.user!.id);
+  const { mode, language, content } = parsed.data;
+  const [exam] = await createExams([buildSampleExam(mode, language, content)], req.user!.id);
   res.status(201).json({ exam });
 });
 

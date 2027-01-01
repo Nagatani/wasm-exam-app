@@ -24,6 +24,7 @@ import {
   waitForGradingIdle,
 } from '../../src/lib/grading.ts';
 import { LANGUAGES } from '../../src/lib/language.ts';
+import { FILE_LANGUAGES } from '../../../shared/taskFiles.js';
 import type { Submission, Task } from '../../src/lib/dbTypes.ts';
 import { taskWithTestCases, withTestCases } from '../../src/lib/taskQueries.ts';
 import { runOnJudge } from '../../src/lib/judgeClient.ts';
@@ -750,6 +751,21 @@ describe('sample exam / practice sets: reference solutions', () => {
           const verdict = await gradeCodeOnJudge(task, task.testCases, task.solutions[0].code);
           expect({ task: task.title, status: verdict.overallStatus }).toEqual({ task: task.title, status: 'AC' });
           expect(verdict.score).toBe(task.points);
+        }
+      });
+    }
+    for (const language of FILE_LANGUAGES) {
+      it(`${mode} / ${language}, files: every solution is AC, every starter compiles and passes nothing`, async () => {
+        const { client: teacher } = await signupTeacher();
+        const res = await teacher.post('/api/exams/samples', { mode, language, content: 'FILES' });
+        expect(res.status).toBe(201);
+        const { tasks } = await examWithTasks(res.body.exam.id);
+        for (const task of tasks) {
+          const solved = await gradeCodeOnJudge(task, task.testCases, task.solutions[0].code);
+          const starter = await gradeCodeOnJudge(task, task.testCases, task.starterCode!);
+          expect([task.title, solved.overallStatus, solved.score]).toEqual([task.title, 'AC', task.points]);
+          expect([task.title, starter.overallStatus, starter.score]).toEqual([task.title, 'WA', 0]);
+          expect(starter.results.map((r) => r.status).filter((s) => s !== 'WA')).toEqual([]);
         }
       });
     }

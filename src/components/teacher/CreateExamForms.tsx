@@ -3,18 +3,25 @@ import { NumberInput } from '../NumberInput';
 import { HelpPopover } from '../HelpPopover';
 import { useNavigate } from '../../lib/routerContext';
 import { EXAM_MODE_HELP_TEXT } from '../../lib/examModeHelp';
-import { createExam, createSampleExam } from '../../api/exams';
+import { createExam, createSampleExam, type SampleContent } from '../../api/exams';
 import { listCourses } from '../../api/courses';
 import { ApiError } from '../../api/client';
 import { datetimeLocalToIso } from '../../lib/datetime';
 import { ALL_LANGUAGES, LANGUAGE_LABEL } from '../../lib/language';
 import type { ExamMode, Language } from '../../types/exam';
 import type { CourseSummary } from '../../types/course';
+import { FILE_LANGUAGES, FILE_LANGUAGES_LABEL } from '../../../shared/taskFiles.js';
 import { ErrorText } from '../ErrorText';
 
-const SAMPLE_CONTENTS: Record<ExamMode, string> = {
-  EXAM: '制限時間90分・受験1回の試験。入出力・演算・条件分岐・繰り返し・文字列・配列の基本を1問ずつ確かめる、やさしい8問（「2つの整数の和」〜「素数判定」）、合計100点。',
-  PRACTICE: '時間制限なしの演習（AIヒント2段階まで）。入出力例と「考えてみよう」付きで、境界やつまずきやすい点まで考えさせる5問（「おつりの硬貨」「1年の何日目？」「気温が上がり続けた日数」「文字列の圧縮」「かっこの対応」）。',
+const SAMPLE_CONTENTS: Record<SampleContent, Record<ExamMode, string>> = {
+  BASIC: {
+    EXAM: '制限時間90分・受験1回の試験。入出力・演算・条件分岐・繰り返し・文字列・配列の基本を1問ずつ確かめる、やさしい8問（「2つの整数の和」〜「素数判定」）、合計100点。',
+    PRACTICE: '時間制限なしの演習（AIヒント2段階まで）。入出力例と「考えてみよう」付きで、境界やつまずきやすい点まで考えさせる5問（「おつりの硬貨」「1年の何日目？」「気温が上がり続けた日数」「文字列の圧縮」「かっこの対応」）。',
+  },
+  FILES: {
+    EXAM: '制限時間60分・受験1回の試験。ファイルの作成・複数行の書き込み・読み込みと集計・1行ずつの加工・追記を1問ずつ確かめる、やさしい5問（「あいさつをファイルに書く」〜「記録を追記する」）、合計100点。',
+    PRACTICE: '時間制限なしの演習（AIヒント2段階まで）。入出力例と「考えてみよう」付きの5問（「訪問カウンター」「売上の集計レポート」「合格者と不合格者に分ける」「在庫ファイルの更新」「2つのファイルを合わせる」）。ファイルがない場合や、同じファイルへの書き戻しも扱います。',
+  },
 };
 
 // 作問サポート: one-click sample exam / practice set (server-side fixed content),
@@ -33,6 +40,7 @@ function FormHeader({ title, onCancel }: { title: string; onCancel: () => void }
 export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
   const navigate = useNavigate();
   const [mode, setMode] = useState<ExamMode>('EXAM');
+  const [content, setContent] = useState<SampleContent>('BASIC');
   const [language, setLanguage] = useState<Language>('C');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -42,7 +50,7 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
     setError(null);
     setSubmitting(true);
     try {
-      const { exam } = await createSampleExam(mode, language);
+      const { exam } = await createSampleExam(mode, language, content);
       navigate(`/teacher/exams/${exam.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'サンプルの作成に失敗しました。');
@@ -67,6 +75,24 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
           </select>
         </div>
         <div>
+          <label className="field-label" htmlFor="sample-content">
+            内容
+          </label>
+          <select
+            id="sample-content"
+            className="input"
+            value={content}
+            onChange={(e) => {
+              const next = e.target.value as SampleContent;
+              setContent(next);
+              if (next === 'FILES' && !FILE_LANGUAGES.includes(language)) setLanguage(FILE_LANGUAGES[0]);
+            }}
+          >
+            <option value="BASIC">プログラミングの基本</option>
+            <option value="FILES">ファイルの読み書き（{FILE_LANGUAGES_LABEL}）</option>
+          </select>
+        </div>
+        <div>
           <label className="field-label" htmlFor="sample-language">
             解答言語
           </label>
@@ -76,7 +102,7 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
             value={language}
             onChange={(e) => setLanguage(e.target.value as Language)}
           >
-            {ALL_LANGUAGES.map((lang) => (
+            {(content === 'FILES' ? FILE_LANGUAGES : ALL_LANGUAGES).map((lang) => (
               <option key={lang} value={lang}>
                 {LANGUAGE_LABEL[lang]}
               </option>
@@ -84,7 +110,7 @@ export function CreateSampleForm({ onCancel }: { onCancel: () => void }) {
           </select>
         </div>
       </div>
-      <p className="mb-3 text-sm">{SAMPLE_CONTENTS[mode]}</p>
+      <p className="mb-3 text-sm">{SAMPLE_CONTENTS[content][mode]}</p>
 
       {error && (
         <p role="alert" className="mb-3 text-sm text-danger">

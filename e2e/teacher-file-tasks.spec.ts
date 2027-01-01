@@ -100,3 +100,36 @@ for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
     await page.request.delete(`/api/exams/${exam.id}`);
   });
 }
+
+for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
+  // 一括検証 runs the solutions in the browser (Java: on the judge, then in the
+  // browser too) and warns when an untouched starter gets points.
+  test(`the ${language} file samples (作問サポート) pass in the browser`, async ({ page }) => {
+    test.skip(language === 'C' && !process.env.E2E_WITH_C, 'set E2E_WITH_C=1 to download clang (~106MB)');
+    test.setTimeout(240_000);
+    await apiLoginTeacher(page.request);
+    for (const mode of ['EXAM', 'PRACTICE']) {
+      await page.goto('/teacher');
+      await page.getByRole('button', { name: '+ 新規作成' }).first().click();
+      await page.getByRole('menuitem', { name: /サンプルから作成/ }).click();
+      const form = page.getByRole('form', { name: 'サンプルから作成' });
+      await form.getByLabel('種類').selectOption(mode);
+      await form.getByLabel('解答言語').selectOption('JS');
+      await form.getByLabel('内容').selectOption('FILES');
+      await expect(form.getByLabel('解答言語').locator('option')).toHaveText(['C言語', 'Java', 'Python']);
+      await form.getByLabel('解答言語').selectOption(language);
+      await page.screenshot({ path: test.info().outputPath(`form-${mode}.png`) });
+      await form.getByRole('button', { name: 'サンプルを作成する' }).click();
+      await expect(page.getByRole('heading', { name: /ファイルの読み書き（/ })).toBeVisible();
+
+      await page.getByRole('button', { name: '試験のその他の操作' }).click();
+      await page.getByRole('menuitem', { name: '全問題の解答例を一括検証' }).click();
+      await expect(page.getByText(/AC: 5 問/)).toBeVisible({ timeout: 100_000 });
+      const panel = page.locator('.card', { hasText: '全問題の解答例検証結果' });
+      await expect(panel.locator('li')).toHaveCount(5);
+      await expect(panel.locator('.callout--warning')).toHaveCount(0);
+      await page.screenshot({ path: test.info().outputPath(`verified-${mode}.png`), fullPage: true });
+      await page.request.delete(`/api/exams/${new URL(page.url()).pathname.split('/').pop()}`);
+    }
+  });
+}
