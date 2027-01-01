@@ -3,16 +3,18 @@ import type { EditorMarker } from '../components/CodeEditor';
 import type { RunProgress } from '../components/RunStatus';
 import { parseCompileErrors } from '../lib/compileErrors';
 import { runClientSide, type ClientExecResult } from '../runner/clientRunner';
+import type { WrittenFiles } from '../runner/writtenFiles';
 import type { Language } from '../types/exam';
 import type { JudgeVerdict } from '../types/student';
 import { useOnChange } from './useOnChange';
 
-// What a run ended in: the verdict, plus the compiler's output for a CE and
-// each failing test case's stderr.
+// What a run ended in: the verdict, plus the compiler's output for a CE,
+// each failing test case's stderr and the files each one wrote.
 export interface RunReport {
   verdict: JudgeVerdict;
   compileStderr?: string;
   runtimeStderr?: Record<string, string>;
+  writtenFiles?: Record<string, WrittenFiles>;
 }
 
 export interface RunContext {
@@ -45,7 +47,7 @@ export async function runInBrowser(
     return { verdict: COMPILE_FAILED_VERDICT, compileStderr: result.compileStderr };
   }
   onProgress({ phase: 'judging' });
-  return { verdict: await judge(result), runtimeStderr: result.runtimeStderr };
+  return { verdict: await judge(result), runtimeStderr: result.runtimeStderr, writtenFiles: result.writtenFiles };
 }
 
 /**
@@ -60,6 +62,7 @@ export function useCodeRun(resetKey: string) {
   const [progress, setProgress] = useState<RunProgress>(null);
   const [verdict, setVerdict] = useState<JudgeVerdict | null>(null);
   const [runtimeStderr, setRuntimeStderr] = useState<Record<string, string>>({});
+  const [writtenFiles, setWrittenFiles] = useState<Record<string, WrittenFiles>>({});
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileMarkers, setCompileMarkers] = useState<EditorMarker[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +73,7 @@ export function useCodeRun(resetKey: string) {
     setProgress(null);
     setVerdict(null);
     setRuntimeStderr({});
+    setWrittenFiles({});
     setCompileError(null);
     setCompileMarkers([]);
     setError(null);
@@ -111,6 +115,7 @@ export function useCodeRun(resetKey: string) {
           setCompileMarkers(parseCompileErrors(language, stderr));
         }
         setRuntimeStderr(report.runtimeStderr ?? {});
+        setWrittenFiles(report.writtenFiles ?? {});
         setVerdict(report.verdict);
         return report;
       } catch (err) {
@@ -147,6 +152,7 @@ export function useCodeRun(resetKey: string) {
     progress,
     verdict,
     runtimeStderr,
+    writtenFiles,
     compileError,
     compileMarkers,
     error,

@@ -1,6 +1,7 @@
 import type { CustomRunResult } from '../runner/clientRunner';
 import type { Language } from '../types/exam';
 import { ErrorHints } from './ErrorHints';
+import { WrittenFileList } from './WrittenFileList';
 
 // The result of one free-input run (runClientCustomInput): a compile error,
 // or how the program ended, its time, stdout and stderr — with the beginner
@@ -62,6 +63,7 @@ export function CustomRunOutput({ language, result }: { language: Language; resu
               </div>
             </div>
           )}
+          {outcome.files && <WrittenFileList written={outcome.files} />}
         </div>
       )}
     </>

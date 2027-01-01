@@ -4,6 +4,7 @@ import { compileC, cRunnerState, prewarmCRunner, runCompiledC, stopCRun, type Ru
 import { prepareJs, runJsOnce, stopJsRun } from './jsRunner';
 import { preparePy, prewarmPyRunner, pyRunnerState, runPyOnce, stopPyRun } from './pyRunner';
 import { prewarmJavaRunner, runJavaOnce, stopJavaRun } from './javaRunner';
+import type { WrittenFiles } from './writtenFiles';
 import {
   OUTPUT_LIMIT_MESSAGE,
   capOutput,
@@ -41,6 +42,9 @@ export interface ClientExecResult {
   // test case id. Stays in the browser (the student's page and its in-browser
   // AI error explanation); the server's Java runs return the same map.
   runtimeStderr: Record<string, string>;
+  // The files each test case's run left (Java only), keyed by test case id.
+  // Stays in the browser too.
+  writtenFiles: Record<string, WrittenFiles>;
 }
 
 const MAX_RUNTIME_STDERR_CHARS = 2000;
@@ -99,18 +103,21 @@ export async function runClientSide(
   const result = await stoppable(language, signal, () =>
     executeClientSide(language, source, testCases, onProgress, signal),
   );
-  // stderr stays in the browser: the outcomes sent to the server keep the
+  // stderr and files stay in the browser: the outcomes sent to the server keep the
   // exact JudgeOutcome shape.
   const runtimeStderr: Record<string, string> = {};
+  const writtenFiles: Record<string, WrittenFiles> = {};
   for (const o of result.outcomes) {
+    if (o.files) writtenFiles[o.testCaseId] = o.files;
     if (o.stage !== 'success' && o.stderr.trim() !== '') {
       runtimeStderr[o.testCaseId] = o.stderr.slice(0, MAX_RUNTIME_STDERR_CHARS);
     }
   }
   return {
     ...result,
-    outcomes: result.outcomes.map(({ stderr: _stderr, ...outcome }) => outcome),
+    outcomes: result.outcomes.map(({ stderr: _stderr, files: _files, ...outcome }) => outcome),
     runtimeStderr,
+    writtenFiles,
   };
 }
 
@@ -139,7 +146,7 @@ export async function runClientCustomInput(
   };
 }
 
-export type ClientOutcome = JudgeOutcome & { stderr: string };
+export type ClientOutcome = JudgeOutcome & { stderr: string; files?: WrittenFiles | null };
 
 async function executeClientSide(
   language: Language,
@@ -167,7 +174,7 @@ async function executeClientSide(
   };
   const record = (
     id: string,
-    r: { ok: boolean; timedOut: boolean; stdout: string; stderr?: string; oom?: boolean },
+    r: { ok: boolean; timedOut: boolean; stdout: string; stderr?: string; oom?: boolean; files?: WrittenFiles | null },
     timeMs: number,
   ) => {
     const stage: JudgeOutcome['stage'] = r.timedOut
@@ -186,10 +193,11 @@ async function executeClientSide(
         stdout: capOutput(stdout),
         stderr: `${r.stderr ?? ''}${r.stderr ? '\n' : ''}${OUTPUT_LIMIT_MESSAGE}`,
         timeMs,
+        files: r.files,
       });
       return;
     }
-    outcomes.push({ testCaseId: id, stage, stdout, stderr: r.stderr ?? '', timeMs });
+    outcomes.push({ testCaseId: id, stage, stdout, stderr: r.stderr ?? '', timeMs, files: r.files });
   };
 
   if (language === 'C') {

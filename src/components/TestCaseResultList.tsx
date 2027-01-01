@@ -4,6 +4,8 @@ import { SampleDiff } from './SampleDiff';
 import { statusGlyph, statusLabel, statusName, statusTextColor } from '../lib/status';
 import type { JudgeVerdict, StudentTestCase } from '../types/student';
 import { NO_VALUE } from '../lib/noValue';
+import type { WrittenFiles } from '../runner/writtenFiles';
+import { WrittenFileList } from './WrittenFileList';
 
 // Per-test-case results of a 実行 / 提出 on the student task pages (shared by
 // the exam and practice pages, which used to carry identical copies).
@@ -13,7 +15,8 @@ import { NO_VALUE } from '../lib/noValue';
 // card, so a failing case further down a long list is one click away.
 // Hidden cases show only their status (and the non-revealing WA hint) — never
 // their error output. A sample that ended in RE also shows the program's own
-// error output (`runtimeStderr`), so students learn to read runtime errors.
+// error output (`runtimeStderr`), so students learn to read runtime errors,
+// and a sample's card the files the program wrote (`writtenFiles`).
 
 const TILE_COLOR: Record<string, string> = {
   AC: 'border-success-soft bg-success-soft text-success',
@@ -29,9 +32,11 @@ interface TestCaseResultListProps {
   // stderr of each test case that didn't finish normally, by test case id;
   // shown only for a sample that ended in RE.
   runtimeStderr?: Record<string, string>;
+  // The files each test case's run wrote (Java in the browser); samples only.
+  writtenFiles?: Record<string, WrittenFiles>;
 }
 
-export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCaseResultListProps) {
+export function TestCaseResultList({ testCases, verdict, runtimeStderr, writtenFiles }: TestCaseResultListProps) {
   const idPrefix = useId();
   const cardId = (index: number) => `${idPrefix}-case-${index}`;
   const resultFor = (id: string) => verdict.results.find((r) => r.testCaseId === id);
@@ -125,6 +130,11 @@ export function TestCaseResultList({ testCases, verdict, runtimeStderr }: TestCa
                 <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface p-2 font-mono text-danger">
                   {runtimeStderr[tc.id]}
                 </pre>
+              </div>
+            )}
+            {tc.isSample && writtenFiles?.[tc.id] && (
+              <div className="mt-2">
+                <WrittenFileList written={writtenFiles[tc.id]} />
               </div>
             )}
           </div>

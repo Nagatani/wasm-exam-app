@@ -344,7 +344,12 @@ export function TaskPreviewPage() {
 
           {run.verdict && run.verdict.overallStatus !== 'CE' && (
             <ErrorBoundary resetKey={task.id} fallback={<CrashPanel name="テストケースごとの結果" />}>
-              <TestCaseResultList testCases={task.testCases} verdict={run.verdict} runtimeStderr={run.runtimeStderr} />
+              <TestCaseResultList
+                testCases={task.testCases}
+                verdict={run.verdict}
+                runtimeStderr={run.runtimeStderr}
+                writtenFiles={run.writtenFiles}
+              />
             </ErrorBoundary>
           )}
 
