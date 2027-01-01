@@ -7,10 +7,17 @@
 // (`clang -x c - -o -`), so nothing is written to a file system.
 // `#line 1 "main.c"` makes the diagnostics, __FILE__ and assert() say main.c,
 // as on the judge, which compiles a file of that name.
+//
+// The lines before it make relative paths work: the test case's files lie in
+// /workspace (cRun.worker.ts; the SDK gives no other place), where the program
+// starts, but its libc believes it is in "/". So its own record of the current
+// folder is set before main(). Nothing is called then, since a student may have
+// written their own strlen() or realloc(); chdir() is only linked in, as libc
+// ignores the record without it.
 import type { Package, Wasmer } from '@wasmer/sdk';
 import { C_COMPILE_FLAGS } from '../../judge/runner/shared/limits.js';
 import { CLANG_WEBC_SHA256 } from './runtimeVersions.js';
-import { createWasmer } from './wasmerSdk';
+import { C_WORK_DIR, createWasmer } from './wasmerSdk';
 import { loadVerifiedWebc, RUNTIME_CACHE_NAME } from './webcCache';
 
 export type CompileRequest =
@@ -50,6 +57,13 @@ function loadClang(webcUrl: string): Promise<Clang> {
 // Far more than any student program; the SDK cuts the output past it.
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
+const PROLOGUE = `extern char *__wasilibc_cwd;
+extern int __workspace_chdir(const char *) __asm__("chdir");
+__attribute__((used)) static int (*const __workspace_link)(const char *) = __workspace_chdir;
+__attribute__((constructor)) static void __workspace_enter(void) { __wasilibc_cwd = "${C_WORK_DIR}"; }
+#line 1 "main.c"
+`;
+
 const WASM_MAGIC = [0x00, 0x61, 0x73, 0x6d];
 
 self.onmessage = async (e: MessageEvent<CompileRequest>) => {
@@ -71,7 +85,7 @@ self.onmessage = async (e: MessageEvent<CompileRequest>) => {
   const sandbox = await clang.wasmer.sandboxes.create({ packages: [clang.pkg] });
   const output = await sandbox
     .command(clang.pkg, ['-x', 'c', '-', '-o', '-', ...C_COMPILE_FLAGS])
-    .run({ stdin: `#line 1 "main.c"\n${msg.source}`, check: false, outputBytes: MAX_OUTPUT_BYTES });
+    .run({ stdin: PROLOGUE + msg.source, check: false, outputBytes: MAX_OUTPUT_BYTES });
   const bytes = output.stdout.bytes;
   const stderr = output.stderr.text();
   const isWasm = bytes.length >= 4 && WASM_MAGIC.every((b, i) => bytes[i] === b);

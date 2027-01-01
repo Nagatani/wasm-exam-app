@@ -357,7 +357,7 @@ export interface TestCase {
   order: number;
   timeLimitMs: number;
   memoryLimitMb: number;
-  // Java, Python tasks (shared/taskFiles.js): in the program's folder when it starts,
+  // C, Java, Python tasks (shared/taskFiles.js): in the program's folder when it starts,
   // and what it must leave there.
   files: TaskFile[];
   expectedFiles: TaskFile[];

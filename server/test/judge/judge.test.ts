@@ -576,6 +576,39 @@ os.chdir("/")`;
   });
 });
 
+describe('files of a C program', () => {
+  it('start with the test case’s own only, whatever the program before did, and are read back', async () => {
+    const code = `#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+int main(void) {
+  char line[100];
+  FILE *in = fopen("data/in.txt", "r"), *out = fopen("out.txt", "wx"), *tmp = fopen("/tmp/t", "wx");
+  printf("%d %d %d %d\\n", in != NULL, out != NULL, tmp != NULL, fopen("none.txt", "r") == NULL);
+  printf("%d %d\\n", fopen("/etc/passwd", "r") == NULL, fopen("../../main.wasm", "r") == NULL);
+  while (fgets(line, sizeof line, in)) fprintf(out, "> %s", line);
+  fclose(out);
+  out = fopen("/workspace/out.txt", "a");
+  fputs("end", out);
+  symlink("out.txt", "link");
+  mkdir("sub", 0);
+  fputs("x", fopen("late.txt", "w"));
+  return 0;
+}`;
+    const test = (id: string, content: string) => ({
+      id, stdin: '', timeLimitMs: 2000, memoryLimitMb: 128, collect: ['out.txt', 'late.txt', 'link', 'sub', 'none'],
+      files: [{ name: 'data/in.txt', content }],
+    });
+    const { compile, results } = await runOnJudge({ language: 'C', code, tests: [test('a', 'あ\n2\n'), test('b', 'é\n')] });
+    expect(compile.ok).toBe(true);
+    const rest = [{ name: 'late.txt', content: 'x' }, ...['link', 'sub', 'none'].map((name) => ({ name, content: null }))];
+    expect(results.map((r) => [r.stdout, r.exitCode, r.files])).toEqual([
+      ['1 1 1 1\n1 1\n', 0, [{ name: 'out.txt', content: '> あ\n> 2\nend' }, ...rest]],
+      ['1 1 1 1\n1 1\n', 0, [{ name: 'out.txt', content: '> é\nend' }, ...rest]],
+    ]);
+  });
+});
+
 describe('Python streams and exit', () => {
   it('bytes, file descriptor 0 and what runs at exit belong to the right test case', async () => {
     const code = [

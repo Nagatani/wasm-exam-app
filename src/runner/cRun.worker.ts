@@ -3,10 +3,12 @@
 // killed for certain: on timeout the main thread terminate()s this whole
 // worker — and with it the SDK's thread workers (see runCompiledC in
 // cRunner.ts). Compilation has its own worker, cCompile.worker.ts.
-import type { Wasmer } from '@wasmer/sdk';
+import type { SandboxFileSystem, Wasmer } from '@wasmer/sdk';
 import { OUTPUT_LIMIT_BYTES } from '../../judge/runner/shared/output.js';
 import { trapMessage } from './cExit';
-import { createWasmer } from './wasmerSdk';
+import { C_WORK_DIR, createWasmer } from './wasmerSdk';
+import { collectWrittenFiles, MAX_WRITTEN_FILES, readProducedFile } from './writtenFiles';
+import type { TaskFile } from '../../shared/taskFiles.js';
 
 let wasmerPromise: Promise<Wasmer> | null = null;
 
@@ -19,6 +21,8 @@ interface RunRequest {
   id: number;
   wasmBinary: Uint8Array;
   stdin: string;
+  files?: readonly TaskFile[];
+  collect?: readonly string[];
 }
 
 async function collect(stream: AsyncIterable<Uint8Array>): Promise<string> {
@@ -35,14 +39,54 @@ async function collect(stream: AsyncIterable<Uint8Array>): Promise<string> {
   return new Blob(chunks).text();
 }
 
+// More entries than any program for a task makes; a loop of links ends here too.
+const MAX_ENTRIES = 1000;
+
+async function listFiles(fs: SandboxFileSystem): Promise<string[]> {
+  const names: string[] = [];
+  const folders = [''];
+  let seen = 0;
+  for (const folder of folders) {
+    for (const entry of await fs.readDir(`${C_WORK_DIR}/${folder}`).catch(() => [])) {
+      if (++seen > MAX_ENTRIES) return names.sort();
+      if (entry.kind === 'directory') folders.push(`${folder}${entry.name}/`);
+      else names.push(folder + entry.name);
+    }
+  }
+  return names.sort();
+}
+
+// What the program left: the files the page shows, and those the test case expects.
+async function readFiles(fs: SandboxFileSystem, files: readonly TaskFile[], collect: readonly string[]) {
+  const names = await listFiles(fs);
+  // The unchanged input files among them aren't shown.
+  const shown = names.slice(0, MAX_WRITTEN_FILES + files.length);
+  const contents = new Map<string, Uint8Array>();
+  for (const name of new Set([...files.map((f) => f.name), ...collect, ...shown])) {
+    const bytes = await fs.readFile(`${C_WORK_DIR}/${name}`).catch(() => null);
+    if (bytes) contents.set(name, bytes);
+  }
+  const source = { file_names: () => names, read_file: (name: string) => contents.get(name) };
+  const given = files.map((f) => ({ name: f.name, bytes: new TextEncoder().encode(f.content) }));
+  return {
+    files: collectWrittenFiles(source, given),
+    produced: collect.map((name) => readProducedFile(source, name)),
+  };
+}
+
 self.onmessage = async (e: MessageEvent<RunRequest>) => {
-  const { id, wasmBinary, stdin } = e.data;
+  const { id, wasmBinary, stdin, files = [], collect: expected = [] } = e.data;
   try {
     wasmerPromise ??= createWasmer();
     const wasmer = await wasmerPromise;
     const program = await wasmer.packages.load(wasmBinary);
     const sandbox = await wasmer.sandboxes.create({ packages: [program] });
-    // The time limit starts now: the SDK init and module load above can take
+    for (const { name, content } of files) {
+      const path = `${C_WORK_DIR}/${name}`;
+      await sandbox.fs.mkdir(path.slice(0, path.lastIndexOf('/')), { recursive: true });
+      await sandbox.fs.writeText(path, content);
+    }
+    // The time limit starts now: the SDK init, module load and files above can take
     // seconds on a slow PC and must not count against the program.
     self.postMessage({ id, started: true });
     const process = await sandbox.command(program).spawn({ stdin: 'pipe' });
@@ -67,6 +111,7 @@ self.onmessage = async (e: MessageEvent<RunRequest>) => {
       stderr: await stderr,
       exitCode,
       trap,
+      ...(await readFiles(sandbox.fs, files, expected)),
     });
     await sandbox.close();
   } catch (err) {

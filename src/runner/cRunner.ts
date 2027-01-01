@@ -5,6 +5,9 @@ import {
 import type { CompileReply, CompileRequest } from './cCompile.worker';
 import { withExitExplanation } from './cExit';
 import { RUNTIME_SOURCES } from './runtimeSources';
+import type { WrittenFiles } from './writtenFiles';
+import type { RunnableTestCase } from '../lib/runnableTestCase';
+import type { ProducedFile } from '../../shared/taskFiles.js';
 
 // C runs in two dedicated workers, each with its own @wasmer/sdk: clang in
 // cCompile.worker.ts and the compiled program in cRun.worker.ts. Nothing of
@@ -131,6 +134,9 @@ export interface RunResult {
   stdout: string;
   stderr: string;
   exitCode: number | null;
+  // What the program wrote, and the test case's expected files (`collect`).
+  files: WrittenFiles | null;
+  produced: ProducedFile[];
 }
 
 export interface RunCResult {
@@ -256,12 +262,14 @@ interface RunReply {
   exitCode?: number | null;
   // The WebAssembly trap that ended the program, if one did.
   trap?: string | null;
+  files?: WrittenFiles | null;
+  produced?: ProducedFile[];
   error?: string;
 }
 
 export async function runCompiledC(
   wasmBinary: Uint8Array,
-  stdin: string,
+  test: Omit<RunnableTestCase, 'id'>,
   timeoutMs: number = C_TIME_LIMIT_MS,
 ): Promise<RunResult> {
   const worker = getRunWorker();
@@ -301,7 +309,7 @@ export async function runCompiledC(
     worker.addEventListener('message', onMessage);
     worker.addEventListener('error', onError);
     // Copy, not transfer: the caller runs the same binary for every test case.
-    worker.postMessage({ id, wasmBinary, stdin });
+    worker.postMessage({ id, wasmBinary, stdin: test.input, files: test.files, collect: test.collect });
   });
 
   if (reply === 'timeout') {
@@ -311,6 +319,8 @@ export async function runCompiledC(
       stdout: '',
       stderr: `実行時間が制限（${Math.round(timeoutMs / 1000)}秒）を超えました。`,
       exitCode: null,
+      files: null,
+      produced: [],
     };
   }
   if (reply.error !== undefined) {
@@ -324,6 +334,8 @@ export async function runCompiledC(
     stdout: reply.stdout ?? '',
     stderr: ok ? (reply.stderr ?? '') : withExitExplanation(reply.stderr ?? '', exitCode, reply.trap),
     exitCode,
+    files: reply.files ?? null,
+    produced: reply.produced ?? [],
   };
 }
 
@@ -341,7 +353,7 @@ export async function compileAndRunC(sourceCode: string, stdin: string): Promise
     };
   }
 
-  const runResult = await runCompiledC(compileResult.wasmBinary, stdin);
+  const runResult = await runCompiledC(compileResult.wasmBinary, { input: stdin });
 
   return {
     stage: runResult.ok && !runResult.timedOut ? 'success' : 'runtime_error',

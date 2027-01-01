@@ -1,8 +1,8 @@
 import { producedFile } from '../../judge/runner/shared/output.js';
 import type { ProducedFile } from '../../shared/taskFiles.js';
 
-// The files a program left in the in-memory file system of Demitasse (Java)
-// or Pyodide (Python) after a 実行, cut down to what the page shows. These stay in the browser; only the
+// The files a program left in the in-memory file system of Demitasse (Java),
+// Pyodide (Python) or @wasmer/sdk (C) after a 実行, cut down to what the page shows. These stay in the browser; only the
 // files a test case expects (readProducedFile) go with its outcome.
 
 export interface WrittenFile {
@@ -23,7 +23,7 @@ export interface WrittenFiles {
 }
 
 // The part of DemitasseSession used here; pythonFiles() (pyodideProgram.js)
-// gives the same of Pyodide.
+// gives the same of Pyodide, cRun.worker.ts of the SDK's sandbox.
 interface FileSource {
   file_names(): string[];
   read_file(path: string): Uint8Array | undefined;

@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  *       "tests": [ { "id": "...", "stdin": "...",
  *                    "timeLimitMs": 2000, "memoryLimitMb": 256,
  *                    "files": [ { "name": "in.txt", "content": "..." } ],
- *                    "collect": [ "out.txt" ] } ] }   // both optional, Java and Python only
+ *                    "collect": [ "out.txt" ] } ] }   // both optional, not for JS / TS
  *   200 { "compile": { "ok": bool, "stderr": "..." },
  *         "results": [ { "id", "stdout", "stderr", "exitCode",
  *                        "timedOut": bool, "oom": bool, "timeMs": long,
@@ -197,7 +197,7 @@ public final class Judge {
     String stdin;
     long timeLimitMs;
     long memoryLimitMb;
-    // Java, Python: written into the program's folder before the run, and the names
+    // Not JS / TS: written into the program's folder before the run, and the names
     // to read from it afterwards.
     Map<String, String> files = Map.of();
     List<String> collect = List.of();
@@ -449,8 +449,8 @@ public final class Judge {
     return size[0];
   }
 
-  // The folder a Java program runs in: empty but for the test's input files, as
-  // in the browser (the classes and the JVM's temporary files lie beside it). A
+  // The folder a Java or C program runs in: empty but for the test's input files,
+  // as in the browser (the program and temporary files lie beside it). A
   // new folder each time: whatever an earlier run did to its own stays there.
   private static Path prepareRunDir(Path jobDir, TestSpec test) throws IOException {
     Files.setPosixFilePermissions(jobDir, PosixFilePermissions.fromString("rwx------"));
@@ -836,7 +836,7 @@ public final class Judge {
   private static TestOutcome runTest(Path jobDir, String language, Path artifact, TestSpec test, int[] reruns)
       throws IOException, InterruptedException {
     while (true) {
-      Path runDir = "C".equals(language) ? jobDir : prepareRunDir(jobDir, test);
+      Path runDir = prepareRunDir(jobDir, test);
       TestOutcome o = runOne(jobDir, runDir, language, artifact, test);
       for (String name : test.collect) o.files.put(name, readWritten(runDir, name));
       removeWritten(jobDir);
