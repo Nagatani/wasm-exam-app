@@ -12,7 +12,7 @@ describe('runtime hosting', () => {
   it('asks for a file of the source the app uses', () => {
     assert.match(probeUrl('monaco', here), /^\/runtimes\/monaco-editor\/.+\/min\/vs\/loader\.js$/);
     assert.match(probeUrl('pyodide', here), /^\/runtimes\/pyodide\/[\d.]+\/pyodide\.mjs$/);
-    assert.match(probeUrl('clang', cdn), /^https:\/\/cdn\.wasmer\.io\//);
+    assert.match(probeUrl('clang', cdn), /^https:\/\/registry\.wasmer\.io\//);
   });
 
   it('is complete only with every file there and reachable', () => {

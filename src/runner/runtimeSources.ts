@@ -16,7 +16,7 @@ import { CLANG_WEBC_SHA256, MONACO_VERSION, RUNTIME_PATHS } from './runtimeVersi
 export const DEFAULT_PYODIDE_BASE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 export const DEFAULT_MONACO_VS_URL = `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs`;
 // Where the Wasmer registry itself serves clang/clang@CLANG_VERSION's package.
-export const DEFAULT_CLANG_WEBC_URL = `https://cdn.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
+export const DEFAULT_CLANG_WEBC_URL = `https://registry.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
 
 export interface RuntimeSources {
   pyodideBaseUrl: string;
