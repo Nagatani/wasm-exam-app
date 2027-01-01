@@ -78,12 +78,15 @@ export function createExam(input: ExamInput) {
   });
 }
 
+// FILES: reading and writing files (FILE_LANGUAGES only).
+export type SampleContent = 'BASIC' | 'FILES';
+
 // 作問サポート: create a ready-made sample exam / practice set (DRAFT) whose
 // tasks, test cases and reference solutions are all in `language`.
-export function createSampleExam(mode: ExamMode, language: Language) {
+export function createSampleExam(mode: ExamMode, language: Language, content: SampleContent) {
   return apiFetch<{ exam: ExamSummary }>('/api/exams/samples', {
     method: 'POST', timeoutMs: LONG_TIMEOUT_MS,
-    body: JSON.stringify({ mode, language }),
+    body: JSON.stringify({ mode, language, content }),
   });
 }
 

@@ -21,6 +21,7 @@ import {
 } from './helpers.ts';
 import { sql } from '../../src/lib/db.ts';
 import { OUTPUT_LIMIT_BYTES } from '../../../judge/runner/shared/output.js';
+import { taskFilesProblem } from '../../../shared/taskFiles.js';
 import {
   JAVA_MEMORY_LIMIT_MB,
   JAVA_TIME_LIMIT_MS,
@@ -542,6 +543,29 @@ describe('sample exam / practice sets (作問サポート)', () => {
     expect(tasks.every((t) => t.language === 'JAVA' && t.aiHintEnabled)).toBe(true);
     // The task editor learns the mode (AI hints are a practice-only setting).
     expect((await teacher.get(`/api/tasks/${tasks[0].id}`)).body.task.examMode).toBe('PRACTICE');
+  });
+
+  it('creates the file sets, in the languages that can have files only', async () => {
+    const { client: teacher } = await signupTeacher();
+    for (const mode of ['EXAM', 'PRACTICE']) {
+      const res = await teacher.post('/api/exams/samples', { mode, language: 'C', content: 'FILES' });
+      expect(res.status).toBe(201);
+      const exam = await examWithTasks(res.body.exam.id);
+      expect(exam.title).toContain('ファイルの読み書き（C）');
+      expect(exam.tasks).toHaveLength(5);
+      for (const t of exam.tasks) {
+        for (const tc of t.testCases) expect([taskFilesProblem(tc.files), taskFilesProblem(tc.expectedFiles)]).toEqual([null, null]);
+        expect(t.testCases.every((tc) => tc.expectedFiles.length > 0)).toBe(true);
+      }
+      // Nothing to correct but the pending 検証 of the solutions.
+      const { issues } = (await teacher.get(`/api/exams/${exam.id}/publish-check`)).body;
+      expect(issues.filter((i: { message: string }) => !/検証していない|judge/.test(i.message))).toEqual([]);
+    }
+    const refused = await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'JS', content: 'FILES' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toContain('C・Java・Python');
+    expect((await teacher.post('/api/exams/samples', { mode: 'EXAM', language: 'C', content: 'X' })).status).toBe(400);
+    expect(await count('exams')).toBe(2);
   });
 
   it('rejects a bad request and is teacher-only', async () => {
