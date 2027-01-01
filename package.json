@@ -36,7 +36,7 @@
     "@mlc-ai/web-llm": "^0.2.89",
     "@wasmer/sdk": "^0.19.1",
     "demitasse-wasm": "https://github.com/Nagatani/Demitasse/releases/download/v0.4.30/demitasse-wasm-web-v0.4.30.tar.gz",
-    "katex": "^0.19.1",
+    "katex": "^0.19.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sucrase": "^3.35.1"
@@ -47,8 +47,8 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "oxlint": "^1.99.0",
+    "oxlint": "^1.100.0",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
