@@ -19,7 +19,7 @@ describe('resolveRuntimeSources', () => {
       });
     }
     assert.equal(DEFAULT_PYODIDE_BASE_URL, `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`);
-    assert.equal(DEFAULT_CLANG_WEBC_URL, `https://cdn.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`);
+    assert.equal(DEFAULT_CLANG_WEBC_URL, `https://registry.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`);
     assert.equal(DEFAULT_MONACO_VS_URL, `https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs`);
   });
 

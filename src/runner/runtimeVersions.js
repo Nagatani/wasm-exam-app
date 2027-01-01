@@ -10,7 +10,7 @@ export const MONACO_VERSION = '0.58.0';
 // C toolchain: the Wasmer registry package clang/clang (clang 16, like the
 // judge's clang-16), pinned so the browser always compiles with the same clang.
 // The browser loads that version's .webc directly — from the registry's CDN
-// (https://cdn.wasmer.io/webcimages/<sha256>.webc) or a self-hosted copy — and
+// (https://registry.wasmer.io/webcimages/<sha256>.webc) or a self-hosted copy — and
 // checks it against this SHA-256 before use. To upgrade, look up the new
 // version's webcV3 { webcUrl webcSha256 } in the registry's GraphQL API
 // (https://registry.wasmer.io/graphql, getPackage(name: "clang/clang")) and

@@ -120,7 +120,7 @@ const RUNTIMES = [
     path: RUNTIME_PATHS.clangWebc,
     sums: { '': CLANG_WEBC_SHA256 },
     fill: async (staging) => {
-      const url = `https://cdn.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
+      const url = `https://registry.wasmer.io/webcimages/${CLANG_WEBC_SHA256}.webc`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
       const bytes = Buffer.from(await res.arrayBuffer());
