@@ -472,7 +472,7 @@ jobs:
           exit 1
       - run: npx playwright install --with-deps chromium
       - name: Keep the self-hosted runtimes between runs
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: server/runtimes
           key: runtimes-${{ hashFiles('src/runner/runtimeVersions.js', 'judge/runner/shared/limits.js', 'scripts/fetch-runtimes.mjs') }}
