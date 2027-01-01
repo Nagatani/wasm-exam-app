@@ -536,6 +536,46 @@ void main() throws Exception {
   });
 });
 
+describe('files of a Python program', () => {
+  it('start with the test case’s own only, whatever the program before did, and are read back', async () => {
+    const code = `import os
+print(sorted(os.listdir(".")), os.listdir("/tmp"), os.getcwd())
+import data.helper
+from pathlib import Path
+Path("out.txt").write_text(Path("data/in.txt").read_text().upper() + data.helper.X)
+unclosed = open("late.txt", "w")
+unclosed.write("x")
+os.symlink("/dev/zero", "zero")
+open("/tmp/t", "w").close()
+open("locked", "w").close()
+os.mkdir("sub")
+open("sub/f", "w").close()
+for name in ("locked", "sub", "data", "."):
+    os.chmod(name, 0)
+os.chmod(".", 0o500)
+os.chdir("/")`;
+    const test = (id: string, content: string) => ({
+      id, stdin: '', timeLimitMs: 2000, memoryLimitMb: 128, collect: ['out.txt', 'late.txt', 'zero', 'sub', 'none'],
+      files: [{ name: 'data/in.txt', content }, { name: 'data/helper.py', content: `X = "${id}"` }],
+    });
+    const { results } = await runOnJudge({ language: 'PYTHON', code, tests: [test('a', 'あb\n'), test('b', 'é')] });
+    const rest = [{ name: 'late.txt', content: 'x' }, ...['zero', 'sub', 'none'].map((name) => ({ name, content: null }))];
+    const first = "['data'] [] /home/pyodide\n";
+    expect(results.map((r) => [r.stderr, r.stdout, r.files])).toEqual([
+      ['', first, [{ name: 'out.txt', content: 'あB\na' }, ...rest]],
+      ['', first, [{ name: 'out.txt', content: 'Éb' }, ...rest]],
+    ]);
+  });
+
+  it('a long one is cut at the output limit', async () => {
+    const { results } = await runOnJudge({
+      language: 'PYTHON', code: 'open("a", "w").write("x" * 65536)\nopen("b", "w").write("x" * 65537)',
+      tests: [{ id: 'a', stdin: '', timeLimitMs: 2000, memoryLimitMb: 128, collect: ['a', 'b'] }],
+    });
+    expect(results[0]!.files!.map((f) => f.content!.length > 65536)).toEqual([false, true]);
+  });
+});
+
 describe('Python streams and exit', () => {
   it('bytes, file descriptor 0 and what runs at exit belong to the right test case', async () => {
     const code = [

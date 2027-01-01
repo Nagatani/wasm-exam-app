@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { checkPythonSyntax, limitPythonMemory, PYTHON_ENV, runPythonProgram } from '../../judge/runner/shared/pyodideProgram.js';
+import { checkPythonSyntax, limitPythonMemory, PYTHON_ENV, pythonFiles, runPythonProgram } from '../../judge/runner/shared/pyodideProgram.js';
+import { collectWrittenFiles } from './writtenFiles.ts';
 // Pyodide (CPython -> WASM) running in a Web Worker. One worker is reused
 // across the test cases of a run (Pyodide loads once, ~10MB from the CDN on
 // first use); pyRunner.ts terminate()s and recreates it on timeout so an
@@ -41,8 +42,9 @@ self.onmessage = async (e) => {
     }
 
     // op === 'run'
-    const { ok, stdout, stderr, oom } = runPythonProgram(py, msg.source ?? '', msg.stdin);
-    self.postMessage({ op: 'run', id: msg.id, ok, stdout, stderr, oom });
+    const result = runPythonProgram(py, msg.source ?? '', msg.stdin, msg.files, msg.collect);
+    const given = (msg.files ?? []).map((f) => ({ name: f.name, bytes: new TextEncoder().encode(f.content) }));
+    self.postMessage({ op: 'run', id: msg.id, ...result, files: collectWrittenFiles(pythonFiles(py), given) });
   } catch (err) {
     self.postMessage({
       op: msg.op || 'run',

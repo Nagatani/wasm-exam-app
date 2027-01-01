@@ -1,8 +1,8 @@
-import { capOutput } from '../../judge/runner/shared/output.js';
+import { producedFile } from '../../judge/runner/shared/output.js';
 import type { ProducedFile } from '../../shared/taskFiles.js';
 
-// The files a Java program left in Demitasse's in-memory file system after a
-// 実行, cut down to what the page shows. These stay in the browser; only the
+// The files a program left in the in-memory file system of Demitasse (Java)
+// or Pyodide (Python) after a 実行, cut down to what the page shows. These stay in the browser; only the
 // files a test case expects (readProducedFile) go with its outcome.
 
 export interface WrittenFile {
@@ -22,7 +22,8 @@ export interface WrittenFiles {
   omitted: number;
 }
 
-// The part of DemitasseSession used here.
+// The part of DemitasseSession used here; pythonFiles() (pyodideProgram.js)
+// gives the same of Pyodide.
 interface FileSource {
   file_names(): string[];
   read_file(path: string): Uint8Array | undefined;
@@ -53,8 +54,7 @@ export function collectWrittenFiles(
 
 /** An expected file as the judge reads it: UTF-8, up to the output limit. */
 export function readProducedFile(session: Pick<FileSource, 'read_file'>, name: string): ProducedFile {
-  const bytes = session.read_file(name);
-  return { name, content: bytes ? capOutput(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)) : null };
+  return producedFile(name, session.read_file(name));
 }
 
 export function describeFile(name: string, bytes: Uint8Array): WrittenFile {

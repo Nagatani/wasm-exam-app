@@ -14,6 +14,8 @@ export interface ProducedFile {
 }
 
 export declare const FILE_LANGUAGES: readonly Language[];
+/** FILE_LANGUAGES as said to a teacher. */
+export declare const FILE_LANGUAGES_LABEL: string;
 export declare const MAX_TASK_FILES: number;
 export declare const MAX_FILE_NAME_LENGTH: number;
 export declare const MAX_FILE_BYTES: number;

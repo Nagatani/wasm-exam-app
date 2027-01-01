@@ -12,7 +12,7 @@ export interface PlaygroundState {
   language: Language;
   codes: Partial<Record<Language, string>>;
   input: string;
-  // Java: in the program's folder when it starts. As typed, so a name may still be unusable.
+  // Java, Python: in the program's folder when it starts. As typed, so a name may still be unusable.
   files: TaskFile[];
 }
 

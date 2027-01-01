@@ -89,7 +89,7 @@ test('a Java program reads files prepared on the playground', async ({ page, pla
   await apiLogin(page.request, 'play04');
   await page.goto('/playground');
   const language = (name: string) => page.getByRole('group', { name: '言語' }).getByRole('button', { name, exact: true });
-  await language('Python').click();
+  await language('JavaScript').click();
   await expect(page.getByRole('group', { name: '入力ファイル' })).toHaveCount(0);
   await language('Java').click();
   await setEditorCode(page, READS_A_FILE);

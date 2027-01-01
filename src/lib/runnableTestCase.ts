@@ -4,7 +4,7 @@ import type { TaskFile } from '../../shared/taskFiles.js';
 export interface RunnableTestCase {
   id: string;
   input: string;
-  // Java: in the program's folder when it starts, and the names of the files
+  // Java, Python: in the program's folder when it starts, and the names of the files
   // to read back (ClientTestCaseOutcome.files).
   files?: readonly TaskFile[];
   collect?: readonly string[];

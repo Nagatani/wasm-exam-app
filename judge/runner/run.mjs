@@ -1,8 +1,9 @@
 // Judge-side runner for JS / TS / Python. Judge.java writes one request as
 // JSON to stdin and reads one JSON object per line from stdout:
-//   request:  { language: 'JS'|'TS'|'PYTHON', code, tests: [{ id, stdin }] }
+//   request:  { language: 'JS'|'TS'|'PYTHON', code, tests: [{ id, stdin, files?, collect? }] }
 //   response: { compile: { ok, stderr } }
-//             { id, stdout, stderr, exitCode, timedOut, oom, timeMs }  per test
+//             { id, stdout, stderr, exitCode, timedOut, oom, timeMs, files? }  per test
+//   (files / collect: Python, see pyodideProgram.js)
 // Each test's line is written as soon as it is done: a program can take this
 // whole process down (V8 aborts it when a Map outgrows the heap; the container
 // may run out of memory), and Judge.java then knows which test did and goes on
@@ -128,7 +129,7 @@ async function runPython(code, tests) {
 
     for (const test of tests) {
       const started = performance.now();
-      const answer = await call({ op: 'run', source: code, stdin: test.stdin }, RUN_TIME_LIMIT_MS.PYTHON);
+      const answer = await call({ op: 'run', source: code, stdin: test.stdin, files: test.files, collect: test.collect }, RUN_TIME_LIMIT_MS.PYTHON);
       const outcome = answer.timedOut
         ? { ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true }
         : answer.fatal
@@ -150,5 +151,6 @@ function toResult(id, outcome, started) {
     timedOut: !!outcome.timedOut,
     oom: !!outcome.oom,
     timeMs: Math.round(performance.now() - started),
+    ...(outcome.produced?.length > 0 && { files: outcome.produced }),
   };
 }

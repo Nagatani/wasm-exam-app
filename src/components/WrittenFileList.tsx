@@ -1,7 +1,7 @@
 import type { WrittenFiles } from '../runner/writtenFiles';
 
-// The files a Java program wrote in a browser 実行 (Demitasse keeps them in
-// memory only). Shared by 実行's sample results, 自由入力で実行 and 自由に試す.
+// The files a Java or Python program wrote in a browser 実行 (kept in memory
+// only). Shared by 実行's sample results, 自由入力で実行 and 自由に試す.
 
 const MAX_OPEN = 3;
 

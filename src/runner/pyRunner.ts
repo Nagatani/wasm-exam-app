@@ -1,4 +1,7 @@
 import { RUN_TIME_LIMIT_MS } from '../../judge/runner/shared/limits.js';
+import type { ProducedFile } from '../../shared/taskFiles.js';
+import type { RunnableTestCase } from '../lib/runnableTestCase.ts';
+import type { WrittenFiles } from './writtenFiles.ts';
 import { RUNTIME_SOURCES } from './runtimeSources.ts';
 
 // Python client-side runner backed by Pyodide in a Web Worker (see
@@ -19,6 +22,9 @@ export interface PyRunResult {
   // The program died with MemoryError (Pyodide's wasm heap is exhausted) —
   // reported as MLE, like Java's -Xmx OutOfMemoryError on the judge.
   oom?: boolean;
+  // What the program left, and the test case's `collect` read back.
+  files?: WrittenFiles | null;
+  produced?: ProducedFile[];
 }
 
 // Where Pyodide is downloaded from (CDN or a self-hosted copy — see
@@ -87,6 +93,8 @@ interface WorkerReply {
   stderr?: string;
   timedOut?: boolean;
   oom?: boolean;
+  files?: WrittenFiles | null;
+  produced?: ProducedFile[];
   // Set by py.worker.ts's outer catch — an infrastructure-level failure
   // (Pyodide itself failed to load, typically a network/CDN problem) as
   // opposed to a student-code compile/runtime error. Used to show a distinct,
@@ -172,13 +180,13 @@ export async function preparePy(source: string): Promise<PyPrepareResult> {
   return { ok: reply.ok ?? false, error: reply.error ?? '' };
 }
 
-export async function runPyOnce(source: string, stdin: string): Promise<PyRunResult> {
+export async function runPyOnce(source: string, test: Omit<RunnableTestCase, 'id'>): Promise<PyRunResult> {
   if (!worker || loadedWorker !== worker) {
     const loaded = await call({ op: 'prepare', source: 'pass' }, LOAD_TIMEOUT_MS);
     if (loaded.timedOut) throw new Error(RUNTIME_LOAD_TIMEOUT_MESSAGE);
     if (loaded.fatal) throw new Error(RUNTIME_LOAD_FAILURE_MESSAGE);
   }
-  const reply = await call({ op: 'run', source, stdin }, RUN_TIMEOUT_MS);
+  const reply = await call({ op: 'run', source, stdin: test.input, files: test.files, collect: test.collect }, RUN_TIMEOUT_MS);
   if (reply.timedOut) {
     return { ok: false, stdout: '', stderr: '実行時間の上限を超えました。', timedOut: true };
   }
@@ -193,5 +201,7 @@ export async function runPyOnce(source: string, stdin: string): Promise<PyRunRes
     stderr: reply.stderr ?? '',
     timedOut: false,
     oom: reply.oom ?? false,
+    files: reply.files,
+    produced: reply.produced,
   };
 }

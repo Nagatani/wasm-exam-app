@@ -42,7 +42,7 @@ parentPort.on('message', async (msg) => {
     if (msg.op === 'check') {
       parentPort.postMessage({ id: msg.id, ...checkPythonSyntax(py, msg.source) });
     } else {
-      parentPort.postMessage({ id: msg.id, ...runPythonProgram(py, msg.source, msg.stdin) });
+      parentPort.postMessage({ id: msg.id, ...runPythonProgram(py, msg.source, msg.stdin, msg.files, msg.collect) });
     }
   } catch (err) {
     parentPort.postMessage({ id: msg.id, fatal: true, error: String(err && err.message ? err.message : err) });

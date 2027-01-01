@@ -9,4 +9,11 @@ export declare function runPythonProgram(
   py: unknown,
   source: string,
   stdin: string,
-): { ok: boolean; stdout: string; stderr: string; oom: boolean };
+  files?: readonly { name: string; content: string }[],
+  collect?: readonly string[],
+): { ok: boolean; stdout: string; stderr: string; oom: boolean; produced: { name: string; content: string | null }[] };
+/** The files the last program left (there until the next run). */
+export declare function pythonFiles(py: unknown): {
+  file_names(): string[];
+  read_file(name: string, max?: number): Uint8Array | undefined;
+};

@@ -4,7 +4,7 @@ import {
   createExam, fakeJudge, fakeProgram, one, regradeAndWait, resetDb, signup, signupTeacher, startServer, stopServer, submitAndGrade, draftBody,
 } from './helpers.ts';
 
-// Input and expected files of Java test cases (shared/taskFiles.js) through
+// Input and expected files of test cases (shared/taskFiles.js) through
 // the routes: saving, what a student sees, grading and the teacher's pages.
 
 before(startServer);
@@ -109,7 +109,7 @@ describe('files of a test case', () => {
     expect((await one('submissions', { studentId })).overallStatus).toBe('AC');
   });
 
-  it('the check before publishing: a verification holds only for the same files, and only Java has any', async () => {
+  it('the check before publishing: a verification holds only for the same files, and only Java and Python have any', async () => {
     const { teacher, save, hidden, examId, taskId } = await setup();
     await teacher.put(`/api/tasks/${taskId}/solutions/JAVA`, { code: 'x', expectedCode: '' });
     const messages = async () => (await teacher.get(`/api/exams/${examId}/publish-check`)).text;
@@ -126,8 +126,8 @@ describe('files of a test case', () => {
     expect(await messages()).not.toContain('検証していない');
     await save(hidden, { files: [] });
     expect(await messages()).toContain('検証していない');
-    expect(await messages()).not.toContain('Java の問題だけ');
-    await teacher.patch(`/api/tasks/${taskId}`, { language: 'PYTHON' });
-    expect(await messages()).toContain('Java の問題だけ');
+    expect(await messages()).not.toContain('Java と Python の問題だけ');
+    await teacher.patch(`/api/tasks/${taskId}`, { language: 'JS' });
+    expect(await messages()).toContain('Java と Python の問題だけ');
   });
 });
