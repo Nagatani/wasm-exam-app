@@ -6,6 +6,16 @@ import { apiLogin, apiLoginTeacher, setEditorCode, waitForEditor } from './helpe
 // solves it — 実行 in the browser, 提出 (Java: on the judge).
 
 const PROGRAMS = {
+  C: (extra: number) => `#include <stdio.h>
+int main(void) {
+    FILE *in = fopen("data/in.txt", "r");
+    FILE *out = fopen("out.txt", "w");
+    int n, sum = ${extra};
+    while (fscanf(in, "%d", &n) == 1) sum += n;
+    fprintf(out, "合計 %d\\n", sum);
+    return 0;
+}
+`,
   // Writes the sum plus `extra`.
   JAVA: (extra: number) => `import java.nio.file.*;
 void main() throws Exception {
@@ -21,10 +31,12 @@ with open("out.txt", "w") as f:
 `,
 };
 
-for (const language of ['JAVA', 'PYTHON'] as const) {
+for (const language of ['C', 'JAVA', 'PYTHON'] as const) {
   const SOLUTION = PROGRAMS[language](0);
 
   test(`a ${language} task that reads and writes files, from authoring to a submission`, async ({ page, browser, baseURL }) => {
+    test.skip(language === 'C' && !process.env.E2E_WITH_C, 'set E2E_WITH_C=1 to download clang (~106MB)');
+    test.setTimeout(180_000);
     await apiLoginTeacher(page.request);
     const post = async (url: string, data: unknown) => (await page.request.post(url, { data })).json();
     const { exam } = await post('/api/exams', { title: 'E2E ファイルの問題', mode: 'PRACTICE', defaultLanguage: language });

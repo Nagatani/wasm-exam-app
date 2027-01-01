@@ -41,6 +41,12 @@ import { LoadErrorNotice } from '../components/LoadErrorNotice';
 const LANGUAGE_OPTIONS = PLAYGROUND_LANGUAGES.map((l) => [l, LANGUAGE_LABEL[l]] as const);
 const DEFAULT_STATE: PlaygroundState = { language: 'PYTHON', codes: {}, input: '', files: [] };
 
+const OPEN_EXAMPLE: Partial<Record<Language, string>> = {
+  C: 'fopen("data.txt", "r")',
+  JAVA: 'Path.of("data.txt")',
+  PYTHON: 'open("data.txt")',
+};
+
 const CHECK_MS = 30_000;
 
 // Closed while the student takes an exam (unless it allows this page), also
@@ -278,7 +284,7 @@ function Playground() {
                   />
                 )}
                 <p className="text-xs text-muted">
-                  プログラムから <code>{language === 'PYTHON' ? 'open("data.txt")' : 'Path.of("data.txt")'}</code> のように名前だけで読めます。実行するたびに、ここの内容から始まります。
+                  プログラムから <code>{OPEN_EXAMPLE[language]}</code> のように名前だけで読めます。実行するたびに、ここの内容から始まります。
                 </p>
               </div>
             )}

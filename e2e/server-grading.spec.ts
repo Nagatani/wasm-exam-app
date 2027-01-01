@@ -20,9 +20,36 @@ const CASES = [
   {
     language: 'C',
     title: 'C の型サイズ',
-    code: '#include <stdio.h>\nint main(void) { long x = 2147483647; x = x + 1; printf("%zu %zu %ld %.2Lf\\n", sizeof(long), sizeof(void *), x, 1.25L); return 0; }\n',
+    // Files: both start in an empty folder of their own. The program's own
+    // strlen must not be what starts it (cCompile.worker.ts PROLOGUE).
+    code: [
+      '#include <stdio.h>',
+      '#include <errno.h>',
+      '#include <string.h>',
+      '#include <sys/stat.h>',
+      '#include <unistd.h>',
+      'size_t strlen(const char *s) { const char *e = s; while (*e) e++; return e - s; }',
+      'int main(void) {',
+      '  long x = 2147483647; x = x + 1;',
+      '  printf("%zu %zu %ld %.2Lf\\n", sizeof(long), sizeof(void *), x, 1.25L);',
+      '  char s[50];',
+      '  FILE *f = fopen("none.txt", "r");',
+      '  printf("%d %s\\n", f == NULL, strerror(errno));',
+      '  f = fopen("a.txt", "w"); fputs("one\\ntwo\\n", f); fclose(f);',
+      '  f = fopen("a.txt", "a+"); fputs("three\\n", f); rewind(f);',
+      '  while (fgets(s, sizeof s, f)) fputs(s, stdout);',
+      '  printf("%ld %d\\n", ftell(f), feof(f) != 0); fclose(f);',
+      '  f = fopen("a.txt", "r+"); fseek(f, 4, SEEK_SET); fputc(\'T\', f); rewind(f);',
+      '  fgets(s, sizeof s, f); fgets(s, sizeof s, f); fputs(s, stdout); fclose(f);',
+      '  printf("%d ", mkdir("d", 0755)); printf("%d ", rename("a.txt", "d/b.txt")); printf("%d ", rmdir("d"));',
+      '  printf("%s\\n", strerror(errno));',
+      '  printf("%d %d %d\\n", fopen("a.txt", "r") == NULL, remove("d/b.txt"), rmdir("d"));',
+      '  return 0;',
+      '}',
+      '',
+    ].join('\n'),
     // wasm32: long is 4 bytes, so the addition wraps. %Lf needs its own library.
-    expected: '4 4 -2147483648 1.25',
+    expected: '4 4 -2147483648 1.25\n1 No such file or directory\none\ntwo\nthree\n14 1\nTwo\n0 0 -1 Directory not empty\n1 0 0',
   },
   {
     language: 'JS',
